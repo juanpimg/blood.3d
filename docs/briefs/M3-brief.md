@@ -5,12 +5,12 @@ correcto, determinista y con hash, el contrato lineal de `Renderer` con su
 semántica de frame, y la aritmética determinista (`mathdet`) que ambos usan.
 
 **Architecture:** cuatro piezas en capas con dependencias en un solo sentido.
-`blood3d.render` posee el contrato backend-agnóstico (`Renderer`, tokens
+`xerry3d.render` posee el contrato backend-agnóstico (`Renderer`, tokens
 lineales, `FrameStats`, errores) y no conoce ningún backend.
-`blood3d.render.cpu` es el paquete **opcional** que implementa el rasterizador
-software de referencia y la capa `blood3d.render.Renderer.Cpu` (más el servicio
-de inspección `CpuTape`). `blood3d.core.mathdet` vive en el núcleo puro y es la
-única fuente de `exp`/`log`/`pow`/`sin`/`cos`. `blood3d.testing` (test-only) añade
+`xerry3d.render.cpu` es el paquete **opcional** que implementa el rasterizador
+software de referencia y la capa `xerry3d.render.Renderer.Cpu` (más el servicio
+de inspección `CpuTape`). `xerry3d.core.mathdet` vive en el núcleo puro y es la
+única fuente de `exp`/`log`/`pow`/`sin`/`cos`. `xerry3d.testing` (test-only) añade
 el volcado PNG y el hash BLAKE3 del framebuffer sobre `render.cpu`. Ningún
 paquete de producción depende de `render.cpu` ni de `testing`.
 
@@ -21,7 +21,7 @@ ver `docs/spikes.md`). Toolchain en `~/.blood/bin/blood`, nunca en `PATH` por
 defecto.
 
 **Spec:** roadmap
-`docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md` §1, §2.4 (contrato de
+`docs/superpowers/plans/2026-12-23-xerry-3d-roadmap.md` §1, §2.4 (contrato de
 render y orden), §2.5 (bucle de frame), §5.2 (aritmética fijada, goldens y
 matriz de comparación), §5.4 (protocolo de bench) y §6 M3; más
 `docs/determinism.md`, `docs/layouts.md`, `docs/errors.md` y `docs/gpu-contract.md`.
@@ -96,9 +96,9 @@ Reglas de la matriz que M3 debe respetar:
 
 - Toolchain **Blood 0.0.19** pinneada en `workspace.blood`; no se cambia en este
   hito.
-- `blood3d.core`, `blood3d.render` y `blood3d.render.cpu` son núcleo: solo
+- `xerry3d.core`, `xerry3d.render` y `xerry3d.render.cpu` son núcleo: solo
   `std`/`math` como runtimes externos, más las dependencias internas
-  `blood3d.*` (render.cpu → render y core); nada de `std.sys`, `ui`, FFI ni
+  `xerry3d.*` (render.cpu → render y core); nada de `std.sys`, `ui`, FFI ni
   bindings. `render.cpu` es opcional y no entra en el wasm mínimo.
 - Sin FMA (`std.f32.fma`/`std.f64.fma`), sin `@overflow(wrap)`, sin fast-math y
   sin reasociación en `mathdet`, `render` ni `render.cpu`. Los flags efectivos se
@@ -260,13 +260,13 @@ envenenado sí puede colarse en runtime.
 
 ## 5 · Entregables
 
-### 5.1 `blood3d.core`: `mathdet`
+### 5.1 `xerry3d.core`: `mathdet`
 
 Ficheros:
 
-- `pkg/blood3d/core/mathdet.blood`
-- `pkg/blood3d/core/mathdet_tests.blood`
-- Actualización de `pkg/blood3d/core/AGENTS.md` (API e invariantes de mathdet).
+- `pkg/xerry3d/core/mathdet.blood`
+- `pkg/xerry3d/core/mathdet_tests.blood`
+- Actualización de `pkg/xerry3d/core/AGENTS.md` (API e invariantes de mathdet).
 
 Requisitos:
 
@@ -295,31 +295,31 @@ Requisitos:
   `exp(+inf) == +inf`, NaN se propaga como NaN.
 - `ulp_distance(a, b)` con la definición de §7.0.
 
-### 5.2 `blood3d.render`: contrato
+### 5.2 `xerry3d.render`: contrato
 
 Ficheros:
 
-- `pkg/blood3d/render/package.blood` (sin deps de host; `math` cuando lo
+- `pkg/xerry3d/render/package.blood` (sin deps de host; `math` cuando lo
   necesite).
-- `pkg/blood3d/render/target.blood` (`RenderTarget`, `Viewport`, `ReadRect`,
+- `pkg/xerry3d/render/target.blood` (`RenderTarget`, `Viewport`, `ReadRect`,
   formatos y constantes).
-- `pkg/blood3d/render/frame.blood` (`Frame`, `EncodedFrame`, `Submitted`,
+- `pkg/xerry3d/render/frame.blood` (`Frame`, `EncodedFrame`, `Submitted`,
   `FrameDesc`, `PassDesc`, `Renderer`).
-- `pkg/blood3d/render/stats.blood` (`FrameStats`, `PassStats`).
-- `pkg/blood3d/render/error.blood` (`RenderError`, `b3d_id`, `describe`).
-- `pkg/blood3d/render/frame_tests.blood` y `error_tests.blood` (tipos,
+- `pkg/xerry3d/render/stats.blood` (`FrameStats`, `PassStats`).
+- `pkg/xerry3d/render/error.blood` (`RenderError`, `b3d_id`, `describe`).
+- `pkg/xerry3d/render/frame_tests.blood` y `error_tests.blood` (tipos,
   `size_of`, códigos B3D; la semántica con backend se prueba en `render.cpu`).
-- `pkg/blood3d/render/AGENTS.md` (≤ 200 líneas).
+- `pkg/xerry3d/render/AGENTS.md` (≤ 200 líneas).
 
 Frontera: no nombra `render.cpu`, `gpu`, `std.sys` ni `ui`. `Renderer` es un
 servicio y el estado lo aporta la capa que lo provee.
 
-### 5.3 `blood3d.render.cpu`: rasterizador y capa CPU
+### 5.3 `xerry3d.render.cpu`: rasterizador y capa CPU
 
 Ficheros:
 
-- `pkg/blood3d/render/cpu/package.blood` con deps
-  `blood3d.render` (`.Path { path: ".." }`), `blood3d.core`
+- `pkg/xerry3d/render/cpu/package.blood` con deps
+  `xerry3d.render` (`.Path { path: ".." }`), `xerry3d.core`
   (`.Path { path: "../../core" }`) y test_dep `verify`.
 - `framebuffer.blood`: `ColorBuffer`, `DepthBuffer`, `Framebuffer` y lectura de
   rect.
@@ -329,30 +329,30 @@ Ficheros:
 - `color.blood`: `srgb_encode`, `srgb_decode`, `srgb_encode_u8`, `encode_rgba8`.
 - `shade.blood`: `Fragment` y `shade_fragment` trivial.
 - `renderer.blood`: `CpuTape`, `CpuRenderer` y su estado (`Shared<Mutex<...>>`),
-  implementando `blood3d.render.Renderer`.
+  implementando `xerry3d.render.Renderer`.
 - Tests: `raster_tests.blood` (snapping, fill, viewport, depth, overflow,
   interpolación), `raster_property_tests.blood` (10k triángulos),
   `frame_tests.blood` (ciclo lineal, poison, readback, 0 allocs), `brdf_tests.blood`
   (tabla ULP) y `raster_bench_tests.blood` (`bench_raster_640x360_10k`).
-- `pkg/blood3d/render/cpu/AGENTS.md` (≤ 200 líneas).
+- `pkg/xerry3d/render/cpu/AGENTS.md` (≤ 200 líneas).
 
 El rasterizador es total: no falla; valida/clampa y devuelve contadores. Los
 errores tipados viven en el contrato (`RenderError`).
 
-### 5.4 `blood3d.testing`: PNG y hash
+### 5.4 `xerry3d.testing`: PNG y hash
 
 Ficheros:
 
-- `pkg/blood3d/testing/frame_golden.blood`:
+- `pkg/xerry3d/testing/frame_golden.blood`:
   `Golden.from_framebuffer`, `Golden.hash`, `hash_framebuffer`.
-- `pkg/blood3d/testing/frame_golden_tests.blood`: fixtures de triángulo y cubo
+- `pkg/xerry3d/testing/frame_golden_tests.blood`: fixtures de triángulo y cubo
   indexado, 100 ejecuciones, comparación PNG y hash, y `--dev/--release`.
-- `pkg/blood3d/testing/goldens/m3_triangle.png` y
-  `pkg/blood3d/testing/goldens/m3_cube.png` (RGBA8 lógico; el encoder puede
+- `pkg/xerry3d/testing/goldens/m3_triangle.png` y
+  `pkg/xerry3d/testing/goldens/m3_cube.png` (RGBA8 lógico; el encoder puede
   emitir RGB si todo alfa es 255, y el comparador lo acepta, invariante ya
   documentada).
-- Actualización de `pkg/blood3d/testing/package.blood` (dep de
-  `blood3d.render.cpu`) y de su `AGENTS.md` (frontera `std.sys` solo en tests
+- Actualización de `pkg/xerry3d/testing/package.blood` (dep de
+  `xerry3d.render.cpu`) y de su `AGENTS.md` (frontera `std.sys` solo en tests
   que leen fixtures bajo `provide { std.sys.Host }`).
 
 No se duplica el rasterizador aquí: `testing` consume el símbolo público de
@@ -376,7 +376,7 @@ No se duplica el rasterizador aquí: `testing` consume el símbolo público de
   sin tocar.
 - `tools/ai-gates.sh`: `goldens` ejecuta los tests golden en `--dev`,
   `--release` y `--release --guard`; `no-gpu` reutiliza esos pasos.
-- `AGENTS.md` raíz: actualizar el mapa de `pkg/blood3d/` y la tabla de paquetes
+- `AGENTS.md` raíz: actualizar el mapa de `pkg/xerry3d/` y la tabla de paquetes
   con `render` y `render/cpu`, manteniendo ≤ 300 líneas.
 - `size-budget.json`: **sin cambio**; `render.cpu` no entra en el bundle wasm
   mínimo. El gate `size` se ejecuta y se publica.
@@ -389,10 +389,10 @@ Solo se listan los campos y funciones públicas; los cuerpos, los campos privado
 de estado y los helpers privados son libres. Doc comments en inglés (código);
 la prosa del brief, en español.
 
-### 6.1 `Framebuffer` · `blood3d.render.cpu`
+### 6.1 `Framebuffer` · `xerry3d.render.cpu`
 
 ```blood
-namespace blood3d.render.cpu
+namespace xerry3d.render.cpu
 
 /// Tightly packed RGBA8 color attachment, row-major, top-left origin.
 /// RGB is sRGB-encoded on write; alpha is linear.
@@ -405,22 +405,22 @@ pub struct DepthBuffer { priv width: u32, priv height: u32, priv values: Vec<f32
 /// CPU render target: color and depth share width and height.
 pub struct Framebuffer { priv color: ColorBuffer, priv depth: DepthBuffer }
 
-pub fn ColorBuffer.new(width: u32, height: u32) -> ColorBuffer fails { blood3d.render.RenderError }
+pub fn ColorBuffer.new(width: u32, height: u32) -> ColorBuffer fails { xerry3d.render.RenderError }
 pub fn ColorBuffer.width(c: ColorBuffer) -> u32
 pub fn ColorBuffer.height(c: ColorBuffer) -> u32
 pub fn ColorBuffer.bytes(c: ColorBuffer) -> u64
 pub fn ColorBuffer.pixels(c: ColorBuffer) -> [u8]
 pub fn ColorBuffer.clear(mut c: ColorBuffer, rgba: [f32; 4])
 
-pub fn DepthBuffer.new(width: u32, height: u32) -> DepthBuffer fails { blood3d.render.RenderError }
+pub fn DepthBuffer.new(width: u32, height: u32) -> DepthBuffer fails { xerry3d.render.RenderError }
 pub fn DepthBuffer.width(d: DepthBuffer) -> u32
 pub fn DepthBuffer.height(d: DepthBuffer) -> u32
 pub fn DepthBuffer.bytes(d: DepthBuffer) -> u64
 pub fn DepthBuffer.values(d: DepthBuffer) -> [f32]
 pub fn DepthBuffer.clear(mut d: DepthBuffer, value: f32) requires value >= 0.0f32 && value <= 1.0f32
 
-pub fn Framebuffer.new(width: u32, height: u32) -> Framebuffer fails { blood3d.render.RenderError }
-pub fn Framebuffer.from_target(t: blood3d.render.RenderTarget) -> Framebuffer fails { blood3d.render.RenderError }
+pub fn Framebuffer.new(width: u32, height: u32) -> Framebuffer fails { xerry3d.render.RenderError }
+pub fn Framebuffer.from_target(t: xerry3d.render.RenderTarget) -> Framebuffer fails { xerry3d.render.RenderError }
 pub fn Framebuffer.width(f: Framebuffer) -> u32
 pub fn Framebuffer.height(f: Framebuffer) -> u32
 /// Pixel bytes only: w*h*4 (color) + w*h*4 (depth).
@@ -434,13 +434,13 @@ pub fn Framebuffer.clear(mut f: Framebuffer, rgba: [f32; 4], depth: f32)
 /// Copies a validated rect, row by row, tightly packed. Returns bytes written.
 /// Precondition: rect fits in `f` and `dst.len() >= rect.byte_count()`; the
 /// Renderer validates both before calling.
-pub fn Framebuffer.read_pixels(f: Framebuffer, rect: blood3d.render.ReadRect, mut dst: [u8]) -> u64
+pub fn Framebuffer.read_pixels(f: Framebuffer, rect: xerry3d.render.ReadRect, mut dst: [u8]) -> u64
 ```
 
-### 6.2 `RenderTarget` · `blood3d.render`
+### 6.2 `RenderTarget` · `xerry3d.render`
 
 ```blood
-namespace blood3d.render
+namespace xerry3d.render
 
 /// Sub-pixel precision: window positions snap to 1/256 px.
 pub const SUBPIXEL_BITS: u32 = 8u32
@@ -477,7 +477,7 @@ pub fn RenderTarget.is_valid(t: RenderTarget) -> bool
 pub fn RenderTarget.pixel_bytes(t: RenderTarget) -> u64
 ```
 
-### 6.3 `Frame` · `blood3d.render`
+### 6.3 `Frame` · `xerry3d.render`
 
 ```blood
 /// Linear token for a frame being encoded. Consumed exactly once by
@@ -524,7 +524,7 @@ token: viven en el servicio `Renderer` (`Renderer.finish(frame)`), como
 - `read_pixels` nunca se llama en el bucle de frame: solo capturas y tests
   (`B-READBACK` = 0 en régimen estable).
 
-### 6.4 `Renderer` · `blood3d.render`
+### 6.4 `Renderer` · `xerry3d.render`
 
 ```blood
 /// Backend-agnostic frame encoder. The implementation owns the state; the
@@ -559,7 +559,7 @@ Reglas de la firma:
 - `abort`, `discard` y `present` no fallan: liberan el recurso y no dejan
   handles vivos.
 
-### 6.5 `FrameDesc` · `blood3d.render`
+### 6.5 `FrameDesc` · `xerry3d.render`
 
 ```blood
 /// Description of one frame's attachments.
@@ -572,7 +572,7 @@ pub fn FrameDesc.new(target: RenderTarget) -> FrameDesc
 pub fn FrameDesc.default(width: u32, height: u32) -> FrameDesc
 ```
 
-### 6.6 `PassDesc` · `blood3d.render`
+### 6.6 `PassDesc` · `xerry3d.render`
 
 ```blood
 @derive(Copy, Eq, Show)
@@ -621,7 +621,7 @@ Semántica:
   falla con `TargetDiscarded`.
 - `clear.depth` fuera de `[0,1]` → `InvalidClear`.
 
-### 6.7 `FrameStats` · `blood3d.render`
+### 6.7 `FrameStats` · `xerry3d.render`
 
 ```blood
 @derive(Copy, Eq, Show)
@@ -659,7 +659,7 @@ rellena M4/M7); `passes` y `per_pass` cuentan los `end_pass`; `encoders = 1` tra
 `finish`; `readbacks` cuenta las llamadas a `read_pixels`; `cpu_ns` se mide con
 `std.perf.now_ns` entre `begin_frame` y `finish`.
 
-### 6.8 `ReadRect` · `blood3d.render`
+### 6.8 `ReadRect` · `xerry3d.render`
 
 ```blood
 /// Tightly packed rectangle in target pixels, top-left origin.
@@ -680,7 +680,7 @@ pub fn ReadRect.byte_count(r: ReadRect) -> u64
 
 ### 6.9 Soporte del contrato
 
-`RenderError` (en `blood3d.render.error`) hace alcanzable cada fallo del
+`RenderError` (en `xerry3d.render.error`) hace alcanzable cada fallo del
 contrato:
 
 ```blood
@@ -718,22 +718,22 @@ pub service CpuTape {
     fn live_frames() -> u64
     fn pooled_targets() -> u64
     fn pixel_bytes() -> u64
-    fn last_stats() -> blood3d.render.FrameStats
+    fn last_stats() -> xerry3d.render.FrameStats
 }
 
 /// The roadmap's Renderer.Cpu layer: software reference backend.
-pub layer blood3d.render.Renderer.Cpu(): blood3d.render.Renderer, CpuTape
+pub layer xerry3d.render.Renderer.Cpu(): xerry3d.render.Renderer, CpuTape
 ```
 
 `live_frames` cuenta tokens vivos (encoding, finished o submitted);
 `pooled_targets` cuenta framebuffers retenidos para reutilizar;
 `pixel_bytes` es la suma de bytes de color+depth de esos framebuffers.
-`provide { blood3d.render.Renderer.Cpu }` provee los dos servicios.
+`provide { xerry3d.render.Renderer.Cpu }` provee los dos servicios.
 
-### 6.10 API del rasterizador y del color · `blood3d.render.cpu`
+### 6.10 API del rasterizador y del color · `xerry3d.render.cpu`
 
 ```blood
-namespace blood3d.render.cpu
+namespace xerry3d.render.cpu
 
 /// Input vertex in NDC (x, y in [-1, 1], z in [0, 1]) with linear RGBA.
 @derive(Copy, Show)
@@ -749,7 +749,7 @@ pub struct Fragment { pub x: u32, pub y: u32, pub depth: f32, pub color: [f32; 4
 
 @derive(Copy, Show)
 pub struct RasterState {
-    pub viewport: blood3d.render.Viewport,
+    pub viewport: xerry3d.render.Viewport,
     pub depth_test: bool,
     pub depth_write: bool,
 }
@@ -762,8 +762,8 @@ pub struct RasterStats {
     pub clamped: bool,
 }
 
-pub fn RasterState.new(viewport: blood3d.render.Viewport) -> RasterState
-pub fn shade_vertex(v: Vertex, viewport: blood3d.render.Viewport) -> ScreenVertex
+pub fn RasterState.new(viewport: xerry3d.render.Viewport) -> RasterState
+pub fn shade_vertex(v: Vertex, viewport: xerry3d.render.Viewport) -> ScreenVertex
 pub fn shade_fragment(f: Fragment) -> [f32; 4]
 pub fn raster_triangle(mut fb: Framebuffer, state: RasterState, v0: Vertex, v1: Vertex, v2: Vertex) -> RasterStats
 
@@ -777,10 +777,10 @@ pub fn encode_rgba8(rgba: [f32; 4]) -> [u8; 4]
 `edge` e `is_top_left` son helpers privados del mismo paquete, testeados
 directamente desde `raster_tests.blood`.
 
-### 6.11 `mathdet` · `blood3d.core`
+### 6.11 `mathdet` · `xerry3d.core`
 
 ```blood
-namespace blood3d.core
+namespace xerry3d.core
 
 pub fn mathdet.exp(x: f32) -> f32
 pub fn mathdet.log(x: f32) -> f32
@@ -981,7 +981,7 @@ Nombres orientativos; el assert es el contrato.
 
 ### 8.1 Propiedad de 10 000 triángulos
 
-`pkg/blood3d/render/cpu/raster_property_tests.blood`:
+`pkg/xerry3d/render/cpu/raster_property_tests.blood`:
 
 ```text
 TrialOptions { seed: 0xB1D3_0003u64, trials: 10_000u64, name: "raster watertight" }
@@ -1009,7 +1009,7 @@ caso tendrá su golden y presupuesto separados.
 
 ### 8.2 Golden bit-exacto de triángulo y cubo indexado
 
-`pkg/blood3d/testing/frame_golden_tests.blood` (los tests llevan `golden` en el
+`pkg/xerry3d/testing/frame_golden_tests.blood` (los tests llevan `golden` en el
 nombre para que el filtro existente `blood test ... -k golden` los recoja):
 
 - Fixture triángulo: 64×64, viewport full, clear `[0,0,0,1]`; tres vértices en
@@ -1026,7 +1026,7 @@ nombre para que el filtro existente `blood test ... -k golden` los recoja):
 - Las constantes `M3_TRIANGLE_HASH`/`M3_CUBE_HASH` se congelan en el PR del
   golden tras revisar el PNG; el brief fija la forma exacta del assert, no
   inventa el valor.
-- `blood test pkg/blood3d/testing -k golden` corre en `--dev`, `--release` y
+- `blood test pkg/xerry3d/testing -k golden` corre en `--dev`, `--release` y
   `--release --guard`; los tres hashes son iguales.
 
 ### 8.3 Micro-tests de fill y snapping
@@ -1067,7 +1067,7 @@ barycentrics).
 
 ### 8.5 Ciclo de vida del Frame
 
-`frame_tests.blood`, bajo `provide { blood3d.render.Renderer.Cpu }`:
+`frame_tests.blood`, bajo `provide { xerry3d.render.Renderer.Cpu }`:
 
 - `begin_frame` válido: `live_frames() == 1`.
 - Un pass: `begin_pass` devuelve 0; `end_pass`; `finish`; `stats`:
@@ -1098,7 +1098,7 @@ barycentrics).
 
 ### 8.6 Tabla ULP de `mathdet`
 
-`pkg/blood3d/core/mathdet_tests.blood`:
+`pkg/xerry3d/core/mathdet_tests.blood`:
 
 - Tabla de bits esperados para casos duros (0, ±inf, NaN, valores de cada rama de
   reducción) y `assert std.f32.to_bits(got) == expected` exacto.
@@ -1112,7 +1112,7 @@ barycentrics).
 
 ### 8.7 Tabla golden de la BRDF
 
-`pkg/blood3d/render/cpu/brdf_tests.blood`:
+`pkg/xerry3d/render/cpu/brdf_tests.blood`:
 
 - Helper privado de test `eval_brdf(n_dot_l, n_dot_v, roughness, f0) -> f32` con
   `D_GGX * V_SmithGGXCorrelated * F_Schlick`, `a = roughness²`,
@@ -1247,7 +1247,7 @@ la lógica (el único reloj es `std.perf.now_ns` para las stats).
 ### 10.3 Definition of done
 
 - [ ] `blood check`, `blood lint` (0 findings propios) y `blood test` verdes.
-- [ ] `blood test pkg/blood3d/render/cpu` y `pkg/blood3d/testing` verdes en
+- [ ] `blood test pkg/xerry3d/render/cpu` y `pkg/xerry3d/testing` verdes en
       `--dev`, `--release` y `--release --guard` para los goldens.
 - [ ] `tools/ai-gates.sh goldens` y `tools/ai-gates.sh no-gpu` verdes.
 - [ ] `blood bench -k raster` publicado; p95 ≤ 33 ms con 10k triángulos.
@@ -1285,7 +1285,7 @@ la lógica (el único reloj es `std.perf.now_ns` para las stats).
 - **Dependencia M2:** el rasterizador mínimo recibe NDC y colores; no consume
   todavía `Camera`/`Geometry`/`Material`. M4 conecta `RenderList` y `DrawItem`.
 - **Desviaciones declaradas:** (a) `Renderer.Cpu` vive en `render.cpu` por la
-  dirección de dependencias y se declara como `blood3d.render.Renderer.Cpu`
+  dirección de dependencias y se declara como `xerry3d.render.Renderer.Cpu`
   (verificado que un layer de otro paquete puede extender un servicio ajeno);
   (b) `read_pixels` está en `Submitted` esperado, no en `Frame`, porque en GPU
   exige submit+wait; (c) M3 no tiene `draw` en el contrato: el rasterizador se

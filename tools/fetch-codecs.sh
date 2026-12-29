@@ -5,9 +5,9 @@
 #   tools/fetch-codecs.sh
 #
 # Environment:
-#   BLOOD3D_CODEC_DIR   destination directory (default /tmp/opencode/codecs)
-#   BLOOD3D_DRACO_CODEC override path to draco_decoder
-#   BLOOD3D_BASISU_CODEC override path to the KTX2 transcoder (`ktx`)
+#   XERRY3D_CODEC_DIR   destination directory (default /tmp/opencode/codecs)
+#   XERRY3D_DRACO_CODEC override path to draco_decoder
+#   XERRY3D_BASISU_CODEC override path to the KTX2 transcoder (`ktx`)
 #
 # Both archives come from official upstream releases and are checked against
 # fixed SHA-256 digests before extraction. Draco's official CLI tools are built
@@ -15,7 +15,7 @@
 # binaries including the Basis Universal transcoder and Zstd decompression.
 set -eu
 
-DIR="${BLOOD3D_CODEC_DIR:-/tmp/opencode/codecs}"
+DIR="${XERRY3D_CODEC_DIR:-/tmp/opencode/codecs}"
 mkdir -p "$DIR"
 
 DRACO_TGZ="draco-1.5.9.tar.gz"

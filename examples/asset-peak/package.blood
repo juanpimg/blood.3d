@@ -3,7 +3,7 @@ Package {
     version: "0.1.0"
     entry: "asset_peak.main"
     deps: [
-        Dep { name: "blood3d.loaders.gltf", source: .Path { path: "../../pkg/blood3d/loaders/gltf" } }
-        Dep { name: "blood3d.loaders.io", source: .Path { path: "../../pkg/blood3d/loaders/io" } }
+        Dep { name: "xerry3d.loaders.gltf", source: .Path { path: "../../pkg/xerry3d/loaders/gltf" } }
+        Dep { name: "xerry3d.loaders.io", source: .Path { path: "../../pkg/xerry3d/loaders/io" } }
     ]
 }

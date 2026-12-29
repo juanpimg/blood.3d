@@ -2,8 +2,8 @@
 
 App de workspace que verifica los **datos** de M2 sin GPU ni ventana.
 `package.blood` declara `entry: "data_smoke.main"` y depende por ruta de
-`blood3d.core`, `blood3d.geometry`, `blood3d.material`, `blood3d.resource`,
-`blood3d.scene` y `math`. No tiene `needs` de host.
+`xerry3d.core`, `xerry3d.geometry`, `xerry3d.material`, `xerry3d.resource`,
+`xerry3d.scene` y `math`. No tiene `needs` de host.
 
 ## Qué comprueba
 

@@ -1,7 +1,7 @@
 # Rendimiento y presupuestos
 
 Resumen de §4 y §5.4 del
-[roadmap](superpowers/plans/2026-12-23-blood-3d-roadmap.md). La tabla completa
+[roadmap](superpowers/plans/2026-12-23-xerry-3d-roadmap.md). La tabla completa
 de presupuestos `B-*` vive en el roadmap (§4) y, desde M0, en
 `bench/budgets.blood` (51 filas: 31 congeladas, 11 calibradas y 9
 provisionales — 3 de hot paths de M28 y 6 del Tren 2); los techos de tamaño
@@ -72,7 +72,7 @@ sección; no hay un segundo protocolo.
 
 - **Hardware de referencia** documentado en `bench/HARDWARE.md` con modelos
   exactos de CPU, GPU, RAM, SO y driver, gobernador en `performance`. Cada
-  baseline JSON guarda el hardware y la versión de Blood y de blood.3d.
+  baseline JSON guarda el hardware y la versión de Blood y de xerry.3d.
 - **Entorno wasm** declarado: Chromium headless con versión pinneada, SIMD on,
   hilos según la decisión `Q-08`, hardware de referencia. El mismo entorno se
   guarda en cada baseline wasm.
@@ -95,12 +95,12 @@ sección; no hay un segundo protocolo.
 `blood bench --compare` compara el checksum `ck` del compilador literalmente,
 pero `ck` escala con `ips` (iteraciones por muestra, autocalibradas en cada
 ejecución): dos corridas tranquilas del mismo build producen `ips` distintos y
-fallan con `CHECKSUM_MISMATCH`, no por una regresión. El protocolo de blood.3d
+fallan con `CHECKSUM_MISMATCH`, no por una regresión. El protocolo de xerry.3d
 normaliza antes de comparar:
 
 1. **Normalización** (`tools/bench-baseline.py normalize`, cableada en
    `tools/ci.sh native`): convierte `blood bench --format=json` o el NDJSON de
-   `--save` en un `Baseline` con `version`, `hardware`, `blood`, `blood3d`,
+   `--save` en un `Baseline` con `version`, `hardware`, `blood`, `xerry3d`,
    `head`, `target`, `protocol: "normalized-v1"` y `entries`. Cada entrada
    guarda `min_ns`, `p50_ns`, `p95_ns` y `p99_ns` **en ns por iteración**
    (`f64`, para conservar precisión por debajo de 10 ns), más
@@ -109,8 +109,8 @@ normaliza antes de comparar:
    `buffer_copies` como procedencia. `rss_bytes = 0`: el pico RSS del proceso
    varía >10 % entre corridas, así que la memoria se gatea por
    `B-ALLOC-*` y no por RSS de bench.
-2. **Comparación** (`blood run blood3d.bench.main -- --compare <base.json> <cand.json>`):
-   `hardware`, `blood` y `blood3d` se comparan primero y cortan con una única
+2. **Comparación** (`blood run xerry3d.bench.main -- --compare <base.json> <cand.json>`):
+   `hardware`, `blood` y `xerry3d` se comparan primero y cortan con una única
    `Regression.Hardware`; `head` y `ck` son procedencia y **nunca** gatean.
    Para cada entrada del base, en orden: `MissingMetric` → `Noisy` (spread
    `(p95 - p50) / p50` > 250 ‰ en cualquiera de los dos) → `Time`
@@ -127,8 +127,8 @@ normaliza antes de comparar:
 ```sh
 blood bench --samples 20 --json > /tmp/opencode/new.json
 python3 tools/bench-baseline.py /tmp/opencode/new.json -o /tmp/opencode/new.b.json
-blood run blood3d.bench.main -- --compare bench/baselines/m0.json /tmp/opencode/new.b.json
-blood run blood3d.bench.main -- --compare bench/baselines/base.json bench/baselines/regressed.json
+blood run xerry3d.bench.main -- --compare bench/baselines/m0.json /tmp/opencode/new.b.json
+blood run xerry3d.bench.main -- --compare bench/baselines/base.json bench/baselines/regressed.json
 ```
 
 `tools/check-budgets.sh` complementa la comparación con techos por benchmark y
@@ -155,7 +155,7 @@ y `canonical_640` 14,60 → 14,46 ms (dentro del ruido). Los 45 techos y estados
 ## Decisiones estructurales del Lote 3 (raster y formas de fan)
 
 - **Tiles 32×32 y early-Z jerárquico: no aplicados en esta iteración.** El
-  binning determinista por bandas (`render_bands`, `pkg/blood3d/render/cpu/band.blood`)
+  binning determinista por bandas (`render_bands`, `pkg/xerry3d/render/cpu/band.blood`)
   ya elimina el trabajo redundante de transformar/clipar cada draw en cada banda
   (T1→T4 2,08×, salida byte a byte idéntica a `render_list`) y los tiles
   exigen rehacer `row_origin`/top-left con riesgo de bits. El early-Z
@@ -177,20 +177,20 @@ y `canonical_640` 14,60 → 14,46 ms (dentro del ruido). Los 45 techos y estados
 
 ## Servicio WebGPU ejecutable desde wasm (Lote 3 diferido)
 
-`pkg/blood3d/host.web.wgpu` expone `extern service Wgpu` (18 imports) con host
+`pkg/xerry3d/host.web.wgpu` expone `extern service Wgpu` (18 imports) con host
 real en `bench/browser/wgpu-host.js` sobre `WebGpuSubmission`/tape de
-`blood3d.render.gpu`; `examples/web-wgpu` lo ejecuta desde wasm32 en
+`xerry3d.render.gpu`; `examples/web-wgpu` lo ejecuta desde wasm32 en
 `bench/browser/webgpu-wasm.html`. En RTX 4060 Laptop (Lovelace), 640×360 y
 30 frames: `lit_pixels = 74 448`, `gpu_p50 = 0,004 ms` con
 `timestamp-query` (`timer_source = 1`), `gpu_error = null`, wasm de 16 671 B;
 2 repeticiones idénticas en píxeles y tiempo GPU. Sin adaptador la página
 publica `adapter: null` y no inventa cifras. El detalle está en
-`bench/calibration.md` y la ABI en `pkg/blood3d/host.web.wgpu/AGENTS.md`.
+`bench/calibration.md` y la ABI en `pkg/xerry3d/host.web.wgpu/AGENTS.md`.
 
 ## MCP determinista de vídeo (validación de extremo a extremo)
 
-`tools/mcp/blood3d_mcp.py` (protocolo MCP `2025-03-26` sobre stdio, 7
-herramientas y 4 recursos) gobierna `pkg/blood3d/video` y `ffmpeg` bitexact.
+`tools/mcp/xerry3d_mcp.py` (protocolo MCP `2025-03-26` sobre stdio, 7
+herramientas y 4 recursos) gobierna `pkg/xerry3d/video` y `ffmpeg` bitexact.
 Sobre `tools/mcp/sample-film` (320×180, 24 fps, 1,0 s, 24 frames, semilla
 `45523`), la sesión real mostró:
 
@@ -205,7 +205,7 @@ verify_artifact -> ok=true, checked_frames=[0,12,23], mismatches=[]
 `preview_frame` coincide con el `--stats` del binario compilado
 (`pixel_blake3` del RGBA8) y con el manifiesto del vídeo final; dos
 codificaciones idénticas producen el mismo `video_sha256`. Los 10 tests
-`tools/mcp/test_blood3d_mcp.py` cubren protocolo, política, caché, formatos,
+`tools/mcp/test_xerry3d_mcp.py` cubren protocolo, política, caché, formatos,
 límite/timeout y re-renderizado/verificación, y se ejecutan en `tools/ci.sh native`.
 
 ## Resultados del motor realista (Tren 2)
@@ -230,7 +230,7 @@ completa y los comandos exactos están en `bench/calibration.md`.
 | Importación glTF L5 (grid / skin) | `B-ASSET-GLTF` 0,369 ms | 0,016 ms (grid 200 tri) / 0,012 ms (skinned) en fixtures del corpus | `B-ASSET-GLTF` ≤ 300 ms |
 | Goldens y hashes BLAKE3 | 2 goldens PNG M3 | 6 hashes congelados de L2/L6/L7/L10/L11 verificados en `perceptual_tests` y `check-budgets.sh` | `tools/check-budgets.sh` |
 
-La suite `pkg/blood3d/testing/perceptual_tests.blood` aporta `psnr`, `ssim`
+La suite `pkg/xerry3d/testing/perceptual_tests.blood` aporta `psnr`, `ssim`
 (ventana 8×8 determinista), `delta_e_cie76` (sRGB→XYZ D65→Lab) y
 `perceptual_compare` con los umbrales del plan (ΔE < 2, SSIM > 0,97 en la
 carta de materiales). `tools/ci.sh native` la ejecuta junto con la validación

@@ -1,7 +1,7 @@
 # AGENTS · pt-showcase
 
 Póster hero path-traced del escaparate (`films/showcase`) sin GPU, con
-`blood3d.render.pt` y los assets PBR reales del corto.
+`xerry3d.render.pt` y los assets PBR reales del corto.
 
 ## Uso
 
@@ -52,7 +52,7 @@ blood run pt_showcase.main -- /home/jp/opencode-pt/iter.png 360 640 4 8
 
 ## Color del póster y del corto `showcase-pt`
 
-`blood3d.render.pt.pt_rgba8_from_hdr` aplica **una sola OETF sRGB** sobre el
+`xerry3d.render.pt.pt_rgba8_from_hdr` aplica **una sola OETF sRGB** sobre el
 HDR lineal (exposición `1.70`, balance `[1.02, 1.0, 0.97]`, ACES/AgX/linear y
 dither Bayer4), igual que `video.pipeline_v2`. Tanto el póster como
 `films/showcase-pt` usan directamente esos bytes display (sin curva de

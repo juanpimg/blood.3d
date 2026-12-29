@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Perceptual comparison of the 12-material PBR chart: blood.3d vs three.js r188.
+"""Perceptual comparison of the 12-material PBR chart: xerry.3d vs three.js r188.
 
 Stdlib + Pillow only (no numpy). Two modes:
 
@@ -12,7 +12,7 @@ Stdlib + Pillow only (no numpy). Two modes:
   python3 bench/compare-material-chart.py
       Recomputes the report from the existing PNGs.
 
-Metrics mirror pkg/blood3d/testing/perceptual_tests.blood: PSNR on RGB, SSIM on
+Metrics mirror pkg/xerry3d/testing/perceptual_tests.blood: PSNR on RGB, SSIM on
 non-overlapping 8x8 windows (Rec.601 luma, C1=650.25, C2=5852.25) and CIE76
 DeltaE (sRGB -> XYZ D65 -> Lab). The evaluation mask is the analytic inscribed
 silhouette of the 12 projected spheres, identical for both images and independent
@@ -399,7 +399,7 @@ def compare(three_path, blood_path):
         "limits": LIMITS,
         "mask": ("analytic inscribed sphere discs (0.90*r_in - 2 px); "
                  "8x8 SSIM windows fully inside the mask"),
-        "notes": ("blood.3d WebGL2 L8a GLSL_PBR_VS/FS with r188-equivalent GGX Smith-correlated "
+        "notes": ("xerry.3d WebGL2 L8a GLSL_PBR_VS/FS with r188-equivalent GGX Smith-correlated "
                   "visibility, multiscatter compensation, exact 16x16 RG16F DFG LUT, GPU PMREM "
                   "convolution, clearcoat/sheen/transmission/anisotropy/emissive HDR layers and "
                   "exact ACESFilmicToneMapping + sRGB; RGBA16F used only offscreen for the "

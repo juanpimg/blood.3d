@@ -1,10 +1,10 @@
-# AGENTS · blood.3d
+# AGENTS · xerry.3d
 
 Contexto raíz para sesiones de IA (y humanos) que trabajan en este repo. Cada
 paquete tiene su propio `AGENTS.md` con API, invariantes y cómo probar; este
 fichero es el mapa y las reglas que valen en todo el workspace.
 
-## Qué es blood.3d
+## Qué es xerry.3d
 
 Biblioteca de gráficos 3D en tiempo real escrita en **Blood** 0.0.23, con
 paridad funcional con three.js r188. Corre como wasm en el navegador
@@ -20,7 +20,7 @@ y comparativa por píxeles igualados frente a three.js r188
 
 El **estado vigente** (cifras, Ola 15, C9 v9 y deudas abiertas, separado de las
 actas históricas) está en `docs/state.md`; el roadmap completo (29 hitos) está
-en `docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`.
+en `docs/superpowers/plans/2026-12-23-xerry-3d-roadmap.md`.
 
 ## Mapa del repositorio
 
@@ -30,7 +30,7 @@ README.md            portada, inicio rápido y estado
 docs/                roadmap, arquitectura, determinismo, rendimiento, layouts,
                      paridad, errores B3D, migration-threejs, llms.txt y llms-full/
 tools/               puertas deterministas de CI, generadores, arnés de medición y MCP de vídeo (`tools/mcp`)
-pkg/blood3d/         52 paquetes de la biblioteca (núcleo, render, assets, hosts)
+pkg/xerry3d/         52 paquetes de la biblioteca (núcleo, render, assets, hosts)
 pkg/bindings/        FFI opcional: basisu, draco
 examples/            17 apps nativas y wasm (índice en examples/INDEX.md)
 bench/               presupuestos B-*, baselines, calibración y comparativa web
@@ -74,22 +74,22 @@ Todos se ejecutan desde la raíz del workspace salvo que se indique.
 blood check            # typecheck y ownership de todo el workspace
 blood test             # tests de todos los miembros
 blood lint             # avisos de estilo; 0 findings en código propio
-blood test pkg/blood3d/core -k arena     # un paquete o un filtro de test
+blood test pkg/xerry3d/core -k arena     # un paquete o un filtro de test
 ```
 
 CLI de agente (resuelve la raíz desde el cwd; detalles en
 `examples/native-cli/AGENTS.md`):
 
 ```sh
-tools/blood3d help                       # comandos disponibles
-tools/blood3d catalog "shadow" --json --limit 3   # docs/catalog.tsv (3358 entradas)
-tools/blood3d params films/showcase --json --set ssaa=1
-tools/blood3d verify films/showcase --json
-tools/blood3d pick examples/native-cli/fixtures/pick_2x2.png 0,0 --json
-tools/blood3d measure a.png b.png --json
-tools/blood3d stills tools/mcp/sample-film --at f0,f1 --dry-run --json
-tools/blood3d proof <video> --json        # hash del vídeo decodificado
-tools/blood3d qa <video> --json           # flash/loop/clipping
+tools/xerry3d help                       # comandos disponibles
+tools/xerry3d catalog "shadow" --json --limit 3   # docs/catalog.tsv (3358 entradas)
+tools/xerry3d params films/showcase --json --set ssaa=1
+tools/xerry3d verify films/showcase --json
+tools/xerry3d pick examples/native-cli/fixtures/pick_2x2.png 0,0 --json
+tools/xerry3d measure a.png b.png --json
+tools/xerry3d stills tools/mcp/sample-film --at f0,f1 --dry-run --json
+tools/xerry3d proof <video> --json        # hash del vídeo decodificado
+tools/xerry3d qa <video> --json           # flash/loop/clipping
 tools/pictures.sh --check                 # diff de los 19 goldens PNG
 ```
 
@@ -124,15 +124,15 @@ nunca se omiten. `--json` imprime una línea JSON por puerta.
 Los símbolos se buscan con el mapa del compilador, no a ojo:
 
 ```sh
-blood map --sig pkg/blood3d/core            # firmas de un path o glob
-blood show --sig blood3d.core.Arena         # una firma concreta (cualificada)
-blood show --docs blood3d.core.Arena        # su doc comment
-blood show --docs blood3d.core.CoreError.describe
+blood map --sig pkg/xerry3d/core            # firmas de un path o glob
+blood show --sig xerry3d.core.Arena         # una firma concreta (cualificada)
+blood show --docs xerry3d.core.Arena        # su doc comment
+blood show --docs xerry3d.core.CoreError.describe
 blood guide std                            # la std real de 0.0.23
 ```
 
 Nunca inventes una API de `std`: compruébala con `blood guide std` o
-`blood map --sig pkg/blood3d/core` antes de usarla.
+`blood map --sig pkg/xerry3d/core` antes de usarla.
 
 ## Convenciones duras
 
@@ -141,9 +141,9 @@ Resumen de los Global Constraints del plan; el detalle está en el roadmap.
 - **Toolchain pinneada:** Blood 0.0.23. No actualices la versión ni el lock sin
   un PR que lo explique.
 - **Frontera núcleo/hosts/bindings:** solo `host/*`, `bindings/*`, `loaders.io`,
-  `blood3d.video` (excepción acotada: E/S de assets declarados, PNG/raw/stats del
+  `xerry3d.video` (excepción acotada: E/S de assets declarados, PNG/raw/stats del
   proyecto; sin reloj real, red ni entorno de negocio) y las apps nombran FFI,
-  `std.sys` o `ui`. `blood3d.core` solo nombra `std`.
+  `std.sys` o `ui`. `xerry3d.core` solo nombra `std`.
   `spikes` y `testing` son test-only: no entran en un bundle de producción.
 - **Unidades canónicas:** bytes brotli (wasm), MiB (nativo y memoria), ms
   (tiempo), cuentas (draw calls, allocs, variantes, pipelines). Una cifra sin
@@ -161,7 +161,7 @@ Resumen de los Global Constraints del plan; el detalle está en el roadmap.
   y `ReadRect` (16 B), `ClearValue` (20 B) y el overhead de `Framebuffer` (64 B).
 - **Sin globales mutables ni singletons ocultos** en el núcleo: servicios
   explícitos (`needs`), dueños visibles y cachés declaradas.
-- **Naming:** paquetes `blood3d.*` en `pkg/blood3d/*`, namespace igual al
+- **Naming:** paquetes `xerry3d.*` en `pkg/xerry3d/*`, namespace igual al
   nombre del paquete; ficheros y funciones `snake_case`; tipos `UpperCamel`;
   tests en `*_tests.blood`; carpetas de apps `kebab-case` (`wasm-smoke`).
   Código y nombres en inglés; prosa y documentos en español.
@@ -186,7 +186,7 @@ tools/ai-gates.sh no-gpu
 ```
 
 Esa suborden ejecuta, en este orden: los goldens PNG software en `--dev`,
-`--release` y `--release --guard` (`blood test pkg/blood3d/testing -k golden`),
+`--release` y `--release --guard` (`blood test pkg/xerry3d/testing -k golden`),
 `tools/check-docs.sh` (registro B3D, doc comments, frescura de las docs
 generadas, presupuestos de contexto y comandos citados), la suite completa
 (`blood test`) y `tools/no-mutable-globals.sh`. El carril wasm es de
@@ -222,8 +222,8 @@ Ambas devuelven 0 cuando todo se cumple o el número del primer check que falla.
 | evaluar la IA | `docs/ai-eval.md` |
 | paridad con three.js | `docs/parity-inventory.md`, `docs/parity-decisions.md` |
 | qué NO tendrá la 1.0 | `docs/parity-gaps.md` |
-| trabajar con soltura | `skills/blood3d/SKILL.md` |
-| el plan | `docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md` |
+| trabajar con soltura | `skills/xerry3d/SKILL.md` |
+| el plan | `docs/superpowers/plans/2026-12-23-xerry-3d-roadmap.md` |
 | un paquete concreto | su `AGENTS.md` |
 
 `docs/llms.txt`, `docs/llms-full.txt` y `docs/llms-full/*.md` son generados:

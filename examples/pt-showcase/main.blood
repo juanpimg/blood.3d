@@ -26,9 +26,9 @@ pub fn main() -> u8 {
             try { std.num.parse_f64(args[7u64])? } catch { _ => 1.70f64 }
         } else { 1.70f64 }
         let tm_name = if args.len() > 8u64 { args[8u64] } else { "aces" }
-        let tonemap = if tm_name == "aces" { blood3d.render.Tonemap.Aces }
-                      else if tm_name == "linear" { blood3d.render.Tonemap.Linear }
-                      else { blood3d.render.Tonemap.Agx }
+        let tonemap = if tm_name == "aces" { xerry3d.render.Tonemap.Aces }
+                      else if tm_name == "linear" { xerry3d.render.Tonemap.Linear }
+                      else { xerry3d.render.Tonemap.Agx }
         let t_start = std.perf.now_ns()
         let env_mode = if args.len() > 11u64 { args[11u64] } else { "stoch" }
         let stochastic_env = env_mode != "analytic"
@@ -38,11 +38,11 @@ pub fn main() -> u8 {
             .Ok(v) => v
             .Err(code) => return code
         }
-        let pbr = blood3d.loaders.textures.ProceduralPbrSet.new()
-        blood3d.loaders.textures.generate_pbr_set(
-            blood3d.loaders.textures.ProceduralKind.Marble, 256u32, seed, mut pbr)
+        let pbr = xerry3d.loaders.textures.ProceduralPbrSet.new()
+        xerry3d.loaders.textures.generate_pbr_set(
+            xerry3d.loaders.textures.ProceduralKind.Marble, 256u32, seed, mut pbr)
         let (bindings, ext) = helmet_setup(mut imp_helmet, -0.95f32)
-        let scene = blood3d.render.pt.pt_scene_from_importer_with_textures(
+        let scene = xerry3d.render.pt.pt_scene_from_importer_with_textures(
             imp_helmet.scene, imp_helmet.geometries, imp_helmet.materials,
             imp_helmet.textures, bindings.view_of(), ext.view_of())
         let filter_maps = if args.len() > 9u64 { args[9u64] != "none" } else { true }
@@ -51,7 +51,7 @@ pub fn main() -> u8 {
                               pbr.base_color.view_of(), 0.35f32,
                               [0.62f32, 0.0f32, 1.40f32], 0.0098f32, 0.95f32,
                               filter_maps, stochastic_env)
-        blood3d.render.pt.pt_build_bvh(mut scene)
+        xerry3d.render.pt.pt_build_bvh(mut scene)
         let tex_slots = bound_map_slots(scene)
         print("scene: tris=${scene.triangles.len()} mats=${scene.materials.len()} area_lights=${scene.area_lights.len()} bound_maps=${tex_slots} filter_maps=${scene.filter_maps} mip_bytes=${scene.mip_bytes.len()}")
 

@@ -1,0 +1,78 @@
+namespace xerry3d.loaders.formats
+
+fn push_u16_be(mut out: Vec<u8>, v: u16) {
+    out.push(((v >> 8u16) & 0xFFu16).to_u8())
+    out.push((v & 0xFFu16).to_u8())
+}
+
+fn push_u32_be(mut out: Vec<u8>, v: u32) {
+    out.push(((v >> 24u32) & 0xFFu32).to_u8())
+    out.push(((v >> 16u32) & 0xFFu32).to_u8())
+    out.push(((v >> 8u32) & 0xFFu32).to_u8())
+    out.push((v & 0xFFu32).to_u8())
+}
+
+fn push_f32_be(mut out: Vec<u8>, v: f32) { push_u32_be(mut out, v.to_bits()) }
+
+fn push_tag(mut out: Vec<u8>, tag: str) {
+    out.push(tag.byte(0u64)); out.push(tag.byte(1u64))
+    out.push(tag.byte(2u64)); out.push(tag.byte(3u64))
+}
+
+fn build_lwo2() -> Vec<u8> {
+    // Body = "LWO2" + chunks.
+    let body: Vec<u8> = Vec.new()
+    push_tag(mut body, "LWO2")
+    // PNTS: 4 points
+    push_tag(mut body, "PNTS")
+    push_u32_be(mut body, 48u32)
+    push_f32_be(mut body, 0.0f32); push_f32_be(mut body, 0.0f32); push_f32_be(mut body, 0.0f32)
+    push_f32_be(mut body, 1.0f32); push_f32_be(mut body, 0.0f32); push_f32_be(mut body, 0.0f32)
+    push_f32_be(mut body, 1.0f32); push_f32_be(mut body, 1.0f32); push_f32_be(mut body, 0.0f32)
+    push_f32_be(mut body, 0.0f32); push_f32_be(mut body, 1.0f32); push_f32_be(mut body, 0.0f32)
+    // POLS: type 3, one quad (0,1,2,3) -> 2 tris. data = 2 + 2 + 8 = 12 bytes
+    push_tag(mut body, "POLS")
+    push_u32_be(mut body, 12u32)
+    push_u16_be(mut body, 3u16)
+    push_u16_be(mut body, 4u16)
+    push_u16_be(mut body, 0u16); push_u16_be(mut body, 1u16)
+    push_u16_be(mut body, 2u16); push_u16_be(mut body, 3u16)
+    // TAGS chunk (skipped): size 6 (even)
+    push_tag(mut body, "TAGS")
+    push_u32_be(mut body, 6u32)
+    body.push(65u8); body.push(0u8); body.push(66u8); body.push(0u8); body.push(67u8); body.push(0u8)
+
+    let out: Vec<u8> = Vec.new()
+    push_tag(mut out, "FORM")
+    push_u32_be(mut out, body.len().to_u32())
+    out.push_bytes(body.view_of())
+    out
+}
+
+test "m21: LWO2 parses points and fan-triangulates polygons" {
+    let bytes = build_lwo2()
+    let mesh = parse_lwo(bytes.view_of())?
+    assert mesh.vertex_count() == 4u64
+    assert mesh.triangle_count() == 2u64
+    assert std.f32.abs(mesh.positions[3u64] - 1.0f32) < 0.0001f32
+    assert mesh.indices[0u64] == 0u32
+    assert mesh.indices[1u64] == 1u32
+    assert mesh.indices[2u64] == 2u32
+}
+
+test "m21: LWO rejects bad header, LWOB, truncated and out-of-range indices" {
+    let bad: Vec<u8> = Vec.new()
+    bad.push(65u8); bad.push(66u8); bad.push(67u8); bad.push(68u8)
+    let r1 = try { parse_lwo(bad.view_of())?; false } catch { _ => true }
+    assert r1
+
+    let lwob: Vec<u8> = Vec.new()
+    push_tag(mut lwob, "FORM"); push_u32_be(mut lwob, 4u32); push_tag(mut lwob, "LWOB")
+    let r2 = try { parse_lwo(lwob.view_of())?; false } catch { _ => true }
+    assert r2
+
+    let trunc: Vec<u8> = Vec.new()
+    trunc.push(70u8); trunc.push(79u8); trunc.push(82u8); trunc.push(77u8)
+    let r3 = try { parse_lwo(trunc.view_of())?; false } catch { _ => true }
+    assert r3
+}

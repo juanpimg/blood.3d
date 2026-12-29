@@ -1,0 +1,130 @@
+namespace xerry3d.render.exact
+
+/// Error variants of the B3DX binary snapshot format (B3D-0077..0079).
+@derive(Copy, Eq, Show)
+pub enum ExactError {
+    /// Magic `B3DX` is absent (B3D-0077).
+    BadMagic
+    /// Unsupported B3DX version (B3D-0078).
+    BadVersion
+    /// Truncated or malformed payload (B3D-0079).
+    Truncated
+}
+
+/// Stable B3D diagnostic code of an `ExactError`.
+pub fn ExactError.describe(e: ExactError) -> str {
+    match e {
+        .BadMagic => "B3D-0077"
+        .BadVersion => "B3D-0078"
+        .Truncated => "B3D-0079"
+    }
+}
+
+/// Little-endian cursor over a B3DX byte slice.
+@derive(Copy)
+priv struct Reader {
+    priv bytes: [u8]
+    priv pos: u64
+}
+
+priv fn put_u8(mut out: Vec<u8>, v: u8) { out.push(v) }
+
+priv fn put_u16(mut out: Vec<u8>, v: u16) {
+    out.push((v & 0x00FFu16).to_u8())
+    out.push((v >> 8u16).to_u8())
+}
+
+priv fn put_u32(mut out: Vec<u8>, v: u32) {
+    out.push((v & 0x000000FFu32).to_u8())
+    out.push(((v >> 8u32) & 0xFFu32).to_u8())
+    out.push(((v >> 16u32) & 0xFFu32).to_u8())
+    out.push(((v >> 24u32) & 0xFFu32).to_u8())
+}
+
+priv fn put_u64(mut out: Vec<u8>, v: u64) {
+    put_u32(mut out, (v & 0xFFFF_FFFFu64).to_u32())
+    put_u32(mut out, (v >> 32u64).to_u32())
+}
+
+priv fn put_i32(mut out: Vec<u8>, v: i32) { put_u32(mut out, v.to_u32()) }
+
+priv fn put_f32(mut out: Vec<u8>, v: f32) { put_u32(mut out, std.f32.to_bits(v)) }
+
+priv fn reader_new(bytes: [u8]) -> Reader { Reader { bytes, pos: 0u64 } }
+
+priv fn read_u8(mut r: Reader) -> u8 fails { ExactError } {
+    if r.pos >= r.bytes.len() { fail .Truncated }
+    let v = r.bytes[r.pos]
+    r.pos += 1u64
+    v
+}
+
+priv fn read_u16(mut r: Reader) -> u16 fails { ExactError } {
+    let a = read_u8(mut r)?
+    let b = read_u8(mut r)?
+    a.to_u16() | (b.to_u16() << 8u16)
+}
+
+priv fn read_u32(mut r: Reader) -> u32 fails { ExactError } {
+    let a = read_u8(mut r)?
+    let b = read_u8(mut r)?
+    let c = read_u8(mut r)?
+    let d = read_u8(mut r)?
+    a.to_u32() | (b.to_u32() << 8u32) | (c.to_u32() << 16u32) | (d.to_u32() << 24u32)
+}
+
+priv fn read_u64(mut r: Reader) -> u64 fails { ExactError } {
+    let lo = read_u32(mut r)?
+    let hi = read_u32(mut r)?
+    lo.to_u64() | (hi.to_u64() << 32u64)
+}
+
+priv fn read_i32(mut r: Reader) -> i32 fails { ExactError } {
+    read_u32(mut r)?.to_i32()
+}
+
+priv fn read_f32(mut r: Reader) -> f32 fails { ExactError } {
+    std.f32.from_bits(read_u32(mut r)?)
+}
+
+priv fn read_bytes(mut r: Reader, n: u64) -> Vec<u8> fails { ExactError } {
+    if r.pos + n > r.bytes.len() { fail .Truncated }
+    let out = Vec.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        out.push(r.bytes[r.pos + i])
+        i += 1u64
+    }
+    r.pos += n
+    out
+}
+
+priv fn check_header(mut r: Reader) -> bool fails { ExactError } {
+    let m0 = read_u8(mut r)?
+    let m1 = read_u8(mut r)?
+    let m2 = read_u8(mut r)?
+    let m3 = read_u8(mut r)?
+    if m0 != 0x42u8 || m1 != 0x33u8 || m2 != 0x44u8 || m3 != 0x58u8 {
+        fail .BadMagic
+    }
+    if read_u16(mut r)? != 1u16 { fail .BadVersion }
+    true
+}
+
+/// Converts `f32` to Q16.16 with round-half-away-from-zero and saturation.
+pub fn q16_from_f32(v: f32) -> i32 {
+    let x = v.to_f64() * 65536.0f64
+    let r = if x >= 0.0f64 { std.f64.floor(x + 0.5f64) } else { -std.f64.floor(-x + 0.5f64) }
+    if r > 2147483647.0f64 { return 2147483647i32 }
+    if r < -2147483648.0f64 { return -2147483648i32 }
+    r.to_i32()
+}
+
+/// Converts `f64` to Q16.16 with round-half-away-from-zero and saturation.
+pub fn q16_from_f64(v: f64) -> i32 {
+    let x = v * 65536.0f64
+    let r = if x >= 0.0f64 { std.f64.floor(x + 0.5f64) } else { -std.f64.floor(-x + 0.5f64) }
+    if r > 2147483647.0f64 { return 2147483647i32 }
+    if r < -2147483648.0f64 { return -2147483648i32 }
+    r.to_i32()
+}

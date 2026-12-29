@@ -1,5 +1,5 @@
 // Showcase-only GPU shaders matching the deterministic CPU rasterizer and
-// post stack (films/showcase/scene.blood + blood3d.render.cpu.scene_render_v2)
+// post stack (films/showcase/scene.blood + xerry3d.render.cpu.scene_render_v2)
 // bit-for-bit in algorithm. Production shaders in shaders.js stay untouched.
 
 // CPU v2_geometry_pass transforms normals/tangents by inverse(mat3(world)),

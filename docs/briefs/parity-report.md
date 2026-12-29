@@ -1,6 +1,6 @@
 # Informe · enriquecimiento de la paridad con three.js r188
 
-Rama `parity-subjects`, worktree `/home/jp/Escritorio/Proyectos/blood.3d-parity`,
+Rama `parity-subjects`, worktree `/home/jp/Escritorio/Proyectos/xerry.3d-parity`,
 partiendo de `main` en `8e4d755`.
 
 Objetivo: que la puerta de paridad diga algo. Antes pasaba con sujetos
@@ -55,27 +55,27 @@ Dueños resultantes en P2/P3, por paquete:
 
 | Dueño | P2 | P3 |
 |---|---:|---:|
-| `blood3d.scene` | 20 | 1 |
-| `blood3d.geometry` | 15 | 4 |
-| `blood3d.debug` | 11 | 7 |
-| `blood3d.core` | 9 | 0 |
-| `blood3d.render.post` | 8 | 9 |
-| `blood3d.render.gpu` | 3 | 8 |
-| `blood3d.loaders.formats` | 7 | 4 |
-| `blood3d.loaders.textures` | 3 | 6 |
-| `blood3d.host.web.dom` | 4 | 2 |
-| `blood3d.resource` | 4 | 1 |
-| `blood3d.shader` | 3 | 2 |
-| `blood3d.host.web.xr` | 3 | 3 |
-| `blood3d.controls` | 2 | 0 |
-| `blood3d.host.web.audio` | 2 | 0 |
-| `blood3d.animation` | 1 | 2 |
-| `blood3d.render` | 1 | 1 |
-| `blood3d.host` | 1 | 0 |
-| `blood3d.host.web` | 0 | 2 |
-| `blood3d.physics` | 0 | 3 |
+| `xerry3d.scene` | 20 | 1 |
+| `xerry3d.geometry` | 15 | 4 |
+| `xerry3d.debug` | 11 | 7 |
+| `xerry3d.core` | 9 | 0 |
+| `xerry3d.render.post` | 8 | 9 |
+| `xerry3d.render.gpu` | 3 | 8 |
+| `xerry3d.loaders.formats` | 7 | 4 |
+| `xerry3d.loaders.textures` | 3 | 6 |
+| `xerry3d.host.web.dom` | 4 | 2 |
+| `xerry3d.resource` | 4 | 1 |
+| `xerry3d.shader` | 3 | 2 |
+| `xerry3d.host.web.xr` | 3 | 3 |
+| `xerry3d.controls` | 2 | 0 |
+| `xerry3d.host.web.audio` | 2 | 0 |
+| `xerry3d.animation` | 1 | 2 |
+| `xerry3d.render` | 1 | 1 |
+| `xerry3d.host` | 1 | 0 |
+| `xerry3d.host.web` | 0 | 2 |
+| `xerry3d.physics` | 0 | 3 |
 | `bindings.draco` / `bindings.basisu` | 0 | 1 / 1 |
-| `blood3d.loaders.gltf` | 0 | 1 |
+| `xerry3d.loaders.gltf` | 0 | 1 |
 
 ## 3. Antes / después (muestra)
 

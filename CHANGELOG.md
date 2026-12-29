@@ -12,13 +12,13 @@ comparativa por píxeles igualados frente a three.js r188 en GPU real
 ### Cambios de esta versión
 
 ### Núcleo, Escena y Pipeline (M0–M10, M12, M14, C1-01..C1-11)
-- `blood3d.core`: `Handle` (8 B), `StrId` (8 B), `Names`, `Arena`, `CoreError` (`B3D-0001..0014`), `mathdet`, `Clock`, `Timer`, `Box2`, `Cylindrical`, `Spherical`, `Line3`, `SphericalHarmonics3`.
-- `blood3d.scene`: grafo generacional, TRS, cámaras (`Perspective`, `Orthographic`, `ArrayCamera`, `StereoCamera`, `CubeCameraDesc`), `Frustum`, luces (`RectAreaLight`), `Skin`/`Morph`/`Instance`, `LodGroup` + Bayer 4×4, `ParticleSystem` 0-alloc, `Fog`/`FogExp2`, `BatchedMesh`, `ClippingContext`, audio espacial.
-- `blood3d.geometry` & `blood3d.material`: 11 builders + `earcut_polygon`, `shape_geometry`, `extrude_geometry`, `edges_geometry`, `lathe_vertices`, `wireframe_edges`, `Material`, `PhysicalParams`, `LineDashedParams`, `ExternalBufferAttr`.
-- `blood3d.render` / `render.cpu` / `render.gpu` / `render.post` / `shader`: tokens lineales de 8 B, `RenderList`, pipeline CPU completo con sombras (`Basic`, `Pcf3x3`, `PcfSoft5x5`, `VSM`, `CSM` splits), `PassGraph` (`B3D-0051`), `GpuCapabilities`, `EffectComposer`, `unreal_bloom_pass`, `ssao_pass`, `outline_pass`, `color_grade_pass`, `ShaderLib`, `UniformsLib`, `ShaderChunk`, `ComputeDispatch`.
-- `blood3d.pick`, `blood3d.controls`, `blood3d.debug`: BVH SAH, `Orbit`/`FirstPerson`/`Map`/`Trackball`/`Fly`/`PointerLock`/`Drag`/`Arcball`/`TransformControlState`, `Stats`, `InspectorSnapshot` iterativo y helpers wireframe.
+- `xerry3d.core`: `Handle` (8 B), `StrId` (8 B), `Names`, `Arena`, `CoreError` (`B3D-0001..0014`), `mathdet`, `Clock`, `Timer`, `Box2`, `Cylindrical`, `Spherical`, `Line3`, `SphericalHarmonics3`.
+- `xerry3d.scene`: grafo generacional, TRS, cámaras (`Perspective`, `Orthographic`, `ArrayCamera`, `StereoCamera`, `CubeCameraDesc`), `Frustum`, luces (`RectAreaLight`), `Skin`/`Morph`/`Instance`, `LodGroup` + Bayer 4×4, `ParticleSystem` 0-alloc, `Fog`/`FogExp2`, `BatchedMesh`, `ClippingContext`, audio espacial.
+- `xerry3d.geometry` & `xerry3d.material`: 11 builders + `earcut_polygon`, `shape_geometry`, `extrude_geometry`, `edges_geometry`, `lathe_vertices`, `wireframe_edges`, `Material`, `PhysicalParams`, `LineDashedParams`, `ExternalBufferAttr`.
+- `xerry3d.render` / `render.cpu` / `render.gpu` / `render.post` / `shader`: tokens lineales de 8 B, `RenderList`, pipeline CPU completo con sombras (`Basic`, `Pcf3x3`, `PcfSoft5x5`, `VSM`, `CSM` splits), `PassGraph` (`B3D-0051`), `GpuCapabilities`, `EffectComposer`, `unreal_bloom_pass`, `ssao_pass`, `outline_pass`, `color_grade_pass`, `ShaderLib`, `UniformsLib`, `ShaderChunk`, `ComputeDispatch`.
+- `xerry3d.pick`, `xerry3d.controls`, `xerry3d.debug`: BVH SAH, `Orbit`/`FirstPerson`/`Map`/`Trackball`/`Fly`/`PointerLock`/`Drag`/`Arcball`/`TransformControlState`, `Stats`, `InspectorSnapshot` iterativo y helpers wireframe.
 
 ### Assets, Loaders, Exporters y Hosts (M11, M13, M15–M24)
-- `blood3d.assets` & `blood3d.host.native`: `AssetStore` LRU con pins (`B3D-0052..0055`), `ChunkedReader` + `CancelToken`, `TaskScheduler` + `SimClock` (M22), `NativeBackend` + `CaptureMeta`.
-- `blood3d.loaders.gltf` / `formats` / `textures`: glTF/GLB (skins, morphs, anims, multi-prim, sparse, `KHR_mesh_quantization`, `EXT_meshopt_compression` LEB128/zigzag, `EXT_mesh_gpu_instancing`, `KHR_materials_variants`), OBJ/MTL, PLY, STL, SPLAT, SVG, 3MF, HDR, TGA, PPM, KTX2/DDS/EXR cabeceras, `f32↔f16`, exportadores `GLB`, `OBJ`, `USDA`, `PLY`, `STL`, `PPM`, `TGA`, `HDR`, `EXR`.
-- `blood3d.animation`: `PoseMixer`, `Action`, `Crossfade`, `CCDIKSolver`, `SkeletonUtils`, `AnimationObjectGroup`.
+- `xerry3d.assets` & `xerry3d.host.native`: `AssetStore` LRU con pins (`B3D-0052..0055`), `ChunkedReader` + `CancelToken`, `TaskScheduler` + `SimClock` (M22), `NativeBackend` + `CaptureMeta`.
+- `xerry3d.loaders.gltf` / `formats` / `textures`: glTF/GLB (skins, morphs, anims, multi-prim, sparse, `KHR_mesh_quantization`, `EXT_meshopt_compression` LEB128/zigzag, `EXT_mesh_gpu_instancing`, `KHR_materials_variants`), OBJ/MTL, PLY, STL, SPLAT, SVG, 3MF, HDR, TGA, PPM, KTX2/DDS/EXR cabeceras, `f32↔f16`, exportadores `GLB`, `OBJ`, `USDA`, `PLY`, `STL`, `PPM`, `TGA`, `HDR`, `EXR`.
+- `xerry3d.animation`: `PoseMixer`, `Action`, `Crossfade`, `CCDIKSolver`, `SkeletonUtils`, `AnimationObjectGroup`.

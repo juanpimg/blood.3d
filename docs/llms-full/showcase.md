@@ -10,7 +10,7 @@
 | Target | nativo + wasm |
 | Runtime | video, render.cpu, render.post, loaders.gltf |
 | Entry | `showcase.main` |
-| Deps | blood3d.video, blood3d.render, blood3d.render.cpu, blood3d.render.post, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.loaders.gltf, blood3d.loaders.textures, blood3d.animation, math |
+| Deps | xerry3d.video, xerry3d.render, xerry3d.render.cpu, xerry3d.render.post, xerry3d.scene, xerry3d.geometry, xerry3d.material, xerry3d.resource, xerry3d.loaders.gltf, xerry3d.loaders.textures, xerry3d.animation, math |
 | Test deps | — |
 
 Contexto local: [films/showcase/AGENTS.md](../../films/showcase/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).

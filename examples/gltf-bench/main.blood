@@ -4,12 +4,12 @@ namespace gltf_bench
 /// Prints the median nanoseconds over 20 decodes after 2 warmups.
 pub fn main() -> u8 needs { std.sys.Fs } {
     let bytes: std.bytes.Bytes = try {
-        std.sys.Fs.read_regular_bounded("pkg/blood3d/loaders/gltf/corpus/grid.glb", 1000000u64)?
+        std.sys.Fs.read_regular_bounded("pkg/xerry3d/loaders/gltf/corpus/grid.glb", 1000000u64)?
     } catch { _ => return 1u8 }
     let i = 0u32
     while i < 2u32 {
-        let g: Result<blood3d.loaders.gltf.Gltf, blood3d.loaders.gltf.GltfError> =
-            try { .Ok(blood3d.loaders.gltf.decode(bytes.view_of())?) }
+        let g: Result<xerry3d.loaders.gltf.Gltf, xerry3d.loaders.gltf.GltfError> =
+            try { .Ok(xerry3d.loaders.gltf.decode(bytes.view_of())?) }
             catch { e => .Err(e) }
         match g { .Ok(_) => { }, .Err(_) => return 2u8 }
         i += 1u32
@@ -18,8 +18,8 @@ pub fn main() -> u8 needs { std.sys.Fs } {
     let k = 0u32
     while k < 20u32 {
         let t0 = std.perf.now_ns()
-        let g: Result<blood3d.loaders.gltf.Gltf, blood3d.loaders.gltf.GltfError> =
-            try { .Ok(blood3d.loaders.gltf.decode(bytes.view_of())?) }
+        let g: Result<xerry3d.loaders.gltf.Gltf, xerry3d.loaders.gltf.GltfError> =
+            try { .Ok(xerry3d.loaders.gltf.decode(bytes.view_of())?) }
             catch { e => .Err(e) }
         let dt = std.perf.now_ns() - t0
         match g { .Ok(v) => { if v.draws.len() != 300u64 { return 3u8 } }, .Err(_) => return 2u8 }
@@ -53,9 +53,9 @@ pub fn main() -> u8 needs { std.sys.Fs } {
         idx.push(o); idx.push(o + 1u32); idx.push(o + 2u32)
         i += 1u32
     }
-    let soup = blood3d.pick.TriangleSoup.new(move pos, move idx)
-    let tree = blood3d.pick.Bvh.build(soup)
-    dbg(std.mem.size_of<blood3d.pick.BvhNode>())
+    let soup = xerry3d.pick.TriangleSoup.new(move pos, move idx)
+    let tree = xerry3d.pick.Bvh.build(soup)
+    dbg(std.mem.size_of<xerry3d.pick.BvhNode>())
     dbg(tree.nodes.len())
     0u8
 }

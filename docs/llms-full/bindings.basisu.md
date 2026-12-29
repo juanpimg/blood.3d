@@ -10,7 +10,7 @@
 | Target | nativo |
 | Runtime | core |
 | Entry | — |
-| Deps | blood3d.loaders.textures, blood3d.loaders.gltf |
+| Deps | xerry3d.loaders.textures, xerry3d.loaders.gltf |
 | Test deps | — |
 
 Contexto local: [pkg/bindings.basisu/AGENTS.md](../../pkg/bindings.basisu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
@@ -32,14 +32,14 @@ Failure of the external KTX2 / Basis Universal transcoder.
 
 Path of the configured KTX2 transcoder (`ktx`), or `.None` when absent.
 
-`BLOOD3D_BASISU_CODEC` overrides the path; otherwise the executable is
-looked up in `BLOOD3D_CODEC_DIR` (default `/tmp/opencode/codecs`).
+`XERRY3D_BASISU_CODEC` overrides the path; otherwise the executable is
+looked up in `XERRY3D_CODEC_DIR` (default `/tmp/opencode/codecs`).
 
 ### `pub fn is_available() -> bool needs { std.sys.Env, std.sys.Fs }`
 
 True when a usable KTX2 transcoder executable is configured.
 
-### `pub fn transcode_ktx2(bytes: [u8]) -> blood3d.loaders.textures.TranscodedKtx2 needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { BasisuCodecError }`
+### `pub fn transcode_ktx2(bytes: [u8]) -> xerry3d.loaders.textures.TranscodedKtx2 needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { BasisuCodecError }`
 
 Transcodes a KTX2 image with the official Khronos `ktx` CLI.
 

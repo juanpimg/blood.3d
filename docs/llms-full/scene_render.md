@@ -8,9 +8,9 @@
 | Ruta | `examples/scene-render` |
 | Capa | app |
 | Target | nativo |
-| Runtime | blood3d.*, math, image |
+| Runtime | xerry3d.*, math, image |
 | Entry | `scene_render.main` |
-| Deps | blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math, image |
+| Deps | xerry3d.core, xerry3d.scene, xerry3d.geometry, xerry3d.material, xerry3d.resource, xerry3d.render, xerry3d.render.cpu, math, image |
 | Test deps | — |
 
 Contexto local: [examples/scene-render/AGENTS.md](../../examples/scene-render/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).

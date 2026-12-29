@@ -18,7 +18,7 @@
   "samples_spp": 16,
   "environment": "studio",
   "overlays": [
-    {"kind": "text", "text": "BLOOD 3D CHARACTER", "x": 12, "y": 14, "scale": 1.5, "color": [0.85, 0.95, 1.0, 1.0]}
+    {"kind": "text", "text": "XERRY 3D CHARACTER", "x": 12, "y": 14, "scale": 1.5, "color": [0.85, 0.95, 1.0, 1.0]}
   ],
   "animation": "IdleSway",
   "camera_rig": "orbit",

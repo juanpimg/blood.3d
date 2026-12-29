@@ -6,7 +6,7 @@
 
 **Architecture:** Modo exacto opt-in con aritmética entera/fixed-point Q16.16 y LUTs compartidas. El CPU calcula la visibilidad exacta (G-buffer: triangle id, baricéntricas, profundidad) y emite un snapshot binario `B3DX` por frame; CPU y GPU ejecutan el mismo shading/post exacto sobre ese G-buffer (la GPU hace todo el shading/post; WebGL2 y WebGPU usan el mismo shader generado). Tras D2, una tarea opcional (B6) porta el rasterizador por tiles a GPU para eliminar la visibilidad CPU. El look v9, C9 y el render CPU normal no cambian: el modo exacto es opt-in hasta el acta final.
 
-**Tech Stack:** Blood 0.0.23, `pkg/blood3d/render/exact` (nuevo paquete), `render/cpu` (captura de G-buffer), `bench/browser` (WebGL2/WebGPU), MCP `gpu_harness`/`preview_frame`, `tools/check-bit-exact.sh`, `tools/gen-exact-shaders.sh`, `ffmpeg`/`ffprobe`.
+**Tech Stack:** Blood 0.0.23, `pkg/xerry3d/render/exact` (nuevo paquete), `render/cpu` (captura de G-buffer), `bench/browser` (WebGL2/WebGPU), MCP `gpu_harness`/`preview_frame`, `tools/check-bit-exact.sh`, `tools/gen-exact-shaders.sh`, `ffmpeg`/`ffprobe`.
 
 **Spec:** `docs/superpowers/specs/2026-12-26-bit-exact-gpu-cpu.md`
 
@@ -57,11 +57,11 @@
 ### Task 2: B1 — Snapshot exacto de escena y G-buffer de visibilidad CPU
 
 **Files:**
-- Create: `pkg/blood3d/render/exact/package.blood` (`name: "blood3d.render.exact"`, deps `blood3d.core`, `blood3d.render`, `blood3d.render.cpu`, `blood3d.geometry`, `blood3d.material`, `blood3d.scene`, `blood3d.resource`, `math`), `scene.blood`, `visibility.blood`, `AGENTS.md`
-- Modify: `pkg/blood3d/render/cpu/scene_render_v2.blood`/`scene_render_v2_gbuffer.blood`/`scene_render_v2_shading.blood` (campo opt-in `exact_capture: bool` en `RenderV2Input`, default `false`; actualizar todos los llamadores/tests de `RenderV2Input` — `films/showcase/scene.blood`, `examples/pt-showcase/scene_setup.blood`, `bench/benchmarks_showcase.blood`, tests de `render/cpu` — y `docs/layouts.md` solo si `RenderV2Input` está documentado; hook para capturar `tri_id`/bary/depth por píxel sin cambiar el render normal), `pkg/blood3d/render/cpu/AGENTS.md`
-- Modify: `tools/mcp/blood3d_mcp_lib/gpu_harness.py`/`server_projects.py`/`server_rpc.py` (flag `exact: bool` en `preview_frame`/`render_farm`; servir snapshot/visibility por HTTP), tests `tools/mcp/test_blood3d_mcp.py`
+- Create: `pkg/xerry3d/render/exact/package.blood` (`name: "xerry3d.render.exact"`, deps `xerry3d.core`, `xerry3d.render`, `xerry3d.render.cpu`, `xerry3d.geometry`, `xerry3d.material`, `xerry3d.scene`, `xerry3d.resource`, `math`), `scene.blood`, `visibility.blood`, `AGENTS.md`
+- Modify: `pkg/xerry3d/render/cpu/scene_render_v2.blood`/`scene_render_v2_gbuffer.blood`/`scene_render_v2_shading.blood` (campo opt-in `exact_capture: bool` en `RenderV2Input`, default `false`; actualizar todos los llamadores/tests de `RenderV2Input` — `films/showcase/scene.blood`, `examples/pt-showcase/scene_setup.blood`, `bench/benchmarks_showcase.blood`, tests de `render/cpu` — y `docs/layouts.md` solo si `RenderV2Input` está documentado; hook para capturar `tri_id`/bary/depth por píxel sin cambiar el render normal), `pkg/xerry3d/render/cpu/AGENTS.md`
+- Modify: `tools/mcp/xerry3d_mcp_lib/gpu_harness.py`/`server_projects.py`/`server_rpc.py` (flag `exact: bool` en `preview_frame`/`render_farm`; servir snapshot/visibility por HTTP), tests `tools/mcp/test_xerry3d_mcp.py`
 - Modify: `docs/package-meta.tsv`, `tools/gen-packages.sh` (nuevo paquete 50→51), docs generadas al integrar
-- Test: `pkg/blood3d/render/exact/exact_scene_tests.blood`, `pkg/blood3d/render/exact/visibility_tests.blood`
+- Test: `pkg/xerry3d/render/exact/exact_scene_tests.blood`, `pkg/xerry3d/render/exact/visibility_tests.blood`
 
 **Interfaces:**
 - Consumes: `RenderV2Input`/`render_scene_v2` y su G-buffer (`scene_render_v2_gbuffer.blood`), `EnvironmentMapView`, `ShadowMap`, `MaterialExtV2`, `RenderList`, overlays.
@@ -79,11 +79,11 @@
 ### Task 3: B2 — Matemática y LUTs exactas compartidas (Q16.16) + probes
 
 **Files:**
-- Create: `pkg/blood3d/render/exact/math.blood` (operaciones Q16.16: `q_add/q_sub/q_mul/q_div/q_sqrt/q_rsqrt/q_dot/q_cross/q_norm/q_clamp/q_lerp/q_round`, con saturación y redondeo documentados), `tables.blood` (LUTs sRGB decode/encode, AgX, BRDF 16×16, IBL SH9/mips/LUT, Bayer4, hash de grano)
+- Create: `pkg/xerry3d/render/exact/math.blood` (operaciones Q16.16: `q_add/q_sub/q_mul/q_div/q_sqrt/q_rsqrt/q_dot/q_cross/q_norm/q_clamp/q_lerp/q_round`, con saturación y redondeo documentados), `tables.blood` (LUTs sRGB decode/encode, AgX, BRDF 16×16, IBL SH9/mips/LUT, Bayer4, hash de grano)
 - Create: `tools/gen-exact-shaders.sh` (genera `bench/browser/exact-tables.js` + fragmentos GLSL/WGSL desde `tables.blood`/`math.blood`; `--check` para frescura), `tools/tests/gen_exact_shaders_test.sh`
 - Create: `bench/browser/exact-probe.html` + `bench/browser/exact-probe.js` (ejecuta vectores de operaciones/LUTs en WebGL2 y WebGPU y devuelve hashes/bytes), `bench/exact-probe-vectors.json` (vectores generados por CPU)
-- Modify: `tools/check-docs.sh` (frescura de tablas generadas), `pkg/blood3d/render/exact/AGENTS.md`
-- Test: `pkg/blood3d/render/exact/math_tests.blood`, `tools/tests/gen_exact_shaders_test.sh`, `tools/check-exact-probe.sh` (o tool MCP `exact_probe`)
+- Modify: `tools/check-docs.sh` (frescura de tablas generadas), `pkg/xerry3d/render/exact/AGENTS.md`
+- Test: `pkg/xerry3d/render/exact/math_tests.blood`, `tools/tests/gen_exact_shaders_test.sh`, `tools/check-exact-probe.sh` (o tool MCP `exact_probe`)
 
 **Interfaces:**
 - Consumes: `tables.blood` como única fuente de constantes; `std.mem`/BLAKE3 para hashes de vectores.
@@ -100,9 +100,9 @@
 ### Task 4: B3 — Shading y post exactos en CPU desde el G-buffer
 
 **Files:**
-- Create: `pkg/blood3d/render/exact/shade.blood` (`pub fn shade_exact(scene: ExactScene, vis: ExactVisibility, out: [u8])`, `pub fn render_exact_cpu(scene: ExactScene) -> Vec<u8>`), `shade_tests.blood`
-- Modify: `pkg/blood3d/render/exact/package.blood` (deps si hace falta), `AGENTS.md`
-- Test: `pkg/blood3d/render/exact/shade_tests.blood`
+- Create: `pkg/xerry3d/render/exact/shade.blood` (`pub fn shade_exact(scene: ExactScene, vis: ExactVisibility, out: [u8])`, `pub fn render_exact_cpu(scene: ExactScene) -> Vec<u8>`), `shade_tests.blood`
+- Modify: `pkg/xerry3d/render/exact/package.blood` (deps si hace falta), `AGENTS.md`
+- Test: `pkg/xerry3d/render/exact/shade_tests.blood`
 
 **Interfaces:**
 - Consumes: `ExactScene`, `ExactVisibility`, `math.blood`/`tables.blood`, `ExactMaterial`/`ExactLight`/`ExactCamera`, IBL/shadow/overlays bytes.
@@ -117,9 +117,9 @@
 
 **Files:**
 - Create: `bench/browser/exact-shaders.js` (generado por `tools/gen-exact-shaders.sh` desde `math/tables`; GLSL y WGSL con las mismas operaciones enteras/LUTs), `bench/browser/exact-render.js` (carga snapshot+visibilidad, sube buffers/texturas enteras, ejecuta pase full-screen de shading/post en WebGL2 y WebGPU, lee RGBA8)
-- Modify: `bench/browser/showcase-gpu.js` (modo `?exact=1` usa `exact-render.js`; sin `exact` intacto), `tools/mcp/blood3d_mcp_lib/gpu_harness.py` (pasa `exact` al URL), `tools/mcp/blood3d_mcp_lib/server_projects.py`/`server_rpc.py` (flag `exact` en `preview_frame`/`render_farm`), tests MCP
+- Modify: `bench/browser/showcase-gpu.js` (modo `?exact=1` usa `exact-render.js`; sin `exact` intacto), `tools/mcp/xerry3d_mcp_lib/gpu_harness.py` (pasa `exact` al URL), `tools/mcp/xerry3d_mcp_lib/server_projects.py`/`server_rpc.py` (flag `exact` en `preview_frame`/`render_farm`), tests MCP
 - Modify: `tools/gen-exact-shaders.sh` (emite `exact-shaders.js`), `tools/check-docs.sh` (frescura)
-- Test: `tools/check-bit-exact.sh` (5 anclas CPU/GL/WGPU), `tools/mcp/test_blood3d_mcp.py`, `bench/browser/exact-probe` extendido a shading
+- Test: `tools/check-bit-exact.sh` (5 anclas CPU/GL/WGPU), `tools/mcp/test_xerry3d_mcp.py`, `bench/browser/exact-probe` extendido a shading
 
 **Interfaces:**
 - Consumes: `ExactScene`/`ExactVisibility` servidos por MCP (`/exact/...`), `exact-tables.js`, `exact-shaders.js`.
@@ -133,7 +133,7 @@
 ### Task 6: B5 — D2 en 900 frames, gate, rendimiento y acta
 
 **Files:**
-- Modify: `tools/check-bit-exact.sh` (modo `--frames all`/`--video` verifica 900 frames y `video_sha256`), `tools/ai-gates.sh` (gate `exact` documentado), `tools/ci.sh` (si aplica), `AGENTS.md`, `docs/state.md`, `bench/calibration.md`, `bench/perf-log.jsonl`, `README.md`, `skills/blood3d/SKILL.md`, `docs/agent-quickstart.md`, `docs/ai-recipes.md`, docs generadas
+- Modify: `tools/check-bit-exact.sh` (modo `--frames all`/`--video` verifica 900 frames y `video_sha256`), `tools/ai-gates.sh` (gate `exact` documentado), `tools/ci.sh` (si aplica), `AGENTS.md`, `docs/state.md`, `bench/calibration.md`, `bench/perf-log.jsonl`, `README.md`, `skills/xerry3d/SKILL.md`, `docs/agent-quickstart.md`, `docs/ai-recipes.md`, docs generadas
 - Create/Update: `bench/bit-exact-baseline.json` (métricas finales), evidencia en `/home/jp/opencode-exact/`
 - Test: `tools/tests/check_bit_exact_test.sh` (fixture 900/`--video`), gates completas
 
@@ -149,7 +149,7 @@
 ### Task 7: B6 — Rasterización GPU completa (opcional, tras D2)
 
 **Files:**
-- Create: `pkg/blood3d/render/exact/raster.blood` (tile binning CPU determinista: 16×16 tiles, listas de triángulos por tile, edge functions enteras, top-left, z-buffer Q16.16), `bench/browser/exact-raster.js` (WebGPU compute/WebGL2 fragment que ejecuta el rasterizador por tiles con las mismas edge functions), tests `raster_tests.blood`
+- Create: `pkg/xerry3d/render/exact/raster.blood` (tile binning CPU determinista: 16×16 tiles, listas de triángulos por tile, edge functions enteras, top-left, z-buffer Q16.16), `bench/browser/exact-raster.js` (WebGPU compute/WebGL2 fragment que ejecuta el rasterizador por tiles con las mismas edge functions), tests `raster_tests.blood`
 - Modify: `exact-render.js`/`showcase-gpu.js` (modo `exact=1&raster=gpu` usa raster GPU; default M1 sigue con visibilidad CPU), `docs/state.md`/`bench/calibration.md` al integrar
 
 **Interfaces:**

@@ -1,4 +1,4 @@
-# Contribuir a blood.3d
+# Contribuir a xerry.3d
 
 Gracias por contribuir. El proyecto busca paridad funcional con three.js r188,
 determinismo bit-exacto y un camino caliente sin asignaciones. Todo cambio

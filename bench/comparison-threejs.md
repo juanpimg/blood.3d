@@ -1,4 +1,4 @@
-# blood.3d vs three.js — mediciones
+# xerry.3d vs three.js — mediciones
 
 > **Estado del acta:** las secciones «GPU real», «WebGPU no es medible en esta
 > máquina» y «Lo que todavía NO está comparado» son actas históricas de distintas
@@ -14,8 +14,8 @@ estimación: si una fila no tiene comando, no entra.
 
 Misma carta `b3d-mat-v1` (12 esferas, 640×360, cámara/luces/HDRI/fondo/cadena de
 color igualados) en **three.js r188** (`MeshPhysicalMaterial` + PMREM) y
-**blood.3d WebGL2 L8a** (12 draws con los descriptores GLSL de
-`pkg/blood3d/host.web.gl/pbr.blood`), sobre la misma GPU Intel Iris Xe / Mesa:
+**xerry.3d WebGL2 L8a** (12 draws con los descriptores GLSL de
+`pkg/xerry3d/host.web.gl/pbr.blood`), sobre la misma GPU Intel Iris Xe / Mesa:
 
 | PSNR | SSIM 8×8 | ΔE CIE76 medio | ΔE p95 | C9 (`ΔE<2, SSIM>0,97, PSNR≥30 dB`) |
 |---:|---:|---:|---:|---|
@@ -66,10 +66,10 @@ Mismo `grid.glb`, misma cámara (`cam.js`), 640x360, 30 frames:
 
 | Motor | p50 | p95 | Draws | Píxeles | GPU |
 |---|---:|---:|---:|---:|---|
-| **blood.3d** | **0,80 ms** | 1,00 ms | **1** | **58 344** | Iris Xe / Mesa |
+| **xerry.3d** | **0,80 ms** | 1,00 ms | **1** | **58 344** | Iris Xe / Mesa |
 | three.js r188 | 1,50 ms | 1,90 ms | 300 | **58 344** | Iris Xe / Mesa |
 
-**blood.3d es un ~47 % más rápido en GPU real** con cobertura idéntica, y un
+**xerry.3d es un ~47 % más rápido en GPU real** con cobertura idéntica, y un
 ~35 % más rápido en SwiftShader. Reproducible con
 `bench/browser/compare-current.sh` añadiendo las banderas anteriores.
 
@@ -79,15 +79,15 @@ Mismo `grid.glb`, misma cámara (`cam.js`), 640x360, 30 frames:
 La auditoría de `bench/browser/gl-host.js` encontró que `INSTANCED_FS` había
 perdido `sampler2D base_map` / `use_map` al reescribir el host en M7/M11:
 `gl_draw_stashed` llamaba `getUniformLocation(..., 'use_map')` → `null`, así que
-blood.3d dibujaba **albedo plano** mientras three.js sí aplicaba el mapa.
+xerry.3d dibujaba **albedo plano** mientras three.js sí aplicaba el mapa.
 `lit_pixels` solo mide cobertura, no color, por lo que no detectó el fallo.
 
 Corregido el shader (vuelve a muestrear `base_map`) y verificado con capturas
 de ambas páginas en Iris Xe: **85,4 % de píxeles dentro de 24/255**, media RGB
-blood.3d `[21,1, 18,1, 21,8]` frente a three.js `[23,9, 20,0, 22,3]`. No son
+xerry.3d `[21,1, 18,1, 21,8]` frente a three.js `[23,9, 20,0, 22,3]`. No son
 idénticos (Lambert vs PBR + tone mapping de three.js), pero ahora la textura
 realmente se aplica en los dos motores. Tras el arreglo y el caché de
-`getUniformLocation`, blood.3d mide **0,60–0,70 ms** en GPU real.
+`getUniformLocation`, xerry.3d mide **0,60–0,70 ms** en GPU real.
 
 Además se corrigió un desajuste de `layout(location)` entre `VERT_LIT`/
 `VERT_SHADOW` y `gl_bind_instanced` (las columnas de la matriz de instancia
@@ -115,12 +115,12 @@ repo: el arnés descarga los módulos a `/tmp` con `bench/browser/compare-curren
 
 | Pasada | Motor | p50 | p95 | Draws | Píxeles | ns/píxel |
 |---|---|---:|---:|---:|---:|---:|
-| 1 | **blood.3d** | **2,40 ms** | 2,70 ms | **1** | **58 362** | 41,1 |
+| 1 | **xerry.3d** | **2,40 ms** | 2,70 ms | **1** | **58 362** | 41,1 |
 | 1 | three.js r188 | 3,80 ms | 4,40 ms | 300 | **58 362** | 65,1 |
-| 2 | **blood.3d** | **2,50 ms** | 2,80 ms | **1** | **58 362** | 42,8 |
+| 2 | **xerry.3d** | **2,50 ms** | 2,80 ms | **1** | **58 362** | 42,8 |
 | 2 | three.js r188 | 3,60 ms | 4,20 ms | 300 | **58 362** | 61,7 |
 
-**blood.3d es un ~35 % más rápido en las dos pasadas** con cobertura idéntica y
+**xerry.3d es un ~35 % más rápido en las dos pasadas** con cobertura idéntica y
 1 draw frente a 300. Es la primera comparación válida del motor posterior a
 M5/M13; las filas de abajo son históricas y se conservan con sus advertencias.
 
@@ -147,9 +147,9 @@ Y el motor de referencia:
 | Artefacto | brotli |
 |---|---:|
 | `three.module.min.js` r188 | 76 116 B |
-| blood.3d (core + escena + GPU + **decodificadores de imagen**) | 292 181 B |
+| xerry.3d (core + escena + GPU + **decodificadores de imagen**) | 292 181 B |
 
-Es decir: **con el decoder dentro, blood.3d dejaba de ganar en tamaño** (292 KB
+Es decir: **con el decoder dentro, xerry.3d dejaba de ganar en tamaño** (292 KB
 frente a 76 KB).
 
 **Arreglado sacando el decoder del wasm.** El loader entrega ahora
@@ -166,9 +166,9 @@ ellos mismos, que es lo que dice M16 para los formatos por paquete.
 | Artefacto | Crudo | Brotli | Qué incluye |
 |---|---:|---:|---|
 | three.js r188 (`three.module.min.js`, jsDelivr) | 401 053 B | **76 116 B** | Todo el motor, sin rasterizador software |
-| blood.3d `core-probe.wasm` | 117 480 B | **35 536 B** | core + escena + geometría + materiales + recursos + contrato de render + **rasterizador CPU completo** |
+| xerry.3d `core-probe.wasm` | 117 480 B | **35 536 B** | core + escena + geometría + materiales + recursos + contrato de render + **rasterizador CPU completo** |
 
-**Resultado: blood.3d es 2,14× más pequeño en brotli** (35 536 B frente a
+**Resultado: xerry.3d es 2,14× más pequeño en brotli** (35 536 B frente a
 76 116 B) y además incluye un rasterizador software determinista que three.js
 no tiene: three.js sin GPU no dibuja nada.
 
@@ -180,7 +180,7 @@ curl -sL -o /tmp/three.min.js "https://cdn.jsdelivr.net/npm/three@0.188.0/build/
 stat -c%s /tmp/three.min.js                      # 401053
 brotli -q 11 -c /tmp/three.min.js | wc -c        # 76116
 
-# blood.3d
+# xerry.3d
 export PATH="$HOME/.blood/bin:$PATH"
 blood build core_probe.main --release --target wasm32-unknown-unknown -o dist/core-probe.wasm
 stat -c%s dist/core-probe.wasm                   # 117480
@@ -201,11 +201,11 @@ fondo `#0d0f17`. **2 draw calls y 14 triángulos** en ambos.
 | Motor | Cómo renderiza | p50 | p95 | Draw calls |
 |---|---|---:|---:|---:|
 | three.js r188 | WebGL2 sobre **SwiftShader** (software, headless) | **1,30 ms** | 1,80 ms | 2 |
-| blood.3d | Rasterizador **CPU** propio, un hilo | **32,39 ms** | 32,55 ms | 2 |
+| xerry.3d | Rasterizador **CPU** propio, un hilo | **32,39 ms** | 32,55 ms | 2 |
 
 **three.js es ~24× más rápido en esta configuración.** Es el resultado medido y
 no se maquilla: SwiftShader es un rasterizador vectorizado y multihilo muy
-optimizado, y blood.3d todavía no tiene backend GPU. La distancia a cerrar es
+optimizado, y xerry.3d todavía no tiene backend GPU. La distancia a cerrar es
 esta, no la que yo quisiera.
 
 ### Metodología
@@ -225,7 +225,7 @@ google-chrome-stable --headless=new --no-sandbox \
 cat result.json
 ```
 
-blood.3d: `blood bench -k cube_floor`, el `bench_cube_floor_640` de
+xerry.3d: `blood bench -k cube_floor`, el `bench_cube_floor_640` de
 `bench/benchmarks.blood`, que construye esa misma escena y la renderiza con el
 pipeline CPU.
 
@@ -249,9 +249,9 @@ sin el cual el driver difiere los comandos y la cifra es falsa.
 | Motor | API | p50 | p95 | Draw calls | Triángulos |
 |---|---|---:|---:|---:|---:|
 | three.js r188 | WebGL2 | 1,30 ms | 1,90 ms | 2 | 14 |
-| **blood.3d** | WebGL2 desde wasm | **0,20 ms** | 0,40 ms | 2 | 14 |
+| **xerry.3d** | WebGL2 desde wasm | **0,20 ms** | 0,40 ms | 2 | 14 |
 
-**blood.3d es 6,5× más rápido en este frame.** Reproducido en tres ejecuciones
+**xerry.3d es 6,5× más rápido en este frame.** Reproducido en tres ejecuciones
 independientes (p50 0,20 ms en las tres).
 
 ### Qué mide exactamente, y qué no
@@ -259,17 +259,17 @@ independientes (p50 0,20 ms en las tres).
 Mide el **coste por frame de CPU más la sincronización forzada**: emitir los
 comandos, esperar al driver y leer un píxel. Ahí three.js paga su grafo de
 escena en JavaScript (`updateMatrixWorld`, caché de estado de WebGL, diffing de
-uniformes) y blood.3d paga un puñado de llamadas desde wasm con las matrices ya
+uniformes) y xerry.3d paga un puñado de llamadas desde wasm con las matrices ya
 calculadas.
 
-Lo que **no** es: "blood.3d rasteriza más rápido". El rasterizado lo hace
+Lo que **no** es: "xerry.3d rasteriza más rápido". El rasterizado lo hace
 SwiftShader en los dos casos y no se está midiendo por separado.
 
 Salvedades honestas:
 
 1. **La página de three.js anima el cubo** (`rotation.y += 0.01` por frame, una
-   actualización de matriz); la de blood.3d manda matrices precalculadas. Es una
-   asimetría real a favor de blood.3d de una matriz por frame.
+   actualización de matriz); la de xerry.3d manda matrices precalculadas. Es una
+   asimetría real a favor de xerry.3d de una matriz por frame.
 2. El host JS **cachea programas y buffers por contenido**, porque Blood todavía
    no pasa ids de recurso: la gestión por frame vive en JavaScript, que es la
    deuda conocida de M7 (`GpuResources` ya la modela en Blood).
@@ -290,7 +290,7 @@ python3 serve.py &
 google-chrome-stable --headless=new --no-sandbox --enable-unsafe-swiftshader \
   --window-size=640,360 --user-data-dir=/tmp/bb \
   "http://127.0.0.1:8792/blood-bench.html"
-cat result.json          # blood3d
+cat result.json          # xerry3d
 # y la de three.js:
 google-chrome-stable --headless=new --no-sandbox --enable-unsafe-swiftshader \
   --window-size=640,360 --user-data-dir=/tmp/tb \
@@ -310,29 +310,29 @@ Dos pasadas de cada uno, mismo Chrome y mismo driver:
 | Motor | p50 (pasada 1) | p50 (pasada 2) | p95 | Draw calls |
 |---|---:|---:|---:|---:|
 | three.js r188 | **8,40 ms** | **8,00 ms** | 9,10 ms | 750 |
-| blood.3d | 8,60 ms | 9,60 ms | 11,70 ms | 745 |
+| xerry.3d | 8,60 ms | 9,60 ms | 11,70 ms | 745 |
 
 **three.js es un ~11 % más rápido a esta escala** (mediana 8,20 frente a 9,10
 ms). No es paridad: es una derrota estrecha. Con 745 draws el coste lo domina el
 rasterizado de SwiftShader y three.js sale algo mejor porque su estado de
 pipeline está más pulido.
 
-El detalle que explica las cifras: **`blood.3d` emite 745 draws y three.js 750**
-—cada motor culla lo suyo y coinciden en 5 objetos de 900—, y `blood.3d` manda
+El detalle que explica las cifras: **`xerry.3d` emite 745 draws y three.js 750**
+—cada motor culla lo suyo y coinciden en 5 objetos de 900—, y `xerry.3d` manda
 10 800 triángulos frente a 9 000 porque three.js comparte el `BoxGeometry` y su
 `info.render.triangles` cuenta instancias de otra forma. Es una diferencia de
 contabilidad, no de trabajo.
 
 ### Lo que esto corrige de la medición anterior
 
-Con **2 draws** blood.3d ganaba 6,5× (0,20 vs 1,30 ms). Con **745 draws** pierde
+Con **2 draws** xerry.3d ganaba 6,5× (0,20 vs 1,30 ms). Con **745 draws** pierde
 un 11 %. La lectura honesta: aquella victoria medía el coste de *sumisión* de
 comandos por frame —donde three.js paga su grafo de escena en JavaScript y
-blood.3d no— y **no** un rasterizado más rápido. Cuando el frame tiene trabajo
+xerry.3d no— y **no** un rasterizado más rápido. Cuando el frame tiene trabajo
 real de GPU, esa ventaja de sumisión deja de importar y three.js vuelve a
 delante.
 
-Conclusión del estado actual: **blood.3d gana en tamaño y en coste de sumisión
+Conclusión del estado actual: **xerry.3d gana en tamaño y en coste de sumisión
 con pocos draws; pierde en throughput con muchos draws.** Ganar de verdad exige
 reducir el coste por draw (instancing, batching y un estado de pipeline más
 barato), que es trabajo de M10.
@@ -340,7 +340,7 @@ barato), que es trabajo de M10.
 ## ms/frame con instancing — 900 objetos en un solo draw
 
 La misma rejilla de 900 cubos, pero cada motor dibuja la escena entera con
-**una** llamada instanciada: en blood.3d un `drawElementsInstanced` con la
+**una** llamada instanciada: en xerry.3d un `drawElementsInstanced` con la
 matriz por instancia en cuatro `vec4` con divisor 1; en three.js un
 `InstancedMesh`. Culling de frustum en los dos.
 
@@ -349,23 +349,23 @@ Dos pasadas de cada uno:
 | Motor | p50 (1) | p50 (2) | p95 | Draw calls | Triángulos |
 |---|---:|---:|---:|---:|---:|
 | three.js `InstancedMesh` | 7,10 ms | 7,10 ms | 8,30–8,50 ms | **1** | 10 800 |
-| **blood.3d instanciado** | **6,00 ms** | **5,90 ms** | 7,20–7,70 ms | **1** | 10 800 |
+| **xerry.3d instanciado** | **6,00 ms** | **5,90 ms** | 7,20–7,70 ms | **1** | 10 800 |
 
-**blood.3d es un ~16 % más rápido** con el mismo trabajo: 900 instancias,
+**xerry.3d es un ~16 % más rápido** con el mismo trabajo: 900 instancias,
 10 800 triángulos, 1 draw, y reproducible en las dos pasadas.
 
 ### Lo que el instancing cambia
 
-| Escena (900 objetos) | Draw calls | blood.3d p50 | three.js p50 |
+| Escena (900 objetos) | Draw calls | xerry.3d p50 | three.js p50 |
 |---|---:|---:|---:|
 | Un mesh por objeto | 745 / 750 | 8,60–9,60 ms | 8,00–8,40 ms |
 | Instanciado | 1 / 1 | **6,00 ms** | 7,10 ms |
 
-Pasar de 745 draws a 1 baja a blood.3d de ~9,1 a 6,0 ms: el coste por draw era
+Pasar de 745 draws a 1 baja a xerry.3d de ~9,1 a 6,0 ms: el coste por draw era
 el 34 % del frame. Y una vez que el coste por draw deja de dominar, la ventaja
-de sumisión de blood.3d vuelve a aparecer, ahora con trabajo real de GPU.
+de sumisión de xerry.3d vuelve a aparecer, ahora con trabajo real de GPU.
 
-Esa es la lección medible del proyecto hasta aquí: **blood.3d gana cuando el
+Esa es la lección medible del proyecto hasta aquí: **xerry.3d gana cuando el
 frame tiene pocos draws o cuando instancia; pierde cuando emite cientos de draws
 sueltos.** Instancing no es una optimización opcional, es la diferencia entre
 ganar y perder.
@@ -375,7 +375,7 @@ ganar y perder.
 900 instancias, textura de cuadros procedural de 64x64, **shadow map de
 1024x1024** desde una luz direccional y PCF en la consulta, 640x360.
 
-| Versión de blood.3d | p50 | p95 | three.js | Resultado |
+| Versión de xerry.3d | p50 | p95 | three.js | Resultado |
 |---|---:|---:|---:|---|
 | PCF 3x3 y luz en perspectiva | 26,7 ms | 29,4 ms | 17,1 ms | **pierde 56 %** |
 | **PCF 4 taps y luz ortográfica** | **18,2–18,6 ms** | 20,4–21,2 ms | 17,1–17,4 ms | **pierde ~7 %** |
@@ -416,17 +416,17 @@ desactivado en los dos motores, 640x360.
 | Motor | p50 | p95 | Draw calls | Cómo lo dibuja |
 |---|---:|---:|---:|---|
 | three.js `GLTFLoader` | **0,5–0,6 ms** | 0,9–1,0 ms | 300 | 300 mallas, una por nodo |
-| blood.3d | 3,4 ms | 3,6–3,7 ms | **1** | un `drawElementsInstanced` |
+| xerry.3d | 3,4 ms | 3,6–3,7 ms | **1** | un `drawElementsInstanced` |
 
-**blood.3d pierde por ~6× dibujando 300 objetos con 1 draw frente a los 300
+**xerry.3d pierde por ~6× dibujando 300 objetos con 1 draw frente a los 300
 draws de three.js.** Es el resultado más informativo del proyecto hasta ahora,
 porque contradice la intuición:
 
-- Emitir 300 draws en three.js cuesta **0,5 ms**; emitir **1** en blood.3d cuesta
+- Emitir 300 draws en three.js cuesta **0,5 ms**; emitir **1** en xerry.3d cuesta
   **3,4 ms**. El coste no está en el número de draws.
 - Tres.js gana aquí porque su escena ya está **compilada y cacheada**: los 300
   objetos son instancias de un mismo programa con estado de WebGL ya ordenado.
-- blood.3d paga, en cada frame, reconstruir la escena desde el fichero: el export
+- xerry.3d paga, en cada frame, reconstruir la escena desde el fichero: el export
   vuelve a decodificar el GLB, vuelve a interleaved los vértices y vuelve a
   llenar el stream de instancias. **Ese es el coste, no el dibujo.**
 
@@ -441,15 +441,15 @@ rasterizado con 900 cubos, o menos con 300).
 Mismo `grid.glb`, **misma view-projection** (`bench/browser/cam.js`) y la misma
 cobertura verificada, 640x360, 30 frames:
 
-Con textura en los dos (el corpus lleva un PNG de cuadros embebido, y blood.3d
+Con textura en los dos (el corpus lleva un PNG de cuadros embebido, y xerry.3d
 lo decodifica con el navegador):
 
 | Motor | p50 | p95 | Draws | Píxeles dibujados | ns por píxel |
 |---|---:|---:|---:|---:|---:|
-| **blood.3d** | **2,50 ms** | 2,60 ms | **1** | **58 362** | 42,8 |
+| **xerry.3d** | **2,50 ms** | 2,60 ms | **1** | **58 362** | 42,8 |
 | three.js | 3,50–3,60 ms | 4,30–4,50 ms | 300 | **58 362** | 60,0 |
 
-**Con los mismos píxeles, la misma matriz y la misma textura, blood.3d es un
+**Con los mismos píxeles, la misma matriz y la misma textura, xerry.3d es un
 ~31 % más rápido**
 (2,50 frente a 3,50 ms) y **un 29 % más eficiente por píxel** (42,8 frente a 60,0
 ns). Es la primera fila del documento en la que las dos partes dibujan
@@ -462,7 +462,7 @@ geometría subida una vez y el frame cacheado en el host.
 
 La cobertura distinta no era la cámara ni el culling. Era el **stride**:
 
-- `blood3d.loaders.gltf` emite **8 `f32` por vértice** (posición, normal, UV): 32 B.
+- `xerry3d.loaders.gltf` emite **8 `f32` por vértice** (posición, normal, UV): 32 B.
 - El shader instanciado lee posición y normal con stride **24 B**.
 
 Con stride 24 sobre datos de 32 B, cada vértice de la GPU mezclaba la normal con
@@ -484,21 +484,21 @@ identidad. **Y aun así la cobertura sigue siendo 35 383 contra 58 362 píxeles.
 Conclusión: la discrepancia **no es de cámara**, está en lo que cada motor
 dibuja. Hipótesis a comprobar, en orden:
 
-1. Que blood.3d esté dibujando menos instancias de las 300 (contador real por
+1. Que xerry.3d esté dibujando menos instancias de las 300 (contador real por
    instancia, no solo `draw_calls`).
 2. Que el escalado de la malla se aplique distinto: el cubo del corpus mide 0,8
    y las matrices son solo traslación, pero un fallo de orden de columnas
    dejaría cubos de otro tamaño.
 3. Que el near plane recorte instancias en un motor y no en el otro.
 
-Hasta que la cobertura coincida, esta fila sirve para una cosa: **blood.3d emite
+Hasta que la cobertura coincida, esta fila sirve para una cosa: **xerry.3d emite
 1 draw donde three.js emite 300 y acaba antes en reloj con la misma matriz**.
 No sirve para afirmar qué motor rasteriza más rápido.
 
 ### La fila de three.js no pasaba la puerta de píxeles
 
 Al aplicar a la página de three.js el mismo contador de píxeles que ya usaba la
-de blood.3d, el resultado es **`lit_pixels: 0`**: con `scene.background` igual al
+de xerry.3d, el resultado es **`lit_pixels: 0`**: con `scene.background` igual al
 color de clear y sus 300 draws, **no hay ni un píxel distinto del fondo**. Su
 0,5–0,6 ms era otro frame vacío.
 
@@ -509,7 +509,7 @@ la página dibuja. Consecuencia de lo anterior: **la comparación de glTF de las
 filas previas no era válida**.
 Ni la derrota de ~5× ni la de ~6× están demostradas; las dos partes necesitan
 pasar la puerta de píxeles antes de que sus números cuenten. Lo que sí queda
-medido de blood.3d es real (`lit_pixels: 6220`), pero comparado contra nada.
+medido de xerry.3d es real (`lit_pixels: 6220`), pero comparado contra nada.
 
 Queda anotado como el fallo más grave del documento: una medición sin contador
 de píxeles no es una medición.
@@ -539,12 +539,12 @@ instancing de SwiftShader**, no en el sombreado.
 `model` por nodo cuestan **2,80 ms**, más que los 2,50 ms del draw instanciado.
 En este driver el instancing no es el problema; es ligeramente mejor.
 
-Así que en blood.3d el coste es 2,4 ms de draw sobre 6 220 píxeles, y **no hay
+Así que en xerry.3d el coste es 2,4 ms de draw sobre 6 220 píxeles, y **no hay
 todavía una comparación válida contra three.js** con la que oponerlo.
 
 ### El cacheo: arreglado, y el diagnóstico era incompleto
 
-| Ruta de blood.3d | p50 | p95 | lit_pixels |
+| Ruta de xerry.3d | p50 | p95 | lit_pixels |
 |---|---:|---:|---:|
 | one-shot (decodifica por frame) | 2,8–3,4 ms | 3,6 ms | 6 220 |
 | **load una vez + draw por frame** | **2,50 ms** | 2,90 ms | **6 220** |
@@ -589,20 +589,20 @@ los carga three.js sin cambios.
 
 ## Puente wasm ↔ JavaScript (base del backend GPU)
 
-`pkg/blood3d/host.web` declara el host como `extern service` y el linker deja
+`pkg/xerry3d/host.web` declara el host como `extern service` y el linker deja
 los símbolos sin definir (`--allow-undefined`). El loader vive en
 `bench/browser/blood-loader.js`.
 
 Verificado en Chrome headless el 2026-12-24:
 
 ```json
-{"engine":"blood.3d wasm bridge","boot_status":0,
- "log":["blood3d: bridge up","blood3d: clock ok"],
+{"engine":"xerry.3d wasm bridge","boot_status":0,
+ "log":["xerry3d: bridge up","xerry3d: clock ok"],
  "js_called_blood":42,"bridge_ok":true}
 ```
 
 Ida: `boot_status: 0` significa que Blood llamó a `js_log` y a `js_now_ms` y el
-reloj del navegador volvió. Vuelta: JS llamó a `blood3d_add(20, 22)` y leyó
+reloj del navegador volvió. Vuelta: JS llamó a `xerry3d_add(20, 22)` y leyó
 `42`. Es la base sobre la que se emiten comandos de GPU.
 
 ### WebGPU no es medible en esta máquina
@@ -615,7 +615,7 @@ mismo puente. WebGPU queda para una máquina con GPU real.
 ## Lo que todavía NO está comparado
 
 - **ms/frame con GPU real**: la tabla de arriba mide three.js sobre SwiftShader.
-  Falta el backend WebGPU de blood.3d para una comparación GPU contra GPU.
+  Falta el backend WebGPU de xerry.3d para una comparación GPU contra GPU.
 - **Carga de glTF, animación y post-proceso**: sin implementar (M15–M21, M18,
   M8).
 - **Draw calls reales**: `FrameRecording` ya los cuenta y los switches de
@@ -624,11 +624,11 @@ mismo puente. WebGPU queda para una máquina con GPU real.
 Una comparación de ms/frame antes de tener el backend GPU sería comparar un
 rasterizador CPU con un driver WebGL: no mide lo mismo y no se publica aquí.
 
-## Comparaciones que sí gana blood.3d hoy, con evidencia
+## Comparaciones que sí gana xerry.3d hoy, con evidencia
 
-| Propiedad | blood.3d | three.js | Evidencia |
+| Propiedad | xerry.3d | three.js | Evidencia |
 |---|---|---|---|
-| Determinismo bit-exacto | Hash BLAKE3 del framebuffer, igual en `--dev` y `--release` | No garantizado | `pkg/blood3d/testing/frame_golden_tests.blood` |
-| Asignaciones por frame | 0 (verificado con `@budget`) | GC en el camino caliente | `pkg/blood3d/controls/orbit_tests.blood` · `@budget` wrappers |
+| Determinismo bit-exacto | Hash BLAKE3 del framebuffer, igual en `--dev` y `--release` | No garantizado | `pkg/xerry3d/testing/frame_golden_tests.blood` |
+| Asignaciones por frame | 0 (verificado con `@budget`) | GC en el camino caliente | `pkg/xerry3d/controls/orbit_tests.blood` · `@budget` wrappers |
 | Render sin GPU | Rasterizador CPU completo | Ninguno | `examples/scene-render` |
 | Verificación sin GPU | `tools/ai-gates.sh no-gpu` | Solo con navegador | CI |

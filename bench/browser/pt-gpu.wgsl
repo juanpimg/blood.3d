@@ -1,4 +1,4 @@
-// blood.3d GPU Path Tracer (WebGPU compute) - minimal prototype
+// xerry.3d GPU Path Tracer (WebGPU compute) - minimal prototype
 // Traces primary rays against a unit sphere with Lambertian shading + sky.
 // Deterministic: PCG seeded by (pixel, sample, frame). No wall clock, no system RNG.
 

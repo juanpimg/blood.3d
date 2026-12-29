@@ -1,0 +1,67 @@
+namespace xerry3d.testing
+
+@overflow(wrap)
+fn next_fuzz_u32(s: u32) -> u32 {
+    s * 1664525u32 + 1013904223u32
+}
+
+test "m25: deterministic seeded fuzz over glTF, PLY and HDR headers produces 0 traps" {
+    let seed = 0x13572468u32
+    let iter = 0u32
+    let checked = 0u64
+    while iter < 150u32 {
+        checked += 1u64
+        seed = next_fuzz_u32(seed)
+        let len = (seed % 96u32).to_u64()
+        let buf = Vec.with_capacity<u8>(len)
+        let i = 0u64
+        while i < len {
+            seed = next_fuzz_u32(seed)
+            buf.push(((seed >> 16u32) & 0xFFu32).to_u8())
+            i += 1u64
+        }
+        // Only GltfError is answered here: any trap or other error fails the
+        // test, so this is a no-trap + postcondition check, not a tautology.
+        let res: Result<xerry3d.loaders.gltf.Gltf, xerry3d.loaders.gltf.GltfError> =
+            try { .Ok(xerry3d.loaders.gltf.decode(buf.view_of())?) }
+            catch { e => .Err(e) }
+        match res {
+            .Ok(g) => {
+                // Every decoded primitive has whole vertices, whole triangles
+                // and in-range indices.
+                for p in g.primitives {
+                    let vertices = p.positions.len() / 3u64
+                    assert p.positions.len() % 3u64 == 0u64
+                    assert p.indices.len() % 3u64 == 0u64
+                    assert p.normals.len() == p.positions.len() || p.normals.len() == 0u64
+                    assert p.uvs.len() == vertices * 2u64 || p.uvs.len() == 0u64
+                    for idx in p.indices { assert (idx.to_u64()) < vertices }
+                }
+            }
+            .Err(e) => assert e.b3d_id().starts_with("B3D-"),
+        }
+        iter += 1u32
+    }
+    assert checked == 150u64
+}
+
+test "m25: Scene and Skin handle lifecycle invariants hold across node destruction" {
+    let s = xerry3d.scene.Scene.new(10u32)
+    let root = xerry3d.scene.Scene.root(s)
+    let j0 = xerry3d.scene.Scene.add_group(mut s, root, "j0", xerry3d.scene.NodeDesc {})?
+    let j1 = xerry3d.scene.Scene.add_group(mut s, j0, "j1", xerry3d.scene.NodeDesc {})?
+    let mesh = xerry3d.scene.Scene.add_mesh(mut s, root, "skinned", xerry3d.scene.NodeDesc {})?
+    let joints: Vec<xerry3d.scene.NodeId> = [j0, j1]
+    let ibm: Vec<math.Mat4> = [math.Mat4.IDENTITY, math.Mat4.IDENTITY]
+    let sk_id = xerry3d.scene.Scene.add_skin(mut s, mesh, move joints, move ibm)
+    xerry3d.scene.Scene.update_world(mut s)
+    assert xerry3d.scene.Scene.update_skins(mut s) == 0u64
+
+    // Destroy j0 subtree -> Skin gracefully reports DeadJoint without panic/leak.
+    let _ = xerry3d.scene.Scene.destroy_node(mut s, j0)
+    assert xerry3d.scene.Scene.update_skins(mut s) == 1u64
+    let dead = xerry3d.scene.Scene.skin(s, sk_id)
+    assert dead.is_some()
+    let report = xerry3d.scene.Scene.close(mut s)
+    assert report.remaining.nodes == 0u64 && report.remaining.skins == 0u64
+}

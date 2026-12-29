@@ -1,0 +1,332 @@
+namespace xerry3d.render.exact
+
+test "q16: mul rounds half-away-from-zero and saturates" {
+    assert q16_mul(65536i32, 32768i32) == 32768i32
+    assert q16_mul(65536i32, 65536i32) == 65536i32
+    assert q16_mul(-65536i32, 32768i32) == -32768i32
+    assert q16_mul(3i32, 65536i32) == 3i32
+    assert q16_mul(2147483647i32, 65536i32) == 2147483647i32
+    assert q16_mul(-2147483648i32, 65536i32) == -2147483648i32
+}
+
+test "q16: add/sat and clamp" {
+    assert q16_add_sat(2000000000i32, 2000000000i32) == 2147483647i32
+    assert q16_add_sat(-2000000000i32, -2000000000i32) == -2147483648i32
+    assert q16_clamp(70000i32, 0i32, 65536i32) == 65536i32
+    assert q16_clamp(-1i32, 0i32, 65536i32) == 0i32
+}
+
+test "q16: srgb encode LUT is monotone and endpoints match" {
+    assert srgb_encode_q16_u8(0i32) == 0u8
+    assert srgb_encode_q16_u8(65536i32) == 255u8
+    let mid = srgb_encode_q16_u8(32768i32)
+    assert mid > 0u8
+    assert mid < 255u8
+    // monotone
+    let a = srgb_encode_q16_u8(1000i32)
+    let b = srgb_encode_q16_u8(1001i32)
+    assert b >= a
+}
+
+test "q16: exact RGBA8 encode matches deterministic dithering" {
+    let px = encode_rgba8_q16(65536i32, 32768i32, 0i32, 65536i32, 0i32)
+    assert px[0u64] == 255u8
+    assert px[3u64] == 255u8
+    let d0 = encode_rgba8_q16(65536i32, 65536i32, 65536i32, 65536i32, -2i32)
+    let d1 = encode_rgba8_q16(65536i32, 65536i32, 65536i32, 65536i32, 2i32)
+    assert d0[0u64] == 254u8 || d0[0u64] == 255u8
+    assert d1[0u64] == 255u8
+}
+
+test "q16: shading math (dot, bary, rsqrt, normalize, lambert)" {
+    let x = [65536i32, 0i32, 0i32]
+    let y = [0i32, 65536i32, 0i32]
+    assert q16_dot3(x, x) == 65536i32
+    assert q16_dot3(x, y) == 0i32
+    let b = q16_bary3(32768i32, 32768i32, 0i32, x, y, [0i32, 0i32, 65536i32])
+    assert b[0u64] == 32768i32 && b[1u64] == 32768i32 && b[2u64] == 0i32
+    assert q16_rsqrt(65536i32) == 65536i32
+    assert q16_rsqrt(262144i32) == 32768i32
+    assert q16_rsqrt(0i32) == 0i32
+    let n = q16_normalize3([131072i32, 0i32, 0i32])
+    assert n[0u64] == 65536i32 && n[1u64] == 0i32 && n[2u64] == 0i32
+    assert q16_normalize3([0i32, 0i32, 0i32])[0u64] == 0i32
+    assert q16_lambert(x, x) == 65536i32
+    assert q16_lambert(x, [-65536i32, 0i32, 0i32]) == 0i32
+}
+
+test "q16: PBR terms (div, f0, fresnel, ggx, smith, direct, sh9)" {
+    assert q16_div(65536i32, 65536i32) == 65536i32
+    assert q16_div(32768i32, 65536i32) == 32768i32
+    assert q16_div(1i32, 0i32) == 0i32
+    assert q16_f0(65536i32, 65536i32) == 65536i32
+    assert q16_f0(65536i32, 0i32) == Q16_F0_DIELECTRIC
+    assert q16_fresnel(Q16_F0_DIELECTRIC, 65536i32) == Q16_F0_DIELECTRIC
+    assert q16_fresnel(Q16_F0_DIELECTRIC, 0i32) == 65536i32
+    assert q16_ggx_d(65536i32, 65536i32) == Q16_INV_PI
+    assert q16_smith_g1(65536i32, 65536i32) == 65536i32
+
+    let base = [65536i32, 0i32, 0i32]
+    let n = [0i32, 0i32, 65536i32]
+    let l = [0i32, 0i32, 65536i32]
+    let lc = [65536i32, 65536i32, 65536i32]
+    let lit = q16_pbr_direct(base, n, l, l, lc, 0i32, 65536i32)
+    assert lit[0u64] > lit[1u64]
+    assert lit[1u64] == lit[2u64]
+    assert lit[1u64] > 0i32
+
+    let coeffs: Vec<i32> = Vec.filled(27u64, 0i32)
+    coeffs[0u64] = 65536i32
+    let sh = q16_sh9_eval(n, coeffs.view_of())
+    assert sh[0u64] == 18487i32
+    assert sh[1u64] == 0i32 && sh[2u64] == 0i32
+}
+
+test "q16: post-processing (sqrt, grain, vignette, AgX)" {
+    assert q16_sqrt(65536i32) == 65536i32
+    assert q16_sqrt(262144i32) == 131072i32
+    assert q16_sqrt(0i32) == 0i32
+    assert q16_luma(65536i32, 0i32, 0i32) == 13933i32
+
+    let g0 = q16_film_grain(32768i32, 32768i32, 32768i32, 3u32, 7u32, 42u32, 0i32)
+    assert g0[0u64] == 32768i32 && g0[1u64] == 32768i32 && g0[2u64] == 32768i32
+    let g1 = q16_film_grain(32768i32, 32768i32, 32768i32, 3u32, 7u32, 42u32, 8192i32)
+    let g2 = q16_film_grain(32768i32, 32768i32, 32768i32, 3u32, 7u32, 42u32, 8192i32)
+    assert g1[0u64] == g2[0u64] && g1[1u64] == g2[1u64] && g1[2u64] == g2[2u64]
+
+    let vc = q16_vignette(65536i32, 65536i32, 65536i32, 3u32, 3u32, 8u32, 8u32, 32768i32)
+    assert vc[0u64] == 65536i32
+    let ve = q16_vignette(65536i32, 65536i32, 65536i32, 0u32, 0u32, 8u32, 8u32, 32768i32)
+    assert ve[0u64] < 65536i32 && ve[0u64] > 0i32
+
+    assert q16_pow22(0i32) == 0i32
+    assert q16_pow22(65536i32) == 65536i32
+    let a0 = q16_agx_apply([0i32, 0i32, 0i32])
+    assert a0[0u64] == 0i32 && a0[1u64] == 0i32 && a0[2u64] == 0i32
+    let a1 = q16_agx_apply([65536i32, 65536i32, 65536i32])
+    assert a1[0u64] > 0i32 && a1[0u64] < 65536i32
+    let a2 = q16_agx_apply([65536i32, 65536i32, 65536i32])
+    assert a1[0u64] == a2[0u64]
+}
+
+test "q16: texture sampling (from_u8, wrap, lerp, bilinear RGBA8)" {
+    assert q16_from_u8(0u8) == 0i32
+    assert q16_from_u8(255u8) == 65536i32
+    assert q16_from_u8(128u8) == 32897i32
+    assert q16_wrap(-1i32) == 65535i32
+    assert q16_wrap(65536i32) == 0i32
+    assert q16_wrap(70000i32) == 4464i32
+    assert q16_lerp(0i32, 65536i32, 32768i32) == 32768i32
+
+    let tex: Vec<u8> = Vec.new()
+    // (0,0) red, (1,0) green, (0,1) blue, (1,1) white
+    tex.push(255u8); tex.push(0u8); tex.push(0u8); tex.push(255u8)
+    tex.push(0u8); tex.push(255u8); tex.push(0u8); tex.push(255u8)
+    tex.push(0u8); tex.push(0u8); tex.push(255u8); tex.push(255u8)
+    tex.push(255u8); tex.push(255u8); tex.push(255u8); tex.push(255u8)
+
+    let c0 = q16_sample_rgba8(tex.view_of(), 2u32, 2u32, 16384i32, 16384i32)
+    assert c0[0u64] == 65536i32 && c0[1u64] == 0i32 && c0[2u64] == 0i32 && c0[3u64] == 65536i32
+    let c1 = q16_sample_rgba8(tex.view_of(), 2u32, 2u32, 49152i32, 16384i32)
+    assert c1[0u64] == 0i32 && c1[1u64] == 65536i32
+    let c2 = q16_sample_rgba8(tex.view_of(), 2u32, 2u32, 32768i32, 16384i32)
+    assert c2[0u64] == 32768i32 && c2[1u64] == 32768i32 && c2[2u64] == 0i32 && c2[3u64] == 65536i32
+}
+
+test "q16: shadow PCF4 lookup (lit/shadowed/bias/mixed)" {
+    let flat: Vec<i32> = Vec.filled(4u64, 30000i32)
+    assert q16_shadow_pcf4(flat.view_of(), 2u32, 2u32, 16384i32, 16384i32, 20000i32, 0i32) == 65536i32
+    assert q16_shadow_pcf4(flat.view_of(), 2u32, 2u32, 16384i32, 16384i32, 40000i32, 0i32) == 0i32
+    assert q16_shadow_pcf4(flat.view_of(), 2u32, 2u32, 16384i32, 16384i32, 30000i32, 0i32) == 65536i32
+    assert q16_shadow_pcf4(flat.view_of(), 2u32, 2u32, 16384i32, 16384i32, 32000i32, 5000i32) == 65536i32
+    assert q16_shadow_pcf4(flat.view_of(), 2u32, 2u32, 16384i32, 16384i32, 36000i32, 5000i32) == 0i32
+
+    let mixed: Vec<i32> = Vec.new()
+    mixed.push(30000i32); mixed.push(40000i32)
+    mixed.push(30000i32); mixed.push(40000i32)
+    assert q16_shadow_pcf4(mixed.view_of(), 2u32, 2u32, 16384i32, 16384i32, 35000i32, 0i32) == 32768i32
+    assert q16_shadow_pcf4(mixed.view_of(), 2u32, 2u32, 49152i32, 16384i32, 35000i32, 0i32) == 65536i32
+    assert q16_shadow_pcf4(mixed.view_of(), 2u32, 2u32, 49152i32, 16384i32, 45000i32, 0i32) == 0i32
+    assert q16_shadow_pcf4(mixed.view_of(), 2u32, 2u32, 32768i32, 16384i32, 35000i32, 0i32) == 32768i32
+}
+
+test "q16: IBL cube face/UV, mip selection and face sampling" {
+    let px = q16_cube_face_uv([65536i32, 0i32, 0i32])
+    assert px[0u64] == 0i32 && px[1u64] == 32768i32 && px[2u64] == 32768i32
+    let nx = q16_cube_face_uv([-65536i32, 0i32, 0i32])
+    assert nx[0u64] == 1i32
+    let py = q16_cube_face_uv([0i32, 65536i32, 0i32])
+    assert py[0u64] == 2i32
+    let ny = q16_cube_face_uv([0i32, -65536i32, 0i32])
+    assert ny[0u64] == 3i32
+    let pz = q16_cube_face_uv([0i32, 0i32, 65536i32])
+    assert pz[0u64] == 4i32
+    let nz = q16_cube_face_uv([0i32, 0i32, -65536i32])
+    assert nz[0u64] == 5i32
+    let diag = q16_cube_face_uv([65536i32, 32768i32, 0i32])
+    assert diag[0u64] == 0i32 && diag[1u64] == 32768i32 && diag[2u64] == 16384i32
+
+    assert q16_ibl_mip(0i32, 5u32) == 0u32
+    assert q16_ibl_mip(65536i32, 5u32) == 4u32
+    assert q16_ibl_mip(32768i32, 5u32) == 2u32
+    assert q16_ibl_mip(32768i32, 1u32) == 0u32
+
+    let cube: Vec<u8> = Vec.new()
+    // 6 faces of 1x1 RGBA8: red, green, blue, yellow, white, black
+    cube.push(255u8); cube.push(0u8); cube.push(0u8); cube.push(255u8)
+    cube.push(0u8); cube.push(255u8); cube.push(0u8); cube.push(255u8)
+    cube.push(0u8); cube.push(0u8); cube.push(255u8); cube.push(255u8)
+    cube.push(255u8); cube.push(255u8); cube.push(0u8); cube.push(255u8)
+    cube.push(255u8); cube.push(255u8); cube.push(255u8); cube.push(255u8)
+    cube.push(0u8); cube.push(0u8); cube.push(0u8); cube.push(255u8)
+    let red = q16_ibl_sample(cube.view_of(), 1u32, [65536i32, 0i32, 0i32])
+    assert red[0u64] == 65536i32 && red[1u64] == 0i32 && red[2u64] == 0i32 && red[3u64] == 65536i32
+    let blue = q16_ibl_sample(cube.view_of(), 1u32, [0i32, 65536i32, 0i32])
+    assert blue[0u64] == 0i32 && blue[2u64] == 65536i32
+    let black = q16_ibl_sample(cube.view_of(), 1u32, [0i32, 0i32, -65536i32])
+    assert black[0u64] == 0i32 && black[3u64] == 65536i32
+}
+
+test "q16: post stages (overlay blend, SSAO, bloom, FXAA)" {
+    let dst = [0i32, 0i32, 0i32, 65536i32]
+    let src = [65536i32, 32768i32, 0i32, 65536i32]
+    let bl = q16_blend_over(dst, src, 32768i32)
+    assert bl[0u64] == 32768i32 && bl[1u64] == 16384i32 && bl[2u64] == 0i32 && bl[3u64] == 65536i32
+    let bl0 = q16_blend_over(dst, src, 0i32)
+    assert bl0[0u64] == 0i32 && bl0[3u64] == 65536i32
+    let bl1 = q16_blend_over(dst, src, 65536i32)
+    assert bl1[0u64] == 65536i32 && bl1[1u64] == 32768i32
+
+    let depth: Vec<i32> = Vec.filled(16u64, 65536i32)
+    assert q16_ssao_factor(depth.view_of(), 4u32, 4u32, 1u32, 1u32, 1u32, 100i32) == 65536i32
+    let depth2: Vec<i32> = Vec.filled(16u64, 32768i32)
+    depth2[5u64] = 65536i32
+    assert q16_ssao_factor(depth2.view_of(), 4u32, 4u32, 1u32, 1u32, 1u32, 0i32) == 0i32
+    let ao = q16_ssao_apply([65536i32, 32768i32, 0i32], 32768i32)
+    assert ao[0u64] == 32768i32 && ao[1u64] == 16384i32
+
+    let bp = q16_bright_pass([65536i32, 65536i32, 65536i32], 32768i32)
+    assert bp[0u64] == 32768i32 && bp[1u64] == 32768i32 && bp[2u64] == 32768i32
+    let bp0 = q16_bright_pass([16384i32, 16384i32, 16384i32], 32768i32)
+    assert bp0[0u64] == 0i32
+    let bc = q16_bloom_combine([32768i32, 0i32, 0i32], [65536i32, 0i32, 0i32], 32768i32)
+    assert bc[0u64] == 65536i32 && bc[1u64] == 0i32
+
+    let flat = q16_fxaa_cross([65536i32, 0i32, 0i32], [65536i32, 0i32, 0i32],
+        [65536i32, 0i32, 0i32], [65536i32, 0i32, 0i32], [65536i32, 0i32, 0i32], 1000i32)
+    assert flat[0u64] == 65536i32 && flat[1u64] == 0i32
+    let edge = q16_fxaa_cross([65536i32, 0i32, 0i32], [0i32, 65536i32, 0i32],
+        [65536i32, 0i32, 0i32], [65536i32, 0i32, 0i32], [65536i32, 0i32, 0i32], 1000i32)
+    assert edge[0u64] == 54613i32 && edge[1u64] == 10922i32 && edge[2u64] == 0i32
+}
+
+test "q16: IBL split-sum (reflection, BRDF LUT sample, specular combine)" {
+    let r0 = q16_reflect3([0i32, 0i32, 65536i32], [0i32, 0i32, 65536i32])
+    assert r0[0u64] == 0i32 && r0[1u64] == 0i32 && r0[2u64] == 65536i32
+    let r1 = q16_reflect3([0i32, 0i32, 65536i32], [32768i32, 0i32, 56756i32])
+    assert r1[0u64] == -32768i32 && r1[1u64] == 0i32 && r1[2u64] == 56756i32
+
+    let lut: Vec<i32> = Vec.new()
+    lut.push(100i32); lut.push(200i32)
+    lut.push(300i32); lut.push(400i32)
+    lut.push(500i32); lut.push(600i32)
+    lut.push(700i32); lut.push(800i32)
+    let ab00 = q16_brdf_lut_sample(lut.view_of(), 2u32, 0i32, 0i32)
+    assert ab00[0u64] == 100i32 && ab00[1u64] == 200i32
+    let ab11 = q16_brdf_lut_sample(lut.view_of(), 2u32, 65536i32, 65536i32)
+    assert ab11[0u64] == 700i32 && ab11[1u64] == 800i32
+    let ab10 = q16_brdf_lut_sample(lut.view_of(), 2u32, 32768i32, 16384i32)
+    assert ab10[0u64] == 300i32 && ab10[1u64] == 400i32
+    let abneg = q16_brdf_lut_sample(lut.view_of(), 2u32, -65536i32, -1i32)
+    assert abneg[0u64] == 100i32 && abneg[1u64] == 200i32
+
+    let spec = q16_ibl_specular([32768i32, 65536i32, 0i32], [32768i32, 32768i32, 0i32],
+        [32768i32, 32768i32])
+    assert spec[0u64] == 24576i32 && spec[1u64] == 49152i32 && spec[2u64] == 0i32
+    let neg = q16_ibl_specular([-65536i32, 0i32, 0i32], [65536i32, 0i32, 0i32],
+        [65536i32, 0i32])
+    assert neg[0u64] == 0i32
+}
+
+test "q16: PBR indirect diffuse IBL and full combine" {
+    // Dielectric white base, normal/view +Z, no ambient, SH9 zero → f0 = 0.04,
+    // fresnel at ndv=1 is f0; indirect = 0 when sh9 and ambient are zero.
+    let sh0: Vec<i32> = Vec.filled(27u64, 0i32)
+    let z = q16_pbr_indirect([65536i32, 65536i32, 65536i32], 0i32,
+        [0i32, 0i32, 65536i32], [0i32, 0i32, 65536i32], 65536i32, sh0.view_of(),
+        [0i32, 0i32, 0i32])
+    assert z[0u64] == 0i32 && z[1u64] == 0i32 && z[2u64] == 0i32
+
+    // With ambient 1.0 and SH9 zero: kd = 1 * (1 - f0) * ao; f0 = 2621 (0.04).
+    let a = q16_pbr_indirect([65536i32, 65536i32, 65536i32], 0i32,
+        [0i32, 0i32, 65536i32], [0i32, 0i32, 65536i32], 65536i32, sh0.view_of(),
+        [65536i32, 65536i32, 65536i32])
+    assert a[0u64] == 62915i32 && a[1u64] == 62915i32 && a[2u64] == 62915i32
+    // Metallic = 1 removes the diffuse term entirely.
+    let m = q16_pbr_indirect([65536i32, 65536i32, 65536i32], 65536i32,
+        [0i32, 0i32, 65536i32], [0i32, 0i32, 65536i32], 65536i32, sh0.view_of(),
+        [65536i32, 65536i32, 65536i32])
+    assert m[0u64] == 0i32
+
+    let c = q16_pbr_combine([16384i32, 0i32, 0i32], [0i32, 16384i32, 0i32],
+        [0i32, 0i32, 16384i32], [32768i32, 32768i32, 32768i32], 32768i32)
+    assert c[0u64] == 32768i32 && c[1u64] == 32768i32 && c[2u64] == 32768i32
+    let cn = q16_pbr_combine([-65536i32, 0i32, 0i32], [0i32, 0i32, 0i32],
+        [0i32, 0i32, 0i32], [0i32, 0i32, 0i32], 65536i32)
+    assert cn[0u64] == 0i32
+}
+
+test "q16: exposure + white balance grade before AgX" {
+    let c = [32768i32, 32768i32, 32768i32]
+    let e = q16_exposure_balance(c, 65536i32, [65536i32, 32768i32, 0i32])
+    assert e[0u64] == 32768i32 && e[1u64] == 16384i32 && e[2u64] == 0i32
+    let e2 = q16_exposure_balance(c, 32768i32, [65536i32, 65536i32, 65536i32])
+    assert e2[0u64] == 16384i32 && e2[1u64] == 16384i32 && e2[2u64] == 16384i32
+    let g = q16_agx_graded(c, 65536i32, [65536i32, 65536i32, 65536i32])
+    let a = q16_agx_apply(c)
+    assert g[0u64] == a[0u64] && g[1u64] == a[1u64] && g[2u64] == a[2u64]
+}
+
+test "q16: point light direction, inverse-square falloff and range window" {
+    let p = q16_point_light([0i32, 0i32, 0i32], [0i32, 0i32, 65536i32],
+        [65536i32, 65536i32, 65536i32], 65536i32, 0i32)
+    assert p[0u64] == 0i32 && p[1u64] == 0i32 && p[2u64] == 65536i32
+    assert p[3u64] == 32768i32 && p[4u64] == 32768i32 && p[5u64] == 32768i32
+
+    let w = q16_point_light([0i32, 0i32, 0i32], [0i32, 0i32, 65536i32],
+        [65536i32, 65536i32, 65536i32], 65536i32, 131072i32)
+    assert w[3u64] == 28800i32
+
+    let far = q16_point_light([0i32, 0i32, 0i32], [0i32, 0i32, 65536i32],
+        [65536i32, 65536i32, 65536i32], 65536i32, 32768i32)
+    assert far[3u64] == 0i32
+
+    let neg = q16_point_light([0i32, 0i32, 0i32], [0i32, 0i32, 65536i32],
+        [-65536i32, 0i32, 0i32], -1i32, 0i32)
+    assert neg[3u64] == 0i32 && neg[4u64] == 0i32
+}
+
+test "q16: TBN frame, normal map decode and ORM channels" {
+    let c = q16_cross3([65536i32, 0i32, 0i32], [0i32, 65536i32, 0i32])
+    assert c[0u64] == 0i32 && c[1u64] == 0i32 && c[2u64] == 65536i32
+
+    let n = [0i32, 0i32, 65536i32]
+    let t = q16_tbn_tangent(n, [65536i32, 0i32, 0i32])
+    assert t[0u64] == 65536i32 && t[1u64] == 0i32 && t[2u64] == 0i32
+    let b = q16_tbn_bitangent(n, t)
+    assert b[0u64] == 0i32 && b[1u64] == 65536i32 && b[2u64] == 0i32
+    let t_par = q16_tbn_tangent(n, [0i32, 0i32, 65536i32])
+    assert t_par[0u64] == 65536i32 && t_par[2u64] == 0i32
+
+    let flat = q16_normal_map(n, t, b, [32768i32, 32768i32, 65536i32, 65536i32], 65536i32)
+    assert flat[0u64] == 0i32 && flat[1u64] == 0i32 && flat[2u64] == 65536i32
+    let tilt = q16_normal_map(n, t, b, [65536i32, 32768i32, 32768i32, 65536i32], 65536i32)
+    assert tilt[0u64] == 65536i32 && tilt[1u64] == 0i32 && tilt[2u64] == 0i32
+    let half = q16_normal_map(n, t, b, [65536i32, 32768i32, 49152i32, 65536i32], 32768i32)
+    assert half[0u64] == 46341i32 && half[2u64] == 46341i32
+    let no_scale = q16_normal_map(n, t, b, [65536i32, 32768i32, 65536i32, 65536i32], 0i32)
+    assert no_scale[2u64] == 65536i32
+
+    let orm = q16_apply_orm(32768i32, 65536i32, [0i32, 32768i32, 16384i32, 65536i32])
+    assert orm[0u64] == 16384i32 && orm[1u64] == 16384i32
+}

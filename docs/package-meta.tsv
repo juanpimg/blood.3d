@@ -1,57 +1,57 @@
-blood3d.core	núcleo	nativo + wasm	std
-blood3d.render	núcleo	nativo + wasm	std
-blood3d.spikes	test-only	nativo + wasm	std
-blood3d.testing	test-only	nativo + wasm	std, gpu, image
-blood3d.bench	app	nativo	std
-wasm_smoke	app	wasm32	blood3d.core
-blood3d.scene	núcleo	nativo + wasm	std, math
-blood3d.render.cpu	núcleo	nativo + wasm	std, math
-blood3d.resource	núcleo	nativo + wasm	std, blood3d.core
-blood3d.geometry	núcleo	nativo + wasm	std, math, blood3d.core, blood3d.resource
-blood3d.material	núcleo	nativo + wasm	std, color, blood3d.core, blood3d.resource
-blood3d.debug	núcleo	nativo + wasm	std, math
-blood3d.pick	núcleo	nativo + wasm	std, math, scene
-blood3d.controls	núcleo	nativo + wasm	math
-blood3d.shader	núcleo	nativo + wasm	std, shader
-data_smoke	app	nativo	blood3d.core, resource, geometry, material
-geometry_gallery	app	nativo	blood3d.core, geometry
-scene_render	app	nativo	blood3d.*, math, image
-blood3d.render.gpu	núcleo	nativo + wasm	core, render, gpu, math
+xerry3d.core	núcleo	nativo + wasm	std
+xerry3d.render	núcleo	nativo + wasm	std
+xerry3d.spikes	test-only	nativo + wasm	std
+xerry3d.testing	test-only	nativo + wasm	std, gpu, image
+xerry3d.bench	app	nativo	std
+wasm_smoke	app	wasm32	xerry3d.core
+xerry3d.scene	núcleo	nativo + wasm	std, math
+xerry3d.render.cpu	núcleo	nativo + wasm	std, math
+xerry3d.resource	núcleo	nativo + wasm	std, xerry3d.core
+xerry3d.geometry	núcleo	nativo + wasm	std, math, xerry3d.core, xerry3d.resource
+xerry3d.material	núcleo	nativo + wasm	std, color, xerry3d.core, xerry3d.resource
+xerry3d.debug	núcleo	nativo + wasm	std, math
+xerry3d.pick	núcleo	nativo + wasm	std, math, scene
+xerry3d.controls	núcleo	nativo + wasm	math
+xerry3d.shader	núcleo	nativo + wasm	std, shader
+data_smoke	app	nativo	xerry3d.core, resource, geometry, material
+geometry_gallery	app	nativo	xerry3d.core, geometry
+scene_render	app	nativo	xerry3d.*, math, image
+xerry3d.render.gpu	núcleo	nativo + wasm	core, render, gpu, math
 core_probe	app	wasm32	core, scene, geometry, material, resource, render, render.cpu
-blood3d.host.web	host	wasm32	std (FFI)
-web_probe	app	wasm32	blood3d.host.web
-blood3d.host.web.gl	host	wasm32	core, render, math (FFI)
-blood3d.host.web.wgpu	host	wasm32	render.gpu (FFI)
-blood3d.video	núcleo	nativo + wasm	render.cpu, render, scene, image (std.sys acotado)
+xerry3d.host.web	host	wasm32	std (FFI)
+web_probe	app	wasm32	xerry3d.host.web
+xerry3d.host.web.gl	host	wasm32	core, render, math (FFI)
+xerry3d.host.web.wgpu	host	wasm32	render.gpu (FFI)
+xerry3d.video	núcleo	nativo + wasm	render.cpu, render, scene, image (std.sys acotado)
 web_scene	app	wasm32	host.web.gl, geometry, render.cpu
 web_many	app	wasm32	host.web.gl, geometry, render, math
 web_instanced	app	wasm32	host.web.gl, geometry, render, math
 web_shadow	app	wasm32	host.web.gl, geometry, render, math
-blood3d.loaders.gltf	núcleo	nativo + wasm	core, math, std.json
-blood3d.loaders.io	núcleo	nativo + wasm	core, math, std.sys
+xerry3d.loaders.gltf	núcleo	nativo + wasm	core, math, std.json
+xerry3d.loaders.io	núcleo	nativo + wasm	core, math, std.sys
 web_gltf	app	wasm32	loaders.gltf, host.web.gl, render, math
 web_wgpu	app	wasm32	host.web.wgpu, render.gpu, math
 showcase	app	nativo + wasm	video, render.cpu, render.post, loaders.gltf
-film_sample	app	nativo + wasm	blood3d.video, render.cpu
-blood3d.animation	núcleo	nativo + wasm	math
-blood3d.render.post	núcleo	nativo + wasm	core, render, render.gpu
-blood3d.render.pt	núcleo	nativo + wasm	render.cpu, render.post, pick, core
-blood3d.assets	núcleo	nativo + wasm	core
-blood3d.loaders.formats	núcleo	nativo + wasm	core
-blood3d.loaders.textures	núcleo	nativo + wasm	core
-blood3d.host.native	host	nativo	core, render
-blood3d.host.web.dom	host	wasm32	core
-blood3d.host.web.xr	host	wasm32	core
-blood3d.host.web.audio	host	wasm32	core
+film_sample	app	nativo + wasm	xerry3d.video, render.cpu
+xerry3d.animation	núcleo	nativo + wasm	math
+xerry3d.render.post	núcleo	nativo + wasm	core, render, render.gpu
+xerry3d.render.pt	núcleo	nativo + wasm	render.cpu, render.post, pick, core
+xerry3d.assets	núcleo	nativo + wasm	core
+xerry3d.loaders.formats	núcleo	nativo + wasm	core
+xerry3d.loaders.textures	núcleo	nativo + wasm	core
+xerry3d.host.native	host	nativo	core, render
+xerry3d.host.web.dom	host	wasm32	core
+xerry3d.host.web.xr	host	wasm32	core
+xerry3d.host.web.audio	host	wasm32	core
 bindings.basisu	bindings	nativo	core
 bindings.draco	bindings	nativo	core
-blood3d.physics	núcleo	nativo + wasm	core
+xerry3d.physics	núcleo	nativo + wasm	core
 gltf_bench	app	nativo	loaders.gltf
 native_viewer	app	nativo	host.native, testing, render.cpu
 native_cli	app	nativo	host.native, testing, render.cpu
 asset_peak	app	nativo	loaders.gltf
-secret_tunnel	app	nativo + wasm	blood3d.video, render.cpu, scene
+secret_tunnel	app	nativo + wasm	xerry3d.video, render.cpu, scene
 pt_showcase	app	nativo	render.pt, video, render.cpu, loaders.gltf
 showcase_pt	app	nativo	render.pt, video, render.cpu, loaders.gltf
-blood3d.render.exact	núcleo	nativo + wasm	std, math, core, render, render.cpu, geometry, material, scene, resource
-blood3d.render.pt.gpu	núcleo	nativo + wasm	core, render, render.pt, math
+xerry3d.render.exact	núcleo	nativo + wasm	std, math, core, render, render.cpu, geometry, material, scene, resource
+xerry3d.render.pt.gpu	núcleo	nativo + wasm	core, render, render.pt, math

@@ -8,9 +8,9 @@
 | Ruta | `examples/web-probe` |
 | Capa | app |
 | Target | wasm32 |
-| Runtime | blood3d.host.web |
+| Runtime | xerry3d.host.web |
 | Entry | `web_probe.main` |
-| Deps | blood3d.host.web, blood3d.core, blood3d.render, blood3d.render.cpu, math, image |
+| Deps | xerry3d.host.web, xerry3d.core, xerry3d.render, xerry3d.render.cpu, math, image |
 | Test deps | — |
 
 Contexto local: [examples/web-probe/AGENTS.md](../../examples/web-probe/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).

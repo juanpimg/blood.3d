@@ -5,11 +5,11 @@
 symbol	CompressedTextureInfo
 symbol	WgpuDeviceInfo
 symbol	ZstdFrameInfo
-test-pub	pkg/blood3d/render/cpu/raster_bench_tests.blood	1
-test-pub	pkg/blood3d/render/cpu/scene_render_v2_tests.blood	2
-test-pub	pkg/blood3d/testing/frame_golden_tests.blood	1
-enum-none	pkg/blood3d/host.web.xr/p3.blood	1
-enum-none	pkg/blood3d/material/kind.blood	2
-enum-none	pkg/blood3d/scene/node.blood	1
-enum-none	pkg/blood3d/video/compose.blood	1
-enum-none	pkg/blood3d/video/pipeline_v2_plan.blood	1
+test-pub	pkg/xerry3d/render/cpu/raster_bench_tests.blood	1
+test-pub	pkg/xerry3d/render/cpu/scene_render_v2_tests.blood	2
+test-pub	pkg/xerry3d/testing/frame_golden_tests.blood	1
+enum-none	pkg/xerry3d/host.web.xr/p3.blood	1
+enum-none	pkg/xerry3d/material/kind.blood	2
+enum-none	pkg/xerry3d/scene/node.blood	1
+enum-none	pkg/xerry3d/video/compose.blood	1
+enum-none	pkg/xerry3d/video/pipeline_v2_plan.blood	1

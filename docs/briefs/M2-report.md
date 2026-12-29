@@ -1,6 +1,6 @@
 # M2 · Informe de entrega — datos de render
 
-**Rama:** `m2-render-data` · **Worktree:** `/home/jp/Escritorio/Proyectos/blood.3d-m2`
+**Rama:** `m2-render-data` · **Worktree:** `/home/jp/Escritorio/Proyectos/xerry.3d-m2`
 **Base:** `8e4d755` (cierre de M0) · **Commits:** 10 (`7470664..1b1aa33`)
 **Estado:** hito completo y verde en local; **integración con `main` pendiente y
 planificada** (§9 de este informe).
@@ -9,7 +9,7 @@ planificada** (§9 de este informe).
 
 ## 1. Qué se entrega, por bloque
 
-### 1.1 `blood3d.core` (extensiones) — commit `7470664`
+### 1.1 `xerry3d.core` (extensiones) — commit `7470664`
 
 - `mathx.blood`: `DEG2RAD`, `RAD2DEG`, `EPSILON`, `deg_to_rad`, `rad_to_deg`,
   `clamp`, `lerp`, `inverse_lerp`, `smoothstep`, `ping_pong`, `euclidean_mod`,
@@ -22,14 +22,14 @@ planificada** (§9 de este informe).
 - `Arena.with_mut<T, U>(mut a, h, f)` con `Option<U>`; **byte-idéntica** a la que
   M1 añadió por su cuenta en `main` (conflicto trivial, §9).
 
-### 1.2 `blood3d.resource` (paquete nuevo) — commit `f988e7f`
+### 1.2 `xerry3d.resource` (paquete nuevo) — commit `f988e7f`
 
 `BufferId`, `TextureId`, `ResourceId`, `BUFFER_ID_NONE`, `TEXTURE_ID_NONE`,
 `BufferUsage`, `TextureUsage`, `TextureFormat`, `BufferDesc`, `TextureDesc`,
 `Buffer`, `Texture`, `MemoryBudget`, `ResourceStore`, `ResourceAudit`,
 `TextureSource`, `LoaderKind`.
 
-### 1.3 `blood3d.geometry` (paquete nuevo) — commit `3314e1e`
+### 1.3 `xerry3d.geometry` (paquete nuevo) — commit `3314e1e`
 
 `GeometryId`, `GeometryError` (B3D-0005..0009), `Semantic`, `VertexFormat`,
 `VertexAttribute`, `VertexLayout`, `Topology`, `IndexFormat`, `Triangle`,
@@ -42,7 +42,7 @@ planificada** (§9 de este informe).
 `surface_points`/`triangulate`, `Interpolant`, `InterleavedBuffer`/
 `InterleavedAttribute`/`GpuAttribute`/`InstancedBufferGeometry`.
 
-### 1.4 `blood3d.material` (paquete nuevo) — commit `f0bef48`
+### 1.4 `xerry3d.material` (paquete nuevo) — commit `f0bef48`
 
 `Color` (12 B lineal, adaptador de `color`), `MaterialKind`/`ShadingModel`/
 `MATERIAL_KINDS`/`SHADING_MODELS`/`AlphaMode`/`Blend`/`Cull`, `MapSlot`/`Maps`,
@@ -50,13 +50,13 @@ planificada** (§9 de este informe).
 `unlit`, `depth`, `line`, `points`, `MaterialExt`/`MaterialExtStore`,
 `MaterialStore`/`MaterialAudit`.
 
-### 1.5 `blood3d.shader` (paquete nuevo) — commit `bf1c879`
+### 1.5 `xerry3d.shader` (paquete nuevo) — commit `bf1c879`
 
 `UniformKind`/`Uniform`/`UniformsGroup`/`MAX_UNIFORM_BYTES`, `ShaderError`
 (B3D-0010..0014), `Program` sobre `shader.Shader`, `PRELUDE`/`PRELUDE_VERSION`/
 `full_prelude()`.
 
-### 1.6 `blood3d.scene` (alcance M2, sin grafo de nodos) — commit `f6658d3`
+### 1.6 `xerry3d.scene` (alcance M2, sin grafo de nodos) — commit `f6658d3`
 
 `Projection`/`DepthRange`/`Perspective`/`Orthographic`/`CameraError`/`Camera`
 (228 B, congelada), `FrustumPlane`/`Frustum`/`FRUSTUM_PLANE_COUNT`,
@@ -89,7 +89,7 @@ Los comandos y los mensajes son los reales de esta sesión.
 RED — unbound names:
 
 ```console
-$ blood test pkg/blood3d/core -k mathx
+$ blood test pkg/xerry3d/core -k mathx
 [load] rejected unbound_name: clamp is not bound; did you mean std.f32.clamp …? (…/mathx_tests.blood) at …:13:12
 [load] rejected unbound_name: rad_to_deg is not bound (…) at …:52:20
 listed=0 picked=0 executed=0 passed=0 failed=0 skipped=0 refused=1
@@ -98,7 +98,7 @@ listed=0 picked=0 executed=0 passed=0 failed=0 skipped=0 refused=1
 GREEN tras implementar `mathx.blood` y `clock.blood`:
 
 ```console
-$ blood test pkg/blood3d/core
+$ blood test pkg/xerry3d/core
 ok listed=0 picked=27 executed=5 passed=27 failed=0 skipped=0 refused=0
 ```
 
@@ -111,7 +111,7 @@ RED — `[load] rejected unbound_name: ResourceStore` (y `MemoryBudget`,
 `BufferDesc`, …). GREEN:
 
 ```console
-$ blood test pkg/blood3d/resource
+$ blood test pkg/xerry3d/resource
 ok listed=0 picked=19 executed=3 passed=19 failed=0 skipped=0 refused=0
 ```
 
@@ -132,7 +132,7 @@ RED — `[load] rejected unbound_name: watertight`, luego `Material`/`Mat2`/etc.
 según avanzaba el bloque. GREEN final:
 
 ```console
-$ blood test pkg/blood3d/geometry
+$ blood test pkg/xerry3d/geometry
 ok listed=0 picked=71 executed=36 passed=71 failed=0 skipped=0 refused=0
 ```
 
@@ -170,7 +170,7 @@ RED — `[load] rejected unbound_name: MaterialStore`, después
 GREEN:
 
 ```console
-$ blood test pkg/blood3d/material
+$ blood test pkg/xerry3d/material
 ok listed=0 picked=21 executed=3 passed=21 failed=0 skipped=0 refused=0
 ```
 
@@ -184,11 +184,11 @@ coincide (`previous = if same_owner { … } else { .None }`).
 RED — `[load] rejected unbound_name: ShaderError.Misaligned`. GREEN:
 
 ```console
-$ blood test pkg/blood3d/shader
+$ blood test pkg/xerry3d/shader
 ok listed=0 picked=12 executed=4 passed=12 failed=0 skipped=0 refused=0
 ```
 
-Fallo real: el prelude de blood.3d no llegaba al módulo porque `pkg/shader`
+Fallo real: el prelude de xerry.3d no llegaba al módulo porque `pkg/shader`
 ensambla **su** prelude y luego el `source`. `load`/`gpu` pasaron a anteponer
 `PRELUDE` al `source`, con lo que los helpers quedan después del prelude de
 `pkg/shader` y pueden llamarlo; el test `the prelude is accepted by the parser`
@@ -199,7 +199,7 @@ lo fija.
 RED — `[load] rejected unbound_name: CameraStore`. GREEN:
 
 ```console
-$ blood test pkg/blood3d/scene
+$ blood test pkg/xerry3d/scene
 ok listed=0 picked=21 executed=3 passed=21 failed=0 skipped=0 refused=0
 ```
 
@@ -294,7 +294,7 @@ scene 21 = **171 propios**, más los de M0 (`spikes`, `testing`, `bench`) hasta
 
 ## 5. Ficheros
 
-**Nuevos paquetes** (5): `pkg/blood3d/{resource,geometry,material,shader,scene}`
+**Nuevos paquetes** (5): `pkg/xerry3d/{resource,geometry,material,shader,scene}`
 con su `package.blood`, `AGENTS.md` y 27/14/11/8/27 ficheros respectivamente.
 
 **Nuevos ficheros de `core`:** `mathx.blood`, `clock.blood`,
@@ -388,7 +388,7 @@ hecho que la rama de M2 reclamara el historial de M1/M3/M24, que es justo lo que
 el brief quiere evitar ("la fusión con M1 debe ser trivial").
 
 La fusión **sí** necesita una reconciliación acotada y ya identificada. M1 escribió dos
-*placeholders* en `pkg/blood3d/scene/stores.blood` que chocan con los tipos
+*placeholders* en `pkg/xerry3d/scene/stores.blood` que chocan con los tipos
 reales de M2:
 
 | Símbolo | M1 (en `main`) | M2 (esta rama) | Resolución |
@@ -413,7 +413,7 @@ Trabajo concreto del PR de integración:
 
 El código de M2 **no depende del grafo**: `camera.blood`, `frustum.blood`,
 `light.blood`, `light_shadow.blood` y `store.blood` solo usan
-`blood3d.core`, `math`, `geometry` y `material`. Por eso la reconciliación es la
+`xerry3d.core`, `math`, `geometry` y `material`. Por eso la reconciliación es la
 lista de arriba y nada más; no hay `NodeId` en ningún tipo de M2.
 
 **Recomendación:** fusionar M1 primero si no lo está, y luego aplicar esta rama

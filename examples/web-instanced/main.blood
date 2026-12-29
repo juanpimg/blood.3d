@@ -8,10 +8,10 @@ namespace web_instanced
 // in three.js.
 
 /// Builds the instanced frame: one mesh plus 900 model matrices, culled.
-fn batch(count: u32, cols: u32, step: f32, width: u32, height: u32) -> blood3d.host.web.gl.GlInstancedFrame
+fn batch(count: u32, cols: u32, step: f32, width: u32, height: u32) -> xerry3d.host.web.gl.GlInstancedFrame
     requires count >= 1u32 && cols >= 1u32 && cols <= count && step > 0.0f32 {
-    let cube = blood3d.geometry.box(math.Vec3.new(0.8f32, 0.8f32, 0.8f32), 1u32, 1u32, 1u32)
-    let f = blood3d.host.web.gl.GlInstancedFrame.new()
+    let cube = xerry3d.geometry.box(math.Vec3.new(0.8f32, 0.8f32, 0.8f32), 1u32, 1u32, 1u32)
+    let f = xerry3d.host.web.gl.GlInstancedFrame.new()
     let v = 0u64
     let n = cube.vertex_count().to_u64()
     while v < n {
@@ -27,10 +27,10 @@ fn batch(count: u32, cols: u32, step: f32, width: u32, height: u32) -> blood3d.h
         f.indices.push(ix[k])
         k += 1u64
     }
-    let cam = blood3d.render.cpu.SceneCamera.perspective(
+    let cam = xerry3d.render.cpu.SceneCamera.perspective(
         0.9f32, width.to_f32() / height.to_f32(), 0.1f32, 200.0f32,
         [18.0f32, 14.0f32, 22.0f32], [0.0f32, 0.0f32, 0.0f32])
-    let frustum = blood3d.render.Frustum.from_view_proj(cam.view_proj)
+    let frustum = xerry3d.render.Frustum.from_view_proj(cam.view_proj)
     let half = 0.4f32
     let rows = (count + cols - 1u32) / cols
     let half_w = (cols - 1u32).to_f32() * 0.5f32
@@ -45,7 +45,7 @@ fn batch(count: u32, cols: u32, step: f32, width: u32, height: u32) -> blood3d.h
         let y = if (cz.to_u32() % 2u32) == 0u32 { 0.4f32 } else { 1.0f32 }
         let mn = math.Vec3.new(x - half, y - half, z - half)
         let mx = math.Vec3.new(x + half, y + half, z + half)
-        if blood3d.render.Frustum.test_aabb(frustum, [mn.x, mn.y, mn.z], [mx.x, mx.y, mx.z]) {
+        if xerry3d.render.Frustum.test_aabb(frustum, [mn.x, mn.y, mn.z], [mx.x, mx.y, mx.z]) {
             // Column-major mat4: translation lives in the last column.
             f.instances.push(1.0f32); f.instances.push(0.0f32)
             f.instances.push(0.0f32); f.instances.push(0.0f32)
@@ -70,14 +70,14 @@ fn batch(count: u32, cols: u32, step: f32, width: u32, height: u32) -> blood3d.h
 }
 
 /// Renders `count` cubes as one instanced draw and returns the draw calls.
-@export("blood3d_gl_instanced")
+@export("xerry3d_gl_instanced")
 pub fn instanced(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32 {
-    provide { blood3d.host.web.gl.Gl } {
+    provide { xerry3d.host.web.gl.Gl } {
         if count == 0u32 || cols == 0u32 || cols > count { return 0u32 }
         let f = batch(count, cols, 1.6f32, width, height)
         if f.count == 0u32 { return 0u32 }
-        let stats: Result<blood3d.host.web.gl.GlStats, blood3d.host.web.gl.GlError> =
-            try { .Ok(blood3d.host.web.gl.replay_instanced(session, f)?) }
+        let stats: Result<xerry3d.host.web.gl.GlStats, xerry3d.host.web.gl.GlError> =
+            try { .Ok(xerry3d.host.web.gl.replay_instanced(session, f)?) }
             catch { _ => .Err(.BadProgram { program: 0u32 }) }
         if stats is .Ok(s) {
             if !s.finished { return 0u32 }

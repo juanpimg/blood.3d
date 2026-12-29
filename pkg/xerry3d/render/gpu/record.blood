@@ -1,0 +1,191 @@
+namespace xerry3d.render.gpu
+
+/// The commands one frame asks for, in order, with the counters a budget reads.
+///
+/// `FrameRecording` is the backend's *plan*: it is built from a `RenderList`
+/// without touching a device, so a test can assert on it exactly, and a GPU
+/// host (WebGPU, native) replays it. That split is what lets the same code path
+/// be verified on a machine with no GPU at all.
+pub struct FrameRecording {
+    draws: Vec<DrawRecord>,
+    /// Pipeline switches between consecutive draws (a sorting quality metric).
+    pipeline_switches: u64,
+    /// Bind groups the frame would bind.
+    bind_groups: u64,
+    /// Bytes the frame would upload (uniforms plus changed geometry).
+    bytes_uploaded: u64,
+    /// Draws whose pipeline could not be created.
+    skipped: u64,
+    /// Geometry ids whose index range was already counted in `bytes_uploaded`.
+    uploaded_geometry: std.Set<u32>,
+}
+
+/// An empty recording.
+pub fn FrameRecording.new(capacity: u64) -> FrameRecording {
+    FrameRecording {
+        draws: Vec.with_capacity<DrawRecord>(capacity),
+        pipeline_switches: 0u64,
+        bind_groups: 0u64,
+        bytes_uploaded: 0u64,
+        skipped: 0u64,
+        uploaded_geometry: std.Set.with_capacity<u32>(capacity),
+    }
+}
+
+/// Draws recorded.
+pub fn FrameRecording.len(r: FrameRecording) -> u64 { r.draws.len() }
+
+/// Draw `i`, or `.None` past the end.
+pub fn FrameRecording.get(r: FrameRecording, i: u64) -> Option<DrawRecord> {
+    r.draws.get_cloned(i)
+}
+
+/// Appends one draw record to the recording, in order.
+pub fn FrameRecording.push(mut r: FrameRecording, d: DrawRecord) {
+    r.draws.push(d)
+}
+
+/// Pipeline switches counted between consecutive draws.
+pub fn FrameRecording.pipeline_switches(r: FrameRecording) -> u64 { r.pipeline_switches }
+
+/// Bind groups bound.
+pub fn FrameRecording.bind_groups(r: FrameRecording) -> u64 { r.bind_groups }
+
+/// Bytes the frame would upload.
+pub fn FrameRecording.bytes_uploaded(r: FrameRecording) -> u64 { r.bytes_uploaded }
+
+/// Draws skipped because no pipeline could be made.
+pub fn FrameRecording.skipped(r: FrameRecording) -> u64 { r.skipped }
+
+/// Empties the recording, keeping capacity.
+pub fn FrameRecording.clear(mut r: FrameRecording) {
+    r.draws.clear()
+    r.pipeline_switches = 0u64
+    r.bind_groups = 0u64
+    r.bytes_uploaded = 0u64
+    r.skipped = 0u64
+    r.uploaded_geometry.clear()
+}
+
+/// Builds the recording of `list` against `res`.
+///
+/// It walks the already-sorted `RenderList` — so the backend inherits the
+/// deterministic order of §2.4 instead of re-sorting — resolves one pipeline
+/// per draw from the value key, and counts the pipeline switches the GPU will
+/// actually pay for. Geometry that has not changed since `geometry_revision`
+/// is not re-uploaded, which is where most of the per-frame CPU cost of a
+/// naive port goes.
+///
+/// `bytes_uploaded` counts each distinct `geometry.index` once per structural
+/// revision (using the first draw's `index_count * 4` for that geometry), not
+/// once per draw: draws sharing a geometry share one index upload. The vertex
+/// stream is counted by the geometry mirror, not here.
+pub fn record(mut rec: FrameRecording, list: xerry3d.render.RenderList,
+              mut res: GpuResources, structural_revision: u64) {
+    rec.clear()
+    let upload_geometry = !GpuResources.geometry_is_current(res, structural_revision)
+    let previous_pipeline = u32.MAX
+    let i = 0u64
+    while i < list.len() {
+        i += 1u64
+        let Some(item) = xerry3d.render.RenderList.get(list, i - 1u64) else { continue }
+        // The key is a value: material and geometry identity plus the blend
+        // and cull state decoded from the item flags — never from the pass or
+        // render-order bits of `flags`.
+        let key = PipelineKey {
+            shader: item.material.index,
+            layout: item.geometry.index,
+            blend: item.blend_mode(),
+            cull: item.cull_mode(),
+        }
+        let Some(p) = GpuResources.pipeline_for(mut res, key) else {
+            rec.skipped += 1u64
+            continue
+        }
+        if previous_pipeline != p.id && previous_pipeline != u32.MAX {
+            rec.pipeline_switches += 1u64
+        }
+        previous_pipeline = p.id
+        rec.bind_groups += 1u64
+        if upload_geometry && rec.uploaded_geometry.insert(item.geometry.index) {
+            // Four bytes per `u32` index, once per geometry per revision; the
+            // vertex stream is counted by the geometry mirror, not by the item.
+            rec.bytes_uploaded += item.index_count.to_u64() * 4u64
+        }
+        rec.draws.push(DrawRecord {
+            pipeline: p.id,
+            vertex_buffer: item.geometry.index,
+            index_buffer: item.geometry.index,
+            index_start: item.index_start,
+            index_count: item.index_count,
+            instances: item.instance_count,
+        })
+    }
+    if upload_geometry { GpuResources.set_geometry_revision(mut res, structural_revision) }
+}
+
+/// Low-level command emitted from a `FrameRecording` for a host backend
+/// (WebGL2, WebGPU, native) to replay using Blood-owned resource IDs.
+@derive(Copy, Eq, Show)
+pub enum GpuCommand {
+    /// Bind compiled pipeline `id` (skipped when unchanged from previous draw).
+    BindPipeline { id: u32 }
+    /// Bind vertex buffer `vb` and index buffer `ib` (non-instanced layout).
+    BindGeometry { vertex_buffer: u32, index_buffer: u32 }
+    /// Bind the per-instance stream `buffer` with divisor 1 for instanced draws.
+    BindInstances { buffer: u32 }
+    /// Issue an indexed (optionally instanced) draw call.
+    DrawIndexed { index_start: u32, index_count: u32, instances: u32 }
+}
+
+/// Emits a redundant-state-filtered command stream for `rec` into `out`.
+///
+/// Consecutive draws sharing a pipeline or geometry buffer skip the redundant
+/// bind commands, reducing driver overhead on both WebGL2 and WebGPU. Before
+/// any draw with `instances > 1`, `BindInstances` selects the instance stream
+/// (with `vertexAttribDivisor = 1` on WebGL2); returning to a single draw
+/// re-emits `BindGeometry` so the divisor state does not leak.
+pub fn FrameRecording.emit_commands(rec: FrameRecording, mut out: Vec<GpuCommand>) {
+    out.clear()
+    let cur_pipe = u32.MAX
+    let cur_vb = u32.MAX
+    let cur_ib = u32.MAX
+    let cur_inst = u32.MAX
+    let i = 0u64
+    while i < rec.draws.len() {
+        let d = rec.draws[i]
+        if d.pipeline != cur_pipe {
+            out.push(GpuCommand.BindPipeline { id: d.pipeline })
+            cur_pipe = d.pipeline
+        }
+        if d.vertex_buffer != cur_vb || d.index_buffer != cur_ib {
+            out.push(GpuCommand.BindGeometry {
+                vertex_buffer: d.vertex_buffer,
+                index_buffer: d.index_buffer,
+            })
+            cur_vb = d.vertex_buffer
+            cur_ib = d.index_buffer
+            cur_inst = u32.MAX
+        }
+        if d.instances > 1u32 {
+            let inst = GpuResources.instance_buffer_id(d.index_buffer)
+            if cur_inst != inst {
+                out.push(GpuCommand.BindInstances { buffer: inst })
+                cur_inst = inst
+            }
+        } else if cur_inst != u32.MAX {
+            out.push(GpuCommand.BindGeometry {
+                vertex_buffer: d.vertex_buffer,
+                index_buffer: d.index_buffer,
+            })
+            cur_inst = u32.MAX
+        }
+        out.push(GpuCommand.DrawIndexed {
+            index_start: d.index_start,
+            index_count: d.index_count,
+            instances: d.instances,
+        })
+        i += 1u64
+    }
+}
+

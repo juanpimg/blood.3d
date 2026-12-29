@@ -1,9 +1,9 @@
 # Informe · track AI-documentation (M24, artefactos de IA)
 
 Rama `docs-ai-artifacts`, worktree independiente en
-`/home/jp/Escritorio/Proyectos/blood.3d-docs`, creada desde `main` y
+`/home/jp/Escritorio/Proyectos/xerry.3d-docs`, creada desde `main` y
 **rebasada sobre `a99d95f`** cuando `main` avanzó con M1 (incluido el paquete
-nuevo `blood3d.scene`). Trabajo **aditivo**: no se ha tocado ni una línea de
+nuevo `xerry3d.scene`). Trabajo **aditivo**: no se ha tocado ni una línea de
 `pkg/**` ni de `examples/**`; solo `tools/`, `docs/` y `AGENTS.md`.
 
 ## Entregado
@@ -13,7 +13,7 @@ nuevo `blood3d.scene`). Trabajo **aditivo**: no se ha tocado ni una línea de
 | `tools/gen-docs.sh` | Generador `--check` / `--write` de las docs de IA desde los doc comments | nuevo |
 | `docs/llms.txt` | Índice: qué es el proyecto, paquetes, comandos, errores, dónde leer | generado |
 | `docs/llms-full.txt` | Índice de los ficheros por paquete con sus tamaños | generado |
-| `docs/llms-full/<paquete>.md` | API pública documentada, un fichero por paquete (6, incluido `blood3d.scene` de M1) | generado |
+| `docs/llms-full/<paquete>.md` | API pública documentada, un fichero por paquete (6, incluido `xerry3d.scene` de M1) | generado |
 | `docs/ai-recipes.md` | 6 recetas + cierre: feature, loader, test, budget, golden, `B3D` | nuevo |
 | `tools/check-docs.sh` | Ahora ejecuta `tools/gen-docs.sh --check` y valida que los comandos citados en `docs/llms.txt` y `docs/ai-recipes.md` existan | modificado |
 | `tools/check-context.sh` | Mensaje actualizado: las docs generadas ya existen y `gen-docs` impone presencia y frescura | modificado |
@@ -49,10 +49,10 @@ pueden divergir en silencio.
 
 ```text
 $ tools/gen-docs.sh --check
-gen-docs: missing docs/llms-full/blood3d.bench.md
-gen-docs: missing docs/llms-full/blood3d.core.md
-gen-docs: missing docs/llms-full/blood3d.spikes.md
-gen-docs: missing docs/llms-full/blood3d.testing.md
+gen-docs: missing docs/llms-full/xerry3d.bench.md
+gen-docs: missing docs/llms-full/xerry3d.core.md
+gen-docs: missing docs/llms-full/xerry3d.spikes.md
+gen-docs: missing docs/llms-full/xerry3d.testing.md
 gen-docs: missing docs/llms-full/wasm_smoke.md
 gen-docs: missing docs/llms-full.txt
 gen-docs: missing docs/llms.txt
@@ -63,7 +63,7 @@ EXIT=1
 
 ```text
 $ tools/gen-docs.sh --write
-gen-docs: wrote docs/llms-full/blood3d.bench.md
+gen-docs: wrote docs/llms-full/xerry3d.bench.md
 ... (8 ficheros)
 gen-docs: 6 packages, 244 pub items, 7523 bytes (docs/llms.txt), 919 bytes (docs/llms-full.txt)
 $ tools/gen-docs.sh --check
@@ -75,10 +75,10 @@ EXIT=0
 ficheros generados da "La suma coincide" en todos, y `--check` queda verde.
 
 **RED 2 — manipular un generado.** Cambiar una palabra a mano en
-`docs/llms-full/blood3d.core.md`:
+`docs/llms-full/xerry3d.core.md`:
 
 ```text
-gen-docs: docs/llms-full/blood3d.core.md is stale (run tools/gen-docs.sh --write)
+gen-docs: docs/llms-full/xerry3d.core.md is stale (run tools/gen-docs.sh --write)
 EXIT=1
 ```
 
@@ -92,7 +92,7 @@ concreto y con "N `pub` declarations on disk but N resolved by the compiler" /
 constante (`/tmp/opencode/neg`):
 
 ```text
-gen-docs: docs/llms-full/blood3d.core.md is 69045 bytes (max 65536): trim the doc comments or the index
+gen-docs: docs/llms-full/xerry3d.core.md is 69045 bytes (max 65536): trim the doc comments or the index
 EXIT=1
 ```
 
@@ -118,21 +118,21 @@ exit 1 por las dos vías.
 |---|---|---|---|
 | `docs/llms.txt` | 7 523 | 32 768 | 23,0 % |
 | `docs/llms-full.txt` (índice) | 919 | 32 768 | 2,8 % |
-| `docs/llms-full/blood3d.core.md` | 5 627 | 65 536 | 8,6 % |
-| `docs/llms-full/blood3d.scene.md` | 24 620 | 65 536 | 37,6 % |
-| `docs/llms-full/blood3d.testing.md` | 11 730 | 65 536 | 17,9 % |
-| `docs/llms-full/blood3d.bench.md` | 4 250 | 65 536 | 6,5 % |
-| `docs/llms-full/blood3d.spikes.md` | 922 | 65 536 | 1,4 % |
+| `docs/llms-full/xerry3d.core.md` | 5 627 | 65 536 | 8,6 % |
+| `docs/llms-full/xerry3d.scene.md` | 24 620 | 65 536 | 37,6 % |
+| `docs/llms-full/xerry3d.testing.md` | 11 730 | 65 536 | 17,9 % |
+| `docs/llms-full/xerry3d.bench.md` | 4 250 | 65 536 | 6,5 % |
+| `docs/llms-full/xerry3d.spikes.md` | 922 | 65 536 | 1,4 % |
 | `docs/llms-full/wasm_smoke.md` | 952 | 65 536 | 1,5 % |
 
 244 items `pub` totales (157 `scene`, 46 `testing`, 27 `core`, 12 `bench`,
 1 `spikes`, 1 `wasm_smoke`); los `impl` de `@derive` (`Eq`, `Show`,
 `std.Json`) no entran porque no llevan doc comment propio. El más grande es
-`blood3d.scene.md` con 24,6 KiB, el 37,6 % de su techo: es el paquete con más
+`xerry3d.scene.md` con 24,6 KiB, el 37,6 % de su techo: es el paquete con más
 API y el que más margen consume, pero todavía le cabe más del doble antes de
 tocar techo. El índice está al 23 % de los 32 KiB.
 
-Nota de diseño que el rebase confirmó: `blood3d.scene` apareció en `main`
+Nota de diseño que el rebase confirmó: `xerry3d.scene` apareció en `main`
 **después** de escribir el generador y este lo descubrió sin tocar una línea
 de código (`rglob("package.blood")` + `blood map`), produjo su fichero y lo
 metió en los dos índices. Eso es exactamente lo que se pedía: la fuente es el
@@ -181,14 +181,14 @@ es el lugar y este cambio no toca código compilado.
    comprobados). Durante la escritura, ese gate cazó un `tools/bench` inventado
    en la receta 4; se corrigió a `blood bench`.
 6. **`blood map` no resuelve los `pub fn` privados del módulo con `pub` en la
-   firma** (los `fn blood3d.core.live_index` sin `pub` de la firma). No entran
+   firma** (los `fn xerry3d.core.live_index` sin `pub` de la firma). No entran
    en la API pública y no se listan; se contaron y coinciden con las
    declaraciones de `check-docs.sh` porque esa puerta exige `pub` en la
    declaración, no en la firma resuelta.
 
 ## Deuda abierta
 
-- **`skills/blood3d/SKILL.md` no enlaza a `docs/ai-recipes.md`.** Su cabecera
+- **`skills/xerry3d/SKILL.md` no enlaza a `docs/ai-recipes.md`.** Su cabecera
   dice "se completa en M24" y las recetas viven ahora en `docs/ai-recipes.md`.
   Añadir el enlace es una línea, pero queda fuera del alcance permitido
   (`tools/`, `docs/`, `AGENTS.md`); se deja para el PR que cierre M24 y la
@@ -196,7 +196,7 @@ es el lugar y este cambio no toca código compilado.
 - **No hay docs por paquete para `host/*`, `render/*`, etc.** porque esos
   paquetes no existen todavía. En cuanto un `package.blood` aparezca, el
   generador lo descubre solo (`rglob("package.blood")`) y produce su fichero
-  sin tocar el script (lo demostró `blood3d.scene` al rebasar sobre M1), pero
+  sin tocar el script (lo demostró `xerry3d.scene` al rebasar sobre M1), pero
   **exige** fila en `docs/package-meta.tsv` para capa/target/runtime: si no
   está, la tabla sale con `—` en vez de fallar. Sería más honesto fallar; se
   deja como concesión para no romper el hito que cree el paquete antes de que
@@ -217,7 +217,7 @@ es el lugar y este cambio no toca código compilado.
  docs/ai-recipes.md        | nuevo, 6 recetas + cierre
  docs/llms.txt             | generado
  docs/llms-full.txt        | generado
- docs/llms-full/*.md       | generado (6, con blood3d.scene)
+ docs/llms-full/*.md       | generado (6, con xerry3d.scene)
  docs/briefs/ai-docs-report.md | este informe
  tools/gen-docs.sh         | nuevo, POSIX sh + python3 para JSON
  tools/check-docs.sh       | +gen-docs --check, +llms.txt/recetas en comandos

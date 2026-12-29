@@ -1,20 +1,20 @@
 Package {
-    name: "blood3d.bench"
+    name: "xerry3d.bench"
     version: "0.1.0"
-    entry: "blood3d.bench.main"
+    entry: "xerry3d.bench.main"
     deps: [
-        Dep { name: "blood3d.core", source: .Path { path: "../pkg/blood3d/core" } }
-        Dep { name: "blood3d.testing", source: .Path { path: "../pkg/blood3d/testing" } }
-        Dep { name: "blood3d.scene", source: .Path { path: "../pkg/blood3d/scene" } }
-        Dep { name: "blood3d.geometry", source: .Path { path: "../pkg/blood3d/geometry" } }
-        Dep { name: "blood3d.material", source: .Path { path: "../pkg/blood3d/material" } }
-        Dep { name: "blood3d.resource", source: .Path { path: "../pkg/blood3d/resource" } }
-        Dep { name: "blood3d.render", source: .Path { path: "../pkg/blood3d/render" } }
-        Dep { name: "blood3d.render.cpu", source: .Path { path: "../pkg/blood3d/render/cpu" } }
-        Dep { name: "blood3d.loaders.gltf", source: .Path { path: "../pkg/blood3d/loaders/gltf" } }
-        Dep { name: "blood3d.loaders.io", source: .Path { path: "../pkg/blood3d/loaders/io" } }
+        Dep { name: "xerry3d.core", source: .Path { path: "../pkg/xerry3d/core" } }
+        Dep { name: "xerry3d.testing", source: .Path { path: "../pkg/xerry3d/testing" } }
+        Dep { name: "xerry3d.scene", source: .Path { path: "../pkg/xerry3d/scene" } }
+        Dep { name: "xerry3d.geometry", source: .Path { path: "../pkg/xerry3d/geometry" } }
+        Dep { name: "xerry3d.material", source: .Path { path: "../pkg/xerry3d/material" } }
+        Dep { name: "xerry3d.resource", source: .Path { path: "../pkg/xerry3d/resource" } }
+        Dep { name: "xerry3d.render", source: .Path { path: "../pkg/xerry3d/render" } }
+        Dep { name: "xerry3d.render.cpu", source: .Path { path: "../pkg/xerry3d/render/cpu" } }
+        Dep { name: "xerry3d.loaders.gltf", source: .Path { path: "../pkg/xerry3d/loaders/gltf" } }
+        Dep { name: "xerry3d.loaders.io", source: .Path { path: "../pkg/xerry3d/loaders/io" } }
         Dep { name: "math", source: .Blood }
-        Dep { name: "blood3d.pick", source: .Path { path: "../pkg/blood3d/pick" } }
-        Dep { name: "blood3d.render.post", source: .Path { path: "../pkg/blood3d/render/post" } }
+        Dep { name: "xerry3d.pick", source: .Path { path: "../pkg/xerry3d/pick" } }
+        Dep { name: "xerry3d.render.post", source: .Path { path: "../pkg/xerry3d/render/post" } }
     ]
 }

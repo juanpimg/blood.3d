@@ -2,15 +2,15 @@
 
 Integración real con el decodificador oficial de Google Draco (`draco_decoder`
 1.5.9). El binario vive fuera del workspace y del bundle wasm: el núcleo
-`blood3d.loaders.gltf` sigue sin nombrar `std.sys`, y este paquete declara
+`xerry3d.loaders.gltf` sigue sin nombrar `std.sys`, y este paquete declara
 `needs { std.sys.Env, std.sys.Fs, std.sys.Process }`.
 
 ## Habilitar el códec
 
 ```sh
-tools/fetch-codecs.sh                 # descarga y compila en BLOOD3D_CODEC_DIR
-export BLOOD3D_CODEC_DIR=/tmp/opencode/codecs
-export BLOOD3D_DRACO_CODEC="$BLOOD3D_CODEC_DIR/draco_decoder"   # opcional
+tools/fetch-codecs.sh                 # descarga y compila en XERRY3D_CODEC_DIR
+export XERRY3D_CODEC_DIR=/tmp/opencode/codecs
+export XERRY3D_DRACO_CODEC="$XERRY3D_CODEC_DIR/draco_decoder"   # opcional
 ```
 
 `tools/fetch-codecs.sh` fija el tarball `google/draco` 1.5.9
@@ -23,8 +23,8 @@ con `B3D-0063` en el importador; nunca fingen decodificación.
 
 1. `bindings.draco::decode_glb(bytes)` (con `provide { std.sys.Host }`) extrae
    los bitstreams de `KHR_draco_mesh_compression` y los decodifica a
-   `blood3d.loaders.gltf.DracoDecoded` (vértices, normales, UV e índices).
-2. `blood3d.loaders.gltf.import_gltf_with_draco` / `import_gltf_with_codecs`
+   `xerry3d.loaders.gltf.DracoDecoded` (vértices, normales, UV e índices).
+2. `xerry3d.loaders.gltf.import_gltf_with_draco` / `import_gltf_with_codecs`
    reescribe el GLB a atributos sin comprimir y construye `ImportedScene`.
 
 Los ficheros temporales se nombran con BLAKE3 del bitstream y

@@ -1,19 +1,19 @@
-# Plan: juego web táctil para testear blood.3d
+# Plan: juego web táctil para testear xerry.3d
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Sustituir `examples/web-game` por un juego jugable en iPhone desde el navegador (WASM + WebGL2, controles táctiles) que ejerce de banco de pruebas de punta a punta de blood.3d en móvil.
+**Goal:** Sustituir `examples/web-game` por un juego jugable en iPhone desde el navegador (WASM + WebGL2, controles táctiles) que ejerce de banco de pruebas de punta a punta de xerry.3d en móvil.
 
-**Architecture:** La lógica determinista del juego vive en Blood (`examples/web-touch/main.blood`, a `dt` fijo y semilla fija) y habla con el navegador mediante el `extern service Gl` de `pkg/blood3d/host.web/gl`. Un host JS minimalista (`examples/web-touch/host.js`) traduce eventos `pointer*` a un buffer plano de estado, dibuja con `draw_elements_instanced` y presenta el HUD con CSS de safe-area. El juego expone `blood3d_touch_step`/`blood3d_touch_draw` y un contador de píxeles iluminados para verificación automatizada.
+**Architecture:** La lógica determinista del juego vive en Blood (`examples/web-touch/main.blood`, a `dt` fijo y semilla fija) y habla con el navegador mediante el `extern service Gl` de `pkg/xerry3d/host.web/gl`. Un host JS minimalista (`examples/web-touch/host.js`) traduce eventos `pointer*` a un buffer plano de estado, dibuja con `draw_elements_instanced` y presenta el HUD con CSS de safe-area. El juego expone `xerry3d_touch_step`/`xerry3d_touch_draw` y un contador de píxeles iluminados para verificación automatizada.
 
 **Tech Stack:** Blood 0.0.19 (`wasm32-unknown-unknown`), WebGL2 (Safari iOS 15+ / Chrome móvil), `pointerdown/move/up`, `touch-action: none`, DPR ≤ 2; sin frameworks ni dependencias JS.
 
-**Spec:** `AGENTS.md`, `pkg/blood3d/host.web/gl/AGENTS.md`, `examples/INDEX.md` y `bench/browser/gl-host.js` (contrato ABI wasm↔JS).
+**Spec:** `AGENTS.md`, `pkg/xerry3d/host.web/gl/AGENTS.md`, `examples/INDEX.md` y `bench/browser/gl-host.js` (contrato ABI wasm↔JS).
 
 ## Global Constraints
 
 - Blood **0.0.19** pinneada; `blood check`, `blood test`, `tools/ai-gates.sh no-gpu` en verde antes de publicar.
-- Frontera: todo FFI/`std.sys`/DOM en `host.js` y la app; `pkg/blood3d/*` sin nombres de navegador.
+- Frontera: todo FFI/`std.sys`/DOM en `host.js` y la app; `pkg/xerry3d/*` sin nombres de navegador.
 - Determinismo: `dt` fijo `1.0/60.0`, semilla fija, sin `performance.now()` ni `Math.random()` en la lógica Blood.
 - Móvil iPhone: `viewport-fit=cover`, `env(safe-area-inset-*)`, sin zoom/scroll accidental, canvas `100dvh`, DPR limitado a 2 para no ahogar la GPU móvil.
 - Sin globales mutables en el núcleo; ABI wasm↔JS: `[f32]`/`[u8]` pasan `(ptr, len)` con `len` en **elementos**; imports JS devuelven números, nunca objetos.
@@ -69,8 +69,8 @@
 - Create: `examples/web-touch/package.blood`, `AGENTS.md`, `main.blood`, `main_tests.blood`
 
 **Interfaces:**
-- Consumes: `pkg/blood3d/host.web/gl` (`extern service Gl`), `blood3d.geometry`, `blood3d.core.mathx`, `blood3d.pick.TriangleSoup` (si se usa selección por rayo).
-- Produces: `@export("blood3d_touch_init")`, `@export("blood3d_touch_step")` (avanza un `dt` fijo con entradas del buffer), `@export("blood3d_touch_draw")` (emite draws instanciados), `@export("blood3d_touch_state")` (puntero al buffer de estado de `GAME_STATE_FLOATS` floats).
+- Consumes: `pkg/xerry3d/host.web/gl` (`extern service Gl`), `xerry3d.geometry`, `xerry3d.core.mathx`, `xerry3d.pick.TriangleSoup` (si se usa selección por rayo).
+- Produces: `@export("xerry3d_touch_init")`, `@export("xerry3d_touch_step")` (avanza un `dt` fijo con entradas del buffer), `@export("xerry3d_touch_draw")` (emite draws instanciados), `@export("xerry3d_touch_state")` (puntero al buffer de estado de `GAME_STATE_FLOATS` floats).
 
 - [ ] **Step 1: Write failing test** en `main_tests.blood`: `step` con `dt` fijo mueve un projectile exactamente `speed/60` y `reset` restaura vidas, oleada y semilla; comprobar también `clamp` de `dt`.
 - [ ] **Step 2: Run** `blood test examples/web-touch` → FAIL (símbolos ausentes).
@@ -86,7 +86,7 @@
 - Create: `examples/web-touch/index.html`, `host.js`
 
 **Interfaces:**
-- Consumes: exports de `main.blood`; `Gl` service de `pkg/blood3d/host.web/gl`.
+- Consumes: exports de `main.blood`; `Gl` service de `pkg/xerry3d/host.web/gl`.
 - Produces: `index.html` con `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">`, `touch-action: none`, `100dvh`, HUD (vidas, oleada, puntuación, botón reinicio) y `host.js` que implementa todos los imports `gl_*`, convierte `pointerdown/move/up/cancel` a coordenadas normalizadas del buffer y llama `requestAnimationFrame` con acumulador de `dt` fijo.
 
 - [ ] **Step 1: Write failing check** en `host.js`: si `!canvas.getContext('webgl2')`, mostrar `#error` con texto y no instanciar wasm; probar con Chrome headless sin banderas GPU.

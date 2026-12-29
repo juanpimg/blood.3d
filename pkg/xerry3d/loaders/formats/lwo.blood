@@ -1,0 +1,124 @@
+namespace xerry3d.loaders.formats
+
+// Minimal LightWave Object (LWO2) loader: IFF "FORM" container with big-endian
+// chunks. Supports PNTS (points) and POLS type-3 faces (fan-triangulated).
+// Other chunks (TAGS, SURF, VMAP, PTAG, ...) are skipped.
+
+fn u16_be(b: [u8], at: u64) -> u16 {
+    (b[at].to_u16() << 8u16) | b[at + 1u64].to_u16()
+}
+
+fn u32_be(b: [u8], at: u64) -> u32 {
+    (b[at].to_u32() << 24u32)
+        | (b[at + 1u64].to_u32() << 16u32)
+        | (b[at + 2u64].to_u32() << 8u32)
+        | b[at + 3u64].to_u32()
+}
+
+fn f32_be(b: [u8], at: u64) -> f32 {
+    std.f32.from_bits(u32_be(b, at))
+}
+
+fn tag_is(b: [u8], at: u64, tag: str) -> bool {
+    b[at] == tag.byte(0u64) && b[at + 1u64] == tag.byte(1u64)
+        && b[at + 2u64] == tag.byte(2u64) && b[at + 3u64] == tag.byte(3u64)
+}
+
+/// Parses a LightWave Object (`LWO2`) mesh (M21).
+///
+/// Reads `PNTS` (big-endian f32 XYZ points) and `POLS` type-3 face lists,
+/// fan-triangulating n-gons. Rejects `LWOB` and other variants with
+/// `FormatError.UnsupportedVariant`.
+pub fn parse_lwo(bytes: [u8]) -> LoadedMesh fails { FormatError } {
+    if bytes.len() < 12u64 {
+        fail FormatError.Truncated { wanted: 12u64, available: bytes.len() }
+    }
+    if !tag_is(bytes, 0u64, "FORM") {
+        fail FormatError.BadHeader { offset: 0u64 }
+    }
+    let form_size = u32_be(bytes, 4u64).to_u64()
+    let total = 8u64 + form_size
+    if total > bytes.len() {
+        fail FormatError.Truncated { wanted: total, available: bytes.len() }
+    }
+    if tag_is(bytes, 8u64, "LWO2") {
+        return parse_lwo2(bytes, 12u64, total)?
+    }
+    if tag_is(bytes, 8u64, "LWOB") {
+        fail FormatError.UnsupportedVariant
+    }
+    fail FormatError.BadHeader { offset: 8u64 }
+}
+
+fn parse_lwo2(bytes: [u8], start: u64, end: u64) -> LoadedMesh fails { FormatError } {
+    let positions: Vec<f32> = Vec.new()
+    let indices: Vec<u32> = Vec.new()
+    let off = start
+    while off + 8u64 <= end {
+        let size = u32_be(bytes, off + 4u64).to_u64()
+        let data = off + 8u64
+        if data + size > end {
+            fail FormatError.Truncated { wanted: data + size, available: end }
+        }
+        if tag_is(bytes, off, "PNTS") {
+            if size % 12u64 != 0u64 {
+                fail FormatError.InvalidData { offset: data }
+            }
+            let n = size / 12u64
+            let i = 0u64
+            while i < n {
+                let base = data + i * 12u64
+                positions.push(f32_be(bytes, base))
+                positions.push(f32_be(bytes, base + 4u64))
+                positions.push(f32_be(bytes, base + 8u64))
+                i += 1u64
+            }
+        } else if tag_is(bytes, off, "POLS") {
+            if size < 2u64 {
+                fail FormatError.InvalidData { offset: data }
+            }
+            let ptype = u16_be(bytes, data)
+            if ptype == 3u16 {
+                let p = data + 2u64
+                let pend = data + size
+                while p + 2u64 <= pend {
+                    let nv = u16_be(bytes, p).to_u64()
+                    p += 2u64
+                    if p + nv * 2u64 > pend {
+                        fail FormatError.Truncated { wanted: p + nv * 2u64, available: pend }
+                    }
+                    if nv >= 3u64 {
+                        let first = u16_be(bytes, p).to_u32()
+                        let k = 1u64
+                        while k + 1u64 < nv {
+                            let a = u16_be(bytes, p + k * 2u64).to_u32()
+                            let b = u16_be(bytes, p + (k + 1u64) * 2u64).to_u32()
+                            indices.push(first)
+                            indices.push(a)
+                            indices.push(b)
+                            k += 1u64
+                        }
+                    }
+                    p += nv * 2u64
+                }
+            }
+        }
+        let next = data + size
+        off = if next % 2u64 == 1u64 { next + 1u64 } else { next }
+    }
+    let vcount = (positions.len() / 3u64).to_u32()
+    let k = 0u64
+    while k < indices.len() {
+        if indices[k] >= vcount {
+            fail FormatError.InvalidData { offset: k }
+        }
+        k += 1u64
+    }
+    LoadedMesh {
+        positions: move positions,
+        normals: Vec.new(),
+        uvs: Vec.new(),
+        colors: Vec.new(),
+        indices: move indices,
+    }
+}

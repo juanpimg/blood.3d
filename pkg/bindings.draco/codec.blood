@@ -11,16 +11,16 @@ pub enum DracoCodecError {
 
 /// Path of the configured `draco_decoder` executable, or `.None` when absent.
 ///
-/// `BLOOD3D_DRACO_CODEC` overrides the path; otherwise the executable is
-/// looked up in `BLOOD3D_CODEC_DIR` (default `/tmp/opencode/codecs`).
+/// `XERRY3D_DRACO_CODEC` overrides the path; otherwise the executable is
+/// looked up in `XERRY3D_CODEC_DIR` (default `/tmp/opencode/codecs`).
 pub fn codec_path() -> Option<str>
     needs { std.sys.Env, std.sys.Fs } {
-    let explicit = std.sys.Env.var("BLOOD3D_DRACO_CODEC")
+    let explicit = std.sys.Env.var("XERRY3D_DRACO_CODEC")
     if explicit is .Some(p) && p.len() > 0u64 {
         let found = try { std.sys.Fs.exists(p)? } catch { _ => false }
         if found { return .Some(p) }
     }
-    let dir = std.sys.Env.var("BLOOD3D_CODEC_DIR") ?? "/tmp/opencode/codecs"
+    let dir = std.sys.Env.var("XERRY3D_CODEC_DIR") ?? "/tmp/opencode/codecs"
     let path = std.path.join(dir, "draco_decoder")
     let found = try { std.sys.Fs.exists(path)? } catch { _ => false }
     if found { .Some(path) } else { .None }
@@ -33,21 +33,21 @@ pub fn is_available() -> bool
 }
 
 /// Decodes one real Google Draco bitstream with the official `draco_decoder`
-/// CLI into plain vertex attributes (`blood3d.loaders.gltf.DracoDecoded`).
+/// CLI into plain vertex attributes (`xerry3d.loaders.gltf.DracoDecoded`).
 ///
 /// The bitstream is written to a deterministic temporary file named after the
 /// BLAKE3 digest of `bytes` (no real clock or RNG), decoded to OBJ by the
 /// official decoder, parsed into typed attributes and cleaned up.
 pub fn decode_buffer(bytes: [u8])
-    -> blood3d.loaders.gltf.DracoDecoded
+    -> xerry3d.loaders.gltf.DracoDecoded
     needs { std.sys.Env, std.sys.Fs, std.sys.Process }
     fails { DracoCodecError } {
-    let hdr: Option<blood3d.loaders.gltf.DracoBitstreamHeader> = try {
-        .Some(blood3d.loaders.gltf.parse_draco_bitstream_header(bytes)?)
+    let hdr: Option<xerry3d.loaders.gltf.DracoBitstreamHeader> = try {
+        .Some(xerry3d.loaders.gltf.parse_draco_bitstream_header(bytes)?)
     } catch { _ => .None }
     if hdr is .None { fail DracoCodecError.Failed }
     let exe = codec_path() ?? fail DracoCodecError.Unavailable
-    let dir = std.sys.Env.var("BLOOD3D_CODEC_DIR") ?? "/tmp/opencode/codecs"
+    let dir = std.sys.Env.var("XERRY3D_CODEC_DIR") ?? "/tmp/opencode/codecs"
     let (pid, nonce) = std.sys.Fs.temp_seed("b3d_draco")
     let tag = "b3d_draco_${hex_of(bytes)}_${pid}_${nonce}"
     let in_path = std.path.join(dir, "${tag}.drc")
@@ -83,17 +83,17 @@ pub fn decode_buffer(bytes: [u8])
 /// Decodes every `KHR_draco_mesh_compression` primitive of GLB `bytes` into
 /// plain `DracoDecoded` data, in `Gltf.primitives` order.
 ///
-/// Feed the result to `blood3d.loaders.gltf.expand_draco_glb` and then
-/// `blood3d.loaders.gltf.import_gltf` to build a real `ImportedScene`.
+/// Feed the result to `xerry3d.loaders.gltf.expand_draco_glb` and then
+/// `xerry3d.loaders.gltf.import_gltf` to build a real `ImportedScene`.
 pub fn decode_glb(bytes: [u8])
-    -> Vec<Option<blood3d.loaders.gltf.DracoDecoded>>
+    -> Vec<Option<xerry3d.loaders.gltf.DracoDecoded>>
     needs { std.sys.Env, std.sys.Fs, std.sys.Process }
     fails { DracoCodecError } {
     let streams: Option<Vec<Option<Vec<u8>>>> = try {
-        .Some(blood3d.loaders.gltf.draco_bitstreams_of(bytes)?)
+        .Some(xerry3d.loaders.gltf.draco_bitstreams_of(bytes)?)
     } catch { _ => .None }
     let streams = streams ?? fail DracoCodecError.Failed
-    let out: Vec<Option<blood3d.loaders.gltf.DracoDecoded>> = Vec.with_capacity(streams.len())
+    let out: Vec<Option<xerry3d.loaders.gltf.DracoDecoded>> = Vec.with_capacity(streams.len())
     for entry in streams {
         if entry is .Some(data) {
             out.push(.Some(decode_buffer(data.view_of())?))
@@ -137,7 +137,7 @@ fn hex_of(bytes: [u8]) -> str {
 
 /// Parses the OBJ emitted by `draco_decoder`, deduplicating `v/vt/vn` corners
 /// so shared vertices keep the original mesh topology.
-fn parse_obj(text: str) -> blood3d.loaders.gltf.DracoDecoded
+fn parse_obj(text: str) -> xerry3d.loaders.gltf.DracoDecoded
     fails { std.Malformed, std.Overflow, DracoCodecError } {
     let positions: Vec<f32> = Vec.new()
     let normals: Vec<f32> = Vec.new()
@@ -195,7 +195,7 @@ fn parse_obj(text: str) -> blood3d.loaders.gltf.DracoDecoded
     }
     if out_positions.len() == 0u64 || indices.len() == 0u64
         || (indices.len() % 3u64) != 0u64 { fail DracoCodecError.Failed }
-    blood3d.loaders.gltf.DracoDecoded {
+    xerry3d.loaders.gltf.DracoDecoded {
         positions: move out_positions, normals: move out_normals,
         uvs: move out_uvs, indices: move indices,
     }

@@ -1,0 +1,74 @@
+namespace xerry3d.geometry
+
+/// Error of building or editing a geometry. Each variant carries a stable
+/// `B3D` code and is returned, never trapped.
+@derive(Copy, Eq, Show)
+pub enum GeometryError {
+    /// A pushed vertex does not have the layout's stride, or two geometries
+    /// with different layouts were merged.
+    LayoutMismatch { expected: u32, found: u32 }
+    /// An index names a vertex that does not exist, or a draw group runs past
+    /// the index buffer.
+    InvalidIndex { index: u32, vertex_count: u32 }
+    /// A layout would carry more attributes than the upload path allows.
+    AttributeOverflow { max: u8 }
+    /// Two geometries disagree on topology where the operation needs them to agree.
+    TopologyMismatch { expected: u32, found: u32 }
+    /// An operation that needs indices was given a non-indexed geometry.
+    NotIndexed
+}
+
+/// Stable diagnostic code of `e`: `B3D-0024` .. `B3D-0028`.
+pub fn GeometryError.b3d_id(e: GeometryError) -> str {
+    match e {
+        .LayoutMismatch { .. } => "B3D-0024",
+        .InvalidIndex { .. } => "B3D-0025",
+        .AttributeOverflow { .. } => "B3D-0026",
+        .TopologyMismatch { .. } => "B3D-0027",
+        .NotIndexed => "B3D-0028",
+    }
+}
+
+// --- merged from ids.blood ---
+
+/// Handle to a geometry owned by a `GeometryStore`.
+@derive(Copy, Eq, Show)
+pub struct GeometryId { pub h: xerry3d.core.Handle }
+
+/// The geometry id that names no geometry.
+pub const GEOMETRY_ID_NONE: GeometryId = GeometryId { h: xerry3d.core.ID_NONE }
+
+/// True when `id` names no geometry.
+pub fn GeometryId.is_none(id: GeometryId) -> bool { id.h.is_none() }
+
+// --- merged from test_support.blood ---
+
+// Shared helpers of the geometry tests. They live in one file so every
+// `*_tests.blood` can use them without redeclaring (0.0.19 rejects duplicates
+// across files of the same namespace) and without entering the library proper:
+// nothing in the builders, utils or stores calls them.
+
+/// True when two `Vec2` agree component-wise within `eps`.
+priv fn near_vec2(a: math.Vec2, b: math.Vec2, eps: f32) -> bool {
+    std.f32.abs(a.x - b.x) <= eps && std.f32.abs(a.y - b.y) <= eps
+}
+
+/// True when two `Vec3` agree component-wise within `eps`.
+priv fn near_vec3(a: math.Vec3, b: math.Vec3, eps: f32) -> bool {
+    std.f32.abs(a.x - b.x) <= eps && std.f32.abs(a.y - b.y) <= eps &&
+        std.f32.abs(a.z - b.z) <= eps
+}
+
+/// True when two positions quantize to the same grid point.
+priv fn same_point(a: math.Vec3, b: math.Vec3) -> bool {
+    quantize(a.x) == quantize(b.x) && quantize(a.y) == quantize(b.y) &&
+        quantize(a.z) == quantize(b.z)
+}
+
+/// Packs `xs` little-endian so it can be hashed.
+priv fn index_bytes(g: Geometry) -> Vec<u8> {
+    let xs = g.indices()
+    let out = Vec.with_capacity_u8(xs.len() * 4u64)
+    for x in xs { out.push_u32_le(x) }
+    out
+}

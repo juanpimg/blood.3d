@@ -1,29 +1,29 @@
 # M1 · Grafo de escena y modelo de objetos · Brief de hito
 
 **Goal.** Realizar la jerarquía, el transform de mundo, los stores de payload y el
-ciclo de vida de nodos de `blood.3d` en `pkg/blood3d/scene`, cerrando los layouts
+ciclo de vida de nodos de `xerry.3d` en `pkg/xerry3d/scene`, cerrando los layouts
 v1 de `Node` y `Trs` y dejando el grafo listo para que M2 le enchufe cámaras,
 materiales y geometrías sin reabrir su contrato.
 
-**Architecture.** `blood3d.scene` es un paquete de núcleo puro (solo `std`,
-`math` y `blood3d.core`; sin FFI, `std.sys` ni `ui`). `SceneGraph` es una arena
+**Architecture.** `xerry3d.scene` es un paquete de núcleo puro (solo `std`,
+`math` y `xerry3d.core`; sin FFI, `std.sys` ni `ui`). `SceneGraph` es una arena
 generacional de `Node` con listas de hermanos intrusivas (`first_child`,
 `last_child`, `next_sibling`, `prev_sibling`), profundidad cacheada, matrices de
 mundo y tres contadores de revisión. `Scene` es la dueña pública: envuelve el
 grafo, un interner `Names`, los stores laterales y el orden de cierre. Los ids son
 newtypes generacionales de 8 bytes con la misma forma que
-`blood3d.core.Handle`; un id muerto no resuelve y todos los accesos devuelven
+`xerry3d.core.Handle`; un id muerto no resuelve y todos los accesos devuelven
 `Option.None`. Los cambios estructurales
 durante un recorrido se hacen en dos fases: primero se colecciona el snapshot,
 después se muta. El visitante nunca muta el grafo: muta stores laterales pasados
 como parámetros separados (fallback adoptado del spike 11).
 
 **Tech Stack.** Blood `0.0.19` (toolchain pinneada), `std`, `math` (`blood pkg add
-math`), `blood3d.core` por `.Path`; `verify` solo como `test_deps`. Targets:
+math`), `xerry3d.core` por `.Path`; `verify` solo como `test_deps`. Targets:
 nativo (`linux-x64`) para tests y `wasm32-unknown-unknown` para compilación del
 probe. Sin GPU: todo el hito es CPU/software.
 
-**Spec.** `/home/jp/Escritorio/Proyectos/blood.3d/docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`
+**Spec.** `/home/jp/Escritorio/Proyectos/xerry.3d/docs/superpowers/plans/2026-12-23-xerry-3d-roadmap.md`
 §1 (principios), §2.3 (dueños y cierre), §2.5 (revisiones), §3.2 (D-01..D-03),
 §4 (`B-FRAME-CPU`, `B-ALLOC-HOT`, `B-TEST-TIME`) y §6 M1.
 
@@ -89,10 +89,10 @@ probe. Sin GPU: todo el hito es CPU/software.
 > `NodeId`, `Option`, `fails`, `needs`, builders `with_*` y sin setters mágicos.
 
 > **Frontera núcleo/hosts/bindings:** solo `host/*`, `bindings/*`, `loaders.io`
-> y las apps nombran FFI, `std.sys` o `ui`. `blood3d.core` solo nombra `std`.
+> y las apps nombran FFI, `std.sys` o `ui`. `xerry3d.core` solo nombra `std`.
 > `spikes` y `testing` son test-only: no entran en un bundle de producción.
 
-En M1, `blood3d.scene` solo añade `math` y `blood3d.core` a esa frontera.
+En M1, `xerry3d.scene` solo añade `math` y `xerry3d.core` a esa frontera.
 
 > **Layouts congelados en M0:** `Handle` = 8 B, `StrId` = 8 B, `CoreError` ≤ 24 B.
 > Todo tamaño se testea con `std.mem.size_of`.
@@ -105,7 +105,7 @@ En M1 cierran `Node` (≤ 192 B) y `Trs` (40 B).
 > **Sin globales mutables ni singletons ocultos** en el núcleo: servicios
 > explícitos (`needs`), dueños visibles y cachés declaradas.
 
-> **Naming:** paquetes `blood3d.*` en `pkg/blood3d/*`, namespace igual al nombre
+> **Naming:** paquetes `xerry3d.*` en `pkg/xerry3d/*`, namespace igual al nombre
 > del paquete; ficheros y funciones `snake_case`; tipos `UpperCamel`; tests en
 > `*_tests.blood`; carpetas de apps `kebab-case` (`wasm-smoke`). Código y nombres
 > en inglés; prosa y documentos en español.
@@ -126,8 +126,8 @@ Restricciones específicas de M1, además:
 
 - `Node` cierra en M1 con sus campos finales (incluido `render_order`) y
   `std.mem.size_of<Node>() ≤ 192`. `Trs` cierra en M1 con exactamente 40 B.
-- El único cambio permitido en `pkg/` fuera de `blood3d.scene` es
-  `Arena.with_mut` en `blood3d.core` (§5.7 y §6.8) más su test, su doc y su
+- El único cambio permitido en `pkg/` fuera de `xerry3d.scene` es
+  `Arena.with_mut` en `xerry3d.core` (§5.7 y §6.8) más su test, su doc y su
   bullet de `AGENTS.md`; cualquier otro cambio de core exige un PR aparte.
 - Nada de `Msg`/dispatcher de eventos en el grafo: los eventos son mensajes
   tipados de la capa de app (D-03). El grafo no guarda callbacks.
@@ -189,9 +189,9 @@ fija. Un fallo en cualquiera bloquea el cierre.
 
 ### Entra
 
-- `pkg/blood3d/scene` completo de M1: ids, `Node`/`Trs`/`Payload`/`NodeFlags`/
+- `pkg/xerry3d/scene` completo de M1: ids, `Node`/`Trs`/`Payload`/`NodeFlags`/
   `NodeDesc`, `Layers`, `SceneGraph`, `Scene`, errores, stores y su cierre.
-- `Arena.with_mut` en `blood3d.core` (acceso mutable por handle; sin él los
+- `Arena.with_mut` en `xerry3d.core` (acceso mutable por handle; sin él los
   setters serían O(n) o romperían la identidad del id).
 - Benchmark de `update_world` y probe de compilación wasm de `scene`.
 - Documentación: `AGENTS.md` del paquete, `docs/layouts.md`,
@@ -205,8 +205,8 @@ fija. Un fallo en cualquiera bloquea el cierre.
   materiales, geometría, `resource`, `shader`, `RenderList`, culling, picking,
   sombras, animación, skinning/morph/instancing con datos, loaders, hosts,
   `Msg`/dispatcher de eventos, ejemplos.
-- `MaterialStore` y `GeometryStore`: sus tipos los poseen `blood3d.material` y
-  `blood3d.geometry`, que no existen hasta M2. M1 registra su dueño y su regla
+- `MaterialStore` y `GeometryStore`: sus tipos los poseen `xerry3d.material` y
+  `xerry3d.geometry`, que no existen hasta M2. M1 registra su dueño y su regla
   de cierre en documentación y no los finge con tipos locales.
 - Datos de `UserData` tipados: M1 entrega la forma mínima
   `UserData { tag: u32, value: u64 }`; M2 amplía si hace falta.
@@ -226,7 +226,7 @@ fija. Un fallo en cualquiera bloquea el cierre.
 - **I-4.** `SceneGraph.destroy` y `SceneGraph.clear` son privados: el único
   cierre/destroy público es `Scene.destroy_node` / `Scene.close` (§2.3).
 - **I-5.** `Trs` usa `math.Vec3`/`math.Quat` directamente. Los adaptadores
-  `blood3d.math` de M2 no cambian el layout v1 de `Trs` (congelado en M1).
+  `xerry3d.math` de M2 no cambian el layout v1 de `Trs` (congelado en M1).
 - **I-6.** `update_world` recorre el árbol de la raíz; un subárbol `detach`ado
   (huérfano) conserva su último mundo y se actualiza al reattacharse
   (`attach`) o cuando el llamador lo reattache y pida update. Es la semántica de
@@ -236,16 +236,16 @@ fija. Un fallo en cualquiera bloquea el cierre.
 
 ## 4. Entregables
 
-### E-1 · `blood3d.core`
+### E-1 · `xerry3d.core`
 
-- `pkg/blood3d/core/arena.blood`: `Arena.with_mut` con doc `///`.
-- `pkg/blood3d/core/arena_tests.blood`: test
+- `pkg/xerry3d/core/arena.blood`: `Arena.with_mut` con doc `///`.
+- `pkg/xerry3d/core/arena_tests.blood`: test
   `arena: with_mut edits a live value and never runs for a stale handle`.
-- `pkg/blood3d/core/AGENTS.md`: bullet de API con `with_mut`.
+- `pkg/xerry3d/core/AGENTS.md`: bullet de API con `with_mut`.
 
-### E-2 · `pkg/blood3d/scene` (paquete nuevo)
+### E-2 · `pkg/xerry3d/scene` (paquete nuevo)
 
-- `package.blood`: nombre `blood3d.scene`, deps `.Path ../core` y `math`,
+- `package.blood`: nombre `xerry3d.scene`, deps `.Path ../core` y `math`,
   `test_deps` `verify`.
 - `ids.blood`: `NodeId`, `MeshId`, `CameraId`, `LightId`, constantes `*_NONE`,
   `is_none`, `index`/`generation`.
@@ -258,7 +258,7 @@ fija. Un fallo en cualquiera bloquea el cierre.
   `Instance`, `UserData`, `StoreAudit`, `CloseReport`.
 - `scene.blood`: `Scene`, nombres, user data y cierre.
 - `error.blood`: `SceneError`, `b3d_id`, `describe`.
-- `wasm_probe.blood`: `namespace blood3d.scene.wasm_probe`, `pub fn main() -> u8`
+- `wasm_probe.blood`: `namespace xerry3d.scene.wasm_probe`, `pub fn main() -> u8`
   que construye un grafo mínimo y devuelve 0 (solo compilación; Q-12).
 - `AGENTS.md` ≤ 200 líneas; cita D-01 (composición `NodeId`+`Payload`, no
   herencia), D-02 (sin setters mágicos), D-03 (sin callbacks: los eventos son
@@ -272,7 +272,7 @@ fija. Un fallo en cualquiera bloquea el cierre.
 
 ### E-4 · Bench
 
-- `bench/package.blood`: dep `.Path` a `blood3d.scene`.
+- `bench/package.blood`: dep `.Path` a `xerry3d.scene`.
 - `bench/benchmarks.blood`: `bench_update_world`.
 - `bench/AGENTS.md`: actualiza la lista de deps y la descripción de
   `benchmarks.blood` (una línea cada una).
@@ -292,7 +292,7 @@ fija. Un fallo en cualquiera bloquea el cierre.
   tamaño medido (`Node` 180 B esperado y ≤ 192 de techo; `Trs` 40 B).
 - `docs/errors.md`: los cinco códigos nuevos `B3D-0005`..`B3D-0009`.
 - `docs/package-meta.tsv`: fila
-  `blood3d.scene	núcleo	nativo + wasm	std, math` y `docs/packages.md`
+  `xerry3d.scene	núcleo	nativo + wasm	std, math` y `docs/packages.md`
   regenerado con `tools/gen-packages.sh --write`.
 - `docs/m1-closure.md`: criterios de cierre, mediciones, interpretaciones I-1..I-6
   y desviaciones (mismo espíritu que `docs/m0-closure.md`).
@@ -311,7 +311,7 @@ contractual va en prosa. Todo item `pub` lleva `///` en la implementación.
 ### 5.1 Ids, payload, flags y layers
 
 ```blood
-namespace blood3d.scene
+namespace xerry3d.scene
 
 @derive(Copy, Eq, Hash, Show)
 pub struct NodeId { index: u32, generation: u32 }
@@ -710,7 +710,7 @@ pub struct CloseReport {
   `LightStore` = `Scene.lights`, `SkinStore` = `Scene.skins`, `MorphStore` =
   `Scene.morphs`, `InstanceStore` = `Scene.instances` y `UserDataStore` =
   `Scene.user_data: Map<NodeId, UserData>` (I-3). `MaterialStore` y
-  `GeometryStore` se registran como dueños `blood3d.material`/`blood3d.geometry`
+  `GeometryStore` se registran como dueños `xerry3d.material`/`xerry3d.geometry`
   y se instancian en M2.
 - `StoreAudit` cuenta entradas vivas por store y nodos. `CloseReport` devuelve
   lo liberado y lo que queda: `remaining.is_empty()` es la auditoría de cierre.
@@ -832,7 +832,7 @@ Códigos estables (se registran en `docs/errors.md`):
 <hint>` en `out`, igual que `CoreError.describe`, sin asignar más de lo que el
 `Bytes` del llamador ya posee.
 
-### 5.7 `Arena.with_mut` (blood3d.core)
+### 5.7 `Arena.with_mut` (xerry3d.core)
 
 ```blood
 pub fn Arena.with_mut<T, U>(mut a: Arena<T>, h: Handle, f: (mut T) -> U) -> Option<U>
@@ -868,7 +868,7 @@ vía y los setters serían O(n). No cambia el layout de `Arena`.
 
 ## 6. Tests exigidos
 
-Todos los tests van en su `*_tests.blood` con `namespace blood3d.scene` (salvo
+Todos los tests van en su `*_tests.blood` con `namespace xerry3d.scene` (salvo
 el de core). Las properties usan semilla fija `20261223` y terminan en `true` o
 en una expresión `bool` (el cuerpo de `verify.property` debe devolver `bool`).
 
@@ -1036,7 +1036,7 @@ Cobertura y números:
 | Allocs tras warmup | **0 heap allocs / 0 buffer copies** | `dura` (`B-ALLOC-HOT`, gate desde M3/M4) | wrapper `@budget(max_heap_allocs: 0)` + `transform: update_world performs zero heap allocations after warmup` |
 | `AGENTS.md` de scene | **≤ 200 líneas** | `dura` (contexto) | `tools/check-context.sh` |
 | Suite completa | **< 10 min nativo** (`B-TEST-TIME`) | `dura`, estado `provisional` | `blood test` cronometrado; se publica, no se congela |
-| Wasm | compila `blood3d.scene.wasm_probe.main` para `wasm32-unknown-unknown` | dura (compilación) | `tools/ci.sh wasm` |
+| Wasm | compila `xerry3d.scene.wasm_probe.main` para `wasm32-unknown-unknown` | dura (compilación) | `tools/ci.sh wasm` |
 
 No se recalibra ningún `B-*` en M1: `B-FRAME-CPU` sigue `provisional` hasta M10
 (la slice de M1 no es la métrica completa del ledger), `B-ALLOC-HOT` es evidencia
@@ -1068,9 +1068,9 @@ unidad.
 El hito está cerrado cuando **todo** esto es cierto y está en el PR:
 
 - [ ] `blood check` verde en el workspace.
-- [ ] `blood test pkg/blood3d/scene` verde (todos los tests de §6, properties con
+- [ ] `blood test pkg/xerry3d/scene` verde (todos los tests de §6, properties con
       shrinking y semilla fija).
-- [ ] `blood test pkg/blood3d/core -k arena` verde con `with_mut`.
+- [ ] `blood test pkg/xerry3d/core -k arena` verde con `with_mut`.
 - [ ] `blood test bench` verde (la tabla de presupuestos no cambia).
 - [ ] `blood lint pkg examples` con 0 findings en código propio.
 - [ ] `tools/ai-gates.sh no-gpu` verde.
@@ -1091,7 +1091,7 @@ El hito está cerrado cuando **todo** esto es cierto y está en el PR:
 - [ ] `@budget(max_heap_allocs: 0)` verde en el wrapper de `update_world`.
 - [ ] Ningún símbolo de M2+: grep de `Projection`, `Perspective`, `Orthographic`,
       `Frustum`, `Material`, `Geometry`, `RenderList`, `PickIndex`, `Mixer`,
-      `std.sys`, `ui` en `pkg/blood3d/scene` sin resultados (salvo los nombres
+      `std.sys`, `ui` en `pkg/xerry3d/scene` sin resultados (salvo los nombres
       documentados de stores que se instancian en M2 dentro de comentarios).
 - [ ] Sin globales mutables ni singletons (`tools/no-mutable-globals.sh`).
 - [ ] Commits TDD por unidad, mensajes claros; `.blood/` y `dist/` fuera.

@@ -1,0 +1,676 @@
+namespace xerry3d.render.cpu
+
+/// Counters of one...
+@derive(Copy, Eq, Show)
+pub struct SceneStats {
+/// Draw items the list...
+    pub items: u64,
+/// Items that...
+    pub draws: u64,
+/// Triangles,
+    pub primitives: u64,
+/// Pieces of the...
+    pub pieces: u64,
+    /// Fragments written.
+    pub fragments: u64,
+/// Fragments the depth...
+    pub depth_rejected: u64,
+/// Fragments the alpha...
+    pub alpha_rejected: u64,
+/// Items skipped...
+    pub skipped: u64,
+}
+
+/// An empty counter.
+pub fn SceneStats.new() -> SceneStats {
+    SceneStats {
+        items: 0u64, draws: 0u64, primitives: 0u64, pieces: 0u64,
+        fragments: 0u64, depth_rejected: 0u64, alpha_rejected: 0u64, skipped: 0u64,
+    }
+}
+
+/// The lighting,
+@derive(Copy)
+pub struct SceneRenderOptions {
+/// The lighting of...
+    pub lighting: Lighting
+/// The sampler used...
+    pub sampler: SamplerState
+/// Which faces are...
+    pub default_cull: xerry3d.material.Cull
+/// Which winding is...
+    pub winding: Winding
+}
+
+/// The M4 defaults:...
+pub fn SceneRenderOptions.new() -> SceneRenderOptions {
+    SceneRenderOptions {
+        lighting: Lighting {}
+        sampler: SamplerState.linear()
+        default_cull: xerry3d.material.Cull.Back
+        winding: Winding.Ccw
+    }
+}
+
+/// Renders every item...
+pub fn render_list(mut fb: Framebuffer, list: xerry3d.render.RenderList, scene: xerry3d.scene.Scene, geometries: view xerry3d.geometry.GeometryStore, materials: view xerry3d.material.MaterialStore, textures: view xerry3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions, stats0: SceneStats) -> SceneStats {
+    let whole = xerry3d.render.Viewport.full(xerry3d.render.RenderTarget.default(fb.width(), fb.height()))
+    render_list_at(mut fb, whole, 0u32, list, scene, geometries, materials, textures, camera, options, stats0)
+}
+
+/// `render_list` with...
+pub fn render_list_at(mut fb: Framebuffer, viewport: xerry3d.render.Viewport, row_origin: u32, list: xerry3d.render.RenderList, scene: xerry3d.scene.Scene, geometries: view xerry3d.geometry.GeometryStore, materials: view xerry3d.material.MaterialStore, textures: view xerry3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions, stats0: SceneStats) -> SceneStats {
+    let stats = stats0
+    stats.items += list.len()
+    // One-entry normal-matrix cache: `normal_matrix(world)` is a pure function
+    // of the node's world matrix, so repeated items for the same node produce
+    // the exact same bits without recomputing the inverse transpose.
+    let cache_index = std.u32.MAX
+    let cache_generation = std.u32.MAX
+    let cache_normal = math.Mat4.IDENTITY
+    for k in 0..list.len() {
+        let item = match list.get(k) {
+            .Some(v) => v
+            .None => break
+        }
+        let g = match geometries.get(xerry3d.geometry.GeometryId { h: item.geometry }) {
+            .Some(v) => v
+            .None => { stats.skipped += 1u64; continue }
+        }
+        let m = match materials.get(xerry3d.material.MaterialId { h: item.material }) {
+            .Some(v) => v
+            .None => { stats.skipped += 1u64; continue }
+        }
+        let node = match scene.node(xerry3d.scene.NodeId { index: item.node.index, generation: item.node.generation }) {
+            .Some(n) => n
+            .None => { stats.skipped += 1u64; continue }
+        }
+        // A malformed run (out-of-range indices, short vertex stream or a
+        // vertex index past the stream) is reported as a skip, never a trap.
+        let valid = try {
+            let _ = validate_run(g, item.index_start, item.index_count)?
+            true
+        } catch {
+            CpuDrawError.RunOutOfRange { .. } => false
+            CpuDrawError.IndexOutOfRange { .. } => false
+            CpuDrawError.ShortVertexStream { .. } => false
+        }
+        if !valid { stats.skipped += 1u64; continue }
+        let world = node.world()
+        let mvp = math.Mat4.mul(camera.view_proj, world)
+        let normal = if item.node.index == cache_index && item.node.generation == cache_generation {
+            cache_normal
+        } else {
+            let computed = normal_matrix(world)
+            cache_index = item.node.index
+            cache_generation = item.node.generation
+            cache_normal = computed
+            computed
+        }
+        let stage = VertexStage { model_view_proj: mvp, normal_matrix: normal, viewport }
+        // Resolve the base-color map descriptor and its byte plane in one
+        // texture lookup instead of two.
+        let bound = base_color_binding(m, textures, options.sampler)
+        let map = bound.map
+        let tex_bytes = bound.bytes
+        let state = DrawState {
+            viewport: stage.viewport
+            winding: options.winding
+            cull: m.cull
+            depth_test: m.has_flag(xerry3d.material.FLAG_DEPTH_TEST)
+            depth_write: m.has_flag(xerry3d.material.FLAG_DEPTH_WRITE)
+            alpha_mode: m.alpha_mode
+            alpha_cutoff: m.alpha_cutoff
+            blend: m.blend
+            material: ShadeMaterial.of(m)
+            lighting: options.lighting
+            base_color_map: map
+            row_origin
+        }
+        let before = stats.fragments
+        let d = draw_geometry(mut fb, state, tex_bytes, g, stage, item.index_start, item.index_count, DrawStats.new())
+        stats.draws += 1u64
+        stats.primitives += d.primitives
+        stats.pieces += d.pieces
+        stats.fragments += d.shaded
+        stats.depth_rejected += d.depth_rejected
+        stats.alpha_rejected += d.alpha_rejected
+        let _ = before
+    }
+    stats
+}
+
+/// `render_list` plus...
+pub fn render_list_with_shadows(
+    mut fb: Framebuffer, list: xerry3d.render.RenderList, scene: xerry3d.scene.Scene,
+    geometries: view xerry3d.geometry.GeometryStore,
+    materials: view xerry3d.material.MaterialStore,
+    textures: view xerry3d.resource.ResourceStore,
+    camera: SceneCamera, options: SceneRenderOptions,
+    shadow_opts: ShadowRenderOptions, mut shadow_map: ShadowMap,
+    stats0: SceneStats,
+) -> (SceneStats, ShadowPassStats) {
+    let stats = render_list(mut fb, list, scene, geometries, materials, textures,
+        camera, options, stats0)
+    if !shadow_opts.enabled {
+        return (stats, ShadowPassStats.new())
+    }
+    let map_stats = render_shadow_map(mut shadow_map, list, scene, geometries,
+        shadow_opts, ShadowPassStats.new())
+    let apply_stats = apply_shadow_pass(mut fb, shadow_map, camera, shadow_opts, map_stats)
+    (stats, apply_stats)
+}
+
+/// The viewport of a...
+pub fn default_viewport(f: Framebuffer, o: SceneRenderOptions) -> xerry3d.render.Viewport {
+    let _ = o
+    xerry3d.render.Viewport.full(xerry3d.render.RenderTarget.default(f.width(), f.height()))
+}
+
+/// The...
+pub fn normal_matrix(m: math.Mat4) -> math.Mat4 {
+    let a = math.Vec3.new(m.x_axis.x, m.x_axis.y, m.x_axis.z)
+    let b = math.Vec3.new(m.y_axis.x, m.y_axis.y, m.y_axis.z)
+    let c = math.Vec3.new(m.z_axis.x, m.z_axis.y, m.z_axis.z)
+    // For a rigid transform with uniform scale the normal matrix is the rotation
+    // itself; for a general one it is the inverse transpose. Use the inverse
+    // transpose when the 3x3 is invertible and fall back to `m` otherwise.
+    let det = a.x * (b.y * c.z - b.z * c.y) - b.x * (a.y * c.z - a.z * c.y) + c.x * (a.y * b.z - a.z * b.y)
+    if det == 0.0f32 || !std.f32.is_finite(det) { return m }
+    let inv = 1.0f32 / det
+    // Inverse of the 3x3 (columns a, b, c), then transposed.
+    let i00 = (b.y * c.z - b.z * c.y) * inv
+    let i01 = (b.z * c.x - b.x * c.z) * inv
+    let i02 = (b.x * c.y - b.y * c.x) * inv
+    let i10 = (a.z * c.y - a.y * c.z) * inv
+    let i11 = (a.x * c.z - a.z * c.x) * inv
+    let i12 = (a.y * c.x - a.x * c.y) * inv
+    let i20 = (a.y * b.z - a.z * b.y) * inv
+    let i21 = (a.z * b.x - a.x * b.z) * inv
+    let i22 = (a.x * b.y - a.y * b.x) * inv
+    // Inverse already holds row-major entries; the transpose swaps the pairs.
+    math.Mat4.from_cols(
+        math.Vec4.new(i00, i10, i20, 0.0f32),
+        math.Vec4.new(i01, i11, i21, 0.0f32),
+        math.Vec4.new(i02, i12, i22, 0.0f32),
+        math.Vec4.new(0.0f32, 0.0f32, 0.0f32, 1.0f32))
+}
+
+/// The base-color map...
+@derive(Copy)
+priv struct BaseColorBinding {
+    priv map: BaseColorMap
+    priv bytes: [u8]
+}
+
+/// The base-color map...
+pub fn base_color_map_of(m: xerry3d.material.Material, textures: view xerry3d.resource.ResourceStore, sampler: SamplerState) -> BaseColorMap {
+    base_color_binding(m, textures, sampler).map
+}
+
+/// Resolves the...
+priv fn base_color_binding(m: xerry3d.material.Material, textures: view xerry3d.resource.ResourceStore, sampler: SamplerState) -> BaseColorBinding {
+    let none: [u8] = []
+    let id = m.maps.get(xerry3d.material.MapSlot.BaseColor)
+    if id.is_none() {
+        return BaseColorBinding { map: BaseColorMap.none(), bytes: none }
+    }
+    match textures.texture(id) {
+        .Some(t) => BaseColorBinding {
+            map: BaseColorMap { present: true, desc: t.desc(), sampler }
+            bytes: t.bytes()
+        }
+        .None => BaseColorBinding { map: BaseColorMap.none(), bytes: none }
+    }
+}
+
+// --- merged from exact_capture.blood ---
+
+/// Per-pixel exact visibility planes captured alongside the canonical render.
+pub struct ExactCapturePlanes {
+    /// Triangle id per pixel (`0xFFFF_FFFF` = background).
+    pub tri_id: Vec<u32>
+    /// Three Q16.16 screen barycentrics per pixel.
+    pub bary: Vec<u32>
+    /// Q16.16 depth per pixel.
+    pub depth: Vec<u32>
+}
+
+/// Opt-in capture buffers of `render_scene_v2_exact`. When `enabled` is false
+/// the canonical render path performs no capture writes and allocates nothing.
+pub struct ExactCapture {
+    /// Whether capture is active.
+    pub enabled: bool
+    /// Output width (SSAA-scaled for visibility).
+    pub width: u32
+    /// Output height (SSAA-scaled for visibility).
+    pub height: u32
+    /// Visibility planes at `width * height`.
+    pub vis: ExactCapturePlanes
+    /// Sequential triangle id assigned by the geometry pass.
+    pub tri_seq: u32
+    /// Q16.16 RGBA display-linear plane at output resolution (4 per pixel).
+    pub hdr_q: Vec<i32>
+    /// Whether ordered dithering is enabled in `RenderOptionsV2.color`.
+    pub dither: bool
+}
+
+/// Disabled capture (zero heap allocations, canonical path untouched).
+pub fn ExactCapture.disabled() -> ExactCapture {
+    ExactCapture {
+        enabled: false
+        width: 0u32
+        height: 0u32
+        vis: ExactCapturePlanes {
+            tri_id: Vec.new<u32>()
+            bary: Vec.new<u32>()
+            depth: Vec.new<u32>()
+        }
+        tri_seq: 0u32
+        hdr_q: Vec.new<i32>()
+        dither: false
+    }
+}
+
+/// Allocates capture buffers for an SSAA-scaled G-buffer of `rw * rh` pixels
+/// and an output display-linear plane of `ow * oh` pixels.
+pub fn ExactCapture.new(rw: u32, rh: u32, ow: u32, oh: u32, dither: bool) -> ExactCapture {
+    let n = rw.to_u64() * rh.to_u64()
+    let tri_id = Vec.with_capacity(n)
+    let bary = Vec.with_capacity(n * 3u64)
+    let depth = Vec.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        tri_id.push(0xFFFF_FFFFu32)
+        bary.push(0u32)
+        bary.push(0u32)
+        bary.push(0u32)
+        depth.push(0u32)
+        i += 1u64
+    }
+    let hdr_q = Vec.with_capacity(ow.to_u64() * oh.to_u64() * 4u64)
+    ExactCapture {
+        enabled: true
+        width: rw
+        height: rh
+        vis: ExactCapturePlanes { tri_id, bary, depth }
+        tri_seq: 0u32
+        hdr_q
+        dither
+    }
+}
+
+/// Writes one visible pixel's triangle id, barycentrics and Q16.16 depth.
+@budget(max_heap_allocs: 0)
+pub fn exact_capture_write_pixel(mut c: ExactCapture, x: u32, y: u32,
+                                tri_id: u32, l0: f64, l1: f64, l2: f64,
+                                depth: f32) {
+    let at = y.to_u64() * c.width.to_u64() + x.to_u64()
+    if at >= c.vis.tri_id.len() { return }
+    let b0 = exact_q16_f64(l0)
+    let b1 = exact_q16_f64(l1)
+    let b2 = exact_q16_f64(l2)
+    let fix = 65536i32 - (b0 + b1 + b2)
+    let q0 = b0
+    let q1 = b1
+    let q2 = b2
+    if b0 >= b1 && b0 >= b2 { q0 += fix }
+    else if b1 >= b2 { q1 += fix }
+    else { q2 += fix }
+    c.vis.tri_id[at] = tri_id
+    c.vis.bary[at * 3u64] = exact_clamp_bary(q0)
+    c.vis.bary[at * 3u64 + 1u64] = exact_clamp_bary(q1)
+    c.vis.bary[at * 3u64 + 2u64] = exact_clamp_bary(q2)
+    c.vis.depth[at] = exact_clamp_bary(exact_q16_f32(depth))
+}
+
+/// Quantises the display-linear `HdrBuffer` into Q16.16 RGBA in row-major order.
+@budget(max_heap_allocs: 0)
+pub fn ExactCapture.capture_hdr(mut c: ExactCapture,
+                                src: xerry3d.render.post.HdrBuffer) {
+    let w = src.width.to_u64()
+    let h = src.height.to_u64()
+    let y = 0u64
+    while y < h {
+        let x = 0u64
+        while x < w {
+            let p = src.get_clamped(x.to_i32(), y.to_i32())
+            let k = 0u64
+            while k < 4u64 {
+                c.hdr_q.push(exact_q16_f32(p[k]))
+                k += 1u64
+            }
+            x += 1u64
+        }
+        y += 1u64
+    }
+}
+
+/// Deterministic `f32` -> Q16.16 with round-half-away-from-zero and saturation.
+pub fn exact_q16_f32(v: f32) -> i32 { exact_q16_f64(v.to_f64()) }
+
+/// Deterministic `f64` -> Q16.16 with round-half-away-from-zero and saturation.
+pub fn exact_q16_f64(v: f64) -> i32 {
+    let x = v * 65536.0f64
+    let r = if x >= 0.0f64 { std.f64.floor(x + 0.5f64) } else { -std.f64.floor(-x + 0.5f64) }
+    if r > 2147483647.0f64 { return 2147483647i32 }
+    if r < -2147483648.0f64 { return -2147483648i32 }
+    r.to_i32()
+}
+
+fn exact_clamp_bary(v: i32) -> u32 {
+    if v < 0i32 { 0u32 } else if v > 65536i32 { 65536u32 } else { v.to_u32() }
+}
+
+// --- merged from misc.blood ---
+
+// --- merged from shade.blood ---
+
+/// Input of the...
+@derive(Copy, Show)
+pub struct Fragment {
+    /// Pixel column.
+    pub x: u32,
+    /// Pixel row.
+    pub y: u32,
+/// Interpolated depth...
+    pub depth: f32,
+/// Interpolated...
+    pub color: [f32; 4],
+}
+
+/// The trivial...
+pub fn shade_fragment(f: Fragment) -> [f32; 4] { f.color }
+
+// --- merged from p2_shadows.blood ---
+
+/// First and second...
+@derive(Copy, Eq, Show)
+pub struct VsmMoments {
+    /// Mean occluder depth.
+    pub mean: f32
+/// Mean squared...
+    pub mean_sq: f32
+}
+
+/// Evaluates...
+pub fn vsm_chebyshev_visibility(moments: VsmMoments, receiver_depth: f32,
+                                min_variance: f32) -> f32 {
+    if receiver_depth <= moments.mean { return 1.0f32 }
+    let raw_var = moments.mean_sq - moments.mean * moments.mean
+    let variance = if raw_var < min_variance { min_variance } else { raw_var }
+    let d = receiver_depth - moments.mean
+    let p_max = variance / (variance + d * d)
+    if p_max < 0.0f32 { 0.0f32 } else if p_max > 1.0f32 { 1.0f32 } else { p_max }
+}
+
+/// Computes practical...
+pub fn compute_csm_splits(near: f32, far: f32, cascades: u32, lambda: f32) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity(cascades.to_u64())
+    if cascades == 0u32 || !(near > 0.0f32) || !(far > near) { return out }
+    let l = if lambda < 0.0f32 { 0.0f32 } else if lambda > 1.0f32 { 1.0f32 } else { lambda }
+    let ratio = far / near
+    let i = 1u32
+    while i <= cascades {
+        let p = i.to_f32() / cascades.to_f32()
+        let log_split = near * mathdet.pow(ratio, p)
+        let uni_split = near + (far - near) * p
+        out.push(l * log_split + (1.0f32 - l) * uni_split)
+        i += 1u32
+    }
+    out
+}
+
+// --- merged from materials_ext.blood ---
+
+/// Applies an ambient...
+pub fn apply_ao_map(indirect_diffuse: [f32; 3], ao_sample: f32, ao_intensity: f32) -> [f32; 3] {
+    let s = if !(ao_sample > 0.0f32) { 0.0f32 } else if ao_sample > 1.0f32 { 1.0f32 } else { ao_sample }
+    let k = if !(ao_intensity > 0.0f32) { 0.0f32 } else { ao_intensity }
+    let factor = (s - 1.0f32) * k + 1.0f32
+    let ao = if factor < 0.0f32 { 0.0f32 } else { factor }
+    [indirect_diffuse[0] * ao, indirect_diffuse[1] * ao, indirect_diffuse[2] * ao]
+}
+
+/// Projects a...
+pub fn matcap_uv(view_normal: [f32; 3]) -> [f32; 2] {
+    let n = normalize3(view_normal)
+    [n[0] * 0.49f32 + 0.5f32, n[1] * 0.49f32 + 0.5f32]
+}
+
+/// Evaluates a...
+pub fn shade_matcap(view_normal: [f32; 3], tint: [f32; 3], opacity: f32) -> [f32; 4] {
+    let n = normalize3(view_normal)
+    let lit = max0(n[2])
+    let rim = mathdet.pow(1.0f32 - lit, 2.0f32) * 0.35f32
+    let tone = lit * 0.85f32 + 0.15f32 + rim
+    let r = tint[0] * tone
+    let g = tint[1] * tone
+    let b = tint[2] * tone
+    [
+        if r > 1.0f32 { 1.0f32 } else { r },
+        if g > 1.0f32 { 1.0f32 } else { g },
+        if b > 1.0f32 { 1.0f32 } else { b },
+        if opacity < 0.0f32 { 0.0f32 } else if opacity > 1.0f32 { 1.0f32 } else { opacity },
+    ]
+}
+
+/// Evaluates...
+pub fn shade_shadow_material(shadow_visibility: f32, color: [f32; 3], opacity: f32) -> [f32; 4] {
+    let v = if !(shadow_visibility > 0.0f32) { 0.0f32 } else if shadow_visibility > 1.0f32 { 1.0f32 } else { shadow_visibility }
+    let op = if !(opacity > 0.0f32) { 0.0f32 } else if opacity > 1.0f32 { 1.0f32 } else { opacity }
+    [color[0], color[1], color[2], (1.0f32 - v) * op]
+}
+
+/// Shades one v2...
+pub fn shade_material_physical(s: Surface, mat: xerry3d.material.Material, ext: xerry3d.material.MaterialExtV2, view_dir: [f32; 3], lighting: xerry3d.render.LightingV2) -> [f32; 4] {
+    shade_surface_v2(s, mat, ext, view_dir, lighting.lights.view_of(), lighting.ambient)
+}
+
+// --- merged from texture_ktx2.blood ---
+
+/// Decodes level 0 of
+/// into RGBA8.
+/// Zstd and Zlib fail...
+pub fn decode_ktx2(bytes: [u8]) -> DecodedKtx2 fails { TextureCodecError } {
+    let magic = [0xABu8, 0x4Bu8, 0x54u8, 0x58u8, 0x20u8, 0x32u8, 0x30u8, 0xBBu8, 0x0Du8, 0x0Au8, 0x1Au8, 0x0Au8]
+    if bytes.len() < 104u64 { fail TextureCodecError.Truncated { wanted: 104u64, available: bytes.len() } }
+    let m = 0u64
+    while m < 12u64 {
+        if bytes[m] != magic[m] { fail TextureCodecError.BadHeader { offset: m } }
+        m += 1u64
+    }
+    let vk = le32(bytes, 12u64)
+    let width = le32(bytes, 20u64)
+    let height = le32(bytes, 24u64)
+    let level_count = le32(bytes, 40u64)
+    let scheme = le32(bytes, 44u64)
+    if scheme != 0u32 { fail TextureCodecError.UnsupportedFormat }
+    let count = if level_count == 0u32 { 1u64 } else { level_count.to_u64() }
+    if 80u64 + count * 24u64 > bytes.len() {
+        fail TextureCodecError.Truncated { wanted: 80u64 + count * 24u64, available: bytes.len() }
+    }
+    let offset = le64(bytes, 80u64)
+    let length = le64(bytes, 88u64)
+    if offset > bytes.len() || length > bytes.len() - offset {
+        fail TextureCodecError.Truncated { wanted: offset.saturating_add(length), available: bytes.len() }
+    }
+    let (format, srgb) = ktx2_vk_format(vk)?
+    let pixels = match format {
+        .Bc1 | .Bc3 | .Bc5 => decode_bc_at(bytes, offset, length, width, height, format)?
+        .Etc2Rgb | .Etc2Rgba => decode_etc_at(bytes, offset, length, width, height, format)?
+        _ => fail TextureCodecError.UnsupportedFormat
+    }
+    DecodedKtx2 { width, height, format, srgb, pixels: move pixels }
+}
+
+/// Maps a Vulkan
+/// its sRGB flag.
+pub fn ktx2_vk_format(vk: u32) -> (CompressedFormat, bool) fails { TextureCodecError } {
+    match vk {
+        131u32 | 132u32 => (.Bc1, vk == 132u32)
+        133u32 | 134u32 => (.Bc1, vk == 134u32)
+        137u32 | 138u32 => (.Bc3, vk == 138u32)
+        141u32 | 142u32 => (.Bc5, false)
+        147u32 | 148u32 => (.Etc2Rgb, vk == 148u32)
+        151u32 | 152u32 => (.Etc2Rgba, vk == 152u32)
+        _ => fail TextureCodecError.UnsupportedFormat
+    }
+}
+
+// --- merged from blend.blood ---
+
+/// Alpha test: true...
+pub fn alpha_passes(alpha: f32, mode: xerry3d.material.AlphaMode, cutoff: f32) -> bool {
+    match mode {
+        .Mask => alpha >= cutoff
+        _ => true
+    }
+}
+
+/// Composites `src`...
+pub fn blend_rgba(dst: [f32; 4], src: [f32; 4], blend: xerry3d.material.Blend) -> [f32; 4] {
+    let a = clamp01(src[3])
+    let rgb = match blend {
+        .None => [src[0], src[1], src[2]]
+        .Normal => [
+            src[0] * a + dst[0] * (1.0f32 - a),
+            src[1] * a + dst[1] * (1.0f32 - a),
+            src[2] * a + dst[2] * (1.0f32 - a),
+        ]
+        .Premultiplied => [
+            src[0] + dst[0] * (1.0f32 - a),
+            src[1] + dst[1] * (1.0f32 - a),
+            src[2] + dst[2] * (1.0f32 - a),
+        ]
+        .Additive => [
+            src[0] * a + dst[0],
+            src[1] * a + dst[1],
+            src[2] * a + dst[2],
+        ]
+        .Subtractive => [
+            dst[0] * (1.0f32 - a),
+            dst[1] * (1.0f32 - a),
+            dst[2] * (1.0f32 - a),
+        ]
+        .Multiply => [src[0] * dst[0], src[1] * dst[1], src[2] * dst[2]],
+    }
+    [clamp01(rgb[0]), clamp01(rgb[1]), clamp01(rgb[2]), 1.0f32]
+}
+
+/// Clamps `x` to `[0,
+pub fn clamp01(x: f32) -> f32 {
+    if std.f32.is_nan(x) { return 0.0f32 }
+    if x < 0.0f32 { return 0.0f32 }
+    if x > 1.0f32 { return 1.0f32 }
+    x
+}
+
+/// Decodes the RGBA8...
+pub fn decode_pixel(bytes: [u8], at: u64) -> [f32; 4] {
+    [
+        srgb_decode_u8(bytes[at])
+        srgb_decode_u8(bytes[at + 1u64])
+        srgb_decode_u8(bytes[at + 2u64])
+        bytes[at + 3u64].to_f32() / 255.0f32,
+    ]
+}
+
+/// Writes a linear...
+pub fn write_pixel(mut fb: Framebuffer, at: u64, color: [f32; 4], blend: xerry3d.material.Blend) {
+    if blend == xerry3d.material.Blend.None {
+        let out = encode_rgba8(color)
+        fb.color.pixels[at] = out[0]
+        fb.color.pixels[at + 1u64] = out[1]
+        fb.color.pixels[at + 2u64] = out[2]
+        fb.color.pixels[at + 3u64] = out[3]
+        return
+    }
+    let dst = decode_pixel(fb.color.pixels.view_of(), at)
+    let mixed = blend_rgba(dst, color, blend)
+    let out = encode_rgba8(mixed)
+    fb.color.pixels[at] = out[0]
+    fb.color.pixels[at + 1u64] = out[1]
+    fb.color.pixels[at + 2u64] = out[2]
+    fb.color.pixels[at + 3u64] = out[3]
+}
+
+// --- merged from p3_pipeline.blood ---
+
+/// Descriptor for one...
+@derive(Copy, Eq, Show)
+pub struct MeshletDesc {
+/// First triangle...
+    pub tri_offset: u32
+/// Number of...
+    pub tri_count: u32
+}
+
+/// Partitions...
+pub fn build_meshlets(total_triangles: u32, max_tris_per_meshlet: u32) -> Vec<MeshletDesc> {
+    let cap = if max_tris_per_meshlet == 0u32 { 64u32 } else { max_tris_per_meshlet }
+    let out: Vec<MeshletDesc> = Vec.new()
+    let offset = 0u32
+    while offset < total_triangles {
+        let rem = total_triangles - offset
+        let count = if rem < cap { rem } else { cap }
+        out.push(MeshletDesc { tri_offset: offset, tri_count: count })
+        offset += count
+    }
+    out
+}
+
+/// Packs `(instance_id,
+pub fn pack_vis_id(instance_id: u16, triangle_id: u16) -> u32 {
+    (instance_id.to_u32() << 16u32) | triangle_id.to_u32()
+}
+
+/// Unpacks a 32-bit...
+pub fn unpack_vis_id(packed: u32) -> (u16, u16) {
+    (((packed >> 16u32) & 0xFFFFu32).to_u16(), (packed & 0xFFFFu32).to_u16())
+}
+
+/// Computes the...
+pub fn exclusive_prefix_sum(values: [u32]) -> Vec<u32> {
+    let out: Vec<u32> = Vec.with_capacity(values.len())
+    let acc = 0u32
+    let i = 0u64
+    while i < values.len() {
+        out.push(acc)
+        acc += values[i]
+        i += 1u64
+    }
+    out
+}
+
+/// Maps 3D froxel...
+pub fn light_cluster_index(x: u32, y: u32, z: u32, dims: [u32; 3]) -> Option<u32> {
+    if x >= dims[0] || y >= dims[1] || z >= dims[2] { return .None }
+    .Some((z * dims[1] + y) * dims[0] + x)
+}
+
+/// Deterministic...
+pub fn bitonic_sort_u32(mut data: [u32]) {
+    let n = data.len()
+    let k = 2u64
+    while k <= n {
+        let j = k / 2u64
+        while j > 0u64 {
+            let i = 0u64
+            while i < n {
+                let ixj = i ^ j
+                if ixj > i && ixj < n {
+                    let ascending = (i & k) == 0u64
+                    if (ascending && data[i] > data[ixj]) || (!ascending && data[i] < data[ixj]) {
+                        let tmp = data[i]
+                        data[i] = data[ixj]
+                        data[ixj] = tmp
+                    }
+                }
+                i += 1u64
+            }
+            j = j / 2u64
+        }
+        k = k * 2u64
+    }
+}

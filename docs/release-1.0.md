@@ -1,4 +1,4 @@
-# Checklist de Release 1.0 · blood.3d (M28)
+# Checklist de Release 1.0 · xerry.3d (M28)
 
 Cada punto de esta checklist enlaza con una puerta ejecutable del repositorio (`tools/ai-gates.sh`, `tools/parity/check.sh`, `tools/check-docs.sh`).
 
@@ -6,7 +6,7 @@ Cada punto de esta checklist enlaza con una puerta ejecutable del repositorio (`
 |---|---|---|---|
 | 1 | Typecheck y ownership en todo el workspace | `tools/ai-gates.sh check` (`blood check`) | Verde |
 | 2 | Cero globales mutables en el núcleo | `tools/no-mutable-globals.sh` | Verde |
-| 3 | Cero hallazgos de lint en paquetes propios | `blood lint pkg/blood3d/*` | Verde |
+| 3 | Cero hallazgos de lint en paquetes propios | `blood lint pkg/xerry3d/*` | Verde |
 | 4 | Goldens bit-exactos en `--dev`, `--release`, `--guard` | `tools/ai-gates.sh goldens` (18/18) | Verde |
 | 5 | Documentación `///` al 100 % y presupuestos de contexto | `tools/check-docs.sh` (48 paquetes, 75 B3D) | Verde |
 | 6 | Partición de paridad sin duplicados ni filas perdidas | `tools/parity/check.sh` (318 familias) | Verde |

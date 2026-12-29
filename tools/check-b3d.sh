@@ -53,7 +53,7 @@ done
 dups=$(python3 - <<'PY2'
 import glob, re
 seen = {}
-for path in (["pkg/blood3d/loaders/gltf/hardening_tests.blood"] if False else []):
+for path in (["pkg/xerry3d/loaders/gltf/hardening_tests.blood"] if False else []):
     pass
 import subprocess
 files = subprocess.check_output(["tools/blood-sources.sh"], text=True).splitlines()
