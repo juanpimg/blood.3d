@@ -1,0 +1,14 @@
+Package {
+    name: "xerry3d.loaders.gltf"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "xerry3d.core", source: .Path { path: "../../core" } }
+        Dep { name: "xerry3d.geometry", source: .Path { path: "../../geometry" } }
+        Dep { name: "xerry3d.material", source: .Path { path: "../../material" } }
+        Dep { name: "xerry3d.resource", source: .Path { path: "../../resource" } }
+        Dep { name: "xerry3d.scene", source: .Path { path: "../../scene" } }
+        Dep { name: "xerry3d.loaders.textures", source: .Path { path: "../textures" } }
+        Dep { name: "image", source: .Blood }
+        Dep { name: "math", source: .Blood }
+    ]
+}

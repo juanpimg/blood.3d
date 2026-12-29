@@ -1,0 +1,1135 @@
+namespace xerry3d.render.cpu
+
+// ---------------------------------------------------------------------------
+// Deterministic fixture: plane + sphere + 2 lights + IBL + shadow map.
+// ---------------------------------------------------------------------------
+
+priv struct V2Fixture {
+    scene: xerry3d.scene.Scene
+    geometries: xerry3d.geometry.GeometryStore
+    materials: xerry3d.material.MaterialStore
+    textures: xerry3d.resource.ResourceStore
+    list: xerry3d.render.RenderList
+    camera: SceneCamera
+    lighting: xerry3d.render.LightingV2
+    env: EnvironmentMapView
+    shadow: ShadowMap
+}
+
+priv fn v2_hex(bytes: [u8]) -> str {
+    let h = std.hash.blake3(bytes)
+    let digits: [u8; 16] = [
+        48u8, 49u8, 50u8, 51u8, 52u8, 53u8, 54u8, 55u8,
+        56u8, 57u8, 97u8, 98u8, 99u8, 100u8, 101u8, 102u8,
+    ]
+    let hex: Vec<u8> = Vec.with_capacity(64u64)
+    let i = 0u64
+    while i < 32u64 {
+        let b = h[i]
+        hex.push(digits[(b >> 4u8).to_u64()])
+        hex.push(digits[(b & 0x0Fu8).to_u64()])
+        i += 1u64
+    }
+    std.text.from_utf8(hex) ?? ""
+}
+
+priv fn v2_fixture(w: u32, h: u32, quality: xerry3d.render.QualityPreset) -> V2Fixture {
+    let scene = xerry3d.scene.Scene.new(1u32)
+    let root = xerry3d.scene.Scene.root(scene)
+    let n_plane = xerry3d.scene.Scene.add_mesh(mut scene, root, "floor", xerry3d.scene.NodeDesc {}) ?? return V2Fixture { scene, geometries: xerry3d.geometry.GeometryStore.new(), materials: xerry3d.material.MaterialStore.new(), textures: xerry3d.resource.ResourceStore.new(xerry3d.resource.MemoryBudget.new(1_048_576u64)), list: xerry3d.render.RenderList.new(1u64), camera: v2_camera(w, h), lighting: xerry3d.render.LightingV2.new(), env: v2_env(), shadow: v2_shadow() }
+    let n_sphere = xerry3d.scene.Scene.add_mesh(mut scene, root, "ball", xerry3d.scene.NodeDesc {}) ?? return V2Fixture { scene, geometries: xerry3d.geometry.GeometryStore.new(), materials: xerry3d.material.MaterialStore.new(), textures: xerry3d.resource.ResourceStore.new(xerry3d.resource.MemoryBudget.new(1_048_576u64)), list: xerry3d.render.RenderList.new(1u64), camera: v2_camera(w, h), lighting: xerry3d.render.LightingV2.new(), env: v2_env(), shadow: v2_shadow() }
+    let _ = xerry3d.scene.Scene.set_local(mut scene, n_sphere,
+        xerry3d.scene.Trs.from_translation(math.Vec3.new(0.0f32, 0.0f32, 0.6f32)))
+    let _ = xerry3d.scene.Scene.update_world(mut scene)
+    let geometries = xerry3d.geometry.GeometryStore.new()
+    let g_plane = xerry3d.geometry.GeometryStore.insert(mut geometries, xerry3d.geometry.plane(6.0f32, 6.0f32, 1u32, 1u32))
+    let g_sphere = xerry3d.geometry.GeometryStore.insert(mut geometries, xerry3d.geometry.sphere(0.9f32, 10u32, 6u32))
+    let materials = xerry3d.material.MaterialStore.new()
+    let m_plane = xerry3d.material.MaterialStore.insert(mut materials,
+        xerry3d.material.pbr_colored(xerry3d.material.Color { r: 0.6f32, g: 0.55f32, b: 0.5f32 }, 0.75f32, 0.0f32))
+    let m_ball = xerry3d.material.MaterialStore.insert(mut materials,
+        xerry3d.material.pbr_colored(xerry3d.material.Color { r: 0.85f32, g: 0.5f32, b: 0.2f32 }, 0.28f32, 0.85f32))
+    let draws = SceneDraws.new()
+    draws.bind(n_plane, g_plane, m_plane)
+    draws.bind(n_sphere, g_sphere, m_ball)
+    let list = xerry3d.render.RenderList.new(1u64)
+    let _ = build_scene_list(mut list, scene, draws, geometries, materials, v2_camera(w, h), ListOptions {})
+    let lighting = xerry3d.render.LightingV2.new()
+    let key = xerry3d.render.LightV2.directional([0.4f32, -0.6f32, -0.7f32], [1.0f32, 0.92f32, 0.82f32], 2.4f32)
+    let key_shadow = xerry3d.render.LightV2 { casts_shadow: true, shadow_index: 0u32, ..key }
+    let fill = xerry3d.render.LightV2.point([-1.5f32, 1.0f32, 2.5f32], [0.35f32, 0.55f32, 1.0f32], 6.0f32, 12.0f32)
+    let _ = xerry3d.render.LightingV2.add(mut lighting, key_shadow)
+    let _ = xerry3d.render.LightingV2.add(mut lighting, fill)
+    lighting.ambient = [0.06f32, 0.06f32, 0.08f32]
+    let _ = quality
+    V2Fixture {
+        scene
+        geometries
+        materials
+        textures: xerry3d.resource.ResourceStore.new(xerry3d.resource.MemoryBudget.new(1_048_576u64))
+        list
+        camera: v2_camera(w, h)
+        lighting
+        env: v2_env()
+        shadow: v2_shadow()
+    }
+}
+
+priv fn v2_camera(w: u32, h: u32) -> SceneCamera {
+    SceneCamera.perspective(1.0f32, w.to_f32() / h.to_f32(), 0.1f32, 50.0f32,
+        [0.0f32, 0.0f32, 4.0f32], [0.0f32, 0.0f32, 0.0f32])
+}
+
+priv fn v2_env() -> EnvironmentMapView {
+    let cube = CubeTexture.room(8u32, [0.35f32, 0.5f32, 0.8f32], [0.12f32, 0.1f32, 0.08f32])
+    let mips = prefilter_ggx_cube(cube, 3u32, 8u32)
+    let lut = ggx_brdf_lut(8u32, 8u32)
+    EnvironmentMapView.from_ibl(cube_to_sh9(cube), CubeMipChain { mips: move mips }, move lut)
+}
+
+priv fn v2_shadow() -> ShadowMap {
+    let lvp = shadow_light_view_proj([-0.4f32, 0.6f32, 0.7f32], [0.0f32, 0.0f32, 0.0f32], 4.0f32, 0.1f32, 20.0f32)
+    let sm = ShadowMap.new(64u32, 64u32, lvp)
+    sm
+}
+
+priv fn v2_options(quality: xerry3d.render.QualityPreset) -> xerry3d.render.RenderOptionsV2 {
+    xerry3d.render.RenderOptionsV2 {
+        quality
+        backend: 0u32
+        max_lights: xerry3d.render.QualityPreset.max_lights(quality)
+        ssaa: 1u32
+        samples_spp: xerry3d.render.QualityPreset.spp(quality)
+        post: xerry3d.render.PostSettings.off()
+        color: xerry3d.render.ColorPipeline.neutral()
+    }
+}
+
+test "L6 render_scene_v2: v2_effective_config uses the canonical quality-to-post ladder" {
+    let presets = [
+        xerry3d.render.QualityPreset.Draft
+        xerry3d.render.QualityPreset.Preview
+        xerry3d.render.QualityPreset.Final
+        xerry3d.render.QualityPreset.Film
+    ]
+    let i = 0u64
+    while i < 4u64 {
+        let q = presets[i]
+        let opts = v2_options(q)
+        let (cap, post) = v2_effective_config(opts)
+        assert cap == xerry3d.render.QualityPreset.max_lights(q)
+        assert post == xerry3d.render.QualityPreset.post_settings(q)
+        opts.post = xerry3d.render.PostSettings.cinematic()
+        let (cap2, explicit) = v2_effective_config(opts)
+        assert cap2 == cap
+        assert explicit == xerry3d.render.PostSettings.cinematic()
+        i += 1u64
+    }
+}
+
+/// Private `@budget` wrapper for the steady-state v2 frame.
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn v2_frame_no_alloc(mut input: RenderV2Input) -> xerry3d.render.FrameStatsV2 {
+    try { render_scene_v2(mut input)? } catch {
+        _ => xerry3d.render.FrameStatsV2.new()
+    }
+}
+
+test "L6 render_scene_v2: PBR multi-luz + IBL + sombra + post sin NaN" {
+    let w = 160u32
+    let h = 96u32
+    let f = v2_fixture(w, h, .Film)
+    let fb = Framebuffer.new(w, h)?
+    let target = xerry3d.render.FrameTarget {
+        width: w
+        height: h
+        format: xerry3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let scratch = RenderV2Scratch.new(target)?
+    let opts = v2_options(.Film)
+    opts.post = xerry3d.render.PostSettings.cinematic()
+    let input = RenderV2Input {
+        fb: fb
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: opts,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch), stats0: xerry3d.render.FrameStatsV2.new()
+    }
+    let stats = render_scene_v2(mut input)?
+    fb = input.fb
+    let .Some(v2_restored) = std.mem.take(mut input.scratch) else { return }
+    scratch = v2_restored
+    assert stats.draws == 2u64
+    assert stats.triangles > 0u64
+    assert stats.lights == 2u32
+    assert stats.shadowed_pixels > 0u64
+    let px = fb.pixels()
+    let lit = 0u64
+    for c in px {
+        assert std.f32.is_finite(c.to_f32())
+        if c > 8u8 { lit += 1u64 }
+    }
+    assert lit > 100u64
+}
+
+test "L6 render_scene_v2: 1 hilo vs render_tiles_v2 byte a byte" {
+    let w = 128u32
+    let h = 96u32
+    let f = v2_fixture(w, h, .Final)
+    let target = xerry3d.render.FrameTarget {
+        width: w
+        height: h
+        format: xerry3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let fb1 = Framebuffer.new(w, h)?
+    let fb2 = Framebuffer.new(w, h)?
+    let s1 = RenderV2Scratch.new(target)?
+    let s2 = RenderV2Scratch.new(target)?
+    let opts = v2_options(.Final)
+    let input1 = RenderV2Input {
+        fb: fb1
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: opts,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(s1), stats0: xerry3d.render.FrameStatsV2.new()
+    }
+    let st1 = render_scene_v2(mut input1)?
+    fb1 = input1.fb
+    let plan = xerry3d.core.ParallelPlan.tiles(w, h, 4u32, 1u64)
+    let input2 = RenderV2Input {
+        fb: fb2
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: opts,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .Some(move plan), csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(s2), stats0: xerry3d.render.FrameStatsV2.new()
+    }
+    let st2 = render_scene_v2(mut input2)?
+    fb2 = input2.fb
+    assert st1.draws == st2.draws && st1.triangles == st2.triangles
+    assert st1.samples == st2.samples && st1.lights == st2.lights
+    assert fb1.pixels() == fb2.pixels()
+    assert fb1.depth_values() == fb2.depth_values()
+}
+
+test "L6 render_scene_v2: Draft and Film produce distinct frames" {
+    let w = 128u32
+    let h = 96u32
+    let f = v2_fixture(w, h, .Film)
+    let target = xerry3d.render.FrameTarget {
+        width: w
+        height: h
+        format: xerry3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let fb_draft = Framebuffer.new(w, h)?
+    let fb_film = Framebuffer.new(w, h)?
+    let sd = RenderV2Scratch.new(target)?
+    let sf = RenderV2Scratch.new(target)?
+    let input_draft = RenderV2Input {
+        fb: fb_draft
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: v2_options(.Draft),
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(sd), stats0: xerry3d.render.FrameStatsV2.new()
+    }
+    let _ = render_scene_v2(mut input_draft)?
+    fb_draft = input_draft.fb
+    let input_film = RenderV2Input {
+        fb: fb_film
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: v2_options(.Film),
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(sf), stats0: xerry3d.render.FrameStatsV2.new()
+    }
+    let _ = render_scene_v2(mut input_film)?
+    fb_film = input_film.fb
+    assert fb_draft.pixels() != fb_film.pixels()
+}
+
+test "L6 render_scene_v2: steady-state frame performs 0 heap allocations" {
+    let w = 96u32
+    let h = 64u32
+    let f = v2_fixture(w, h, .Preview)
+    let target = xerry3d.render.FrameTarget {
+        width: w
+        height: h
+        format: xerry3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let fb = Framebuffer.new(w, h)?
+    let scratch = RenderV2Scratch.new(target)?
+    let opts = v2_options(.Preview)
+    let input = RenderV2Input {
+        fb: fb
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: opts,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch), stats0: xerry3d.render.FrameStatsV2.new()
+    }
+    let _ = v2_frame_no_alloc(mut input)
+    fb = input.fb
+    let .Some(v2_restored) = std.mem.take(mut input.scratch) else { return }
+    scratch = v2_restored
+    let input2 = RenderV2Input {
+        fb: fb
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: opts,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch), stats0: xerry3d.render.FrameStatsV2.new()
+    }
+    assert v2_frame_no_alloc(mut input2).draws == 2u64
+    fb = input2.fb
+    let .Some(v2_restored) = std.mem.take(mut input2.scratch) else { return }
+    scratch = v2_restored
+}
+
+test "L6 render_scene_v2: golden BLAKE3 of plane + sphere + 2 lights + IBL + shadow" {
+    let w = 96u32
+    let h = 64u32
+    let f = v2_fixture(w, h, .Final)
+    let target = xerry3d.render.FrameTarget {
+        width: w
+        height: h
+        format: xerry3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let fb = Framebuffer.new(w, h)?
+    let scratch = RenderV2Scratch.new(target)?
+    let input = RenderV2Input {
+        fb: fb
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: v2_options(.Final),
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch), stats0: xerry3d.render.FrameStatsV2.new()
+    }
+    let _ = render_scene_v2(mut input)?
+    fb = input.fb
+    let .Some(v2_restored) = std.mem.take(mut input.scratch) else { return }
+    scratch = v2_restored
+    let hash = v2_hex(fb.pixels())
+    assert hash == "5a562a7528593faf0aa3e1f749f322f5259f765e0e67a7cbd81fea9eac364d7c"
+    let fb2 = Framebuffer.new(w, h)?
+    let scratch2 = RenderV2Scratch.new(target)?
+    let input2 = RenderV2Input {
+        fb: fb2
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: v2_options(.Final),
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch2), stats0: xerry3d.render.FrameStatsV2.new()
+    }
+    let _ = render_scene_v2(mut input2)?
+    fb2 = input2.fb
+    assert v2_hex(fb2.pixels()) == hash
+}
+
+test "L6 render_scene_v2: v1 render_list path stays bit-identical" {
+    let w = 96u32
+    let h = 64u32
+    let f = v2_fixture(w, h, .Final)
+    let fb = Framebuffer.new(w, h)?
+    let opts = SceneRenderOptions.new()
+    let st = render_list(mut fb, f.list, f.scene, f.geometries, f.materials, f.textures,
+        f.camera, opts, SceneStats.new())
+    assert st.draws == 2u64
+    assert st.fragments > 100u64
+    let fb2 = Framebuffer.new(w, h)?
+    let st2 = render_list(mut fb2, f.list, f.scene, f.geometries, f.materials, f.textures,
+        f.camera, opts, SceneStats.new())
+    assert fb.pixels() == fb2.pixels()
+    assert fb.depth_values() == fb2.depth_values()
+    assert st.depth_rejected == st2.depth_rejected
+}
+
+test "L6 render_scene_v2: environment view resolves IBL irradiance and specular" {
+    let env = v2_env()
+    let n = [0.0f32, 1.0f32, 0.0f32]
+    let diff = sample_ibl_diffuse(env.sh, n)
+    let spec = sample_ibl_specular(env.mips, env.lut, n, [0.0f32, 0.5f32, 0.8660254f32], 0.3f32, [0.9f32, 0.7f32, 0.4f32])
+    for c in diff { assert std.f32.is_finite(c) && c >= 0.0f32 }
+    for c in spec { assert std.f32.is_finite(c) && c >= 0.0f32 }
+    assert diff[1u64] > 0.0f32
+}
+
+test "L6 render_scene_v2: tile ranges cover the canonical plan" {
+    let plan = xerry3d.core.ParallelPlan.tiles(640u32, 360u32, 4u32, 1u64)
+    assert xerry3d.core.ParallelPlan.verify_plan(plan)
+    let total = plan.range_count()
+    let cursor = 0u64
+    let i = 0u64
+    while i < total {
+        let .Some(span) = tile_range_for(plan.total(), 4u32, 1u64, i) else { return }
+        assert span.first == cursor
+        assert span.count > 0u64
+        cursor += span.count
+        i += 1u64
+    }
+    assert cursor == xerry3d.core.ParallelPlan.tile_count(640u32, 360u32)
+}
+
+test "L6 render_scene_v2: quality preset caps lights and non-CPU backend is inert" {
+    let w = 64u32
+    let h = 48u32
+    let f = v2_fixture(w, h, .Film)
+    let target = xerry3d.render.FrameTarget {
+        width: w
+        height: h
+        format: xerry3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let fb = Framebuffer.new(w, h)?
+    let scratch = RenderV2Scratch.new(target)?
+    let gpu_opts = v2_options(.Film)
+    gpu_opts.backend = 2u32
+    let input = RenderV2Input {
+        fb: fb
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: gpu_opts,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch), stats0: xerry3d.render.FrameStatsV2.new()
+    }
+    let st = render_scene_v2(mut input)?
+    fb = input.fb
+    let .Some(v2_restored) = std.mem.take(mut input.scratch) else { return }
+    scratch = v2_restored
+    assert st.draws == 0u64
+    assert st.lights == 0u32
+    for c in fb.pixels() { assert c == 0u8 }
+}
+
+test "L6 render_scene_v2: pbr map sampling resolves base, normal, roughness and emissive" {
+    let desc = xerry3d.resource.TextureDesc {
+        width: 1u32
+        height: 1u32
+        format: xerry3d.resource.TextureFormat.Rgba8Unorm
+        usage: xerry3d.resource.TextureUsage.SAMPLED
+        mip_levels: 1u32
+        samples: 1u32
+    }
+    let store = xerry3d.resource.ResourceStore.new(xerry3d.resource.MemoryBudget.new(65_536u64))
+    let base = xerry3d.resource.ResourceStore.create_texture(mut store, desc) ?? return
+    let _ = xerry3d.resource.ResourceStore.write_texture(mut store, base, 0u64, [180u8, 90u8, 40u8, 255u8])
+    let orm = xerry3d.resource.ResourceStore.create_texture(mut store, desc) ?? return
+    let _ = xerry3d.resource.ResourceStore.write_texture(mut store, orm, 0u64, [255u8, 128u8, 64u8, 255u8])
+    let em = xerry3d.resource.ResourceStore.create_texture(mut store, desc) ?? return
+    let _ = xerry3d.resource.ResourceStore.write_texture(mut store, em, 0u64, [40u8, 20u8, 10u8, 255u8])
+    let maps = xerry3d.material.Maps.new()
+    maps = xerry3d.material.Maps.with(maps, xerry3d.material.MapSlot.BaseColor, base)
+    maps = xerry3d.material.Maps.with(maps, xerry3d.material.MapSlot.RoughnessMetalness, orm)
+    maps = xerry3d.material.Maps.with(maps, xerry3d.material.MapSlot.Emissive, em)
+    let mat = xerry3d.material.Material { maps, ..xerry3d.material.Material {} }
+    let (maps, bytes) = pbr_maps_of(mat, store, SamplerState.nearest())
+    let s = sample_pbr_maps(maps, bytes, xerry3d.material.MaterialExtV2.default(),
+        [0.5f32, 0.5f32], [0.0f32; 2], 0.0f32)
+    assert (s.present_flags & MAP_FLAG_BASE_COLOR) != 0u32
+    assert (s.present_flags & MAP_FLAG_ORM) != 0u32
+    assert (s.present_flags & MAP_FLAG_EMISSIVE) != 0u32
+    assert s.base_color[0u64] < 1.0f32 && s.base_color[0u64] > 0.4f32
+    assert s.orm[1u64] > 0.4f32 && s.orm[1u64] < 0.6f32
+    assert s.emissive[0u64] > 0.0f32
+}
+
+/// Private `@budget` wrapper for the tiled v2 path.
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn v2_tiles_no_alloc(mut input: RenderV2Input) -> xerry3d.render.FrameStatsV2 {
+    try { render_scene_v2(mut input)? } catch {
+        _ => xerry3d.render.FrameStatsV2.new()
+    }
+}
+
+test "L6 render_scene_v2: tiled path performs 0 heap allocations" {
+    let w = 96u32
+    let h = 64u32
+    let f = v2_fixture(w, h, .Final)
+    let target = xerry3d.render.FrameTarget {
+        width: w
+        height: h
+        format: xerry3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let fb = Framebuffer.new(w, h)?
+    let scratch = RenderV2Scratch.new(target)?
+    let plan = xerry3d.core.ParallelPlan.tiles(w, h, 4u32, 1u64)
+    let input = RenderV2Input {
+        fb: fb
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: v2_options(.Final),
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .Some(move plan), csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch), stats0: xerry3d.render.FrameStatsV2.new()
+    }
+    let _ = v2_tiles_no_alloc(mut input)
+    fb = input.fb
+    let .Some(v2_restored) = std.mem.take(mut input.scratch) else { return }
+    scratch = v2_restored
+    let plan2 = xerry3d.core.ParallelPlan.tiles(w, h, 4u32, 1u64)
+    let input2 = RenderV2Input {
+        fb: fb
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: v2_options(.Final),
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .Some(move plan2), csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch), stats0: xerry3d.render.FrameStatsV2.new()
+    }
+    assert v2_tiles_no_alloc(mut input2).draws == 2u64
+    fb = input2.fb
+    let .Some(v2_restored) = std.mem.take(mut input2.scratch) else { return }
+    scratch = v2_restored
+}
+
+test "L6 render_scene_v2: CSM cascade path shades without NaN" {
+    let w = 96u32
+    let h = 64u32
+    let f = v2_fixture(w, h, .Final)
+    let target = xerry3d.render.FrameTarget {
+        width: w
+        height: h
+        format: xerry3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let fb = Framebuffer.new(w, h)?
+    let scratch = RenderV2Scratch.new(target)?
+    let setup = csm_setup(0.1f32, 50.0f32, 2u32, 0.5f32, [0.0f32, 1.0f32, 0.0f32], 64u32)
+    let csm = RenderV2Csm { setup, map0: v2_shadow(), map1: v2_shadow(), map2: v2_shadow(), map3: v2_shadow() }
+    let input = RenderV2Input {
+        fb: fb
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: v2_options(.Final),
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .Some(csm),
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch), stats0: xerry3d.render.FrameStatsV2.new()
+    }
+    let st = render_scene_v2(mut input)?
+    fb = input.fb
+    let .Some(v2_restored) = std.mem.take(mut input.scratch) else { return }
+    scratch = v2_restored
+    assert st.shadowed_pixels > 0u64
+    for c in fb.pixels() { assert std.f32.is_finite(c.to_f32()) }
+}
+
+priv fn v2_write_f32(mut bytes: Vec<u8>, at: u64, v: f32) {
+    let bits = v.to_bits()
+    bytes[at] = (bits & 0xFFu32).to_u8()
+    bytes[at + 1u64] = ((bits >> 8u32) & 0xFFu32).to_u8()
+    bytes[at + 2u64] = ((bits >> 16u32) & 0xFFu32).to_u8()
+    bytes[at + 3u64] = ((bits >> 24u32) & 0xFFu32).to_u8()
+}
+
+priv fn v2_write_u16(mut bytes: Vec<u8>, at: u64, v: u16) {
+    bytes[at] = (v & 0xFFu16).to_u8()
+    bytes[at + 1u64] = (v >> 8u16).to_u8()
+}
+
+test "L6 render_scene_v2: skinning and morph deform the vertex stage" {
+    let w = 64u32
+    let h = 48u32
+    let layout = xerry3d.geometry.VertexLayout.new(56u32)
+    let _ = xerry3d.geometry.VertexLayout.push(mut layout, xerry3d.geometry.VertexAttribute {
+        semantic: xerry3d.geometry.Semantic.Position
+        format: xerry3d.geometry.VertexFormat.F32x3
+        offset: 0u32
+        shader_location: 0u32
+    })?
+    let _ = xerry3d.geometry.VertexLayout.push(mut layout, xerry3d.geometry.VertexAttribute {
+        semantic: xerry3d.geometry.Semantic.Normal
+        format: xerry3d.geometry.VertexFormat.F32x3
+        offset: 12u32
+        shader_location: 1u32
+    })?
+    let _ = xerry3d.geometry.VertexLayout.push(mut layout, xerry3d.geometry.VertexAttribute {
+        semantic: xerry3d.geometry.Semantic.Uv0
+        format: xerry3d.geometry.VertexFormat.F32x2
+        offset: 24u32
+        shader_location: 2u32
+    })?
+    let _ = xerry3d.geometry.VertexLayout.push(mut layout, xerry3d.geometry.VertexAttribute {
+        semantic: xerry3d.geometry.Semantic.Joints
+        format: xerry3d.geometry.VertexFormat.U16x4
+        offset: 32u32
+        shader_location: 3u32
+    })?
+    let _ = xerry3d.geometry.VertexLayout.push(mut layout, xerry3d.geometry.VertexAttribute {
+        semantic: xerry3d.geometry.Semantic.Weights
+        format: xerry3d.geometry.VertexFormat.F32x4
+        offset: 40u32
+        shader_location: 4u32
+    })?
+    let g = xerry3d.geometry.Geometry.new(move layout)
+    let tri = [[-0.6f32, -0.6f32, 0.0f32], [0.6f32, -0.6f32, 0.0f32], [0.0f32, 0.6f32, 0.0f32]]
+    let i = 0u64
+    while i < 3u64 {
+        let vb: Vec<u8> = Vec.filled(56u64, 0u8)
+        v2_write_f32(mut vb, 0u64, tri[i][0u64])
+        v2_write_f32(mut vb, 4u64, tri[i][1u64])
+        v2_write_f32(mut vb, 8u64, tri[i][2u64])
+        v2_write_f32(mut vb, 12u64, 0.0f32)
+        v2_write_f32(mut vb, 16u64, 0.0f32)
+        v2_write_f32(mut vb, 20u64, 1.0f32)
+        v2_write_u16(mut vb, 32u64, 0u16)
+        v2_write_f32(mut vb, 40u64, 1.0f32)
+        let _ = xerry3d.geometry.Geometry.push_vertex(mut g, vb.view_of())?
+        let _ = xerry3d.geometry.Geometry.push_index(mut g, i.to_u32())?
+        i += 1u64
+    }
+    let scene = xerry3d.scene.Scene.new(9u32)
+    let root = xerry3d.scene.Scene.root(scene)
+    let node = xerry3d.scene.Scene.add_mesh(mut scene, root, "skinned", xerry3d.scene.NodeDesc {})?
+    let _ = xerry3d.scene.Scene.update_world(mut scene)
+    let geos = xerry3d.geometry.GeometryStore.new()
+    let gid = xerry3d.geometry.GeometryStore.insert(mut geos, move g)
+    let mats = xerry3d.material.MaterialStore.new()
+    let mid = xerry3d.material.MaterialStore.insert(mut mats,
+        xerry3d.material.Material {
+            cull: xerry3d.material.Cull.None
+            ..xerry3d.material.pbr_colored(xerry3d.material.Color { r: 0.8f32, g: 0.3f32, b: 0.2f32 }, 0.4f32, 0.0f32)
+        })
+    let draws = SceneDraws.new()
+    draws.bind(node, gid, mid)
+    let list = xerry3d.render.RenderList.new(9u64)
+    let _ = build_scene_list(mut list, scene, draws, geos, mats,
+        SceneCamera.perspective(1.0f32, 64.0f32 / 48.0f32, 0.1f32, 50.0f32,
+            [0.0f32, 0.0f32, 3.0f32], [0.0f32, 0.0f32, 0.0f32]), ListOptions {})
+    let skin = xerry3d.scene.Skin.empty(node)
+    skin.palette.push(math.Mat4.from_translation(math.Vec3.new(0.25f32, 0.0f32, 0.0f32)))
+    let morph = V2MorphInput {
+        deltas: [
+            0.3f32, 0.0f32, 0.0f32
+            -0.3f32, 0.0f32, 0.0f32
+            0.0f32, 0.3f32, 0.0f32
+        ]
+        weights: [0.5f32]
+    }
+    let deform = V2Deform { skin: .Some(skin), morph: .Some(morph), dual_quaternion: false }
+    let rigid = V2Deform.none()
+    let target = xerry3d.render.FrameTarget {
+        width: w
+        height: h
+        format: xerry3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let skinned = deform_vertex_skin(math.Vec3.new(-0.6f32, -0.6f32, 0.0f32),
+        math.Vec3.new(0.0f32, 0.0f32, 1.0f32), [0u16, 0u16, 0u16, 0u16],
+        [1.0f32, 0.0f32, 0.0f32, 0.0f32], skin.palette.view_of(), false)
+    assert skinned.0.x > -0.5f32
+    let base_fb = Framebuffer.new(w, h)?
+    let def_fb = Framebuffer.new(w, h)?
+    let s1 = RenderV2Scratch.new(target)?
+    let s2 = RenderV2Scratch.new(target)?
+    let cam = SceneCamera.perspective(1.0f32, 64.0f32 / 48.0f32, 0.1f32, 50.0f32,
+        [0.0f32, 0.0f32, 3.0f32], [0.0f32, 0.0f32, 0.0f32])
+    let opts = v2_options(.Draft)
+    let lighting = xerry3d.render.LightingV2.new()
+    let _ = xerry3d.render.LightingV2.add(mut lighting,
+        xerry3d.render.LightV2.directional([0.0f32, 0.0f32, -1.0f32], [1.0f32; 3], 2.0f32))
+    let res = xerry3d.resource.ResourceStore.new(xerry3d.resource.MemoryBudget.new(1024u64))
+    let base_input = RenderV2Input {
+        fb: base_fb
+        list
+        scene
+        geometries: geos
+        materials: mats
+        textures: res
+        camera: cam
+        lighting
+        options: opts
+        env: .None
+        shadow_map: .None
+        plan: .None
+        csm: .None
+        deform: rigid
+        sampler: SamplerState.linear()
+        scratch: .Some(s1)
+        stats0: xerry3d.render.FrameStatsV2.new()
+    }
+    let _ = render_scene_v2(mut base_input)?
+    base_fb = base_input.fb
+    let .Some(v2_restored) = std.mem.take(mut base_input.scratch) else { return }
+    s1 = v2_restored
+    let def_input = RenderV2Input {
+        fb: def_fb
+        deform
+        scratch: .Some(s2)
+        ..base_input
+    }
+    let st = render_scene_v2(mut def_input)?
+    def_fb = def_input.fb
+    let .Some(v2_restored) = std.mem.take(mut def_input.scratch) else { return }
+    s2 = v2_restored
+    assert st.draws == 1u64
+    assert st.triangles == 1u64
+    let cov = 0u64
+    for c in gbuffer_coverage_data(s2.gbuffer) { if c != 0u8 { cov += 1u64 } }
+    assert cov > 0u64
+    let nz = 0u64
+    for c in base_fb.pixels() { if c > 0u8 { nz += 1u64 } }
+    assert nz > 0u64
+    assert base_fb.pixels() != def_fb.pixels()
+}
+
+/// Mean squared error over the RGB channels of two equal-size RGBA8 planes.
+priv fn v2_ssaa_mse(a: [u8], b: [u8]) -> f64 {
+    let n = if a.len() < b.len() { a.len() } else { b.len() }
+    let acc = 0.0f64
+    let count = 0.0f64
+    let i = 0u64
+    while i + 2u64 < n {
+        if i % 4u64 < 3u64 {
+            let d = a[i].to_f64() - b[i].to_f64()
+            acc += d * d
+            count += 1.0f64
+        }
+        i += 1u64
+    }
+    if count == 0.0f64 { 0.0f64 } else { acc / count }
+}
+
+test "L6 render_scene_v2: ssaa=2 beats ssaa=1 against ssaa=4 and is deterministic" {
+    let w = 64u32
+    let h = 48u32
+    let f = v2_fixture(w, h, .Draft)
+    let o1 = v2_options(.Draft)
+    o1.ssaa = 1u32
+    let o2 = v2_options(.Draft)
+    o2.ssaa = 2u32
+    let o4 = v2_options(.Draft)
+    o4.ssaa = 4u32
+    let fb1 = Framebuffer.new(w, h)?
+    let fb2 = Framebuffer.new(w, h)?
+    let fb2b = Framebuffer.new(w, h)?
+    let fb4 = Framebuffer.new(w, h)?
+    let input1 = RenderV2Input {
+        fb: fb1
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: o1,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .None, stats0: xerry3d.render.FrameStatsV2.new()
+    }
+    let st1 = render_scene_v2(mut input1)?
+    fb1 = input1.fb
+    let input2 = RenderV2Input {
+        fb: fb2
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: o2,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .None, stats0: xerry3d.render.FrameStatsV2.new()
+    }
+    let st2 = render_scene_v2(mut input2)?
+    fb2 = input2.fb
+    let input2b = RenderV2Input {
+        fb: fb2b
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: o2,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .None, stats0: xerry3d.render.FrameStatsV2.new()
+    }
+    let _ = render_scene_v2(mut input2b)?
+    fb2b = input2b.fb
+    let input4 = RenderV2Input {
+        fb: fb4
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: o4,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .None, stats0: xerry3d.render.FrameStatsV2.new()
+    }
+    let _ = render_scene_v2(mut input4)?
+    fb4 = input4.fb
+    assert fb1.pixels() != fb2.pixels()
+    assert fb2.pixels() == fb2b.pixels()
+    assert st1.samples == w * h
+    assert st2.samples == w * 2u32 * h * 2u32
+    let mse1 = v2_ssaa_mse(fb1.pixels(), fb4.pixels())
+    let mse2 = v2_ssaa_mse(fb2.pixels(), fb4.pixels())
+    assert mse2 < mse1
+}
+
+test "L6 render_scene_v2: ssaa scratch validates factor and tiled ssaa matches single-thread" {
+    let w = 64u32
+    let h = 48u32
+    let target = xerry3d.render.FrameTarget.new(w, h, .Rgba16Float)
+    assert try { RenderV2Scratch.new_ssaa(target, 0u32)?; false }
+        catch {
+            xerry3d.render.RenderError.InvalidTarget { .. } => true
+            _ => false
+        }
+    assert try { RenderV2Scratch.new_ssaa(target, 5u32)?; false }
+        catch {
+            xerry3d.render.RenderError.InvalidTarget { .. } => true
+            _ => false
+        }
+    let s2 = RenderV2Scratch.new_ssaa(target, 2u32)?
+    assert s2.ssaa_factor == 2u32
+    let f = v2_fixture(w, h, .Draft)
+    let o2 = v2_options(.Draft)
+    o2.ssaa = 2u32
+    let fb1 = Framebuffer.new(w, h)?
+    let input1 = RenderV2Input {
+        fb: fb1
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: o2,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(s2), stats0: xerry3d.render.FrameStatsV2.new()
+    }
+    let st1 = render_scene_v2(mut input1)?
+    fb1 = input1.fb
+    assert st1.draws == 2u64
+    let s2b = RenderV2Scratch.new_ssaa(target, 2u32)?
+    let fb2 = Framebuffer.new(w, h)?
+    let plan = xerry3d.core.ParallelPlan.tiles(w * 2u32, h * 2u32, 2u32, 4u64)
+    let input2 = RenderV2Input {
+        fb: fb2
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: o2,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .Some(move plan), csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(s2b), stats0: xerry3d.render.FrameStatsV2.new()
+    }
+    let st2 = render_scene_v2(mut input2)?
+    fb2 = input2.fb
+    assert st2.draws == 2u64
+    assert fb1.pixels() == fb2.pixels()
+    let bad = v2_options(.Draft)
+    bad.ssaa = 0u32
+    assert try {
+        let bad_input = RenderV2Input {
+        fb: fb1
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: bad,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .None, stats0: xerry3d.render.FrameStatsV2.new()
+    }
+        render_scene_v2(mut bad_input)?
+        fb1 = bad_input.fb
+        false
+    } catch {
+        xerry3d.render.RenderError.InvalidTarget { .. } => true
+        _ => false
+    }
+}
+
+/// Benchmark: 640x360 v2 deferred PBR frame.
+pub fn bench_scene_v2_640x360(mut b: std.perf.Bencher) -> u64 {
+    let w = 640u32
+    let h = 360u32
+    let f = v2_fixture(w, h, .Preview)
+    let target = xerry3d.render.FrameTarget {
+        width: w
+        height: h
+        format: xerry3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let fb = Framebuffer.new(w, h) ?? return 0u64
+    let scratch = try { RenderV2Scratch.new(target)? } catch {
+        _ => return 0u64
+    }
+    let opts = v2_options(.Preview)
+    let shaded = 0u64
+    while b.step() {
+        let input = RenderV2Input {
+            fb: fb
+            list: f.list, scene: f.scene, geometries: f.geometries,
+            materials: f.materials, textures: f.textures,
+            camera: f.camera, lighting: f.lighting, options: opts,
+            env: .Some(f.env), shadow_map: .Some(f.shadow),
+            plan: .None, csm: .None,
+            deform: V2Deform.none(), sampler: SamplerState.linear(),
+            scratch: .Some(scratch), stats0: xerry3d.render.FrameStatsV2.new()
+        }
+        let st = try { render_scene_v2(mut input)? } catch {
+            _ => xerry3d.render.FrameStatsV2.new()
+        }
+        shaded += st.samples.to_u64()
+        fb = input.fb
+        let .Some(v2_restored) = std.mem.take(mut input.scratch) else { return 0u64 }
+        scratch = v2_restored
+    }
+    shaded
+}
+
+/// Benchmark: 1080p v2 deferred PBR frame.
+pub fn bench_scene_v2_1080p(mut b: std.perf.Bencher) -> u64 {
+    let w = 1920u32
+    let h = 1080u32
+    let f = v2_fixture(w, h, .Draft)
+    let target = xerry3d.render.FrameTarget {
+        width: w
+        height: h
+        format: xerry3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let fb = Framebuffer.new(w, h) ?? return 0u64
+    let scratch = try { RenderV2Scratch.new(target)? } catch {
+        _ => return 0u64
+    }
+    let opts = v2_options(.Draft)
+    let shaded = 0u64
+    while b.step() {
+        let input = RenderV2Input {
+            fb: fb
+            list: f.list, scene: f.scene, geometries: f.geometries,
+            materials: f.materials, textures: f.textures,
+            camera: f.camera, lighting: f.lighting, options: opts,
+            env: .Some(f.env), shadow_map: .Some(f.shadow),
+            plan: .None, csm: .None,
+            deform: V2Deform.none(), sampler: SamplerState.linear(),
+            scratch: .Some(scratch), stats0: xerry3d.render.FrameStatsV2.new()
+        }
+        let st = try { render_scene_v2(mut input)? } catch {
+            _ => xerry3d.render.FrameStatsV2.new()
+        }
+        shaded += st.samples.to_u64()
+        fb = input.fb
+        let .Some(v2_restored) = std.mem.take(mut input.scratch) else { return 0u64 }
+        scratch = v2_restored
+    }
+    shaded
+}
+
+/// Renders one world-space CCW front-facing triangle (glTF spec winding) and
+/// returns the centre pixel's red channel with back-face culling enabled.
+priv fn v2_ccw_front_pixel(reverse: bool) -> u8 fails { xerry3d.geometry.GeometryError, xerry3d.render.RenderError } {
+    let w = 32u32
+    let h = 32u32
+    let scene = xerry3d.scene.Scene.new(1u32)
+    let node = xerry3d.scene.Scene.add_mesh(mut scene, xerry3d.scene.Scene.root(scene),
+        "tri", xerry3d.scene.NodeDesc {}) ?? return 0u8
+    let _ = xerry3d.scene.Scene.update_world(mut scene)
+    let g = xerry3d.geometry.Geometry.new(xerry3d.geometry.VertexLayout.interleaved_32())
+    let p = [[-0.8f32, -0.8f32], [0.8f32, -0.8f32], [0.0f32, 0.8f32]]
+    let i = 0u64
+    while i < 3u64 {
+        let vb = xerry3d.geometry.vertex_bytes(
+            math.Vec3.new(p[i][0u64], p[i][1u64], 0.0f32),
+            math.Vec3.new(0.0f32, 0.0f32, 1.0f32),
+            math.Vec2.new(0.0f32, 0.0f32))
+        let _ = xerry3d.geometry.Geometry.push_vertex(mut g, vb)?
+        i += 1u64
+    }
+    // World CCW seen from +Z: cross(p1-p0, p2-p0) = +Z (glTF front face).
+    let order = if reverse { [0u32, 2u32, 1u32] } else { [0u32, 1u32, 2u32] }
+    let i = 0u64
+    while i < 3u64 {
+        let _ = xerry3d.geometry.Geometry.push_index(mut g, order[i])?
+        i += 1u64
+    }
+    let geos = xerry3d.geometry.GeometryStore.new()
+    let gid = xerry3d.geometry.GeometryStore.insert(mut geos, move g)
+    let mats = xerry3d.material.MaterialStore.new()
+    let mid = xerry3d.material.MaterialStore.insert(mut mats,
+        xerry3d.material.Material {
+            cull: xerry3d.material.Cull.Back
+            ..xerry3d.material.pbr_colored(xerry3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 }, 0.9f32, 0.0f32)
+        })
+    let draws = SceneDraws.new()
+    draws.bind(node, gid, mid)
+    let cam = v2_camera(w, h)
+    let list = xerry3d.render.RenderList.new(1u64)
+    let _ = build_scene_list(mut list, scene, draws, geos, mats, cam, ListOptions {})
+    let lighting = xerry3d.render.LightingV2.new()
+    let _ = xerry3d.render.LightingV2.add(mut lighting,
+        xerry3d.render.LightV2.directional([0.0f32, 0.0f32, -1.0f32], [1.0f32; 3], 4.0f32))
+    let target = xerry3d.render.FrameTarget {
+        width: w, height: h,
+        format: xerry3d.render.TargetFormat.Rgba16Float
+        depth: true, velocity: true, object_id: true
+    }
+    let fb = Framebuffer.new(w, h)?
+    let scratch = RenderV2Scratch.new(target)?
+    let input = RenderV2Input {
+        fb: fb, list, scene, geometries: geos, materials: mats,
+        textures: xerry3d.resource.ResourceStore.new(xerry3d.resource.MemoryBudget.new(1024u64)),
+        camera: cam, lighting, options: v2_options(.Draft),
+        env: .None, shadow_map: .None, plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch), stats0: xerry3d.render.FrameStatsV2.new()
+    }
+    let _ = render_scene_v2(mut input)?
+    let out = input.fb
+    out.pixels()[(16u64 * 32u64 + 16u64) * 4u64]
+}
+
+test "L6 render_scene_v2: world-CCW (glTF spec) front face is kept under Cull.Back" {
+    let front = v2_ccw_front_pixel(false)?
+    let back = v2_ccw_front_pixel(true)?
+    assert front > 40u8
+    assert back == 0u8
+}
+
+/// Renders a flat lit quad and returns its RGBA8 bytes.
+priv fn v2_dither_quad(intensity: f32, dither: bool) -> Vec<u8>
+    fails { xerry3d.render.RenderError, xerry3d.scene.SceneError, xerry3d.geometry.GeometryError } {
+    let w = 16u32
+    let h = 16u32
+    let scene = xerry3d.scene.Scene.new(1u32)
+    let node = xerry3d.scene.Scene.add_mesh(mut scene,
+        xerry3d.scene.Scene.root(scene), "quad", xerry3d.scene.NodeDesc {})?
+    let g = xerry3d.geometry.Geometry.new(xerry3d.geometry.VertexLayout.interleaved_32())
+    let p = [[-0.9f32, -0.9f32], [0.9f32, -0.9f32], [0.9f32, 0.9f32], [-0.9f32, 0.9f32]]
+    let i = 0u64
+    while i < 4u64 {
+        let vb = xerry3d.geometry.vertex_bytes(
+            math.Vec3.new(p[i][0u64], p[i][1u64], 0.0f32),
+            math.Vec3.new(0.0f32, 0.0f32, 1.0f32),
+            math.Vec2.new(0.0f32, 0.0f32))
+        let _ = xerry3d.geometry.Geometry.push_vertex(mut g, vb)?
+        i += 1u64
+    }
+    let idx = [0u32, 1u32, 2u32, 0u32, 2u32, 3u32]
+    let i = 0u64
+    while i < 6u64 {
+        let _ = xerry3d.geometry.Geometry.push_index(mut g, idx[i])?
+        i += 1u64
+    }
+    let geos = xerry3d.geometry.GeometryStore.new()
+    let gid = xerry3d.geometry.GeometryStore.insert(mut geos, move g)
+    let mats = xerry3d.material.MaterialStore.new()
+    let mid = xerry3d.material.MaterialStore.insert(mut mats,
+        xerry3d.material.Material {
+            cull: xerry3d.material.Cull.Back
+            ..xerry3d.material.pbr_colored(xerry3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 }, 0.9f32, 0.0f32)
+        })
+    let draws = SceneDraws.new()
+    draws.bind(node, gid, mid)
+    let cam = v2_camera(w, h)
+    let list = xerry3d.render.RenderList.new(1u64)
+    let _ = build_scene_list(mut list, scene, draws, geos, mats, cam, ListOptions {})
+    let lighting = xerry3d.render.LightingV2.new()
+    let _ = xerry3d.render.LightingV2.add(mut lighting,
+        xerry3d.render.LightV2.directional([0.0f32, 0.0f32, -1.0f32], [1.0f32; 3], intensity))
+    let target = xerry3d.render.FrameTarget {
+        width: w, height: h,
+        format: xerry3d.render.TargetFormat.Rgba16Float
+        depth: true, velocity: true, object_id: true
+    }
+    let fb = Framebuffer.new(w, h)?
+    let scratch = RenderV2Scratch.new(target)?
+    let options = xerry3d.render.RenderOptionsV2 {
+        color: xerry3d.render.ColorPipeline {
+            tonemap: .Agx
+            srgb_output: false
+            dither
+            ..xerry3d.render.ColorPipeline.neutral()
+        }
+        ..v2_options(.Draft)
+    }
+    let input = RenderV2Input {
+        fb: fb, list, scene, geometries: geos, materials: mats,
+        textures: xerry3d.resource.ResourceStore.new(xerry3d.resource.MemoryBudget.new(1024u64)),
+        camera: cam, lighting, options,
+        env: .None, shadow_map: .None, plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch), stats0: xerry3d.render.FrameStatsV2.new()
+    }
+    let _ = render_scene_v2(mut input)?
+    let out = input.fb
+    let src = out.pixels()
+    let res = Vec.with_capacity<u8>(src.len())
+    let i = 0u64
+    while i < src.len() { res.push(src[i]); i += 1u64 }
+    res
+}
+
+test "L6 render_scene_v2: Bayer4 dithering breaks flat 8-bit bands deterministically" {
+    let k = 0u64
+    let split = false
+    while k < 40u64 {
+        let intensity = 0.60f32 + k.to_f32() * 0.02f32
+        let plain = v2_dither_quad(intensity, false)?
+        let dithered = v2_dither_quad(intensity, true)?
+        let again = v2_dither_quad(intensity, true)?
+        assert dithered == again
+        let levels = 0u64
+        let c = plain[(8u64 * 16u64 + 8u64) * 4u64]
+        let i = 0u64
+        while i < dithered.len() {
+            if dithered[i] != c && i % 4u64 == 0u64 { levels += 1u64 }
+            i += 1u64
+        }
+        if levels > 0u64 {
+            assert plain[(8u64 * 16u64 + 8u64) * 4u64 + 1u64]
+                == plain[(9u64 * 16u64 + 8u64) * 4u64 + 1u64]
+            split = true
+            break
+        }
+        k += 1u64
+    }
+    assert split
+}

@@ -1,4 +1,4 @@
-# Guía de estilo de blood.3d
+# Guía de estilo de xerry.3d
 
 Complementa `AGENTS.md` y [`docs/GLOSSARY.md`](GLOSSARY.md). El canon de
 nombres y estructura se comprueba con `tools/check-lexicon.sh`,
@@ -29,7 +29,7 @@ nombres y estructura se comprueba con `tools/check-lexicon.sh`,
 - Todo `pub` lleva `///` inmediatamente antes (los atributos `@derive` pueden
   ir entre el comentario y el item); `tools/check-docs.sh` lo verifica.
 - Naming: ficheros y funciones `snake_case`, tipos `UpperCamel`, paquetes
-  `blood3d.*` con namespace igual al nombre del paquete, apps en `kebab-case`.
+  `xerry3d.*` con namespace igual al nombre del paquete, apps en `kebab-case`.
   Código e identificadores en inglés; prosa, doc comments de usuario y
   documentación en español.
 - Errores: códigos `B3D-XXXX` estables, registrados en `docs/errors.md` y

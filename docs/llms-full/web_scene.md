@@ -10,7 +10,7 @@
 | Target | wasm32 |
 | Runtime | host.web.gl, geometry, render.cpu |
 | Entry | `web_scene.main` |
-| Deps | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.render.gpu, blood3d.geometry, blood3d.core, math |
+| Deps | xerry3d.host.web.gl, xerry3d.render, xerry3d.render.cpu, xerry3d.render.gpu, xerry3d.geometry, xerry3d.core, math |
 | Test deps | — |
 
 Contexto local: [examples/web-scene/AGENTS.md](../../examples/web-scene/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).

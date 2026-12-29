@@ -26,7 +26,7 @@ test "cli: info --json reports toolchain, workspace, version and commands" {
         assert r.stderr == ""
         let parsed = std.json.decode<InfoJson>(r.stdout) ?? return
         assert parsed.toolchain == "0.0.23"
-        assert parsed.workspace == "blood.3d"
+        assert parsed.workspace == "xerry.3d"
         assert parsed.version == "1.0.0"
         assert parsed.commands.len() == COMMANDS.len()
         let i = 0u64
@@ -42,7 +42,7 @@ test "cli: info plain text stays compact and non-json" {
         let r = dispatch(["info"])
         assert r.status == 0u8
         assert r.stderr == ""
-        assert r.stdout.contains("blood.3d")
+        assert r.stdout.contains("xerry.3d")
         assert !r.stdout.contains("\"toolchain\"")
     }
 }
@@ -552,7 +552,7 @@ test "cli: proof decodes full video to rgb24 and hashes raw bytes stably" {
         let path = proof_fixture() ?? return
         let raw = proof_raw_rgb(path) ?? return
         assert raw.len() == 1536u64
-        let expected = blood3d.video.sha256_hex(raw.view_of())
+        let expected = xerry3d.video.sha256_hex(raw.view_of())
         let r1 = dispatch(["proof", path.clone(), "--json"])
         let r2 = dispatch(["proof", path.clone(), "--json"])
         assert r1.status == 0u8

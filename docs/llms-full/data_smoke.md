@@ -8,9 +8,9 @@
 | Ruta | `examples/data-smoke` |
 | Capa | app |
 | Target | nativo |
-| Runtime | blood3d.core, resource, geometry, material |
+| Runtime | xerry3d.core, resource, geometry, material |
 | Entry | `data_smoke.main` |
-| Deps | blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.scene, math |
+| Deps | xerry3d.core, xerry3d.geometry, xerry3d.material, xerry3d.resource, xerry3d.scene, math |
 | Test deps | — |
 
 Contexto local: [examples/data-smoke/AGENTS.md](../../examples/data-smoke/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).

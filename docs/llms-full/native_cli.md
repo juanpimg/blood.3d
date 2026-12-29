@@ -10,7 +10,7 @@
 | Target | nativo |
 | Runtime | host.native, testing, render.cpu |
 | Entry | `native_cli.main` |
-| Deps | image, blood3d.host.native, blood3d.testing, blood3d.render.cpu, blood3d.video, blood3d.loaders.gltf, blood3d.loaders.textures, blood3d.render, blood3d.render.exact, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.scene |
+| Deps | image, xerry3d.host.native, xerry3d.testing, xerry3d.render.cpu, xerry3d.video, xerry3d.loaders.gltf, xerry3d.loaders.textures, xerry3d.render, xerry3d.render.exact, xerry3d.geometry, xerry3d.material, xerry3d.resource, xerry3d.scene |
 | Test deps | — |
 
 Contexto local: [examples/native-cli/AGENTS.md](../../examples/native-cli/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
@@ -161,7 +161,7 @@ Pinned Blood toolchain of this workspace.
 
 ### `pub const VERSION: str`
 
-Release version of blood.3d.
+Release version of xerry.3d.
 
 ### `pub fn dispatch(argv: [str]) -> CliResponse needs { std.sys.Fs, std.sys.Env, std.sys.Process }`
 
@@ -286,7 +286,7 @@ Dispatches `pick <png> <x,y> [--json]` and
 
 Headless native CLI: `help`, `info` and the agent subcommands, plus the
 `render`/`bench` canonical software renderer.
-Usage: `tools/blood3d <command> [args...]` or `blood run native_cli.main -- ...`
+Usage: `tools/xerry3d <command> [args...]` or `blood run native_cli.main -- ...`
 
 ## `examples/native-cli/project_cli.blood`
 

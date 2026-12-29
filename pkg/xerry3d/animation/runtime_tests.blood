@@ -1,0 +1,421 @@
+namespace xerry3d.animation
+
+test "anim runtime: once mode stops at duration and clamps" {
+    let a = Action {
+        clip: ClipId { index: 0u32 },
+        time: 0.0f32,
+        weight: 1.0f32,
+        time_scale: 1.0f32,
+        loop_mode: LoopMode.Once,
+        clamp_when_finished: true,
+        additive: false,
+        paused: false,
+        finished: false,
+    }
+    Action.advance(mut a, 1.5f32, 1.0f32)
+    assert a.time == 1.0f32
+    assert a.finished
+}
+
+test "anim runtime: pingpong bounces smoothly inside [0, duration]" {
+    let a = Action {
+        clip: ClipId { index: 0u32 },
+        time: 0.0f32,
+        weight: 1.0f32,
+        time_scale: 1.0f32,
+        loop_mode: LoopMode.PingPong,
+        clamp_when_finished: false,
+        additive: false,
+        paused: false,
+        finished: false,
+    }
+    Action.advance(mut a, 1.25f32, 1.0f32)
+    assert std.f32.abs(a.time - 0.75f32) < 0.0001f32
+    Action.advance(mut a, 1.0f32, 1.0f32)
+    assert std.f32.abs(a.time - 0.25f32) < 0.0001f32
+}
+
+test "anim runtime: crossfade blends weights from 1/0 to 0/1 and finishes" {
+    let m = PoseMixer.new(4u64, 2u64)
+    let idle = PoseMixer.play(mut m, Action.new(ClipId { index: 0u32 }))
+    let walk = Action.new(ClipId { index: 1u32 })
+    walk.weight = 0.0f32
+    let walk_slot = PoseMixer.play(mut m, walk)
+    PoseMixer.crossfade(mut m, idle, walk_slot, 1.0f32)
+
+    let durs: Vec<f32> = [2.0f32, 2.0f32]
+    PoseMixer.update(mut m, 0.5f32, durs.view_of())
+    assert std.f32.abs(m.actions[idle].weight - 0.5f32) < 0.0001f32
+    assert std.f32.abs(m.actions[walk_slot].weight - 0.5f32) < 0.0001f32
+    assert m.fades.len() == 1u64
+
+    PoseMixer.update(mut m, 0.5f32, durs.view_of())
+    assert std.f32.abs(m.actions[idle].weight - 0.0f32) < 0.0001f32
+    assert std.f32.abs(m.actions[walk_slot].weight - 1.0f32) < 0.0001f32
+    assert m.fades.len() == 0u64
+}
+
+test "anim runtime: blended sampling matches exact weight 0/1 and midpoint" {
+    let t0 = Track {
+        path: .Translation,
+        interpolation: .Linear,
+        times: [0.0f32, 1.0f32],
+        values: [0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32],
+        components: 3u32,
+    }
+    let t1 = Track {
+        path: .Translation,
+        interpolation: .Linear,
+        times: [0.0f32, 1.0f32],
+        values: [10.0f32, 0.0f32, 0.0f32, 10.0f32, 0.0f32, 0.0f32],
+        components: 3u32,
+    }
+    let clips: Vec<Clip> = [
+        Clip { name: "zero", duration: 1.0f32, tracks: [t0] },
+        Clip { name: "ten", duration: 1.0f32, tracks: [t1] },
+    ]
+    let m = PoseMixer.new(2u64, 1u64)
+    let a0 = PoseMixer.play(mut m, Action.new(ClipId { index: 0u32 }))
+    let a1 = Action.new(ClipId { index: 1u32 })
+    a1.weight = 1.0f32
+    let _ = PoseMixer.play(mut m, a1)
+    let buf: Vec<Sample> = Vec.with_capacity<Sample>(4u64)
+
+    PoseMixer.sample_blended(m, clips.view_of(), mut buf)
+    assert buf.len() == 1u64
+    assert std.f32.abs(buf[0u64].value[0u64] - 5.0f32) < 0.0001f32
+
+    m.actions[a0].weight = 0.0f32
+    PoseMixer.sample_blended(m, clips.view_of(), mut buf)
+    assert std.f32.abs(buf[0u64].value[0u64] - 10.0f32) < 0.0001f32
+}
+
+test "anim runtime: additive layer adds scaled delta on top of base" {
+    let base_t = Track {
+        path: .Translation,
+        interpolation: .Linear,
+        times: [0.0f32, 1.0f32],
+        values: [2.0f32, 0.0f32, 0.0f32, 2.0f32, 0.0f32, 0.0f32],
+        components: 3u32,
+    }
+    let add_t = Track {
+        path: .Translation,
+        interpolation: .Linear,
+        times: [0.0f32, 1.0f32],
+        values: [0.0f32, 4.0f32, 0.0f32, 0.0f32, 4.0f32, 0.0f32],
+        components: 3u32,
+    }
+    let clips: Vec<Clip> = [
+        Clip { name: "base", duration: 1.0f32, tracks: [base_t] },
+        Clip { name: "add", duration: 1.0f32, tracks: [add_t] },
+    ]
+    let m = PoseMixer.new(2u64, 0u64)
+    let _ = PoseMixer.play(mut m, Action.new(ClipId { index: 0u32 }))
+    let layer = Action.new(ClipId { index: 1u32 })
+    layer.additive = true
+    layer.weight = 0.5f32
+    let _ = PoseMixer.play(mut m, layer)
+    let buf: Vec<Sample> = Vec.with_capacity<Sample>(4u64)
+    PoseMixer.sample_blended(m, clips.view_of(), mut buf)
+    assert std.f32.abs(buf[0u64].value[0u64] - 2.0f32) < 0.0001f32
+    assert std.f32.abs(buf[0u64].value[1u64] - 2.0f32) < 0.0001f32
+}
+
+test "anim runtime: event markers fire when crossed in (prev, next]" {
+    let markers: Vec<EventMarker> = [
+        EventMarker { time: 0.2f32, id: 1u32 },
+        EventMarker { time: 0.5f32, id: 2u32 },
+        EventMarker { time: 0.9f32, id: 3u32 },
+    ]
+    let fired: Vec<u32> = Vec.with_capacity<u32>(4u64)
+    collect_markers(markers.view_of(), 0.2f32, 0.6f32, mut fired)
+    assert fired.len() == 1u64
+    assert fired[0u64] == 2u32
+}
+
+test "anim runtime: cubic spline matches analytical Hermite midpoint and endpoints" {
+    let track = Track {
+        path: .Scale,
+        interpolation: .CubicSpline,
+        times: [0.0f32, 2.0f32],
+        // (in, value, out) per key, 3 components per key.
+        values: [
+            0.0f32, 0.0f32, 0.0f32,  0.0f32, 0.0f32, 0.0f32,  1.0f32, 0.0f32, 0.0f32,
+            1.0f32, 0.0f32, 0.0f32,  2.0f32, 0.0f32, 0.0f32,  0.0f32, 0.0f32, 0.0f32,
+        ],
+        components: 3u32,
+    }
+    let out = [0.0f32; 4]
+    assert Track.sample(track, 0.0f32, mut out)
+    assert std.f32.abs(out[0u64] - 0.0f32) < 0.0001f32
+    assert Track.sample(track, 1.0f32, mut out)
+    // Exact linear function y(t)=t has slope 1, so Hermite reproduces 1.0.
+    assert std.f32.abs(out[0u64] - 1.0f32) < 0.0001f32
+    assert Track.sample(track, 2.0f32, mut out)
+    assert std.f32.abs(out[0u64] - 2.0f32) < 0.0001f32
+}
+
+test "anim runtime: mixer update allocates zero bytes in steady state" {
+    let m = PoseMixer.new(2u64, 2u64)
+    let _ = PoseMixer.play(mut m, Action.new(ClipId { index: 0u32 }))
+    let durs: Vec<f32> = [2.0f32]
+    assert alloc_free_mixer_update(mut m, durs.view_of()) > 0.0f32
+}
+
+@budget(max_heap_allocs: 0)
+priv fn alloc_free_mixer_update(mut m: PoseMixer, durs: [f32]) -> f32 {
+    PoseMixer.update(mut m, 0.016f32, durs)
+    m.elapsed
+}
+
+test "animation regression: extreme dt wraps the mixer into [0, duration)" {
+    let m = Mixer.new()
+    Mixer.advance(mut m, 1.0e30f32, 1.0f32)
+    assert m.time >= 0.0f32 && m.time < 1.0f32
+}
+
+test "animation regression: blending matches tracks by path, not position" {
+    let t_trans = Track { path: .Translation, interpolation: .Linear,
+        times: [0.0f32, 1.0f32], values: [0.0f32, 0.0f32, 0.0f32, 2.0f32, 0.0f32, 0.0f32],
+        components: 3u32 }
+    let t_rot = Track { path: .Rotation, interpolation: .Linear,
+        times: [0.0f32, 1.0f32], values: [0.0f32, 0.0f32, 0.0f32, 1.0f32,
+                                          0.0f32, 0.0f32, 0.0f32, 1.0f32],
+        components: 4u32 }
+    let c0 = Clip { name: "a", duration: 1.0f32, tracks: [t_trans.clone(), t_rot.clone()] }
+    let c1 = Clip { name: "b", duration: 1.0f32, tracks: [t_rot, t_trans] }
+    let clips = [c0, c1]
+    let mixer = PoseMixer.new(4u64, 0u64)
+    let a0 = Action { clip: ClipId { index: 0u32 }, time: 1.0f32, weight: 0.5f32,
+        time_scale: 1.0f32, loop_mode: LoopMode.Repeat, clamp_when_finished: true,
+        additive: false, paused: false, finished: false }
+    let a1 = Action { clip: ClipId { index: 1u32 }, time: 0.0f32, weight: 0.5f32,
+        time_scale: 1.0f32, loop_mode: LoopMode.Repeat, clamp_when_finished: true,
+        additive: false, paused: false, finished: false }
+    mixer.actions.push(a0); mixer.actions.push(a1)
+    let out: Vec<Sample> = Vec.new()
+    mixer.sample_blended(clips, mut out)
+    assert out.len() == 2u64
+    // First sample must be Translation = 1.0 (blend of 2.0 and 0.0).
+    assert out[0u64].path == .Translation
+    assert std.f32.abs(out[0u64].value[0u64] - 1.0f32) < 0.001f32
+}
+
+test "animation regression: sample_blended matches naive ordinal/slot lookup bit-exactly" {
+    let clips = runtime_test_clips()
+    let mixer = runtime_test_mixer()
+    let out: Vec<Sample> = Vec.with_capacity<Sample>(16u64)
+    let expected = naive_sample_blended(mixer, clips)
+    assert alloc_free_sample_blended(mixer, clips, mut out) == expected.len()
+    assert out.len() == expected.len()
+    let i = 0u64
+    while i < expected.len() {
+        assert out[i].path == expected[i].path
+        let k = 0u64
+        while k < 4u64 {
+            assert out[i].value[k] == expected[i].value[k]
+            assert std.f32.copysign(1.0f32, out[i].value[k])
+                == std.f32.copysign(1.0f32, expected[i].value[k])
+            k += 1u64
+        }
+        i += 1u64
+    }
+}
+
+@budget(max_heap_allocs: 0)
+priv fn alloc_free_sample_blended(m: PoseMixer, clips: [Clip], mut out: Vec<Sample>) -> u64 {
+    PoseMixer.sample_blended(m, clips, mut out)
+    out.len()
+}
+
+priv fn runtime_test_track(path: Path, base: f32) -> Track {
+    let vals: Vec<f32> = if path == Path.Rotation {
+        [0.0f32, 0.0f32, 0.1f32, 1.0f32, 0.0f32, 0.0f32, base, 1.0f32]
+    } else {
+        [0.0f32, 0.0f32, 0.0f32, 0.0f32, base, base * 0.5f32, base * 0.25f32, 0.0f32]
+    }
+    Track { path, interpolation: .Linear, times: [0.0f32, 1.0f32],
+            values: vals, components: if path == Path.Rotation { 4u32 } else { 3u32 } }
+}
+
+priv fn runtime_test_clips() -> Vec<Clip> {
+    let v: Vec<Clip> = Vec.new()
+    v.push(Clip { name: "base", duration: 2.0f32, tracks: [
+        runtime_test_track(.Translation, 1.0f32),
+        runtime_test_track(.Rotation, 0.2f32),
+        runtime_test_track(.Scale, 2.0f32),
+        runtime_test_track(.Translation, 3.0f32),
+        runtime_test_track(.Rotation, 0.4f32),
+        runtime_test_track(.Weights, 5.0f32),
+    ] })
+    v.push(Clip { name: "other", duration: 2.0f32, tracks: [
+        runtime_test_track(.Rotation, 0.6f32),
+        runtime_test_track(.Translation, 4.0f32),
+        runtime_test_track(.Rotation, 0.8f32),
+        runtime_test_track(.Translation, 6.0f32),
+        runtime_test_track(.Scale, 1.5f32),
+        runtime_test_track(.Weights, 2.5f32),
+    ] })
+    v.push(Clip { name: "add", duration: 2.0f32, tracks: [
+        runtime_test_track(.Rotation, 0.1f32),
+        runtime_test_track(.Translation, 0.5f32),
+    ] })
+    v
+}
+
+priv fn runtime_test_mixer() -> PoseMixer {
+    let m = PoseMixer.new(4u64, 0u64)
+    let a0 = Action { clip: ClipId { index: 0u32 }, time: 0.3f32, weight: 0.5f32,
+        time_scale: 1.0f32, loop_mode: LoopMode.Repeat, clamp_when_finished: true,
+        additive: false, paused: false, finished: false }
+    let a1 = Action { clip: ClipId { index: 1u32 }, time: 0.7f32, weight: 0.25f32,
+        time_scale: 1.0f32, loop_mode: LoopMode.Repeat, clamp_when_finished: true,
+        additive: false, paused: false, finished: false }
+    let a2 = Action { clip: ClipId { index: 2u32 }, time: 0.1f32, weight: 0.2f32,
+        time_scale: 1.0f32, loop_mode: LoopMode.Repeat, clamp_when_finished: true,
+        additive: true, paused: false, finished: false }
+    m.actions.push(a0); m.actions.push(a1); m.actions.push(a2)
+    m
+}
+
+/// The original O(A*T^2) reference: scans tracks for the ordinal and `out`
+/// for the slot on every action and track.
+priv fn naive_sample_blended(m: PoseMixer, clips: [Clip]) -> Vec<Sample> {
+    let out: Vec<Sample> = Vec.new()
+    let total_weight = 0.0f32
+    let first = true
+    let i = 0u64
+    while i < m.actions.len() {
+        let a = m.actions[i]
+        let ci = a.clip.index.to_u64()
+        if ci < clips.len() && a.weight > 0.0f32 && (!a.finished || a.clamp_when_finished) {
+            if !a.additive {
+                let c = clips[ci]
+                let ti = 0u64
+                while ti < c.tracks.len() {
+                    let v = [0.0f32; 4]
+                    if Track.sample(c.tracks[ti], a.time, mut v) {
+                        let path = c.tracks[ti].path
+                        let ordinal = 0u64
+                        let p = 0u64
+                        while p < ti {
+                            if c.tracks[p].path == path { ordinal += 1u64 }
+                            p += 1u64
+                        }
+                        let slot = u64.MAX
+                        let n = 0u64
+                        let q = 0u64
+                        while q < out.len() {
+                            if out[q].path == path {
+                                if n == ordinal { slot = q; break }
+                                n += 1u64
+                            }
+                            q += 1u64
+                        }
+                        if first {
+                            out.push(Sample { path, value: v })
+                        } else if slot < out.len() {
+                            out[slot] = blend_sample(out[slot], Sample { path, value: v },
+                                a.weight / (total_weight + a.weight))
+                        }
+                    }
+                    ti += 1u64
+                }
+                if first && out.len() > 0u64 { first = false }
+                total_weight += a.weight
+            }
+        }
+        i += 1u64
+    }
+    let j = 0u64
+    while j < m.actions.len() {
+        let a = m.actions[j]
+        let ci = a.clip.index.to_u64()
+        if a.additive && ci < clips.len() && a.weight > 0.0f32 && (!a.finished || a.clamp_when_finished) {
+            let c = clips[ci]
+            let ti = 0u64
+            while ti < c.tracks.len() {
+                let v = [0.0f32; 4]
+                if Track.sample(c.tracks[ti], a.time, mut v) {
+                    let path = c.tracks[ti].path
+                    let ordinal = 0u64
+                    let p = 0u64
+                    while p < ti {
+                        if c.tracks[p].path == path { ordinal += 1u64 }
+                        p += 1u64
+                    }
+                    let slot = u64.MAX
+                    let n = 0u64
+                    let q = 0u64
+                    while q < out.len() {
+                        if out[q].path == path {
+                            if n == ordinal { slot = q; break }
+                            n += 1u64
+                        }
+                        q += 1u64
+                    }
+                    if slot < out.len() {
+                        out[slot] = add_sample(out[slot], Sample { path, value: v }, a.weight)
+                    }
+                }
+                ti += 1u64
+            }
+        }
+        j += 1u64
+    }
+    out
+}
+
+test "animation regression: additive rotation composes by Hamilton product" {
+    let s45 = std.f32.sin(0.7853981633974483f32)
+    let c45 = std.f32.cos(0.7853981633974483f32)
+    let base = Sample { path: Path.Rotation, value: [0.0f32, 0.0f32, s45, c45] }
+    let identity = Sample { path: Path.Rotation, value: [0.0f32, 0.0f32, 0.0f32, 1.0f32] }
+
+    // An identity delta at any weight must preserve the base rotation.
+    let kept = add_sample(base, identity, 0.5f32)
+    assert std.f32.abs(kept.value[2u64] - base.value[2u64]) < 1.0e-5f32
+    assert std.f32.abs(kept.value[3u64] - base.value[3u64]) < 1.0e-5f32
+
+    // 90 deg base + half of a 90 deg delta about Z = 135 deg about Z (not ~60.7 deg).
+    let half = add_sample(base, base, 0.5f32)
+    let s675 = std.f32.sin(1.1780972450961724f32)
+    let c675 = std.f32.cos(1.1780972450961724f32)
+    assert std.f32.abs(half.value[2u64] - s675) < 1.0e-4f32
+    assert std.f32.abs(half.value[3u64] - c675) < 1.0e-4f32
+
+    // Non-commuting axes: base * delta matches the Hamilton product exactly.
+    let qb = math.Quat.from_rotation_x(1.5707963267948966f32)
+    let qd = math.Quat.from_rotation_y(1.5707963267948966f32)
+    let qbase = Sample { path: Path.Rotation, value: [qb.x, qb.y, qb.z, qb.w] }
+    let qdelta = Sample { path: Path.Rotation, value: [qd.x, qd.y, qd.z, qd.w] }
+    let composed = add_sample(qbase, qdelta, 1.0f32)
+    let expected = qb.mul(qd)
+    assert std.f32.abs(composed.value[0u64] - expected.x) < 1.0e-5f32
+    assert std.f32.abs(composed.value[1u64] - expected.y) < 1.0e-5f32
+    assert std.f32.abs(composed.value[2u64] - expected.z) < 1.0e-5f32
+    assert std.f32.abs(composed.value[3u64] - expected.w) < 1.0e-5f32
+
+    // Translation and scale keep linear additive blending.
+    let t = add_sample(Sample { path: Path.Translation, value: [2.0f32, 0.0f32, 0.0f32, 0.0f32] },
+                       Sample { path: Path.Translation, value: [0.0f32, 4.0f32, 0.0f32, 0.0f32] },
+                       0.5f32)
+    assert std.f32.abs(t.value[0u64] - 2.0f32) < 1.0e-5f32
+    assert std.f32.abs(t.value[1u64] - 2.0f32) < 1.0e-5f32
+}
+
+test "animation regression: Action.advance wraps extreme dt inside [0, duration]" {
+    let rep = Action.new(ClipId { index: 0u32 })
+    Action.advance(mut rep, 1.0e10f32, 0.7f32)
+    assert rep.time >= 0.0f32 && rep.time <= 0.7f32
+    Action.advance(mut rep, 1.0e30f32, 1.0f32)
+    assert rep.time >= 0.0f32 && rep.time <= 1.0f32
+
+    let pp = Action { clip: ClipId { index: 0u32 }, time: 0.0f32, weight: 1.0f32,
+        time_scale: 1.0f32, loop_mode: LoopMode.PingPong, clamp_when_finished: false,
+        additive: false, paused: false, finished: false }
+    Action.advance(mut pp, 1.0e10f32, 0.7f32)
+    assert pp.time >= 0.0f32 && pp.time <= 0.7f32
+    Action.advance(mut pp, 1.0e30f32, 1.0f32)
+    assert pp.time >= 0.0f32 && pp.time <= 1.0f32
+}

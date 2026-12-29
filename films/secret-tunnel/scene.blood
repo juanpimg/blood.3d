@@ -1,51 +1,51 @@
 namespace secret_tunnel
 
 /// "El túnel secreto": a deterministic 4 s vertical 3D short built with the
-/// blood.3d scene graph, geometry/material stores and CPU PBR render pass.
+/// xerry.3d scene graph, geometry/material stores and CPU PBR render pass.
 ///
 /// Three phases: a cutaway night house with a red figure upstairs, a hinged
 /// trapdoor opening above a ladder as a blue figure descends, and a chase
 /// through glowing cyan/amber tunnel toward a luminous portal. Every pixel is
 /// a pure function of `(t, ctx.seed)`.
 pub fn main() -> u8 {
-    provide { std.sys.Host } { return blood3d.video.run(shoot) }
+    provide { std.sys.Host } { return xerry3d.video.run(shoot) }
 }
 
 /// Paints the painted night/subterranean backdrop and renders the 3D world.
-fn shoot(t: f32, mut ctx: blood3d.video.FrameCtx) -> u8 {
+fn shoot(t: f32, mut ctx: xerry3d.video.FrameCtx) -> u8 {
     paint_backdrop(mut ctx, t)
-    let world: Result<World, blood3d.scene.SceneError> = try build_world(t)
+    let world: Result<World, xerry3d.scene.SceneError> = try build_world(t)
     let w = match world {
         .Ok(v) => v
         .Err(_) => return 3u8
     }
-    let list = blood3d.render.RenderList.new(7u64)
-    let _ = blood3d.render.cpu.build_scene_list(
+    let list = xerry3d.render.RenderList.new(7u64)
+    let _ = xerry3d.render.cpu.build_scene_list(
         mut list, w.scene, w.draws, w.geometries, w.materials, w.camera,
-        blood3d.render.cpu.ListOptions {})
+        xerry3d.render.cpu.ListOptions {})
     let opts = render_options(t)
     let shadow_opts = if t < 2.55f32 {
-        blood3d.render.cpu.ShadowRenderOptions {
+        xerry3d.render.cpu.ShadowRenderOptions {
             enabled: true
-            light_view_proj: blood3d.render.cpu.shadow_light_view_proj(
+            light_view_proj: xerry3d.render.cpu.shadow_light_view_proj(
                 [0.42f32, 0.72f32, 0.55f32], [0.0f32, 0.3f32, -0.4f32],
                 7.5f32, 0.1f32, 26.0f32)
-            config: blood3d.render.cpu.ShadowConfig {
+            config: xerry3d.render.cpu.ShadowConfig {
                 bias: 0.035f32
                 normal_bias: 0.06f32
-                mode: blood3d.render.cpu.ShadowMode.PcfSoft5x5
+                mode: xerry3d.render.cpu.ShadowMode.PcfSoft5x5
                 strength: 0.35f32
             }
             ambient_floor: 0.70f32
         }
     } else {
-        blood3d.render.cpu.ShadowRenderOptions { enabled: false }
+        xerry3d.render.cpu.ShadowRenderOptions { enabled: false }
     }
-    let sm = blood3d.render.cpu.ShadowMap.new(
+    let sm = xerry3d.render.cpu.ShadowMap.new(
         256u32, 256u32, shadow_opts.light_view_proj)
-    let (stats, sstats) = blood3d.render.cpu.render_list_with_shadows(
+    let (stats, sstats) = xerry3d.render.cpu.render_list_with_shadows(
         mut ctx.fb, list, w.scene, w.geometries, w.materials, w.resources,
-        w.camera, opts, shadow_opts, mut sm, blood3d.render.cpu.SceneStats.new())
+        w.camera, opts, shadow_opts, mut sm, xerry3d.render.cpu.SceneStats.new())
     let _ = stats
     let _ = sstats
     0u8
@@ -66,8 +66,8 @@ fn smooth(x: f32) -> f32 {
 
 fn ramp(a: f32, b: f32, x: f32) -> f32 { smooth((x - a) / (b - a)) }
 
-fn col(r: f32, g: f32, b: f32) -> blood3d.material.Color {
-    blood3d.material.Color { r, g, b }
+fn col(r: f32, g: f32, b: f32) -> xerry3d.material.Color {
+    xerry3d.material.Color { r, g, b }
 }
 
 fn qid() -> math.Quat { math.Quat.IDENTITY }
@@ -76,7 +76,7 @@ fn qid() -> math.Quat { math.Quat.IDENTITY }
 
 /// Navy sky with deterministic stars, a warm house halo and a cool tunnel
 /// aura, shaded from linear RGB through the engine's sRGB transfer function.
-fn paint_backdrop(mut ctx: blood3d.video.FrameCtx, t: f32) {
+fn paint_backdrop(mut ctx: xerry3d.video.FrameCtx, t: f32) {
     let w = ctx.width.to_f32()
     let h = ctx.height.to_f32()
     let height = ctx.height
@@ -110,9 +110,9 @@ fn paint_backdrop(mut ctx: blood3d.video.FrameCtx, t: f32) {
             let g = clamp01(y1 + warm * 0.62f32 + cool * 0.65f32 + star)
             let b = clamp01(y2 + warm * 0.22f32 + cool * 0.92f32 + star)
             let at = row + x.to_u64() * 4u64
-            px[at] = blood3d.render.cpu.srgb_encode_u8(r)
-            px[at + 1u64] = blood3d.render.cpu.srgb_encode_u8(g)
-            px[at + 2u64] = blood3d.render.cpu.srgb_encode_u8(b)
+            px[at] = xerry3d.render.cpu.srgb_encode_u8(r)
+            px[at + 1u64] = xerry3d.render.cpu.srgb_encode_u8(g)
+            px[at + 2u64] = xerry3d.render.cpu.srgb_encode_u8(b)
             px[at + 3u64] = 255u8
             x += 1u32
         }
@@ -123,74 +123,74 @@ fn paint_backdrop(mut ctx: blood3d.video.FrameCtx, t: f32) {
 // --- Stores and helpers ---------------------------------------------------
 
 struct World {
-    scene: blood3d.scene.Scene
-    geometries: blood3d.geometry.GeometryStore
-    materials: blood3d.material.MaterialStore
-    resources: blood3d.resource.ResourceStore
-    draws: blood3d.render.cpu.SceneDraws
-    camera: blood3d.render.cpu.SceneCamera
+    scene: xerry3d.scene.Scene
+    geometries: xerry3d.geometry.GeometryStore
+    materials: xerry3d.material.MaterialStore
+    resources: xerry3d.resource.ResourceStore
+    draws: xerry3d.render.cpu.SceneDraws
+    camera: xerry3d.render.cpu.SceneCamera
 }
 
 @derive(Copy)
 struct Geoms {
-    unit_box: blood3d.geometry.GeometryId
-    unit_sphere: blood3d.geometry.GeometryId
-    unit_cyl: blood3d.geometry.GeometryId
-    unit_cone: blood3d.geometry.GeometryId
+    unit_box: xerry3d.geometry.GeometryId
+    unit_sphere: xerry3d.geometry.GeometryId
+    unit_cyl: xerry3d.geometry.GeometryId
+    unit_cone: xerry3d.geometry.GeometryId
 }
 
 struct Palette {
-    wall: blood3d.material.MaterialId
-    wallDark: blood3d.material.MaterialId
-    roof: blood3d.material.MaterialId
-    floor: blood3d.material.MaterialId
-    soil: blood3d.material.MaterialId
-    soilDark: blood3d.material.MaterialId
-    strata: blood3d.material.MaterialId
-    wood: blood3d.material.MaterialId
-    trim: blood3d.material.MaterialId
-    fabric: blood3d.material.MaterialId
-    amber: blood3d.material.MaterialId
-    lamp: blood3d.material.MaterialId
-    red: blood3d.material.MaterialId
-    redGlow: blood3d.material.MaterialId
-    skin: blood3d.material.MaterialId
-    hair: blood3d.material.MaterialId
-    boy: blood3d.material.MaterialId
-    boyHead: blood3d.material.MaterialId
-    cyan: blood3d.material.MaterialId
-    cyanSoft: blood3d.material.MaterialId
-    amberBar: blood3d.material.MaterialId
-    portal: blood3d.material.MaterialId
-    portalRing: blood3d.material.MaterialId
-    hole: blood3d.material.MaterialId
-    dust: blood3d.material.MaterialId
+    wall: xerry3d.material.MaterialId
+    wallDark: xerry3d.material.MaterialId
+    roof: xerry3d.material.MaterialId
+    floor: xerry3d.material.MaterialId
+    soil: xerry3d.material.MaterialId
+    soilDark: xerry3d.material.MaterialId
+    strata: xerry3d.material.MaterialId
+    wood: xerry3d.material.MaterialId
+    trim: xerry3d.material.MaterialId
+    fabric: xerry3d.material.MaterialId
+    amber: xerry3d.material.MaterialId
+    lamp: xerry3d.material.MaterialId
+    red: xerry3d.material.MaterialId
+    redGlow: xerry3d.material.MaterialId
+    skin: xerry3d.material.MaterialId
+    hair: xerry3d.material.MaterialId
+    boy: xerry3d.material.MaterialId
+    boyHead: xerry3d.material.MaterialId
+    cyan: xerry3d.material.MaterialId
+    cyanSoft: xerry3d.material.MaterialId
+    amberBar: xerry3d.material.MaterialId
+    portal: xerry3d.material.MaterialId
+    portalRing: xerry3d.material.MaterialId
+    hole: xerry3d.material.MaterialId
+    dust: xerry3d.material.MaterialId
 }
 
-fn geoms_new(mut gs: blood3d.geometry.GeometryStore) -> Geoms {
-    let b = blood3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32)
-    let s = blood3d.geometry.sphere(0.5f32, 10u32, 8u32)
-    let c = blood3d.geometry.cylinder(0.5f32, 0.5f32, 1.0f32, 10u32, 1u32, false)
-    let k = blood3d.geometry.cone(0.5f32, 1.0f32, 10u32, 1u32, false)
+fn geoms_new(mut gs: xerry3d.geometry.GeometryStore) -> Geoms {
+    let b = xerry3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32)
+    let s = xerry3d.geometry.sphere(0.5f32, 10u32, 8u32)
+    let c = xerry3d.geometry.cylinder(0.5f32, 0.5f32, 1.0f32, 10u32, 1u32, false)
+    let k = xerry3d.geometry.cone(0.5f32, 1.0f32, 10u32, 1u32, false)
     Geoms {
-        unit_box: blood3d.geometry.GeometryStore.insert(mut gs, b)
-        unit_sphere: blood3d.geometry.GeometryStore.insert(mut gs, s)
-        unit_cyl: blood3d.geometry.GeometryStore.insert(mut gs, c)
-        unit_cone: blood3d.geometry.GeometryStore.insert(mut gs, k)
+        unit_box: xerry3d.geometry.GeometryStore.insert(mut gs, b)
+        unit_sphere: xerry3d.geometry.GeometryStore.insert(mut gs, s)
+        unit_cyl: xerry3d.geometry.GeometryStore.insert(mut gs, c)
+        unit_cone: xerry3d.geometry.GeometryStore.insert(mut gs, k)
     }
 }
 
-fn pbr(mut ms: blood3d.material.MaterialStore, c: blood3d.material.Color,
-       rough: f32, metal: f32) -> blood3d.material.MaterialId {
-    blood3d.material.MaterialStore.insert(
-        mut ms, blood3d.material.pbr_colored(c, rough, metal))
+fn pbr(mut ms: xerry3d.material.MaterialStore, c: xerry3d.material.Color,
+       rough: f32, metal: f32) -> xerry3d.material.MaterialId {
+    xerry3d.material.MaterialStore.insert(
+        mut ms, xerry3d.material.pbr_colored(c, rough, metal))
 }
 
-fn glow(mut ms: blood3d.material.MaterialStore, c: blood3d.material.Color) -> blood3d.material.MaterialId {
-    blood3d.material.MaterialStore.insert(mut ms, blood3d.material.unlit(c))
+fn glow(mut ms: xerry3d.material.MaterialStore, c: xerry3d.material.Color) -> xerry3d.material.MaterialId {
+    xerry3d.material.MaterialStore.insert(mut ms, xerry3d.material.unlit(c))
 }
 
-fn palette_new(mut ms: blood3d.material.MaterialStore) -> Palette {
+fn palette_new(mut ms: xerry3d.material.MaterialStore) -> Palette {
     Palette {
         wall: pbr(mut ms, col(0.46f32, 0.38f32, 0.34f32), 0.92f32, 0.0f32)
         wallDark: pbr(mut ms, col(0.26f32, 0.27f32, 0.34f32), 0.95f32, 0.0f32)
@@ -220,46 +220,46 @@ fn palette_new(mut ms: blood3d.material.MaterialStore) -> Palette {
     }
 }
 
-fn add_shape(mut w: World, g: blood3d.geometry.GeometryId,
-             m: blood3d.material.MaterialId, x: f32, y: f32, z: f32,
-             sx: f32, sy: f32, sz: f32, r: math.Quat, name: str) -> blood3d.scene.NodeId fails { blood3d.scene.SceneError } {
-    let root = blood3d.scene.Scene.root(w.scene)
-    let trs = blood3d.scene.Trs {
+fn add_shape(mut w: World, g: xerry3d.geometry.GeometryId,
+             m: xerry3d.material.MaterialId, x: f32, y: f32, z: f32,
+             sx: f32, sy: f32, sz: f32, r: math.Quat, name: str) -> xerry3d.scene.NodeId fails { xerry3d.scene.SceneError } {
+    let root = xerry3d.scene.Scene.root(w.scene)
+    let trs = xerry3d.scene.Trs {
         translation: math.Vec3.new(x, y, z)
         rotation: r
         scale: math.Vec3.new(sx, sy, sz)
     }
-    let node = blood3d.scene.Scene.add_mesh(mut w.scene, root, name,
-        blood3d.scene.NodeDesc { local: trs })?
-    blood3d.render.cpu.SceneDraws.bind(mut w.draws, node, g, m)
+    let node = xerry3d.scene.Scene.add_mesh(mut w.scene, root, name,
+        xerry3d.scene.NodeDesc { local: trs })?
+    xerry3d.render.cpu.SceneDraws.bind(mut w.draws, node, g, m)
     node
 }
 
-fn block(mut w: World, g: Geoms, m: blood3d.material.MaterialId,
+fn block(mut w: World, g: Geoms, m: xerry3d.material.MaterialId,
          x: f32, y: f32, z: f32, sx: f32, sy: f32, sz: f32,
-         name: str) -> blood3d.scene.NodeId fails { blood3d.scene.SceneError } {
+         name: str) -> xerry3d.scene.NodeId fails { xerry3d.scene.SceneError } {
     add_shape(mut w, g.unit_box, m, x, y, z, sx, sy, sz, qid(), name)?
 }
 
-fn tilted(mut w: World, g: Geoms, m: blood3d.material.MaterialId,
+fn tilted(mut w: World, g: Geoms, m: xerry3d.material.MaterialId,
           x: f32, y: f32, z: f32, sx: f32, sy: f32, sz: f32,
-          r: math.Quat, name: str) -> blood3d.scene.NodeId fails { blood3d.scene.SceneError } {
+          r: math.Quat, name: str) -> xerry3d.scene.NodeId fails { xerry3d.scene.SceneError } {
     add_shape(mut w, g.unit_box, m, x, y, z, sx, sy, sz, r, name)?
 }
 
-fn orb(mut w: World, g: Geoms, m: blood3d.material.MaterialId,
-       x: f32, y: f32, z: f32, d: f32, name: str) -> blood3d.scene.NodeId fails { blood3d.scene.SceneError } {
+fn orb(mut w: World, g: Geoms, m: xerry3d.material.MaterialId,
+       x: f32, y: f32, z: f32, d: f32, name: str) -> xerry3d.scene.NodeId fails { xerry3d.scene.SceneError } {
     add_shape(mut w, g.unit_sphere, m, x, y, z, d, d, d, qid(), name)?
 }
 
 // --- Camera and lighting --------------------------------------------------
 
-fn render_options(t: f32) -> blood3d.render.cpu.SceneRenderOptions {
-    let o = blood3d.render.cpu.SceneRenderOptions.new()
+fn render_options(t: f32) -> xerry3d.render.cpu.SceneRenderOptions {
+    let o = xerry3d.render.cpu.SceneRenderOptions.new()
     let night = 1.0f32 - ramp(2.55f32, 3.25f32, t)
     let day = ramp(2.55f32, 3.25f32, t)
-    o.lighting = blood3d.render.cpu.Lighting {
-        light: blood3d.render.cpu.DirLight {
+    o.lighting = xerry3d.render.cpu.Lighting {
+        light: xerry3d.render.cpu.DirLight {
             direction: [mix(0.42f32, 0.08f32, day), mix(0.72f32, 0.30f32, day), mix(0.55f32, 0.95f32, day)]
             color: [mix(1.0f32, 0.55f32, day), mix(0.78f32, 0.88f32, day), mix(0.54f32, 1.0f32, day)]
             intensity: mix(1.55f32, 1.10f32, day)
@@ -270,7 +270,7 @@ fn render_options(t: f32) -> blood3d.render.cpu.SceneRenderOptions {
     o
 }
 
-fn camera_at(t: f32, boy_z: f32) -> blood3d.render.cpu.SceneCamera {
+fn camera_at(t: f32, boy_z: f32) -> xerry3d.render.cpu.SceneCamera {
     let u1 = clamp01(t / 1.4f32)
     let e1 = [mix(6.9f32, 5.2f32, u1), mix(4.6f32, 3.5f32, u1), mix(12.2f32, 9.8f32, u1)]
     let a1 = [0.0f32, mix(1.15f32, 0.80f32, u1), -0.25f32]
@@ -309,7 +309,7 @@ fn camera_at(t: f32, boy_z: f32) -> blood3d.render.cpu.SceneCamera {
     let ax = mix(mix(mix(mix(q0x, aA[0u64], kA), aB[0u64], kBl), aD[0u64], kC), aC[0u64], kD)
     let ay = mix(mix(mix(mix(q0y, aA[1u64], kA), aB[1u64], kBl), aD[1u64], kC), aC[1u64], kD)
     let az = mix(mix(mix(mix(q0z, aA[2u64], kA), aB[2u64], kBl), aD[2u64], kC), aC[2u64], kD)
-    blood3d.render.cpu.SceneCamera.perspective(
+    xerry3d.render.cpu.SceneCamera.perspective(
         mix(0.98f32, 0.84f32, ramp(2.55f32, 3.25f32, t)),
         360.0f32 / 640.0f32, 0.08f32, 60.0f32, [ex, ey, ez], [ax, ay, az])
 }
@@ -317,15 +317,15 @@ fn camera_at(t: f32, boy_z: f32) -> blood3d.render.cpu.SceneCamera {
 // --- Scene construction ---------------------------------------------------
 
 /// Builds every mesh, transform and binding for one frame from `t` alone.
-fn build_world(t: f32) -> World fails { blood3d.scene.SceneError } {
+fn build_world(t: f32) -> World fails { xerry3d.scene.SceneError } {
     let w = World {
-        scene: blood3d.scene.Scene.new(7u32)
-        geometries: blood3d.geometry.GeometryStore.new()
-        materials: blood3d.material.MaterialStore.new()
-        resources: blood3d.resource.ResourceStore.new(
-            blood3d.resource.MemoryBudget.new(4u64 * 1024u64 * 1024u64))
-        draws: blood3d.render.cpu.SceneDraws.new()
-        camera: blood3d.render.cpu.SceneCamera.perspective(
+        scene: xerry3d.scene.Scene.new(7u32)
+        geometries: xerry3d.geometry.GeometryStore.new()
+        materials: xerry3d.material.MaterialStore.new()
+        resources: xerry3d.resource.ResourceStore.new(
+            xerry3d.resource.MemoryBudget.new(4u64 * 1024u64 * 1024u64))
+        draws: xerry3d.render.cpu.SceneDraws.new()
+        camera: xerry3d.render.cpu.SceneCamera.perspective(
             0.98f32, 360.0f32 / 640.0f32, 0.08f32, 60.0f32,
             [6.9f32, 4.6f32, 12.2f32], [0.0f32, 1.15f32, -0.25f32])
     }
@@ -528,6 +528,6 @@ fn build_world(t: f32) -> World fails { blood3d.scene.SceneError } {
     block(mut w, g, p.boyHead, bx - 0.20f32, by + 0.34f32, bz, 0.09f32, 0.24f32, 0.09f32, "boy_arm_l")?
     block(mut w, g, p.boyHead, bx + 0.20f32, by + 0.34f32, bz, 0.09f32, 0.24f32, 0.09f32, "boy_arm_r")?
 
-    let _ = blood3d.scene.Scene.update_world(mut w.scene)
+    let _ = xerry3d.scene.Scene.update_world(mut w.scene)
     w
 }

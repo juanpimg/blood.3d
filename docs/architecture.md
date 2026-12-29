@@ -1,52 +1,52 @@
 # Arquitectura
 
-Resumen de la arquitectura de blood.3d a partir de §2 del roadmap
-([`docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`](superpowers/plans/2026-12-23-blood-3d-roadmap.md)).
+Resumen de la arquitectura de xerry.3d a partir de §2 del roadmap
+([`docs/superpowers/plans/2026-12-23-xerry-3d-roadmap.md`](superpowers/plans/2026-12-23-xerry-3d-roadmap.md)).
 El roadmap es la especificación: si algo diverge, manda el roadmap.
 
 ## 1. Árbol de módulos
 
 ```text
-pkg/blood3d/
-├── animation/             blood3d.animation     clips, tracks tipados, mixer, acciones
-├── assets/                blood3d.assets        ByteSource, AssetStore, caché LRU
-├── controls/              blood3d.controls      orbit/map/fly/transform como estado puro
-├── core/                  blood3d.core          ids, Handle, Arena<T>, Names, errores POD, mathdet
-├── debug/                 blood3d.debug         helpers, stats, inspector, overlays
-├── geometry/              blood3d.geometry      layouts, Geometry, MeshData, primitivas, bounds, BVH
-├── host.native/           blood3d.host.native   backend nativo headless
-├── host.web/              blood3d.host.web      puente ui.web/canvas (wasm32)
-├── host.web.audio/        blood3d.host.web.audio
-├── host.web.dom/          blood3d.host.web.dom
-├── host.web.gl/           blood3d.host.web.gl   backend WebGL2 (solo existe en el navegador)
-├── host.web.wgpu/         blood3d.host.web.wgpu servicio WebGPU real ejecutable desde wasm
-├── host.web.xr/           blood3d.host.web.xr
-├── loaders/               blood3d.loaders       tipos comunes, registro cerrado por MIME/extensión
-│   ├── formats/           blood3d.loaders.formats   OBJ, PLY, STL, 3MF, FBX, USD…
-│   ├── gltf/              blood3d.loaders.gltf      glTF 2.0/GLB
-│   ├── io/                blood3d.loaders.io        HOST: Fs, MmapSource
-│   └── textures/          blood3d.loaders.textures  KTX2, EXR, HDR, DDS…
-├── material/              blood3d.material      Material, MaterialKind, MaterialExtV2, mapas
-├── pick/                  blood3d.pick          picking con BVH SAH
-├── physics/               blood3d.physics       física
-├── render/                blood3d.render        RenderList, culling, claves, contratos v2
-│   ├── cpu/               blood3d.render.cpu    rasterizador software determinista
-│   ├── gpu/               blood3d.render.gpu    grabación sobre gpu.Gpu, arenas, pipelines
-│   ├── post/              blood3d.render.post   post-proceso
-│   └── pt/                blood3d.render.pt     path tracer determinista
-├── resource/              blood3d.resource      buffers/texturas CPU, MemoryBudget, revisiones
-├── scene/                 blood3d.scene         Node/Scene, stores, cámara, luz, Skin/Morph/Instance
-├── shader/                blood3d.shader        WGSL como dato, variantes compile-time
-├── spikes/                blood3d.spikes        TEST-ONLY: features del compilador 0.0.23
-├── testing/               blood3d.testing       TEST-ONLY: goldens, escenas, arnés de bench
-└── video/                 blood3d.video         arnés determinista de vídeo (std.sys acotado)
+pkg/xerry3d/
+├── animation/             xerry3d.animation     clips, tracks tipados, mixer, acciones
+├── assets/                xerry3d.assets        ByteSource, AssetStore, caché LRU
+├── controls/              xerry3d.controls      orbit/map/fly/transform como estado puro
+├── core/                  xerry3d.core          ids, Handle, Arena<T>, Names, errores POD, mathdet
+├── debug/                 xerry3d.debug         helpers, stats, inspector, overlays
+├── geometry/              xerry3d.geometry      layouts, Geometry, MeshData, primitivas, bounds, BVH
+├── host.native/           xerry3d.host.native   backend nativo headless
+├── host.web/              xerry3d.host.web      puente ui.web/canvas (wasm32)
+├── host.web.audio/        xerry3d.host.web.audio
+├── host.web.dom/          xerry3d.host.web.dom
+├── host.web.gl/           xerry3d.host.web.gl   backend WebGL2 (solo existe en el navegador)
+├── host.web.wgpu/         xerry3d.host.web.wgpu servicio WebGPU real ejecutable desde wasm
+├── host.web.xr/           xerry3d.host.web.xr
+├── loaders/               xerry3d.loaders       tipos comunes, registro cerrado por MIME/extensión
+│   ├── formats/           xerry3d.loaders.formats   OBJ, PLY, STL, 3MF, FBX, USD…
+│   ├── gltf/              xerry3d.loaders.gltf      glTF 2.0/GLB
+│   ├── io/                xerry3d.loaders.io        HOST: Fs, MmapSource
+│   └── textures/          xerry3d.loaders.textures  KTX2, EXR, HDR, DDS…
+├── material/              xerry3d.material      Material, MaterialKind, MaterialExtV2, mapas
+├── pick/                  xerry3d.pick          picking con BVH SAH
+├── physics/               xerry3d.physics       física
+├── render/                xerry3d.render        RenderList, culling, claves, contratos v2
+│   ├── cpu/               xerry3d.render.cpu    rasterizador software determinista
+│   ├── gpu/               xerry3d.render.gpu    grabación sobre gpu.Gpu, arenas, pipelines
+│   ├── post/              xerry3d.render.post   post-proceso
+│   └── pt/                xerry3d.render.pt     path tracer determinista
+├── resource/              xerry3d.resource      buffers/texturas CPU, MemoryBudget, revisiones
+├── scene/                 xerry3d.scene         Node/Scene, stores, cámara, luz, Skin/Morph/Instance
+├── shader/                xerry3d.shader        WGSL como dato, variantes compile-time
+├── spikes/                xerry3d.spikes        TEST-ONLY: features del compilador 0.0.23
+├── testing/               xerry3d.testing       TEST-ONLY: goldens, escenas, arnés de bench
+└── video/                 xerry3d.video         arnés determinista de vídeo (std.sys acotado)
 
 pkg/bindings.basisu, pkg/bindings.draco          FFI fuera del núcleo: basisu, draco
 examples/, films/, bench/, tools/mcp/            apps y herramientas
 ```
 
 El namespace coincide con el nombre del paquete y cada paquete vive en
-`pkg/blood3d/<nombre>/`. La tabla generada de paquetes estará en
+`pkg/xerry3d/<nombre>/`. La tabla generada de paquetes estará en
 [`docs/packages.md`](packages.md), generada desde los `package.blood` con check
 de diff en CI.
 
@@ -57,13 +57,13 @@ de diff en CI.
 - Las dependencias van en un solo sentido. `scene` no depende de `render`;
   `render` no depende de `render.gpu`; ningún paquete del núcleo depende de un
   host, de `bindings/*` ni de las apps.
-- Solo `host/*`, `bindings/*`, `loaders.io`, `blood3d.video` (excepción acotada:
+- Solo `host/*`, `bindings/*`, `loaders.io`, `xerry3d.video` (excepción acotada:
   E/S de assets declarados, PNG/raw/stats del proyecto; sin reloj real, red ni
   entorno de negocio) y las apps pueden nombrar FFI, `std.sys` o `ui`.
-  `blood3d.core` solo nombra `std`. Un grep en CI lo verifica.
+  `xerry3d.core` solo nombra `std`. Un grep en CI lo verifica.
 - Las dependencias test-only (`verify`, `image` cuando solo se usa para
   goldens) no entran en un bundle de producción.
-- `blood3d.assets` declara solo la interfaz `ByteSource` y `SliceSource`. Los
+- `xerry3d.assets` declara solo la interfaz `ByteSource` y `SliceSource`. Los
   proveedores viven fuera: `MmapSource` en `loaders.io` y `FetchSource` en
   `host.web`.
 - La tabla de paquetes se genera desde los ficheros `package.blood` en
@@ -83,8 +83,8 @@ indexados por id. La arena es el único dueño de los nodos; los ids no poseen
 nada.
 
 **Dos dueños distintos por recurso.** El paquete de dominio es dueño del
-**tipo y el layout** (`Material` en `blood3d.material`, `Geometry` en
-`blood3d.geometry`); la `Scene` es dueña de la **vida** a través de sus stores.
+**tipo y el layout** (`Material` en `xerry3d.material`, `Geometry` en
+`xerry3d.geometry`); la `Scene` es dueña de la **vida** a través de sus stores.
 Un tipo no se libera nunca por su cuenta: `Scene.close()` es el único cierre
 público.
 
@@ -172,7 +172,7 @@ L0 · Contratos (C1–C8, stubs compilables)
 ```
 
 **Propiedad y frontera.** Los contratos viven en los namespaces de sus paquetes
-(`blood3d.render`, `blood3d.material`, `blood3d.video`) sin cambiar la frontera
+(`xerry3d.render`, `xerry3d.material`, `xerry3d.video`) sin cambiar la frontera
 núcleo/hosts: `render` y `material` siguen nombrando solo `std`, y `video`
 conserva su excepción acotada de E/S sin tocar `FrameCtx` ni `run` v1.
 `MaterialExtV2` es un sidecar versionado (`MATERIAL_V2_VERSION = 2`) que no

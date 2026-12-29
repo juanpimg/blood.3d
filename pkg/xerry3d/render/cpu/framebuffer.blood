@@ -1,0 +1,595 @@
+namespace xerry3d.render.cpu
+
+/// Bytes per RGBA8 pixel.
+const RGBA_BYTES: u64 = 4u64
+
+/// Bytes per f32 depth...
+const DEPTH_BYTES: u64 = 4u64
+
+/// True when `width` x...
+priv fn extent_ok(width: u32, height: u32) -> bool {
+    if width == 0u32 || height == 0u32 { return false }
+    width <= xerry3d.render.MAX_TARGET_DIM && height <= xerry3d.render.MAX_TARGET_DIM
+}
+
+/// Tightly packed...
+pub struct ColorBuffer {
+    priv width: u32,
+    priv height: u32,
+    priv pixels: Vec<u8>,
+}
+
+/// Tightly packed f32...
+pub struct DepthBuffer {
+    priv width: u32,
+    priv height: u32,
+    priv values: Vec<f32>,
+}
+
+/// CPU render target:...
+pub struct Framebuffer {
+    priv color: ColorBuffer,
+    priv depth: DepthBuffer,
+}
+
+/// Allocates a zeroed...
+pub fn ColorBuffer.new(width: u32, height: u32) -> ColorBuffer fails { xerry3d.render.RenderError } {
+    if !extent_ok(width, height) {
+        fail .InvalidTarget { width, height, samples: 1u32 }
+    }
+    let n = width.to_u64() * height.to_u64() * RGBA_BYTES
+    ColorBuffer { width, height, pixels: Vec.filled(n, 0u8) }
+}
+
+/// Width in pixels.
+pub fn ColorBuffer.width(c: ColorBuffer) -> u32 { c.width }
+
+/// Height in pixels.
+pub fn ColorBuffer.height(c: ColorBuffer) -> u32 { c.height }
+
+/// Bytes of the pixel...
+pub fn ColorBuffer.bytes(c: ColorBuffer) -> u64 { c.pixels.len() }
+
+/// The pixels,
+pub fn ColorBuffer.pixels(c: ColorBuffer) -> [u8] { c.pixels.view_of() }
+
+/// Mutable view of the...
+pub fn ColorBuffer.pixels_mut(mut c: ColorBuffer) -> [u8] { c.pixels.view_of() }
+
+/// Fills the whole...
+pub fn ColorBuffer.clear(mut c: ColorBuffer, rgba: [f32; 4]) {
+    let px = encode_rgba8(rgba)
+    let n = c.pixels.len()
+    // Eight copies of the 4-byte pixel, in little-endian byte order.
+    let pattern: [u8; 32] = [
+        px[0], px[1], px[2], px[3], px[0], px[1], px[2], px[3],
+        px[0], px[1], px[2], px[3], px[0], px[1], px[2], px[3],
+        px[0], px[1], px[2], px[3], px[0], px[1], px[2], px[3],
+        px[0], px[1], px[2], px[3], px[0], px[1], px[2], px[3],
+    ]
+    let v = std.simd.u8x32.from_array(pattern)
+    let pixels = c.pixels.view_of_mut()
+    let at = 0u64
+    while at + 32u64 <= n {
+        std.simd.u8x32.store_slice(v, mut pixels, at)
+        at += 32u64
+    }
+    while at < n {
+        c.pixels[at] = px[at % RGBA_BYTES]
+        at += 1u64
+    }
+}
+
+/// Allocates a depth...
+pub fn DepthBuffer.new(width: u32, height: u32) -> DepthBuffer fails { xerry3d.render.RenderError } {
+    if !extent_ok(width, height) {
+        fail .InvalidTarget { width, height, samples: 1u32 }
+    }
+    let n = width.to_u64() * height.to_u64()
+    DepthBuffer { width, height, values: Vec.filled(n, 1.0f32) }
+}
+
+/// Width in pixels.
+pub fn DepthBuffer.width(d: DepthBuffer) -> u32 { d.width }
+
+/// Height in pixels.
+pub fn DepthBuffer.height(d: DepthBuffer) -> u32 { d.height }
+
+/// Bytes of the depth...
+pub fn DepthBuffer.bytes(d: DepthBuffer) -> u64 {
+    d.values.len() * DEPTH_BYTES
+}
+
+/// The depth samples,
+pub fn DepthBuffer.values(d: DepthBuffer) -> [f32] { d.values.view_of() }
+
+/// Mutable view of the...
+pub fn DepthBuffer.values_mut(mut d: DepthBuffer) -> [f32] { d.values.view_of_mut() }
+
+/// Fills the whole...
+pub fn DepthBuffer.clear(mut d: DepthBuffer, value: f32)
+    requires value >= 0.0f32 && value <= 1.0f32 {
+    std.slice.fill(mut d.values.view_of_mut(), value)
+}
+
+/// Allocates a...
+pub fn Framebuffer.new(width: u32, height: u32) -> Framebuffer fails { xerry3d.render.RenderError } {
+    if !extent_ok(width, height) {
+        fail .InvalidTarget { width, height, samples: 1u32 }
+    }
+    Framebuffer {
+        color: ColorBuffer.new(width, height)?,
+        depth: DepthBuffer.new(width, height)?,
+    }
+}
+
+/// Allocates the...
+pub fn Framebuffer.from_target(t: xerry3d.render.RenderTarget)
+    -> Framebuffer fails { xerry3d.render.RenderError } {
+    if !t.is_valid() {
+        fail .InvalidTarget { width: t.width, height: t.height, samples: t.samples }
+    }
+    if t.id != xerry3d.render.DEFAULT_TARGET {
+        fail .UnsupportedTarget { id: t.id }
+    }
+    Framebuffer.new(t.width, t.height)?
+}
+
+/// Width in pixels.
+pub fn Framebuffer.width(f: Framebuffer) -> u32 { f.color.width }
+
+/// Height in pixels.
+pub fn Framebuffer.height(f: Framebuffer) -> u32 { f.color.height }
+
+/// Pixel bytes only:...
+pub fn Framebuffer.pixel_bytes(f: Framebuffer) -> u64 {
+    f.color.bytes() + f.depth.bytes()
+}
+
+/// `std.mem.size_of<Fr...
+pub fn Framebuffer.overhead_bytes() -> u64 { std.mem.size_of<Framebuffer>() }
+
+/// The color plane,
+pub fn Framebuffer.pixels(f: Framebuffer) -> [u8] { f.color.pixels.view_of() }
+
+/// Mutable view of the...
+pub fn Framebuffer.color_pixels_mut(mut f: Framebuffer) -> [u8] { f.color.pixels_mut() }
+
+/// The depth plane,
+pub fn Framebuffer.depth_values(f: Framebuffer) -> [f32] { f.depth.values.view_of() }
+
+/// Mutable view of the...
+pub fn Framebuffer.depth_values_mut(mut f: Framebuffer) -> [f32] { f.depth.values_mut() }
+
+/// Clears both planes:...
+pub fn Framebuffer.clear(mut f: Framebuffer, rgba: [f32; 4], depth: f32)
+    requires depth >= 0.0f32 && depth <= 1.0f32 {
+    f.color.clear(rgba)
+    f.depth.clear(depth)
+}
+
+/// Copies a validated...
+pub fn Framebuffer.read_pixels(f: Framebuffer, rect: xerry3d.render.ReadRect, mut dst: [u8]) -> u64 {
+    let row_bytes = rect.width.to_u64() * RGBA_BYTES
+    let src = f.color.pixels.view_of()
+    let at = 0u64
+    for y in 0..rect.height.to_u64() {
+        let src_at = ((rect.y.to_u64() + y) * f.width().to_u64() + rect.x.to_u64()) * RGBA_BYTES
+        let _ = std.slice.copy_bytes(mut dst[at..at + row_bytes], src[src_at..src_at + row_bytes])
+        at += row_bytes
+    }
+    at
+}
+
+/// Linear HDR...
+pub struct HdrFramebuffer {
+    priv width: u32,
+    priv height: u32,
+    priv format: xerry3d.render.TargetFormat,
+    priv color: Vec<f32>,
+    priv depth: Vec<f32>,
+    priv velocity: Vec<f32>,
+}
+
+/// Allocates an...
+pub fn HdrFramebuffer.from_frame_target(t: xerry3d.render.FrameTarget)
+    -> HdrFramebuffer fails { xerry3d.render.RenderError } {
+    if !t.validate() {
+        fail xerry3d.render.RenderError.InvalidTarget { width: t.width, height: t.height, samples: 1u32 }
+    }
+    if t.format != xerry3d.render.TargetFormat.Rgba8
+        && t.format != xerry3d.render.TargetFormat.Rgba16Float
+        && t.format != xerry3d.render.TargetFormat.R32Float {
+        fail xerry3d.render.RenderError.InvalidTarget { width: t.width, height: t.height, samples: 1u32 }
+    }
+    let n = t.width.to_u64() * t.height.to_u64()
+    let depth = if t.depth { Vec.filled(n, 1.0f32) } else { Vec.new<f32>() }
+    let velocity = if t.velocity { Vec.filled(n * 2u64, 0.0f32) } else { Vec.new<f32>() }
+    HdrFramebuffer {
+        width: t.width,
+        height: t.height,
+        format: t.format,
+        color: Vec.filled(n * 4u64, 0.0f32),
+        depth,
+        velocity,
+    }
+}
+
+/// Width in pixels.
+pub fn HdrFramebuffer.width(f: HdrFramebuffer) -> u32 { f.width }
+
+/// Height in pixels.
+pub fn HdrFramebuffer.height(f: HdrFramebuffer) -> u32 { f.height }
+
+/// Primary color...
+pub fn HdrFramebuffer.format(f: HdrFramebuffer) -> xerry3d.render.TargetFormat { f.format }
+
+/// Row-major linear...
+pub fn HdrFramebuffer.color_data(f: HdrFramebuffer) -> [f32] { f.color.view_of() }
+
+/// Mutable view of the...
+pub fn HdrFramebuffer.color_data_mut(mut f: HdrFramebuffer) -> [f32] { f.color.view_of_mut() }
+
+/// Linear ZO depth...
+pub fn HdrFramebuffer.depth_data(f: HdrFramebuffer) -> [f32] { f.depth.view_of() }
+
+/// Mutable view of the...
+pub fn HdrFramebuffer.depth_data_mut(mut f: HdrFramebuffer) -> [f32] { f.depth.view_of_mut() }
+
+/// Interleaved `(vx,
+pub fn HdrFramebuffer.velocity_data(f: HdrFramebuffer) -> [f32] { f.velocity.view_of() }
+
+/// Mutable view of the...
+pub fn HdrFramebuffer.velocity_data_mut(mut f: HdrFramebuffer) -> [f32] { f.velocity.view_of_mut() }
+
+/// Clears the color...
+pub fn HdrFramebuffer.clear(mut f: HdrFramebuffer, rgba: [f32; 4], depth: f32)
+    requires depth >= 0.0f32 && depth <= 1.0f32 {
+    let i = 0u64
+    while i < f.color.len() {
+        f.color[i] = rgba[i % 4u64]
+        i += 1u64
+    }
+    if f.depth.len() > 0u64 { std.slice.fill(mut f.depth.view_of_mut(), depth) }
+}
+
+/// Writes linear RGBA...
+pub fn HdrFramebuffer.set(mut f: HdrFramebuffer, x: u32, y: u32, c: [f32; 4]) {
+    if x >= f.width || y >= f.height { return }
+    let at = (y.to_u64() * f.width.to_u64() + x.to_u64()) * 4u64
+    f.color[at] = c[0u64]
+    f.color[at + 1u64] = c[1u64]
+    f.color[at + 2u64] = c[2u64]
+    f.color[at + 3u64] = c[3u64]
+}
+
+/// Reads linear RGBA...
+pub fn HdrFramebuffer.get_clamped(f: HdrFramebuffer, x: i32, y: i32) -> [f32; 4] {
+    if f.width == 0u32 || f.height == 0u32 { return [0.0f32, 0.0f32, 0.0f32, 1.0f32] }
+    let cx = if x < 0i32 { 0u32 } else if x >= f.width.to_i32() { f.width - 1u32 } else { x.to_u32() }
+    let cy = if y < 0i32 { 0u32 } else if y >= f.height.to_i32() { f.height - 1u32 } else { y.to_u32() }
+    let at = (cy.to_u64() * f.width.to_u64() + cx.to_u64()) * 4u64
+    [f.color[at], f.color[at + 1u64], f.color[at + 2u64], f.color[at + 3u64]]
+}
+
+/// Encodes a validated...
+pub fn HdrFramebuffer.read_pixels_srgb8(f: HdrFramebuffer, rect: xerry3d.render.ReadRect) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(rect.byte_count())
+    let y = 0u64
+    while y < rect.height.to_u64() {
+        let x = 0u64
+        while x < rect.width.to_u64() {
+            let at = ((rect.y.to_u64() + y) * f.width.to_u64() + rect.x.to_u64() + x) * 4u64
+            let px = encode_rgba8([f.color[at], f.color[at + 1u64], f.color[at + 2u64], f.color[at + 3u64]])
+            out.push(px[0u64]); out.push(px[1u64]); out.push(px[2u64]); out.push(px[3u64])
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+// --- merged from raster.blood ---
+
+/// Sub-pixel unit of...
+const UNITS: i64 = xerry3d.render.SUBPIXEL_UNITS
+
+/// Guard-band bound in...
+const MAX_COORD: i64 = xerry3d.render.MAX_SUBPIXEL_COORD
+
+/// Half a pixel in...
+const HALF_UNIT: i64 = UNITS / 2i64
+
+/// Input vertex in...
+@derive(Copy, Show)
+pub struct Vertex {
+    /// Position in NDC.
+    pub position: [f32; 3],
+    /// Linear RGBA.
+    pub color: [f32; 4],
+}
+
+/// Output of the...
+@derive(Copy, Show)
+pub struct ScreenVertex {
+/// Window x in pixels...
+    pub x: f64,
+/// Window y in pixels...
+    pub y: f64,
+    /// Depth in [0, 1].
+    pub z: f64,
+    /// Linear RGBA.
+    pub color: [f32; 4],
+}
+
+/// Fixed-function...
+@derive(Copy, Show)
+pub struct RasterState {
+/// Drawable...
+    pub viewport: xerry3d.render.Viewport,
+/// Compare the...
+    pub depth_test: bool,
+/// Write the fragment...
+    pub depth_write: bool,
+}
+
+/// Outcome counters...
+@derive(Copy, Eq, Show)
+pub struct RasterStats {
+/// Pixels the...
+    pub covered: u64,
+/// Pixels that reached...
+    pub shaded: u64,
+/// Pixels rejected by...
+    pub depth_rejected: u64,
+/// A coordinate was...
+    pub clamped: bool,
+}
+
+/// A snapped sub-pixel...
+@derive(Copy)
+priv struct Snap {
+    priv value: i64,
+    priv clamped: bool,
+}
+
+/// A snapped vertex:...
+@derive(Copy)
+priv struct SnapVertex {
+    priv x: i64,
+    priv y: i64,
+    priv z: f64,
+    priv color: [f32; 4],
+}
+
+/// Depth test and...
+pub fn RasterState.new(viewport: xerry3d.render.Viewport) -> RasterState {
+    RasterState { viewport, depth_test: true, depth_write: true }
+}
+
+/// Window transform...
+pub fn shade_vertex(v: Vertex, viewport: xerry3d.render.Viewport) -> ScreenVertex {
+    let x = v.position[0].to_f64()
+    let y = v.position[1].to_f64()
+    let w = viewport.width.to_f64()
+    let h = viewport.height.to_f64()
+    let wx = (x * 0.5f64 + 0.5f64) * w + viewport.x.to_f64()
+    let wy = (0.5f64 - y * 0.5f64) * h + viewport.y.to_f64()
+    ScreenVertex { x: wx, y: wy, z: v.position[2].to_f64(), color: v.color }
+}
+
+/// Rounds half away...
+priv fn round_half_away(x: f64) -> f64 {
+    if x >= 0.0f64 { std.f64.floor(x + 0.5f64) } else { std.f64.ceil(x - 0.5f64) }
+}
+
+/// Snaps a window...
+priv fn snap_subpixel(v: f64) -> Snap {
+    let s = v * UNITS.to_f64()
+    if !std.f64.is_finite(s) {
+        return Snap { value: 0i64, clamped: true }
+    }
+    if s >= MAX_COORD.to_f64() {
+        return Snap { value: MAX_COORD, clamped: true }
+    }
+    if s <= (-MAX_COORD).to_f64() {
+        return Snap { value: -MAX_COORD, clamped: true }
+    }
+    Snap { value: round_half_away(s).to_i64(), clamped: false }
+}
+
+/// Signed area times...
+priv fn area2(a: SnapVertex, b: SnapVertex, c: SnapVertex) -> i64 {
+    (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+}
+
+/// Edge function `edge(a,
+priv fn edge(a: SnapVertex, b: SnapVertex, px: i64, py: i64) -> i64 {
+    (b.x - a.x) * (py - a.y) - (b.y - a.y) * (px - a.x)
+}
+
+/// Top-left rule of a...
+priv fn is_top_left(dx: i64, dy: i64) -> bool {
+    if dy < 0i64 { return true }
+    dy == 0i64 && dx > 0i64
+}
+
+/// Whether a pixel...
+priv fn include_edge(e: i64, dx: i64, dy: i64) -> bool {
+    if e > 0i64 { return true }
+    e == 0i64 && is_top_left(dx, dy)
+}
+
+/// Floor division by 256,
+priv fn floor_div_units(v: i64) -> i64 {
+    if v >= 0i64 { v / UNITS } else { -(((-v) + UNITS - 1i64) / UNITS) }
+}
+
+/// Saturating...
+priv fn to_u32_sat(v: i64) -> u32 {
+    if v <= 0i64 { return 0u32 }
+    if v > std.u32.MAX_U64.to_i64() { return std.u32.MAX }
+    v.to_u32()
+}
+
+/// Largest of two i64.
+priv fn max_i64(a: i64, b: i64) -> i64 { if a > b { a } else { b } }
+
+/// Smallest of two i64.
+priv fn min_i64(a: i64, b: i64) -> i64 { if a < b { a } else { b } }
+
+/// Interpolation with...
+priv fn affine(l0: f64, l1: f64, l2: f64, a0: f64, a1: f64, a2: f64, is_const: bool) -> f64 {
+    if is_const { return a0 }
+    ((l0 * a0) + (l1 * a1)) + (l2 * a2)
+}
+
+/// Rasterizes one...
+pub fn raster_triangle(mut fb: Framebuffer, state: RasterState, v0: Vertex, v1: Vertex, v2: Vertex) -> RasterStats {
+    let zero = RasterStats { covered: 0u64, shaded: 0u64, depth_rejected: 0u64, clamped: false }
+    let s0v = shade_vertex(v0, state.viewport)
+    let s1v = shade_vertex(v1, state.viewport)
+    let s2v = shade_vertex(v2, state.viewport)
+    if !std.f64.is_finite(s0v.x) || !std.f64.is_finite(s0v.y) { return reject_all() }
+    if !std.f64.is_finite(s1v.x) || !std.f64.is_finite(s1v.y) { return reject_all() }
+    if !std.f64.is_finite(s2v.x) || !std.f64.is_finite(s2v.y) { return reject_all() }
+    let sx0 = snap_subpixel(s0v.x)
+    let sy0 = snap_subpixel(s0v.y)
+    let sx1 = snap_subpixel(s1v.x)
+    let sy1 = snap_subpixel(s1v.y)
+    let sx2 = snap_subpixel(s2v.x)
+    let sy2 = snap_subpixel(s2v.y)
+    let clamped = sx0.clamped || sy0.clamped || sx1.clamped || sy1.clamped || sx2.clamped
+    || sy2.clamped
+    let a = SnapVertex { x: sx0.value, y: sy0.value, z: s0v.z, color: s0v.color }
+    let b = SnapVertex { x: sx1.value, y: sy1.value, z: s1v.z, color: s1v.color }
+    let c = SnapVertex { x: sx2.value, y: sy2.value, z: s2v.z, color: s2v.color }
+    let signed = area2(a, b, c)
+    if signed == 0i64 { return zero }
+    let p0 = a
+    let p1 = if signed < 0i64 { c } else { b }
+    let p2 = if signed < 0i64 { b } else { c }
+    let area = if signed < 0i64 { -signed } else { signed }
+    // Directed edges 0->1, 1->2 and 2->0 own the fill rule of their own line.
+    let dx0 = p1.x - p0.x
+    let dy0 = p1.y - p0.y
+    let dx1 = p2.x - p1.x
+    let dy1 = p2.y - p1.y
+    let dx2 = p0.x - p2.x
+    let dy2 = p0.y - p2.y
+    let box = bounding_box(p0, p1, p2, state, fb)
+    let .Some(limits) = box else { return RasterStats { clamped, ..zero } }
+    let inv_area = 1.0f64 / area.to_f64()
+    let c0 = p0.color
+    let c1 = p1.color
+    let c2 = p2.color
+    // Hoist the five constant-channel checks out of the pixel loop: the same
+    // triangle is tested once instead of once per covered pixel.
+    let z_const = p0.z == p1.z && p1.z == p2.z
+    let cr_const = c0[0] == c1[0] && c1[0] == c2[0]
+    let cg_const = c0[1] == c1[1] && c1[1] == c2[1]
+    let cb_const = c0[2] == c1[2] && c1[2] == c2[2]
+    let ca_const = c0[3] == c1[3] && c1[3] == c2[3]
+    let covered = 0u64
+    let shaded = 0u64
+    let rejected = 0u64
+    let w = fb.width().to_u64()
+    for py in limits.y0..=limits.y1 {
+        let py64 = py.to_i64()
+        let pyf = py64 * UNITS + HALF_UNIT
+        // Exact edge values at the first pixel of the row, then stepped in x.
+        let e0 = edge(p1, p2, limits.x0.to_i64() * UNITS + HALF_UNIT, pyf)
+        let e1 = edge(p2, p0, limits.x0.to_i64() * UNITS + HALF_UNIT, pyf)
+        let e2 = edge(p0, p1, limits.x0.to_i64() * UNITS + HALF_UNIT, pyf)
+        for px in limits.x0..=limits.x1 {
+            if include_edge(e0, dx1, dy1) && include_edge(e1, dx2, dy2) && include_edge(e2, dx0, dy0) {
+                covered += 1u64
+                let l0 = e0.to_f64() * inv_area
+                let l1 = e1.to_f64() * inv_area
+                let l2 = e2.to_f64() * inv_area
+                let z = affine(l0, l1, l2, p0.z, p1.z, p2.z, z_const)
+                let zf = narrow_f64(z)
+                let at = py.to_u64() * w + px.to_u64()
+                let keep = true
+                if !std.f32.is_finite(zf) || zf < 0.0f32 || zf > 1.0f32 {
+                    rejected += 1u64
+                    keep = false
+                } else if state.depth_test && !(zf <= fb.depth.values[at]) {
+                    rejected += 1u64
+                    keep = false
+                }
+                if keep {
+                    if state.depth_write { fb.depth.values[at] = zf }
+                    let cr = affine(l0, l1, l2, c0[0].to_f64(), c1[0].to_f64(), c2[0].to_f64(), cr_const)
+                    let cg = affine(l0, l1, l2, c0[1].to_f64(), c1[1].to_f64(), c2[1].to_f64(), cg_const)
+                    let cb = affine(l0, l1, l2, c0[2].to_f64(), c1[2].to_f64(), c2[2].to_f64(), cb_const)
+                    let ca = affine(l0, l1, l2, c0[3].to_f64(), c1[3].to_f64(), c2[3].to_f64(), ca_const)
+                    let f = Fragment {
+                        x: px,
+                        y: py,
+                        depth: zf,
+                        color: [narrow_f64(cr), narrow_f64(cg), narrow_f64(cb), narrow_f64(ca)],
+                    }
+                    let out = encode_rgba8(shade_fragment(f))
+                    let byte = at * 4u64
+                    fb.color.pixels[byte] = out[0]
+                    fb.color.pixels[byte + 1u64] = out[1]
+                    fb.color.pixels[byte + 2u64] = out[2]
+                    fb.color.pixels[byte + 3u64] = out[3]
+                    shaded += 1u64
+                }
+            }
+            // Stepping one pixel is 256 sub-pixel units, so each edge decreases
+            // by `dy * 256`. Still exact: |dy * 256| <= 2^35 and |e| <= 2^55.
+            e0 -= dy1 * UNITS
+            e1 -= dy2 * UNITS
+            e2 -= dy0 * UNITS
+        }
+    }
+    RasterStats { covered, shaded, depth_rejected: rejected, clamped }
+}
+
+/// Narrows a f64...
+priv fn narrow_f64(x: f64) -> f32 {
+    // NaN fails both comparisons and takes the canonical path below.
+    if x >= -3.4028234663852886e38f64 && x <= 3.4028234663852886e38f64 {
+        return x.to_f32()
+    }
+    if std.f64.is_nan(x) { return std.f32.from_bits(0x7FC0_0000u32) }
+    if x > 3.4028234663852886e38f64 { return std.f32.from_bits(0x7F80_0000u32) }
+    if x < -3.4028234663852886e38f64 { return std.f32.from_bits(0xFF80_0000u32) }
+    x.to_f32()
+}
+
+/// Stats of a triangle...
+priv fn reject_all() -> RasterStats {
+    RasterStats { covered: 0u64, shaded: 0u64, depth_rejected: 0u64, clamped: true }
+}
+
+/// The inclusive pixel...
+@derive(Copy)
+priv struct Limits {
+    priv x0: u32,
+    priv x1: u32,
+    priv y0: u32,
+    priv y1: u32,
+}
+
+/// Bounding box of the...
+priv fn bounding_box(p0: SnapVertex, p1: SnapVertex, p2: SnapVertex, state: RasterState, fb: Framebuffer) -> Option<Limits> {
+    let min_x = floor_div_units(min_i64(min_i64(p0.x, p1.x), p2.x))
+    let max_x = floor_div_units(max_i64(max_i64(p0.x, p1.x), p2.x))
+    let min_y = floor_div_units(min_i64(min_i64(p0.y, p1.y), p2.y))
+    let max_y = floor_div_units(max_i64(max_i64(p0.y, p1.y), p2.y))
+    let vp = state.viewport
+    let lo_x = max_i64(min_x, vp.x.to_i64())
+    let hi_x = min_i64(max_x, vp.x.to_i64() + vp.width.to_i64() - 1i64)
+    let lo_y = max_i64(min_y, vp.y.to_i64())
+    let hi_y = min_i64(max_y, vp.y.to_i64() + vp.height.to_i64() - 1i64)
+    let x0 = max_i64(lo_x, 0i64)
+    let y0 = max_i64(lo_y, 0i64)
+    let x1 = min_i64(hi_x, fb.width().to_i64() - 1i64)
+    let y1 = min_i64(hi_y, fb.height().to_i64() - 1i64)
+    if x0 > x1 || y0 > y1 { return .None }
+    .Some(Limits { x0: to_u32_sat(x0), x1: to_u32_sat(x1), y0: to_u32_sat(y0), y1: to_u32_sat(y1) })
+}

@@ -1,6 +1,6 @@
 # Gobernanza
 
-blood.3d es un proyecto pre-alpha con **un mantenedor**: JP decide.
+xerry.3d es un proyecto pre-alpha con **un mantenedor**: JP decide.
 
 - Las decisiones técnicas se registran como `D-xx` (paridad) o `Q-x` (técnicas)
   en `docs/parity-decisions.md` y `docs/architecture.md`. El registro canónico

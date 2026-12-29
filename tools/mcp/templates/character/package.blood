@@ -1,15 +1,15 @@
 Package {
-    name: "blood3d_character"
+    name: "xerry3d_character"
     version: "0.2.0"
     entry: "film.main"
     deps: [
-        Dep { name: "blood3d.video", source: .Path { path: "__WORKSPACE_ROOT__/pkg/blood3d/video" } }
-        Dep { name: "blood3d.render", source: .Path { path: "__WORKSPACE_ROOT__/pkg/blood3d/render" } }
-        Dep { name: "blood3d.render.cpu", source: .Path { path: "__WORKSPACE_ROOT__/pkg/blood3d/render/cpu" } }
-        Dep { name: "blood3d.loaders.gltf", source: .Path { path: "__WORKSPACE_ROOT__/pkg/blood3d/loaders/gltf" } }
-        Dep { name: "blood3d.animation", source: .Path { path: "__WORKSPACE_ROOT__/pkg/blood3d/animation" } }
-        Dep { name: "blood3d.scene", source: .Path { path: "__WORKSPACE_ROOT__/pkg/blood3d/scene" } }
-        Dep { name: "blood3d.core", source: .Path { path: "__WORKSPACE_ROOT__/pkg/blood3d/core" } }
+        Dep { name: "xerry3d.video", source: .Path { path: "__WORKSPACE_ROOT__/pkg/xerry3d/video" } }
+        Dep { name: "xerry3d.render", source: .Path { path: "__WORKSPACE_ROOT__/pkg/xerry3d/render" } }
+        Dep { name: "xerry3d.render.cpu", source: .Path { path: "__WORKSPACE_ROOT__/pkg/xerry3d/render/cpu" } }
+        Dep { name: "xerry3d.loaders.gltf", source: .Path { path: "__WORKSPACE_ROOT__/pkg/xerry3d/loaders/gltf" } }
+        Dep { name: "xerry3d.animation", source: .Path { path: "__WORKSPACE_ROOT__/pkg/xerry3d/animation" } }
+        Dep { name: "xerry3d.scene", source: .Path { path: "__WORKSPACE_ROOT__/pkg/xerry3d/scene" } }
+        Dep { name: "xerry3d.core", source: .Path { path: "__WORKSPACE_ROOT__/pkg/xerry3d/core" } }
         Dep { name: "math", source: .Blood }
     ]
 }

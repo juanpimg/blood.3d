@@ -2,7 +2,7 @@
 """Builds a minimal reproducible animated/skinned/morph GLB 2.0 fixture.
 
 The fixture is generated locally (no network, no hand-edited binary blobs) and
-is used by M18a tests for `blood3d.loaders.gltf` and CPU deformation:
+is used by M18a tests for `xerry3d.loaders.gltf` and CPU deformation:
   - 2 bones: root (0, 0, 0) and tip (0, 1, 0)
   - 1 quad/box-like prism with 6 vertices (POSITION, NORMAL, JOINTS_0, WEIGHTS_0)
   - 1 morph target on POSITION (lifts the top vertices by +0.5 on Y)
@@ -198,7 +198,7 @@ def build():
 
 
 def main():
-    out = sys.argv[1] if len(sys.argv) > 1 else "pkg/blood3d/loaders/gltf/corpus/skinned.glb"
+    out = sys.argv[1] if len(sys.argv) > 1 else "pkg/xerry3d/loaders/gltf/corpus/skinned.glb"
     data = build()
     with open(out, "wb") as f:
         f.write(data)

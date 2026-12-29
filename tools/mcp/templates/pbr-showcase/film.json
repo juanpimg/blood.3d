@@ -16,7 +16,7 @@
   "samples_spp": 64,
   "environment": "studio",
   "overlays": [
-    {"kind": "text", "text": "BLOOD 3D PBR SHOWCASE", "x": 12, "y": 14, "scale": 1.5, "color": [1.0, 0.95, 0.85, 1.0]}
+    {"kind": "text", "text": "XERRY 3D PBR SHOWCASE", "x": 12, "y": 14, "scale": 1.5, "color": [1.0, 0.95, 0.85, 1.0]}
   ],
   "exr": false
 }

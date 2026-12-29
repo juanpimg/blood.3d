@@ -1,0 +1,48 @@
+namespace xerry3d.render.exact
+
+/// Encodes a Q16.16 linear RGBA plane into deterministic RGBA8 bytes.
+/// `hdr_q` is row-major RGBA Q16.16 (4 values per pixel). Dithering uses a
+/// fixed signed Bayer4 nudge derived from pixel coordinates (no clock/randomness).
+pub fn encode_rgba8_plane(hdr_q: [i32], width: u32, height: u32, dither: bool) -> Vec<u8> {
+    let n = width.to_u64() * height.to_u64()
+    let out = Vec.with_capacity(n * 4u64)
+    let y = 0u64
+    while y < height.to_u64() {
+        let x = 0u64
+        while x < width.to_u64() {
+            let at = (y * width.to_u64() + x) * 4u64
+            let dn = if dither { bayer4_nudge(x.to_u32(), y.to_u32()) } else { 0i32 }
+            let r = hdr_q[at]
+            let g = hdr_q[at + 1u64]
+            let b = hdr_q[at + 2u64]
+            let a = hdr_q[at + 3u64]
+            out.push(srgb_encode_q16_u8_dither(r, dn))
+            out.push(srgb_encode_q16_u8_dither(g, dn))
+            out.push(srgb_encode_q16_u8_dither(b, dn))
+            out.push(q16_to_u8_linear(a))
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+/// Fixed 4x4 Bayer nudge in signed Q8-like small steps (-2..+1).
+fn bayer4_nudge(x: u32, y: u32) -> i32 {
+    let m = bayer4_value(x & 3u32, y & 3u32)
+    // map 0..15 to -2..+1 deterministically
+    if m < 4u8 { -2i32 } else if m < 8u8 { -1i32 } else if m < 12u8 { 0i32 } else { 1i32 }
+}
+
+fn bayer4_value(x: u32, y: u32) -> u8 {
+    // canonical Bayer 4x4
+    let row0: [u8; 4] = [0u8, 8u8, 2u8, 10u8]
+    let row1: [u8; 4] = [12u8, 4u8, 14u8, 6u8]
+    let row2: [u8; 4] = [3u8, 11u8, 1u8, 9u8]
+    let row3: [u8; 4] = [15u8, 7u8, 13u8, 5u8]
+    let xi = (x & 3u32).to_u64()
+    if (y & 3u32) == 0u32 { return row0[xi] }
+    if (y & 3u32) == 1u32 { return row1[xi] }
+    if (y & 3u32) == 2u32 { return row2[xi] }
+    row3[xi]
+}

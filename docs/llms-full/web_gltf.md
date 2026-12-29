@@ -10,7 +10,7 @@
 | Target | wasm32 |
 | Runtime | loaders.gltf, host.web.gl, render, math |
 | Entry | `web_gltf.main` |
-| Deps | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.loaders.gltf, blood3d.core, math |
+| Deps | xerry3d.host.web.gl, xerry3d.render, xerry3d.render.cpu, xerry3d.geometry, xerry3d.loaders.gltf, xerry3d.core, math |
 | Test deps | — |
 
 Contexto local: [examples/web-gltf/AGENTS.md](../../examples/web-gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).

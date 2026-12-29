@@ -22,7 +22,7 @@ muestras frente a 4, y proyección de luz en perspectiva en vez de ortográfica.
 
 ## Códigos de retorno del export
 
-`blood3d_gl_shadow` devuelve el número de draws en éxito y **≥ 90 en los fallos**
+`xerry3d_gl_shadow` devuelve el número de draws en éxito y **≥ 90 en los fallos**
 (90 argumentos, 91 sin instancias, 92 sin textura, 93 frame sin terminar, 94 sin
 draws, 95 error sin clasificar, 96 sin contexto, 97/98 programa, 99 buffer). Un
 fallo nunca puede leerse como un frame rápido.

@@ -184,7 +184,7 @@ pub fn dispatch(argv: [str]) -> QaResult
         i += 1u64
     }
     if video.is_empty() {
-        return usage("qa: usage: tools/blood3d qa <video> [--checks flash,loop,clipping] [--loop-threshold N] [--flash-delta N] [--json]")
+        return usage("qa: usage: tools/xerry3d qa <video> [--checks flash,loop,clipping] [--loop-threshold N] [--flash-delta N] [--json]")
     }
     let root = workspace_root() ?? return failure("qa: workspace root not found")
     let path = if video.starts_with("/") {

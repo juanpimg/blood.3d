@@ -4,7 +4,7 @@
 #
 # `blood pkg add --dry-run --test <name>` resolves the name against the pinned
 # toolchain. `--test` keeps the check about existence: a package already listed
-# as a test dependency (verify in blood3d.core) reports "unchanged" instead of
+# as a test dependency (verify in xerry3d.core) reports "unchanged" instead of
 # an "already in test_deps" error.
 #
 # Not every existing package can be added without authority:
@@ -24,7 +24,7 @@ list=${CANONICAL}
 printf '%s\n' $list | xargs -P4 -n1 sh -c '
   name=$1
   status=0
-  (cd pkg/blood3d/core && "$BLOOD" pkg add --dry-run --test "$name" >/dev/null 2>&1) || status=$?
+  (cd pkg/xerry3d/core && "$BLOOD" pkg add --dry-run --test "$name" >/dev/null 2>&1) || status=$?
   case "$status" in
       0|3) ;; # 3 = exists at 0.0.23 but needs ffi/caps authority (see header).
       *) echo "deps-check: missing pkg/$name at 0.0.23" >&2; exit 1 ;;

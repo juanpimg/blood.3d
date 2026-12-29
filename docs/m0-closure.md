@@ -9,9 +9,9 @@ coherente.
 | Criterion | Command | Expected | Status | Note |
 |---|---|---|---|---|
 | tests | `blood test` | verde en nativo | pass | |
-| arena | `blood test pkg/blood3d/core -k arena` | property con shrinking y caso de dos handles vivos con swap | pass | |
-| goldens | `blood test pkg/blood3d/testing -k golden` | 1 LSB acepta, 2 LSB rechaza | pass | |
-| bench | `blood test pkg/blood3d/testing -k bench` + CLI `--compare` | 5 % de regresión falla | pass | |
+| arena | `blood test pkg/xerry3d/core -k arena` | property con shrinking y caso de dos handles vivos con swap | pass | |
+| goldens | `blood test pkg/xerry3d/testing -k golden` | 1 LSB acepta, 2 LSB rechaza | pass | |
+| bench | `blood test pkg/xerry3d/testing -k bench` + CLI `--compare` | 5 % de regresión falla | pass | |
 | docs | `tools/check-docs.sh` | B3D registrado, doc comments, contexto y comandos citados | pass | |
 | gates | `tools/ai-gates.sh --help` / `bench` | ocho listadas; bench cableado (-k/--samples + --budgets) | pass | |
 | parity | `tools/parity/check.sh` + fixtures | partición inicial pasa; duplicado/faltante fallan | pass | |

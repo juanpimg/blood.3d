@@ -1,4 +1,4 @@
-# Índice de ejemplos · blood.3d
+# Índice de ejemplos · xerry.3d
 
 17 aplicaciones ejecutables del workspace. Lista el catálogo con
 `./examples/run.sh --list`, ejecuta todos los nativos con
@@ -13,7 +13,7 @@
 | `geometry-gallery` | todos los builders y utilidades de geometría | `blood run geometry_gallery.main` |
 | `scene-render` | render CPU completo a PNG (lit + sombra) | `blood run scene_render.main -- dist/scene-render.png 640 360` |
 | `gltf-bench` | p50 de decode de `grid.glb` y layout del BVH | `blood run gltf_bench.main` |
-| `asset-peak` | pico de memoria del loader con streaming por ventanas | `blood run asset_peak.main -- pkg/blood3d/loaders/gltf/corpus/grid.glb` |
+| `asset-peak` | pico de memoria del loader con streaming por ventanas | `blood run asset_peak.main -- pkg/xerry3d/loaders/gltf/corpus/grid.glb` |
 | `native-viewer` | visor headless nativo con `NativeBackend` | `blood run native_viewer.main -- --out dist/frame.png` |
 | `native-cli` | CLI headless (`info`, `render`, `bench`) | `blood run native_cli.main -- info` |
 | `pt-showcase` | póster hero path-traced 1080×1920 con HDRI, PBR y zorro skinado | `blood run pt_showcase.main` |
@@ -34,7 +34,7 @@
 ## Arnés de comparación y presupuestos
 
 ```sh
-bench/browser/compare-current.sh   # blood.3d vs three.js r188 en GPU real
+bench/browser/compare-current.sh   # xerry.3d vs three.js r188 en GPU real
 tools/measure-gpu-budgets.sh       # mediciones de los presupuestos GPU-only
 tools/measure-budgets.sh           # mediciones de presupuestos CPU y tamaño
 ```

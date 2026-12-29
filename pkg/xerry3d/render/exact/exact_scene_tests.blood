@@ -1,0 +1,99 @@
+namespace xerry3d.render.exact
+
+fn minimal_scene() -> ExactScene {
+    let verts: Vec<f32> = [0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32].to_vec()
+    let idx: Vec<u32> = [0u32, 1u32, 2u32].to_vec()
+    let mats = Vec.new<ExactMaterial>()
+    mats.push(ExactMaterial {
+        base_color: [0.5f32, 0.25f32, 0.125f32, 1.0f32]
+        roughness: 0.4f32
+        metalness: 0.25f32
+        emissive: [0.0f32; 3]
+        flags: 3u32
+    })
+    let lights = Vec.new<ExactLight>()
+    lights.push(ExactLight {
+        kind: 1u32
+        position: [1.0f32, 2.0f32, 3.0f32]
+        direction: [0.0f32, -1.0f32, 0.0f32]
+        color: [1.0f32, 0.9f32, 0.8f32]
+        intensity: 2.5f32
+        shadow: true
+    })
+    let cam = ExactCamera {
+        view: [0.0f32; 16]
+        proj: [1.0f32; 16]
+        inv_vp: [2.0f32; 16]
+        position: [0.0f32, 1.0f32, 5.0f32]
+        viewport: [0u32, 0u32, 2u32, 2u32]
+    }
+    let hdr: Vec<i32> = [65536i32, 32768i32, 16384i32, 65536i32].to_vec()
+    ExactScene {
+        width: 2u32, height: 2u32, frame: 405u32,
+        vertices: verts, indices: idx,
+        materials: mats, lights, camera: cam,
+        ibl: Vec.new<u8>(), shadow: Vec.new<u8>(), overlays: Vec.new<u8>(),
+        visibility: Vec.new<u8>(), hdr_q: hdr, dither: true
+    }
+}
+
+test "exact scene: B3DX roundtrip preserves every field" {
+    let s = minimal_scene()
+    let bytes = encode_exact_scene(s)
+    assert bytes.len() >= 4u64
+    assert bytes[0u64] == 0x42u8
+    assert bytes[1u64] == 0x33u8
+    assert bytes[2u64] == 0x44u8
+    assert bytes[3u64] == 0x58u8
+    let d = decode_exact_scene(bytes) ?? return
+    assert d.width == 2u32
+    assert d.height == 2u32
+    assert d.frame == 405u32
+    assert d.vertices.len() == 9u64
+    assert d.vertices[7u64] == 1.0f32
+    assert d.indices.len() == 3u64
+    assert d.indices[2u64] == 2u32
+    assert d.materials.len() == 1u64
+    assert d.materials[0u64].base_color[0u64] == 0.5f32
+    assert d.materials[0u64].roughness == 0.4f32
+    assert d.materials[0u64].metalness == 0.25f32
+    assert d.materials[0u64].flags == 3u32
+    assert d.lights.len() == 1u64
+    assert d.lights[0u64].intensity == 2.5f32
+    assert d.lights[0u64].shadow
+    assert d.camera.position[2u64] == 5.0f32
+    assert d.camera.viewport[3u64] == 2u32
+    assert d.hdr_q.len() == 4u64
+    assert d.hdr_q[1u64] == 32768i32
+    assert d.dither
+    assert exact_scene_hash(s) == exact_scene_hash(d)
+}
+
+test "exact scene: hash is deterministic across two encodes" {
+    let s = minimal_scene()
+    let h1 = exact_scene_hash(s)
+    let h2 = exact_scene_hash(s)
+    assert h1 == h2
+    assert h1 != [0u8; 32]
+}
+
+test "exact scene: bad magic, bad version and truncation are rejected" {
+    let bytes = encode_exact_scene(minimal_scene())
+    let bad_magic = bytes.clone()
+    bad_magic[0u64] = 0u8
+    let r1: u64 = try { let _ = decode_exact_scene(bad_magic)?; 0u64 }
+        catch { _ => 1u64 }
+    assert r1 == 1u64
+    let bad_ver = bytes.clone()
+    bad_ver[4u64] = 9u8
+    let r2: u64 = try { let _ = decode_exact_scene(bad_ver)?; 0u64 }
+        catch { _ => 1u64 }
+    assert r2 == 1u64
+    let short: Vec<u8> = [bytes[0u64], bytes[1u64], bytes[2u64], bytes[3u64], bytes[4u64], bytes[5u64], bytes[6u64]].to_vec()
+    let r3: u64 = try { let _ = decode_exact_scene(short)?; 0u64 }
+        catch { _ => 1u64 }
+    assert r3 == 1u64
+    assert ExactError.describe(.BadMagic) == "B3D-0077"
+    assert ExactError.describe(.BadVersion) == "B3D-0078"
+    assert ExactError.describe(.Truncated) == "B3D-0079"
+}

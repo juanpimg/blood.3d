@@ -11,8 +11,8 @@ namespace showcase
 /// `(t, ctx.v2.seed)`.
 pub fn main() -> u8 {
     provide { std.sys.Host } {
-        provide { blood3d.video.RecipeCacheIo.Host } {
-            blood3d.video.run_v2(shoot)
+        provide { xerry3d.video.RecipeCacheIo.Host } {
+            xerry3d.video.run_v2(shoot)
         }
     }
 }
@@ -30,13 +30,13 @@ fn smooth(x: f32) -> f32 {
 
 fn ramp(a: f32, b: f32, x: f32) -> f32 { smooth((x - a) / (b - a)) }
 
-fn col(r: f32, g: f32, b: f32) -> blood3d.material.Color {
-    blood3d.material.Color.linear(r, g, b)
+fn col(r: f32, g: f32, b: f32) -> xerry3d.material.Color {
+    xerry3d.material.Color.linear(r, g, b)
 }
 
 fn trs(px: f32, py: f32, pz: f32, sx: f32, sy: f32, sz: f32,
-       rot: math.Quat) -> blood3d.scene.Trs {
-    blood3d.scene.Trs {
+       rot: math.Quat) -> xerry3d.scene.Trs {
+    xerry3d.scene.Trs {
         translation: math.Vec3.new(px, py, pz)
         rotation: rot
         scale: math.Vec3.new(sx, sy, sz)
@@ -45,10 +45,10 @@ fn trs(px: f32, py: f32, pz: f32, sx: f32, sy: f32, sz: f32,
 
 /// Cinco planos de 30 s con entradas/salidas suaves: establishing, detalle
 /// PBR del casco, seguimiento del zorro, órbita conjunta y plano final.
-fn camera_timeline() -> blood3d.animation.CameraTimeline {
-    let tl = blood3d.animation.CameraTimeline.new(5u64)
-    let _ = blood3d.animation.CameraTimeline.push(mut tl, blood3d.animation.CameraShot {
-        rig: blood3d.animation.CameraRig {
+fn camera_timeline() -> xerry3d.animation.CameraTimeline {
+    let tl = xerry3d.animation.CameraTimeline.new(5u64)
+    let _ = xerry3d.animation.CameraTimeline.push(mut tl, xerry3d.animation.CameraShot {
+        rig: xerry3d.animation.CameraRig {
             kind: .Crane {
                 start: math.Vec3.new(2.60f32, 2.55f32, 7.60f32)
                 end: math.Vec3.new(1.75f32, 2.25f32, 5.90f32)
@@ -70,8 +70,8 @@ fn camera_timeline() -> blood3d.animation.CameraTimeline {
         aperture_start: 4.0f32
         aperture_end: 2.8f32
     })
-    let _ = blood3d.animation.CameraTimeline.push(mut tl, blood3d.animation.CameraShot {
-        rig: blood3d.animation.CameraRig {
+    let _ = xerry3d.animation.CameraTimeline.push(mut tl, xerry3d.animation.CameraShot {
+        rig: xerry3d.animation.CameraRig {
             kind: .Orbit {
                 target: math.Vec3.new(0.0f32, 1.55f32, 0.0f32)
                 radius: 3.65f32
@@ -95,8 +95,8 @@ fn camera_timeline() -> blood3d.animation.CameraTimeline {
         aperture_start: 2.8f32
         aperture_end: 2.2f32
     })
-    let _ = blood3d.animation.CameraTimeline.push(mut tl, blood3d.animation.CameraShot {
-        rig: blood3d.animation.CameraRig {
+    let _ = xerry3d.animation.CameraTimeline.push(mut tl, xerry3d.animation.CameraShot {
+        rig: xerry3d.animation.CameraRig {
             kind: .Dolly {
                 start: math.Vec3.new(-2.10f32, 1.60f32, 5.60f32)
                 end: math.Vec3.new(0.85f32, 1.50f32, 5.25f32)
@@ -117,8 +117,8 @@ fn camera_timeline() -> blood3d.animation.CameraTimeline {
         aperture_start: 2.4f32
         aperture_end: 2.0f32
     })
-    let _ = blood3d.animation.CameraTimeline.push(mut tl, blood3d.animation.CameraShot {
-        rig: blood3d.animation.CameraRig {
+    let _ = xerry3d.animation.CameraTimeline.push(mut tl, xerry3d.animation.CameraShot {
+        rig: xerry3d.animation.CameraRig {
             kind: .Orbit {
                 target: math.Vec3.new(0.32f32, 1.15f32, 0.20f32)
                 radius: 6.40f32
@@ -142,8 +142,8 @@ fn camera_timeline() -> blood3d.animation.CameraTimeline {
         aperture_start: 2.6f32
         aperture_end: 2.8f32
     })
-    let _ = blood3d.animation.CameraTimeline.push(mut tl, blood3d.animation.CameraShot {
-        rig: blood3d.animation.CameraRig {
+    let _ = xerry3d.animation.CameraTimeline.push(mut tl, xerry3d.animation.CameraShot {
+        rig: xerry3d.animation.CameraRig {
             kind: .Crane {
                 start: math.Vec3.new(-1.60f32, 2.10f32, 6.20f32)
                 end: math.Vec3.new(0.55f32, 2.75f32, 8.20f32)
@@ -170,20 +170,20 @@ fn camera_timeline() -> blood3d.animation.CameraTimeline {
 
 // --- Texturas del set ------------------------------------------------------
 
-fn texture_from_rgba(mut res: blood3d.resource.ResourceStore, bytes: [u8],
-                     w: u32, h: u32, srgb: bool) -> blood3d.resource.TextureId {
-    let desc = blood3d.resource.TextureDesc {
+fn texture_from_rgba(mut res: xerry3d.resource.ResourceStore, bytes: [u8],
+                     w: u32, h: u32, srgb: bool) -> xerry3d.resource.TextureId {
+    let desc = xerry3d.resource.TextureDesc {
         width: w
         height: h
-        format: if srgb { blood3d.resource.TextureFormat.Rgba8UnormSrgb }
-            else { blood3d.resource.TextureFormat.Rgba8Unorm }
-        usage: blood3d.resource.TextureUsage.SAMPLED
+        format: if srgb { xerry3d.resource.TextureFormat.Rgba8UnormSrgb }
+            else { xerry3d.resource.TextureFormat.Rgba8Unorm }
+        usage: xerry3d.resource.TextureUsage.SAMPLED
         mip_levels: 1u32
         samples: 1u32
     }
-    let id = blood3d.resource.ResourceStore.create_texture(mut res, desc)
-        ?? return blood3d.resource.TEXTURE_ID_NONE
-    let _ = blood3d.resource.ResourceStore.write_texture(mut res, id, 0u64, bytes)
+    let id = xerry3d.resource.ResourceStore.create_texture(mut res, desc)
+        ?? return xerry3d.resource.TEXTURE_ID_NONE
+    let _ = xerry3d.resource.ResourceStore.write_texture(mut res, id, 0u64, bytes)
     id
 }
 
@@ -194,12 +194,12 @@ const CACHE_TAG: str = "showcase-v9-02"
 /// Carga un blob de texturas PBR de set desde la caché, o lo genera y guarda.
 /// Formato: u64 w, u64 h, u64 len_base, base RGBA8, u64 len_occ, occ RGBA8.
 fn set_material(
-    mut world: World, kind: blood3d.loaders.textures.ProceduralKind,
-    seed: u64, size: u32, tint: blood3d.material.Color,
+    mut world: World, kind: xerry3d.loaders.textures.ProceduralKind,
+    seed: u64, size: u32, tint: xerry3d.material.Color,
     metallic: f32, roughness: f32,
-    cache: view blood3d.video.RecipeAssetCache, entry: str,
-) -> blood3d.material.MaterialId needs { blood3d.video.RecipeCacheIo } {
-    let blob = blood3d.video.RecipeCacheIo.read_fast(cache, entry) ?? Vec.new<u8>()
+    cache: view xerry3d.video.RecipeAssetCache, entry: str,
+) -> xerry3d.material.MaterialId needs { xerry3d.video.RecipeCacheIo } {
+    let blob = xerry3d.video.RecipeCacheIo.read_fast(cache, entry) ?? Vec.new<u8>()
     let base_bytes: [u8] = []
     let occ_bytes: [u8] = []
     let w = size.to_u64()
@@ -220,8 +220,8 @@ fn set_material(
         } else { false }
     } else { false }
     if !hit {
-        let pbr = blood3d.loaders.textures.ProceduralPbrSet.new()
-        blood3d.loaders.textures.generate_pbr_set(kind, size, seed, mut pbr)
+        let pbr = xerry3d.loaders.textures.ProceduralPbrSet.new()
+        xerry3d.loaders.textures.generate_pbr_set(kind, size, seed, mut pbr)
         owned_base = pbr.base_color.view_of().to_vec()
         let occ = Vec.with_capacity<u8>(pbr.orm.len())
         let i = 0u64
@@ -238,7 +238,7 @@ fn set_material(
         out.push_bytes(owned_base.view_of())
         out.push_u64_le(owned_occ.len())
         out.push_bytes(owned_occ.view_of())
-        let _ = blood3d.video.RecipeCacheIo.write(cache, entry, out.view_of())
+        let _ = xerry3d.video.RecipeCacheIo.write(cache, entry, out.view_of())
         base_bytes = owned_base.view_of()
         occ_bytes = owned_occ.view_of()
     }
@@ -246,16 +246,16 @@ fn set_material(
         w.to_u32(), h.to_u32(), true)
     let occ_id = texture_from_rgba(mut world.textures, occ_bytes,
         w.to_u32(), h.to_u32(), false)
-    let maps = blood3d.material.Maps.new()
-    let maps = blood3d.material.Maps.with(maps, blood3d.material.MapSlot.BaseColor, base_id)
-    let maps = blood3d.material.Maps.with(maps, blood3d.material.MapSlot.Occlusion, occ_id)
-    blood3d.material.MaterialStore.insert(mut world.materials, blood3d.material.Material {
-        kind: blood3d.material.MaterialKind.Pbr
+    let maps = xerry3d.material.Maps.new()
+    let maps = xerry3d.material.Maps.with(maps, xerry3d.material.MapSlot.BaseColor, base_id)
+    let maps = xerry3d.material.Maps.with(maps, xerry3d.material.MapSlot.Occlusion, occ_id)
+    xerry3d.material.MaterialStore.insert(mut world.materials, xerry3d.material.Material {
+        kind: xerry3d.material.MaterialKind.Pbr
         color: tint
         roughness
         metalness: metallic
         maps
-        ..blood3d.material.Material {}
+        ..xerry3d.material.Material {}
     })
 }
 
@@ -286,11 +286,11 @@ fn sample_marble_srgb(base: [u8], w: u32, h: u32, u: f32, v: f32) -> u8 {
 /// un radial gaussiano. En el borde del disco `shade == 1`, así que el albedo
 /// coincide con el suelo y no aparece ningún rectángulo ni costura dura.
 fn contact_shadow_material(
-    mut world: World, cache: view blood3d.video.RecipeAssetCache,
-) -> blood3d.material.MaterialId needs { blood3d.video.RecipeCacheIo } {
+    mut world: World, cache: view xerry3d.video.RecipeAssetCache,
+) -> xerry3d.material.MaterialId needs { xerry3d.video.RecipeCacheIo } {
     let size = 128u64
-    let blob = blood3d.video.RecipeCacheIo.read_fast(cache, "contact_marble_128.bin") ?? Vec.new<u8>()
-    let marble = blood3d.video.RecipeCacheIo.read_fast(cache, "marble_512.bin") ?? Vec.new<u8>()
+    let blob = xerry3d.video.RecipeCacheIo.read_fast(cache, "contact_marble_128.bin") ?? Vec.new<u8>()
+    let marble = xerry3d.video.RecipeCacheIo.read_fast(cache, "marble_512.bin") ?? Vec.new<u8>()
     let px: [u8] = []
     let owned: Vec<u8> = Vec.new<u8>()
     if blob.len() == size * size * 4u64 {
@@ -319,8 +319,8 @@ fn contact_shadow_material(
                 let mv = 0.45f32 - 0.11f32 * dz
                 let mb = sample_marble_srgb(base, mw, mh, mu, mv)
                 let byte = if shade >= 0.999f32 { mb }
-                    else { blood3d.render.cpu.srgb_encode_u8(
-                        blood3d.render.cpu.srgb_decode_u8(mb) * shade) }
+                    else { xerry3d.render.cpu.srgb_encode_u8(
+                        xerry3d.render.cpu.srgb_decode_u8(mb) * shade) }
                 owned.push(byte)
                 owned.push(byte)
                 owned.push(byte)
@@ -329,25 +329,25 @@ fn contact_shadow_material(
             }
             y += 1u64
         }
-        let _ = blood3d.video.RecipeCacheIo.write(cache, "contact_marble_128.bin", owned.view_of())
+        let _ = xerry3d.video.RecipeCacheIo.write(cache, "contact_marble_128.bin", owned.view_of())
         px = owned.view_of()
     }
     let tid = texture_from_rgba(mut world.textures, px,
         128u32, 128u32, true)
-    let maps = blood3d.material.Maps.with(blood3d.material.Maps.new(),
-        blood3d.material.MapSlot.BaseColor, tid)
+    let maps = xerry3d.material.Maps.with(xerry3d.material.Maps.new(),
+        xerry3d.material.MapSlot.BaseColor, tid)
     // Mismo PBR que el suelo, con albedo de mármol modulado por el radial:
     // el borde coincide con el mármol y el centro oscurece el contacto.
-    let base = blood3d.material.Material {
-        kind: blood3d.material.MaterialKind.Pbr
-        cull: blood3d.material.Cull.None
+    let base = xerry3d.material.Material {
+        kind: xerry3d.material.MaterialKind.Pbr
+        cull: xerry3d.material.Cull.None
         color: col(0.017f32, 0.020f32, 0.027f32)
         roughness: 0.82f32
         metalness: 0.02f32
         maps
-        ..blood3d.material.Material {}
+        ..xerry3d.material.Material {}
     }
-    blood3d.material.MaterialStore.insert(mut world.materials, base)
+    xerry3d.material.MaterialStore.insert(mut world.materials, base)
 }
 
 /// Fondo de estudio: albedo sRGB uniforme Azul noche -> carbón. Un gradiente
@@ -356,11 +356,11 @@ fn contact_shadow_material(
 /// del fondo la aportan el IBL, la key y la viñeta, con un único dithering
 /// Bayer4 en la cuantización sRGB8 final (`encode_hdr_to_fb`).
 fn backdrop_material(
-    mut world: World, cache: view blood3d.video.RecipeAssetCache, entry: str,
-) -> blood3d.material.MaterialId needs { blood3d.video.RecipeCacheIo } {
+    mut world: World, cache: view xerry3d.video.RecipeAssetCache, entry: str,
+) -> xerry3d.material.MaterialId needs { xerry3d.video.RecipeCacheIo } {
     let w = 64u32
     let h = 128u32
-    let cached = blood3d.video.RecipeCacheIo.read_fast(cache, entry)
+    let cached = xerry3d.video.RecipeCacheIo.read_fast(cache, entry)
     let px = Vec.with_capacity<u8>(w.to_u64() * h.to_u64() * 4u64)
     let hit = match cached {
         .Some(blob) => {
@@ -378,10 +378,10 @@ fn backdrop_material(
         while y < h {
             let x = 0u32
             while x < w {
-                let d = blood3d.render.post.ordered_dither(.Bayer4, x, y)
-                px.push(blood3d.render.cpu.srgb_encode_u8_dithered(0.0070f32, d))
-                px.push(blood3d.render.cpu.srgb_encode_u8_dithered(0.0085f32, d))
-                px.push(blood3d.render.cpu.srgb_encode_u8_dithered(0.0120f32, d))
+                let d = xerry3d.render.post.ordered_dither(.Bayer4, x, y)
+                px.push(xerry3d.render.cpu.srgb_encode_u8_dithered(0.0070f32, d))
+                px.push(xerry3d.render.cpu.srgb_encode_u8_dithered(0.0085f32, d))
+                px.push(xerry3d.render.cpu.srgb_encode_u8_dithered(0.0120f32, d))
                 px.push(255u8)
                 x += 1u32
             }
@@ -392,20 +392,20 @@ fn backdrop_material(
         out.push_u64_le(h.to_u64())
         out.push_u64_le(px.len())
         out.push_bytes(px.view_of())
-        let _ = blood3d.video.RecipeCacheIo.write(cache, entry, out.view_of())
+        let _ = xerry3d.video.RecipeCacheIo.write(cache, entry, out.view_of())
     }
     let tid = texture_from_rgba(mut world.textures, px.view_of(), w, h, true)
-    let maps = blood3d.material.Maps.with(blood3d.material.Maps.new(),
-        blood3d.material.MapSlot.BaseColor, tid)
-    blood3d.material.MaterialStore.insert(mut world.materials, blood3d.material.Material {
-        kind: blood3d.material.MaterialKind.Pbr
-        cull: blood3d.material.Cull.None
+    let maps = xerry3d.material.Maps.with(xerry3d.material.Maps.new(),
+        xerry3d.material.MapSlot.BaseColor, tid)
+    xerry3d.material.MaterialStore.insert(mut world.materials, xerry3d.material.Material {
+        kind: xerry3d.material.MaterialKind.Pbr
+        cull: xerry3d.material.Cull.None
         color: col(1.0f32, 1.0f32, 1.0f32)
         roughness: 0.95f32
         metalness: 0.0f32
         emissive: col(0.004f32, 0.006f32, 0.012f32)
         maps
-        ..blood3d.material.Material {}
+        ..xerry3d.material.Material {}
     })
 }
 
@@ -414,8 +414,8 @@ fn backdrop_material(
 /// Datos de piel y clip de un glTF skinado importado, propiedad de `World`.
 struct Skinned {
     ready: bool
-    node: blood3d.scene.NodeId
-    material: blood3d.material.MaterialId
+    node: xerry3d.scene.NodeId
+    material: xerry3d.material.MaterialId
     template: Vec<u8>
     indices: Vec<u32>
     inverse_bind: Vec<math.Mat4>
@@ -423,15 +423,15 @@ struct Skinned {
     rest_translation: Vec<f32>
     rest_rotation: Vec<f32>
     joint_count: u64
-    clip: blood3d.animation.Clip
+    clip: xerry3d.animation.Clip
     channel_joint: Vec<u32>
 }
 
 fn Skinned.empty() -> Skinned {
     Skinned {
         ready: false
-        node: blood3d.scene.NODE_NONE
-        material: blood3d.material.MATERIAL_ID_NONE
+        node: xerry3d.scene.NODE_NONE
+        material: xerry3d.material.MATERIAL_ID_NONE
         template: Vec.new<u8>()
         indices: Vec.new<u32>()
         inverse_bind: Vec.new<math.Mat4>()
@@ -439,7 +439,7 @@ fn Skinned.empty() -> Skinned {
         rest_translation: Vec.new<f32>()
         rest_rotation: Vec.new<f32>()
         joint_count: 0u64
-        clip: blood3d.animation.Clip { name: "", duration: 1.0f32, tracks: Vec.new() }
+        clip: xerry3d.animation.Clip { name: "", duration: 1.0f32, tracks: Vec.new() }
         channel_joint: Vec.new<u32>()
     }
 }
@@ -458,58 +458,58 @@ fn copy_u32(v: [u32]) -> Vec<u32> {
     out
 }
 
-/// Layout canónico de 96 B de `blood3d.loaders.gltf.import_gltf`.
-fn skin_vertex_layout() -> blood3d.geometry.VertexLayout
-    fails { blood3d.geometry.GeometryError } {
-    let l = blood3d.geometry.VertexLayout.new(96u32)
-    blood3d.geometry.VertexLayout.push(mut l, blood3d.geometry.VertexAttribute {
-        semantic: blood3d.geometry.Semantic.Position,
-        format: blood3d.geometry.VertexFormat.F32x3, offset: 0u32, shader_location: 0u32,
+/// Layout canónico de 96 B de `xerry3d.loaders.gltf.import_gltf`.
+fn skin_vertex_layout() -> xerry3d.geometry.VertexLayout
+    fails { xerry3d.geometry.GeometryError } {
+    let l = xerry3d.geometry.VertexLayout.new(96u32)
+    xerry3d.geometry.VertexLayout.push(mut l, xerry3d.geometry.VertexAttribute {
+        semantic: xerry3d.geometry.Semantic.Position,
+        format: xerry3d.geometry.VertexFormat.F32x3, offset: 0u32, shader_location: 0u32,
     })?
-    blood3d.geometry.VertexLayout.push(mut l, blood3d.geometry.VertexAttribute {
-        semantic: blood3d.geometry.Semantic.Normal,
-        format: blood3d.geometry.VertexFormat.F32x3, offset: 12u32, shader_location: 1u32,
+    xerry3d.geometry.VertexLayout.push(mut l, xerry3d.geometry.VertexAttribute {
+        semantic: xerry3d.geometry.Semantic.Normal,
+        format: xerry3d.geometry.VertexFormat.F32x3, offset: 12u32, shader_location: 1u32,
     })?
-    blood3d.geometry.VertexLayout.push(mut l, blood3d.geometry.VertexAttribute {
-        semantic: blood3d.geometry.Semantic.Tangent,
-        format: blood3d.geometry.VertexFormat.F32x4, offset: 24u32, shader_location: 2u32,
+    xerry3d.geometry.VertexLayout.push(mut l, xerry3d.geometry.VertexAttribute {
+        semantic: xerry3d.geometry.Semantic.Tangent,
+        format: xerry3d.geometry.VertexFormat.F32x4, offset: 24u32, shader_location: 2u32,
     })?
-    blood3d.geometry.VertexLayout.push(mut l, blood3d.geometry.VertexAttribute {
-        semantic: blood3d.geometry.Semantic.Uv0,
-        format: blood3d.geometry.VertexFormat.F32x2, offset: 40u32, shader_location: 3u32,
+    xerry3d.geometry.VertexLayout.push(mut l, xerry3d.geometry.VertexAttribute {
+        semantic: xerry3d.geometry.Semantic.Uv0,
+        format: xerry3d.geometry.VertexFormat.F32x2, offset: 40u32, shader_location: 3u32,
     })?
-    blood3d.geometry.VertexLayout.push(mut l, blood3d.geometry.VertexAttribute {
-        semantic: blood3d.geometry.Semantic.Joints,
-        format: blood3d.geometry.VertexFormat.U16x4, offset: 72u32, shader_location: 6u32,
+    xerry3d.geometry.VertexLayout.push(mut l, xerry3d.geometry.VertexAttribute {
+        semantic: xerry3d.geometry.Semantic.Joints,
+        format: xerry3d.geometry.VertexFormat.U16x4, offset: 72u32, shader_location: 6u32,
     })?
-    blood3d.geometry.VertexLayout.push(mut l, blood3d.geometry.VertexAttribute {
-        semantic: blood3d.geometry.Semantic.Weights,
-        format: blood3d.geometry.VertexFormat.F32x4, offset: 80u32, shader_location: 7u32,
+    xerry3d.geometry.VertexLayout.push(mut l, xerry3d.geometry.VertexAttribute {
+        semantic: xerry3d.geometry.Semantic.Weights,
+        format: xerry3d.geometry.VertexFormat.F32x4, offset: 80u32, shader_location: 7u32,
     })?
     l
 }
 
 /// Convierte un clip importado en `Clip`/`Track` de L9 y registra el hueso
 /// asociado a cada canal (`u32.MAX` si no es un hueso).
-fn clip_of(src: view blood3d.loaders.gltf.AnimClipData,
-           joints: [u32]) -> (blood3d.animation.Clip, Vec<u32>) {
-    let tracks = Vec.with_capacity<blood3d.animation.Track>(src.channels.len())
+fn clip_of(src: view xerry3d.loaders.gltf.AnimClipData,
+           joints: [u32]) -> (xerry3d.animation.Clip, Vec<u32>) {
+    let tracks = Vec.with_capacity<xerry3d.animation.Track>(src.channels.len())
     let channel_joint = Vec.with_capacity<u32>(src.channels.len())
     let ci = 0u64
     while ci < src.channels.len() {
         let ch = src.channels[ci]
         let path = match ch.path {
-            .Translation => blood3d.animation.Path.Translation
-            .Rotation => blood3d.animation.Path.Rotation
-            .Scale => blood3d.animation.Path.Scale
-            .Weights => blood3d.animation.Path.Weights
+            .Translation => xerry3d.animation.Path.Translation
+            .Rotation => xerry3d.animation.Path.Rotation
+            .Scale => xerry3d.animation.Path.Scale
+            .Weights => xerry3d.animation.Path.Weights
         }
         let interp = match ch.interpolation {
-            .Step => blood3d.animation.Interpolation.Step
-            .Linear => blood3d.animation.Interpolation.Linear
-            .CubicSpline => blood3d.animation.Interpolation.CubicSpline
+            .Step => xerry3d.animation.Interpolation.Step
+            .Linear => xerry3d.animation.Interpolation.Linear
+            .CubicSpline => xerry3d.animation.Interpolation.CubicSpline
         }
-        tracks.push(blood3d.animation.Track {
+        tracks.push(xerry3d.animation.Track {
             path
             interpolation: interp
             times: ch.times.clone()
@@ -525,7 +525,7 @@ fn clip_of(src: view blood3d.loaders.gltf.AnimClipData,
         channel_joint.push(j)
         ci += 1u64
     }
-    (blood3d.animation.Clip {
+    (xerry3d.animation.Clip {
         name: src.name.clone()
         duration: src.duration
         tracks: move tracks
@@ -535,67 +535,67 @@ fn clip_of(src: view blood3d.loaders.gltf.AnimClipData,
 // --- Mundo ----------------------------------------------------------------
 
 struct World {
-    scene: blood3d.scene.Scene
-    geometries: blood3d.geometry.GeometryStore
-    materials: blood3d.material.MaterialStore
-    textures: blood3d.resource.ResourceStore
-    draws: blood3d.render.cpu.SceneDraws
-    hero_root: blood3d.scene.NodeId
-    contact_mat: blood3d.material.MaterialId
-    fox_contact: blood3d.scene.NodeId
-    plinth_contact: blood3d.scene.NodeId
+    scene: xerry3d.scene.Scene
+    geometries: xerry3d.geometry.GeometryStore
+    materials: xerry3d.material.MaterialStore
+    textures: xerry3d.resource.ResourceStore
+    draws: xerry3d.render.cpu.SceneDraws
+    hero_root: xerry3d.scene.NodeId
+    contact_mat: xerry3d.material.MaterialId
+    fox_contact: xerry3d.scene.NodeId
+    plinth_contact: xerry3d.scene.NodeId
     skinned: Skinned
-    skinned_geo: blood3d.geometry.GeometryId
+    skinned_geo: xerry3d.geometry.GeometryId
 }
 
 /// Remapea un `TextureId` importado al `ResourceStore` del mundo.
-fn remap_texture(old: blood3d.resource.TextureId, old_idx: [u32],
-                 new_ids: [blood3d.resource.TextureId]) -> blood3d.resource.TextureId {
-    if old.is_none() { return blood3d.resource.TEXTURE_ID_NONE }
+fn remap_texture(old: xerry3d.resource.TextureId, old_idx: [u32],
+                 new_ids: [xerry3d.resource.TextureId]) -> xerry3d.resource.TextureId {
+    if old.is_none() { return xerry3d.resource.TEXTURE_ID_NONE }
     let i = 0u64
     while i < old_idx.len() {
         if old_idx[i] == old.h.index { return new_ids[i] }
         i += 1u64
     }
-    blood3d.resource.TEXTURE_ID_NONE
+    xerry3d.resource.TEXTURE_ID_NONE
 }
 
 fn add_node(
-    mut world: World, parent: blood3d.scene.NodeId, name: str,
-    geo: blood3d.geometry.GeometryId, mat: blood3d.material.MaterialId,
-    local: blood3d.scene.Trs,
-) -> blood3d.scene.NodeId {
-    let id = blood3d.scene.Scene.add_mesh(mut world.scene, parent, name,
-        blood3d.scene.NodeDesc { local }) ?? return blood3d.scene.NODE_NONE
+    mut world: World, parent: xerry3d.scene.NodeId, name: str,
+    geo: xerry3d.geometry.GeometryId, mat: xerry3d.material.MaterialId,
+    local: xerry3d.scene.Trs,
+) -> xerry3d.scene.NodeId {
+    let id = xerry3d.scene.Scene.add_mesh(mut world.scene, parent, name,
+        xerry3d.scene.NodeDesc { local }) ?? return xerry3d.scene.NODE_NONE
     world.draws.bind(id, geo, mat)
     id
 }
 
-const TEX_SLOTS: [blood3d.material.MapSlot; 6] = [
-    blood3d.material.MapSlot.BaseColor
-    blood3d.material.MapSlot.Normal
-    blood3d.material.MapSlot.RoughnessMetalness
-    blood3d.material.MapSlot.Emissive
-    blood3d.material.MapSlot.Occlusion
-    blood3d.material.MapSlot.Alpha
+const TEX_SLOTS: [xerry3d.material.MapSlot; 6] = [
+    xerry3d.material.MapSlot.BaseColor
+    xerry3d.material.MapSlot.Normal
+    xerry3d.material.MapSlot.RoughnessMetalness
+    xerry3d.material.MapSlot.Emissive
+    xerry3d.material.MapSlot.Occlusion
+    xerry3d.material.MapSlot.Alpha
 ]
 
-fn slot_to_u8(slot: blood3d.material.MapSlot) -> u8 {
-    if slot == blood3d.material.MapSlot.BaseColor { return 0u8 }
-    if slot == blood3d.material.MapSlot.Normal { return 1u8 }
-    if slot == blood3d.material.MapSlot.RoughnessMetalness { return 2u8 }
-    if slot == blood3d.material.MapSlot.Emissive { return 3u8 }
-    if slot == blood3d.material.MapSlot.Occlusion { return 4u8 }
+fn slot_to_u8(slot: xerry3d.material.MapSlot) -> u8 {
+    if slot == xerry3d.material.MapSlot.BaseColor { return 0u8 }
+    if slot == xerry3d.material.MapSlot.Normal { return 1u8 }
+    if slot == xerry3d.material.MapSlot.RoughnessMetalness { return 2u8 }
+    if slot == xerry3d.material.MapSlot.Emissive { return 3u8 }
+    if slot == xerry3d.material.MapSlot.Occlusion { return 4u8 }
     5u8
 }
 
-fn u8_to_slot(v: u8) -> blood3d.material.MapSlot {
-    if v == 0u8 { return blood3d.material.MapSlot.BaseColor }
-    if v == 1u8 { return blood3d.material.MapSlot.Normal }
-    if v == 2u8 { return blood3d.material.MapSlot.RoughnessMetalness }
-    if v == 3u8 { return blood3d.material.MapSlot.Emissive }
-    if v == 4u8 { return blood3d.material.MapSlot.Occlusion }
-    blood3d.material.MapSlot.Alpha
+fn u8_to_slot(v: u8) -> xerry3d.material.MapSlot {
+    if v == 0u8 { return xerry3d.material.MapSlot.BaseColor }
+    if v == 1u8 { return xerry3d.material.MapSlot.Normal }
+    if v == 2u8 { return xerry3d.material.MapSlot.RoughnessMetalness }
+    if v == 3u8 { return xerry3d.material.MapSlot.Emissive }
+    if v == 4u8 { return xerry3d.material.MapSlot.Occlusion }
+    xerry3d.material.MapSlot.Alpha
 }
 
 /// Tabla determinista de texturas decodificadas de un glTF importado.
@@ -631,7 +631,7 @@ fn TexCache.empty() -> TexCache {
 
 /// Serializa las texturas RGBA8 ya decodificadas y la asignación `(material, slot)`
 /// → imagen de `imp` para poder reimportar el GLB sin decodificar JPEG/PNG.
-fn serialize_tex_cache(imp: view blood3d.loaders.gltf.ImportedScene) -> Vec<u8> {
+fn serialize_tex_cache(imp: view xerry3d.loaders.gltf.ImportedScene) -> Vec<u8> {
     let out = std.bytes.Bytes.with_capacity(4096u64)
     out.push_u64_le(imp.material_ids.len())
     let mi = 0u64
@@ -734,15 +734,15 @@ fn parse_tex_cache(blob: [u8]) -> TexCache {
 }
 
 /// Resuelve `(image, slot)` de la tabla cacheada al `TextureId` del mundo.
-fn remap_cached(img: u32, slot: u64, tc: TexCache, new_ids: [blood3d.resource.TextureId])
-    -> blood3d.resource.TextureId {
-    if img == u32.MAX { return blood3d.resource.TEXTURE_ID_NONE }
+fn remap_cached(img: u32, slot: u64, tc: TexCache, new_ids: [xerry3d.resource.TextureId])
+    -> xerry3d.resource.TextureId {
+    if img == u32.MAX { return xerry3d.resource.TEXTURE_ID_NONE }
     let k = 0u64
     while k < tc.images.len() {
         if tc.images[k] == img && tc.slots[k] == slot.to_u8() { return new_ids[k] }
         k += 1u64
     }
-    blood3d.resource.TEXTURE_ID_NONE
+    xerry3d.resource.TEXTURE_ID_NONE
 }
 
 /// Copia texturas (ya decodificadas a RGBA8 por `import_gltf`), materiales y
@@ -751,34 +751,34 @@ fn remap_cached(img: u32, slot: u64, tc: TexCache, new_ids: [blood3d.resource.Te
 /// con `decode_textures: true`. Para el personaje skinado captura además la
 /// plantilla de vértices, matrices inverse-bind, rotaciones de reposo y el clip.
 fn attach_gltf(
-    mut world: World, parent: blood3d.scene.NodeId,
-    imported: blood3d.loaders.gltf.ImportedScene, name: str,
-    base: blood3d.scene.Trs, cached: [u8],
-) -> blood3d.scene.NodeId {
-    let root = blood3d.scene.Scene.add_group(mut world.scene, parent, name,
-        blood3d.scene.NodeDesc { local: base })
-        ?? return blood3d.scene.NODE_NONE
+    mut world: World, parent: xerry3d.scene.NodeId,
+    imported: xerry3d.loaders.gltf.ImportedScene, name: str,
+    base: xerry3d.scene.Trs, cached: [u8],
+) -> xerry3d.scene.NodeId {
+    let root = xerry3d.scene.Scene.add_group(mut world.scene, parent, name,
+        xerry3d.scene.NodeDesc { local: base })
+        ?? return xerry3d.scene.NODE_NONE
     // 1. Texturas decodificadas a RGBA8: desde la caché de la receta o del
     //    importador (PNG/JPEG/KTX2) en el primer fotograma.
     let tc = parse_tex_cache(cached)
     let from_cache = cached.len() > 0u64 && tc.valid
     let old_tex_idx = Vec.new<u32>()
-    let new_tex_ids = Vec.new<blood3d.resource.TextureId>()
+    let new_tex_ids = Vec.new<xerry3d.resource.TextureId>()
     let ti = 0u64
     while ti < tc.images.len() {
-        let desc = blood3d.resource.TextureDesc {
+        let desc = xerry3d.resource.TextureDesc {
             width: tc.widths[ti]
             height: tc.heights[ti]
-            format: if tc.srgb[ti] == 1u8 { blood3d.resource.TextureFormat.Rgba8UnormSrgb }
-                else { blood3d.resource.TextureFormat.Rgba8Unorm }
-            usage: blood3d.resource.TextureUsage.SAMPLED
+            format: if tc.srgb[ti] == 1u8 { xerry3d.resource.TextureFormat.Rgba8UnormSrgb }
+                else { xerry3d.resource.TextureFormat.Rgba8Unorm }
+            usage: xerry3d.resource.TextureUsage.SAMPLED
             mip_levels: 1u32
             samples: 1u32
         }
-        let dst = blood3d.resource.ResourceStore.create_texture(mut world.textures, desc)
+        let dst = xerry3d.resource.ResourceStore.create_texture(mut world.textures, desc)
             ?? return root
         let start = tc.pixel_base + tc.offsets[ti]
-        let _ = blood3d.resource.ResourceStore.write_texture(
+        let _ = xerry3d.resource.ResourceStore.write_texture(
             mut world.textures, dst, 0u64, cached[start..start + tc.lens[ti]])
         old_tex_idx.push(tc.images[ti])
         new_tex_ids.push(dst)
@@ -790,9 +790,9 @@ fn attach_gltf(
             let it = imported.imported_textures[iti]
             if imported.textures.texture(it.id) is .Some(src) {
                 let desc = src.desc()
-                let dst = blood3d.resource.ResourceStore.create_texture(mut world.textures, desc)
+                let dst = xerry3d.resource.ResourceStore.create_texture(mut world.textures, desc)
                     ?? return root
-                let _ = blood3d.resource.ResourceStore.write_texture(
+                let _ = xerry3d.resource.ResourceStore.write_texture(
                     mut world.textures, dst, 0u64, src.bytes())
                 old_tex_idx.push(it.id.h.index)
                 new_tex_ids.push(dst)
@@ -802,13 +802,13 @@ fn attach_gltf(
     }
     // 2. Materiales PBR con todos los mapas slots remapeados.
     let old_mat_idx = Vec.new<u32>()
-    let new_mat_ids = Vec.new<blood3d.material.MaterialId>()
+    let new_mat_ids = Vec.new<xerry3d.material.MaterialId>()
     let mi = 0u64
     while mi < imported.material_ids.len() {
         let mid = imported.material_ids[mi]
         if imported.materials.get(mid) is .Some(src) {
             let slots = TEX_SLOTS
-            let maps = blood3d.material.Maps.new()
+            let maps = xerry3d.material.Maps.new()
             let si = 0u64
             while si < 6u64 {
                 let tid = if from_cache {
@@ -817,7 +817,7 @@ fn attach_gltf(
                     remap_texture(src.maps.get(slots[si]),
                         old_tex_idx.view_of(), new_tex_ids.view_of())
                 }
-                maps = blood3d.material.Maps.with(maps, slots[si], tid)
+                maps = xerry3d.material.Maps.with(maps, slots[si], tid)
                 si += 1u64
             }
             let mat_base = src.to_owned()
@@ -827,16 +827,16 @@ fn attach_gltf(
             // a cero evita un blanco uniforme en DamagedHelmet (factor 1,1,1).
             let has_emissive = if from_cache {
                 tc.mat_images[mi * 6u64 + 3u64] != u32.MAX
-            } else { !src.maps.get(blood3d.material.MapSlot.Emissive).is_none() }
+            } else { !src.maps.get(xerry3d.material.MapSlot.Emissive).is_none() }
             let em_factor = if has_emissive {
                 col(0.0f32, 0.0f32, 0.0f32)
             } else { mat_base.emissive }
-            let mat = blood3d.material.Material {
+            let mat = xerry3d.material.Material {
                 emissive: em_factor
                 maps
                 ..mat_base
             }
-            let dst = blood3d.material.MaterialStore.insert(mut world.materials, mat)
+            let dst = xerry3d.material.MaterialStore.insert(mut world.materials, mat)
             old_mat_idx.push(mid.h.index)
             new_mat_ids.push(dst)
         }
@@ -888,8 +888,8 @@ fn attach_gltf(
                     let clip_res = clip_of(imported.clips[clip_idx], joints.view_of())
                     world.skinned = Skinned {
                         ready: true
-                        node: blood3d.scene.NODE_NONE
-                        material: blood3d.material.MATERIAL_ID_NONE
+                        node: xerry3d.scene.NODE_NONE
+                        material: xerry3d.material.MATERIAL_ID_NONE
                         template: copy_bytes(owned.vertices())
                         indices: copy_u32(owned.indices())
                         inverse_bind: sk.inverse_bind.clone()
@@ -901,11 +901,11 @@ fn attach_gltf(
                         channel_joint: clip_res.1
                     }
                 }
-                blood3d.geometry.GeometryStore.insert(mut world.geometries, owned)
+                xerry3d.geometry.GeometryStore.insert(mut world.geometries, owned)
             }
             .None => return root,
         }
-        let mat = blood3d.material.MATERIAL_ID_NONE
+        let mat = xerry3d.material.MATERIAL_ID_NONE
         let mat = if p.material.is_none() { mat } else {
             let k = 0u64
             let found = mat
@@ -918,8 +918,8 @@ fn attach_gltf(
             }
             found
         }
-        let node = blood3d.scene.Scene.add_mesh(mut world.scene, root, "part",
-            blood3d.scene.NodeDesc { local: trs(0.0f32, 0.0f32, 0.0f32,
+        let node = xerry3d.scene.Scene.add_mesh(mut world.scene, root, "part",
+            xerry3d.scene.NodeDesc { local: trs(0.0f32, 0.0f32, 0.0f32,
                 1.0f32, 1.0f32, 1.0f32, math.Quat.IDENTITY) })
             ?? return root
         world.draws.bind(node, geo, mat)
@@ -935,7 +935,7 @@ fn attach_gltf(
 
 /// Muestrea el clip `Walk`, construye la paleta de articulaciones (L9) y
 /// deforma la geometría con `deform_batch_full` → `deform_vertex_skin`.
-fn deform_fox(mut world: World, t: f32) -> u8 fails { blood3d.geometry.GeometryError } {
+fn deform_fox(mut world: World, t: f32) -> u8 fails { xerry3d.geometry.GeometryError } {
     let s = world.skinned
     if !s.ready { return 0u8 }
     let vd = s.template
@@ -963,12 +963,12 @@ fn deform_fox(mut world: World, t: f32) -> u8 fails { blood3d.geometry.GeometryE
     }
     let dur = s.clip.duration
     let clip_t = if dur > 0.0f32 { t - std.f32.floor(t / dur) * dur } else { 0.0f32 }
-    let samples = Vec.with_capacity<blood3d.animation.Sample>(s.clip.tracks.len())
-    let _ = blood3d.animation.pose_from_clip(s.clip, clip_t, .Linear, mut samples)
-    let locals = [blood3d.animation.JointTrs.identity(); 64]
+    let samples = Vec.with_capacity<xerry3d.animation.Sample>(s.clip.tracks.len())
+    let _ = xerry3d.animation.pose_from_clip(s.clip, clip_t, .Linear, mut samples)
+    let locals = [xerry3d.animation.JointTrs.identity(); 64]
     let ji = 0u64
     while ji < s.joint_count && ji < 64u64 {
-        locals[ji] = blood3d.animation.JointTrs {
+        locals[ji] = xerry3d.animation.JointTrs {
             translation: [s.rest_translation[ji * 3u64],
                           s.rest_translation[ji * 3u64 + 1u64],
                           s.rest_translation[ji * 3u64 + 2u64]]
@@ -985,16 +985,16 @@ fn deform_fox(mut world: World, t: f32) -> u8 fails { blood3d.geometry.GeometryE
         if j != u32.MAX && j.to_u64() < 64u64 {
             let cur = locals[j.to_u64()]
             locals[j.to_u64()] = match smp.path {
-                .Rotation => blood3d.animation.JointTrs {
+                .Rotation => xerry3d.animation.JointTrs {
                     rotation: [smp.value[0u64], smp.value[1u64],
                                smp.value[2u64], smp.value[3u64]]
                     ..cur
                 }
-                .Translation => blood3d.animation.JointTrs {
+                .Translation => xerry3d.animation.JointTrs {
                     translation: [smp.value[0u64], smp.value[1u64], smp.value[2u64]]
                     ..cur
                 }
-                .Scale => blood3d.animation.JointTrs {
+                .Scale => xerry3d.animation.JointTrs {
                     scale: [smp.value[0u64], smp.value[1u64], smp.value[2u64]]
                     ..cur
                 }
@@ -1004,21 +1004,21 @@ fn deform_fox(mut world: World, t: f32) -> u8 fails { blood3d.geometry.GeometryE
         si += 1u64
     }
     let palette = [math.Mat4.IDENTITY; 64]
-    blood3d.animation.joint_palette(locals, s.inverse_bind.view_of(),
+    xerry3d.animation.joint_palette(locals, s.inverse_bind.view_of(),
         s.parents.view_of(), mut palette)
     let scratch_pos = Vec.filled<f32>(nv * 3u64, 0.0f32)
     let scratch_nrm = Vec.filled<f32>(nv * 3u64, 0.0f32)
     let out_pos = Vec.filled<f32>(nv * 3u64, 0.0f32)
     let out_nrm = Vec.filled<f32>(nv * 3u64, 0.0f32)
     let empty: [f32] = []
-    blood3d.render.cpu.deform_batch_full(
+    xerry3d.render.cpu.deform_batch_full(
         base_pos.view_of(), base_nrm.view_of(), empty, empty,
         empty, joints.view_of(), weights.view_of(),
         palette, false,
         mut scratch_pos, mut scratch_nrm, mut out_pos, mut out_nrm)
 
     let layout = skin_vertex_layout()?
-    let deformed = blood3d.geometry.Geometry.new(move layout)
+    let deformed = xerry3d.geometry.Geometry.new(move layout)
     deformed.reserve(nv.to_u32(), s.indices.len().to_u32())
     let i = 0u64
     while i < nv {
@@ -1029,25 +1029,25 @@ fn deform_fox(mut world: World, t: f32) -> u8 fails { blood3d.geometry.GeometryE
             v[k] = vd[b + k]
             k += 1u64
         }
-        blood3d.geometry.write_f32(mut v, 0u64, out_pos[i * 3u64])
-        blood3d.geometry.write_f32(mut v, 4u64, out_pos[i * 3u64 + 1u64])
-        blood3d.geometry.write_f32(mut v, 8u64, out_pos[i * 3u64 + 2u64])
-        blood3d.geometry.write_f32(mut v, 12u64, out_nrm[i * 3u64])
-        blood3d.geometry.write_f32(mut v, 16u64, out_nrm[i * 3u64 + 1u64])
-        blood3d.geometry.write_f32(mut v, 20u64, out_nrm[i * 3u64 + 2u64])
-        blood3d.geometry.Geometry.push_vertex(mut deformed, v)?
+        xerry3d.geometry.write_f32(mut v, 0u64, out_pos[i * 3u64])
+        xerry3d.geometry.write_f32(mut v, 4u64, out_pos[i * 3u64 + 1u64])
+        xerry3d.geometry.write_f32(mut v, 8u64, out_pos[i * 3u64 + 2u64])
+        xerry3d.geometry.write_f32(mut v, 12u64, out_nrm[i * 3u64])
+        xerry3d.geometry.write_f32(mut v, 16u64, out_nrm[i * 3u64 + 1u64])
+        xerry3d.geometry.write_f32(mut v, 20u64, out_nrm[i * 3u64 + 2u64])
+        xerry3d.geometry.Geometry.push_vertex(mut deformed, v)?
         i += 1u64
     }
     let ii = 0u64
     while ii < s.indices.len() {
-        blood3d.geometry.Geometry.push_index(mut deformed, s.indices[ii])?
+        xerry3d.geometry.Geometry.push_index(mut deformed, s.indices[ii])?
         ii += 1u64
     }
-    blood3d.geometry.Geometry.set_topology(mut deformed, .Triangles)
-    let gid = blood3d.geometry.GeometryStore.insert(mut world.geometries, deformed)
+    xerry3d.geometry.Geometry.set_topology(mut deformed, .Triangles)
+    let gid = xerry3d.geometry.GeometryStore.insert(mut world.geometries, deformed)
     world.draws.bind(s.node, gid, s.material)
     if !world.skinned_geo.is_none() {
-        let _ = blood3d.geometry.GeometryStore.release(mut world.geometries, world.skinned_geo)
+        let _ = xerry3d.geometry.GeometryStore.release(mut world.geometries, world.skinned_geo)
     }
     world.skinned_geo = gid
     0u8
@@ -1057,108 +1057,108 @@ fn deform_fox(mut world: World, t: f32) -> u8 fails { blood3d.geometry.GeometryE
 
 /// Disco horizontal en XZ con normal +Y y UV radial 0..1: base geométrica de
 /// los decals de contacto, sin aristas rectas que delaten el parche.
-fn decal_geometry() -> blood3d.geometry.Geometry
-    fails { blood3d.geometry.GeometryError } {
-    let g = blood3d.geometry.Geometry.new(blood3d.geometry.VertexLayout.interleaved_32())
+fn decal_geometry() -> xerry3d.geometry.Geometry
+    fails { xerry3d.geometry.GeometryError } {
+    let g = xerry3d.geometry.Geometry.new(xerry3d.geometry.VertexLayout.interleaved_32())
     let segments = 24u64
     let center: [u8; 32] = [0u8; 32]
-    blood3d.geometry.write_f32(mut center, 12u64, 0.0f32)
-    blood3d.geometry.write_f32(mut center, 16u64, 1.0f32)
-    blood3d.geometry.write_f32(mut center, 20u64, 0.0f32)
-    blood3d.geometry.write_f32(mut center, 24u64, 0.5f32)
-    blood3d.geometry.write_f32(mut center, 28u64, 0.5f32)
-    blood3d.geometry.Geometry.push_vertex(mut g, center)?
+    xerry3d.geometry.write_f32(mut center, 12u64, 0.0f32)
+    xerry3d.geometry.write_f32(mut center, 16u64, 1.0f32)
+    xerry3d.geometry.write_f32(mut center, 20u64, 0.0f32)
+    xerry3d.geometry.write_f32(mut center, 24u64, 0.5f32)
+    xerry3d.geometry.write_f32(mut center, 28u64, 0.5f32)
+    xerry3d.geometry.Geometry.push_vertex(mut g, center)?
     let i = 0u64
     while i <= segments {
         let (sin_t, cos_t) = std.f32.sin_cos(i.to_f32() / segments.to_f32() * 6.2831853f32)
         let x = 0.5f32 * cos_t
         let z = 0.5f32 * sin_t
         let v: [u8; 32] = [0u8; 32]
-        blood3d.geometry.write_f32(mut v, 0u64, x)
-        blood3d.geometry.write_f32(mut v, 4u64, 0.0f32)
-        blood3d.geometry.write_f32(mut v, 8u64, z)
-        blood3d.geometry.write_f32(mut v, 12u64, 0.0f32)
-        blood3d.geometry.write_f32(mut v, 16u64, 1.0f32)
-        blood3d.geometry.write_f32(mut v, 20u64, 0.0f32)
-        blood3d.geometry.write_f32(mut v, 24u64, 0.5f32 + x)
-        blood3d.geometry.write_f32(mut v, 28u64, 0.5f32 + z)
-        blood3d.geometry.Geometry.push_vertex(mut g, v)?
+        xerry3d.geometry.write_f32(mut v, 0u64, x)
+        xerry3d.geometry.write_f32(mut v, 4u64, 0.0f32)
+        xerry3d.geometry.write_f32(mut v, 8u64, z)
+        xerry3d.geometry.write_f32(mut v, 12u64, 0.0f32)
+        xerry3d.geometry.write_f32(mut v, 16u64, 1.0f32)
+        xerry3d.geometry.write_f32(mut v, 20u64, 0.0f32)
+        xerry3d.geometry.write_f32(mut v, 24u64, 0.5f32 + x)
+        xerry3d.geometry.write_f32(mut v, 28u64, 0.5f32 + z)
+        xerry3d.geometry.Geometry.push_vertex(mut g, v)?
         i += 1u64
     }
     let i = 0u64
     while i < segments {
-        blood3d.geometry.Geometry.push_index(mut g, 0u32)?
-        blood3d.geometry.Geometry.push_index(mut g, (i + 2u64).to_u32())?
-        blood3d.geometry.Geometry.push_index(mut g, (i + 1u64).to_u32())?
+        xerry3d.geometry.Geometry.push_index(mut g, 0u32)?
+        xerry3d.geometry.Geometry.push_index(mut g, (i + 2u64).to_u32())?
+        xerry3d.geometry.Geometry.push_index(mut g, (i + 1u64).to_u32())?
         i += 1u64
     }
-    blood3d.geometry.Geometry.set_topology(mut g, .Triangles)
+    xerry3d.geometry.Geometry.set_topology(mut g, .Triangles)
     g
 }
 
-fn World.build_base(seed: u64, cache: view blood3d.video.RecipeAssetCache) -> World
-    needs { blood3d.video.RecipeCacheIo } {
-    let scene = blood3d.scene.Scene.new(1u32)
-    let root = blood3d.scene.Scene.root(scene)
+fn World.build_base(seed: u64, cache: view xerry3d.video.RecipeAssetCache) -> World
+    needs { xerry3d.video.RecipeCacheIo } {
+    let scene = xerry3d.scene.Scene.new(1u32)
+    let root = xerry3d.scene.Scene.root(scene)
     let w = World {
         scene
-        geometries: blood3d.geometry.GeometryStore.new()
-        materials: blood3d.material.MaterialStore.new()
-        textures: blood3d.resource.ResourceStore.new(
-            blood3d.resource.MemoryBudget.new(268_435_456u64))
-        draws: blood3d.render.cpu.SceneDraws.new()
-        hero_root: blood3d.scene.NODE_NONE
-        contact_mat: blood3d.material.MATERIAL_ID_NONE
-        fox_contact: blood3d.scene.NODE_NONE
-        plinth_contact: blood3d.scene.NODE_NONE
+        geometries: xerry3d.geometry.GeometryStore.new()
+        materials: xerry3d.material.MaterialStore.new()
+        textures: xerry3d.resource.ResourceStore.new(
+            xerry3d.resource.MemoryBudget.new(268_435_456u64))
+        draws: xerry3d.render.cpu.SceneDraws.new()
+        hero_root: xerry3d.scene.NODE_NONE
+        contact_mat: xerry3d.material.MATERIAL_ID_NONE
+        fox_contact: xerry3d.scene.NODE_NONE
+        plinth_contact: xerry3d.scene.NODE_NONE
         skinned: Skinned.empty()
-        skinned_geo: blood3d.geometry.GEOMETRY_ID_NONE
+        skinned_geo: xerry3d.geometry.GEOMETRY_ID_NONE
     }
     let floor_mat = set_material(mut w,
-        blood3d.loaders.textures.ProceduralKind.Marble, seed + 1u64, 512u32,
+        xerry3d.loaders.textures.ProceduralKind.Marble, seed + 1u64, 512u32,
         col(0.017f32, 0.020f32, 0.027f32), 0.02f32, 0.82f32, cache, "marble_512.bin")
     // Pedestal de piedra pulida limpia, sin bandas ni normal map periódica.
-    let plinth_mat = blood3d.material.MaterialStore.insert(mut w.materials,
-        blood3d.material.Material {
-            kind: blood3d.material.MaterialKind.Pbr
-            cull: blood3d.material.Cull.None
+    let plinth_mat = xerry3d.material.MaterialStore.insert(mut w.materials,
+        xerry3d.material.Material {
+            kind: xerry3d.material.MaterialKind.Pbr
+            cull: xerry3d.material.Cull.None
             color: col(0.050f32, 0.058f32, 0.074f32)
             roughness: 0.54f32
             metalness: 0.55f32
-            ..blood3d.material.Material {}
+            ..xerry3d.material.Material {}
         })
-    let trim_mat = blood3d.material.MaterialStore.insert(mut w.materials,
-        blood3d.material.Material {
-            kind: blood3d.material.MaterialKind.Pbr
-            cull: blood3d.material.Cull.None
+    let trim_mat = xerry3d.material.MaterialStore.insert(mut w.materials,
+        xerry3d.material.Material {
+            kind: xerry3d.material.MaterialKind.Pbr
+            cull: xerry3d.material.Cull.None
             color: col(0.68f32, 0.46f32, 0.20f32)
             roughness: 0.38f32
             metalness: 0.85f32
-            ..blood3d.material.Material {}
+            ..xerry3d.material.Material {}
         })
-    let ember_mat = blood3d.material.MaterialStore.insert(mut w.materials,
-        blood3d.material.Material {
-            kind: blood3d.material.MaterialKind.Pbr
+    let ember_mat = xerry3d.material.MaterialStore.insert(mut w.materials,
+        xerry3d.material.Material {
+            kind: xerry3d.material.MaterialKind.Pbr
             color: col(0.25f32, 0.09f32, 0.02f32)
             roughness: 0.35f32
             metalness: 0.0f32
             emissive: col(1.8f32, 0.62f32, 0.14f32)
-            ..blood3d.material.Material {}
+            ..xerry3d.material.Material {}
         })
     let backdrop_mat = backdrop_material(mut w, cache, "backdrop_srgb_64x128.bin")
     w.contact_mat = contact_shadow_material(mut w, cache)
-    let g_box = blood3d.geometry.GeometryStore.insert(mut w.geometries,
-        blood3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32))
-    let g_plane = blood3d.geometry.GeometryStore.insert(mut w.geometries,
-        blood3d.geometry.plane(1.0f32, 1.0f32, 1u32, 1u32))
-    let g_cyl = blood3d.geometry.GeometryStore.insert(mut w.geometries,
-        blood3d.geometry.cylinder(1.0f32, 1.0f32, 1.0f32, 48u32, 1u32, true))
-    let g_sphere = blood3d.geometry.GeometryStore.insert(mut w.geometries,
-        blood3d.geometry.sphere(1.0f32, 24u32, 14u32))
-    let dg: Result<blood3d.geometry.Geometry, blood3d.geometry.GeometryError> =
+    let g_box = xerry3d.geometry.GeometryStore.insert(mut w.geometries,
+        xerry3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32))
+    let g_plane = xerry3d.geometry.GeometryStore.insert(mut w.geometries,
+        xerry3d.geometry.plane(1.0f32, 1.0f32, 1u32, 1u32))
+    let g_cyl = xerry3d.geometry.GeometryStore.insert(mut w.geometries,
+        xerry3d.geometry.cylinder(1.0f32, 1.0f32, 1.0f32, 48u32, 1u32, true))
+    let g_sphere = xerry3d.geometry.GeometryStore.insert(mut w.geometries,
+        xerry3d.geometry.sphere(1.0f32, 24u32, 14u32))
+    let dg: Result<xerry3d.geometry.Geometry, xerry3d.geometry.GeometryError> =
         try { .Ok(decal_geometry()?) } catch { e => .Err(e) }
-    let g_decal = blood3d.geometry.GeometryStore.insert(mut w.geometries,
-        match move dg { .Ok(v) => move v, .Err(_) => blood3d.geometry.plane(1.0f32, 1.0f32, 1u32, 1u32) })
+    let g_decal = xerry3d.geometry.GeometryStore.insert(mut w.geometries,
+        match move dg { .Ok(v) => move v, .Err(_) => xerry3d.geometry.plane(1.0f32, 1.0f32, 1u32, 1u32) })
 
     // Suelo oscuro de estudio con parte superior exactamente en y = 0.
     let _ = add_node(mut w, root, "floor", g_box, floor_mat,
@@ -1194,8 +1194,8 @@ fn World.build_base(seed: u64, cache: view blood3d.video.RecipeAssetCache) -> Wo
 }
 
 /// Serializa SH9, la cadena de mipmaps GGX y la LUT BRDF en f32 little-endian.
-fn serialize_ibl(sh: [f32; 27], mips: [blood3d.render.cpu.CubeTexture],
-                 lut: blood3d.render.cpu.BrdfLut) -> Vec<u8> {
+fn serialize_ibl(sh: [f32; 27], mips: [xerry3d.render.cpu.CubeTexture],
+                 lut: xerry3d.render.cpu.BrdfLut) -> Vec<u8> {
     let out = std.bytes.Bytes.with_capacity(16384u64)
     out.push_u64_le(27u64)
     let i = 0u64
@@ -1223,7 +1223,7 @@ fn serialize_ibl(sh: [f32; 27], mips: [blood3d.render.cpu.CubeTexture],
 }
 
 /// Reconstruye el IBL desde el blob de `serialize_blob`, o `.None` si está truncado.
-fn deserialize_ibl(blob: [u8]) -> Option<blood3d.render.cpu.EnvironmentMapView> {
+fn deserialize_ibl(blob: [u8]) -> Option<xerry3d.render.cpu.EnvironmentMapView> {
     if blob.len() < 8u64 { return .None }
     let sh_count = std.bytes.load_u64_le(blob, 0u64)
     let at = 8u64
@@ -1239,7 +1239,7 @@ fn deserialize_ibl(blob: [u8]) -> Option<blood3d.render.cpu.EnvironmentMapView> 
     let mip_count = std.bytes.load_u64_le(blob, at)
     at += 8u64
     if mip_count > 16u64 { return .None }
-    let mips = Vec.with_capacity<blood3d.render.cpu.CubeTexture>(mip_count)
+    let mips = Vec.with_capacity<xerry3d.render.cpu.CubeTexture>(mip_count)
     let mi = 0u64
     while mi < mip_count {
         if at + 12u64 > blob.len() { return .None }
@@ -1254,7 +1254,7 @@ fn deserialize_ibl(blob: [u8]) -> Option<blood3d.render.cpu.EnvironmentMapView> 
             k += 1u64
         }
         at += n * 4u64
-        mips.push(blood3d.render.cpu.CubeTexture { size, data: move data })
+        mips.push(xerry3d.render.cpu.CubeTexture { size, data: move data })
         mi += 1u64
     }
     if at + 12u64 > blob.len() { return .None }
@@ -1268,16 +1268,16 @@ fn deserialize_ibl(blob: [u8]) -> Option<blood3d.render.cpu.EnvironmentMapView> 
         lut_data.push(std.f32.from_bits(std.bytes.load_u32_le(blob, at + k * 4u64)))
         k += 1u64
     }
-    .Some(blood3d.render.cpu.EnvironmentMapView.from_ibl(sh,
-        blood3d.render.cpu.CubeMipChain { mips: move mips },
-        blood3d.render.cpu.BrdfLut { size: lut_size, data: move lut_data }))
+    .Some(xerry3d.render.cpu.EnvironmentMapView.from_ibl(sh,
+        xerry3d.render.cpu.CubeMipChain { mips: move mips },
+        xerry3d.render.cpu.BrdfLut { size: lut_size, data: move lut_data }))
 }
 
 /// IBL real desde el HDRI de estudio: RGBE -> cubemap -> SH9 + prefiltrado GGX,
 /// cacheado por receta para no repetir el coste en cada fotograma.
-fn showcase_env(hdr_bytes: [u8], cache: view blood3d.video.RecipeAssetCache)
-    -> blood3d.render.cpu.EnvironmentMapView needs { blood3d.video.RecipeCacheIo } {
-    let cached = blood3d.video.RecipeCacheIo.read_fast(cache, "ibl.bin")
+fn showcase_env(hdr_bytes: [u8], cache: view xerry3d.video.RecipeAssetCache)
+    -> xerry3d.render.cpu.EnvironmentMapView needs { xerry3d.video.RecipeCacheIo } {
+    let cached = xerry3d.video.RecipeCacheIo.read_fast(cache, "ibl.bin")
     match cached {
         .Some(blob) => {
             match deserialize_ibl(blob.view_of()) {
@@ -1287,10 +1287,10 @@ fn showcase_env(hdr_bytes: [u8], cache: view blood3d.video.RecipeAssetCache)
         }
         .None => ()
     }
-    let hdr: Option<blood3d.loaders.textures.HdrImage> =
+    let hdr: Option<xerry3d.loaders.textures.HdrImage> =
         if hdr_bytes.len() > 0u64 {
-            let r: Result<blood3d.loaders.textures.HdrImage, blood3d.loaders.textures.TextureError> =
-                try { .Ok(blood3d.loaders.textures.decode_rgbe_hdr(hdr_bytes)?) }
+            let r: Result<xerry3d.loaders.textures.HdrImage, xerry3d.loaders.textures.TextureError> =
+                try { .Ok(xerry3d.loaders.textures.decode_rgbe_hdr(hdr_bytes)?) }
                 catch { e => .Err(e) }
             match r { .Ok(img) => .Some(img), .Err(_) => .None }
         } else { .None }
@@ -1304,97 +1304,97 @@ fn showcase_env(hdr_bytes: [u8], cache: view blood3d.video.RecipeAssetCache)
                 scaled[i] *= gain
                 i += 1u64
             }
-            blood3d.render.cpu.equirect_to_cube(scaled.view_of(), img.width, img.height, 32u32)
+            xerry3d.render.cpu.equirect_to_cube(scaled.view_of(), img.width, img.height, 32u32)
         }
-        .None => blood3d.render.cpu.CubeTexture.room(
+        .None => xerry3d.render.cpu.CubeTexture.room(
             16u32, [0.06f32, 0.09f32, 0.14f32], [0.025f32, 0.028f32, 0.035f32])
     }
-    let sh = blood3d.render.cpu.cube_to_sh9(cube)
-    let mips = blood3d.render.cpu.prefilter_ggx_cube(cube, 3u32, 16u32)
-    let lut = blood3d.render.cpu.ggx_brdf_lut(16u32, 16u32)
-    let _ = blood3d.video.RecipeCacheIo.write(cache, "ibl.bin", serialize_ibl(sh, mips.view_of(), lut).view_of())
-    blood3d.render.cpu.EnvironmentMapView.from_ibl(sh,
-        blood3d.render.cpu.CubeMipChain { mips: move mips }, move lut)
+    let sh = xerry3d.render.cpu.cube_to_sh9(cube)
+    let mips = xerry3d.render.cpu.prefilter_ggx_cube(cube, 3u32, 16u32)
+    let lut = xerry3d.render.cpu.ggx_brdf_lut(16u32, 16u32)
+    let _ = xerry3d.video.RecipeCacheIo.write(cache, "ibl.bin", serialize_ibl(sh, mips.view_of(), lut).view_of())
+    xerry3d.render.cpu.EnvironmentMapView.from_ibl(sh,
+        xerry3d.render.cpu.CubeMipChain { mips: move mips }, move lut)
 }
 
 /// Rasteriza la profundidad de los occluders reales desde la key light en un
 /// `ShadowMap` 1024²; el shading v2 consulta ese mapa con PCF.
 fn showcase_shadow(
-    list: blood3d.render.RenderList,
-    scene: blood3d.scene.Scene,
-    geometries: view blood3d.geometry.GeometryStore,
-) -> blood3d.render.cpu.ShadowMap {
-    let lvp = blood3d.render.cpu.shadow_light_view_proj(
+    list: xerry3d.render.RenderList,
+    scene: xerry3d.scene.Scene,
+    geometries: view xerry3d.geometry.GeometryStore,
+) -> xerry3d.render.cpu.ShadowMap {
+    let lvp = xerry3d.render.cpu.shadow_light_view_proj(
         [0.55f32, 0.72f32, 0.42f32], [0.0f32, 1.10f32, 0.0f32],
         5.2f32, 0.3f32, 18.0f32)
-    let sm = blood3d.render.cpu.ShadowMap.new(1024u32, 1024u32, lvp)
-    let opts = blood3d.render.cpu.ShadowRenderOptions {
+    let sm = xerry3d.render.cpu.ShadowMap.new(1024u32, 1024u32, lvp)
+    let opts = xerry3d.render.cpu.ShadowRenderOptions {
         enabled: true
         light_view_proj: lvp
-        config: blood3d.render.cpu.ShadowConfig {}
+        config: xerry3d.render.cpu.ShadowConfig {}
         ambient_floor: 0.035f32
     }
-    let _ = blood3d.render.cpu.render_shadow_map(mut sm, list, scene,
-        geometries, opts, blood3d.render.cpu.ShadowPassStats.new())
+    let _ = xerry3d.render.cpu.render_shadow_map(mut sm, list, scene,
+        geometries, opts, xerry3d.render.cpu.ShadowPassStats.new())
     sm
 }
 
 /// Tres puntos + luz práctica: key cálido con sombra, fill frío, rim y
 /// resplandor local de la brasa; sin sobreexposición ni luces redundantes.
-fn showcase_lighting(t: f32, fade: f32) -> blood3d.render.LightingV2 {
-    let lighting = blood3d.render.LightingV2.new()
+fn showcase_lighting(t: f32, fade: f32) -> xerry3d.render.LightingV2 {
+    let lighting = xerry3d.render.LightingV2.new()
     let pulse = 0.96f32 + 0.04f32 * std.f32.sin(t * 1.9f32)
-    let key = blood3d.render.LightV2 {
+    let key = xerry3d.render.LightV2 {
         casts_shadow: true
         shadow_index: 0u32
-        ..blood3d.render.LightV2.directional(
+        ..xerry3d.render.LightV2.directional(
             [-0.55f32, -0.72f32, -0.42f32], [1.0f32, 0.80f32, 0.58f32],
             3.20f32 * pulse * fade)
     }
-    let fill = blood3d.render.LightV2.directional(
+    let fill = xerry3d.render.LightV2.directional(
         [0.62f32, -0.36f32, -0.70f32], [0.42f32, 0.64f32, 1.0f32],
         0.06f32 * fade)
-    let rim = blood3d.render.LightV2.directional(
+    let rim = xerry3d.render.LightV2.directional(
         [-0.18f32, -0.42f32, 0.89f32], [0.62f32, 0.82f32, 1.0f32],
         1.35f32 * fade)
-    let practical = blood3d.render.LightV2.point(
+    let practical = xerry3d.render.LightV2.point(
         [-2.10f32, 0.58f32, -1.45f32], [1.0f32, 0.50f32, 0.18f32],
         2.8f32 * pulse * fade, 4.8f32)
-    let _ = blood3d.render.LightingV2.add(mut lighting, key)
-    let _ = blood3d.render.LightingV2.add(mut lighting, fill)
-    let _ = blood3d.render.LightingV2.add(mut lighting, rim)
-    let _ = blood3d.render.LightingV2.add(mut lighting, practical)
+    let _ = xerry3d.render.LightingV2.add(mut lighting, key)
+    let _ = xerry3d.render.LightingV2.add(mut lighting, fill)
+    let _ = xerry3d.render.LightingV2.add(mut lighting, rim)
+    let _ = xerry3d.render.LightingV2.add(mut lighting, practical)
     lighting.ambient = [0.001f32 * fade, 0.0015f32 * fade, 0.003f32 * fade]
     lighting
 }
 
 /// Un fotograma determinista del escaparate, invocado por `run_v2`.
-fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8
-    needs { blood3d.video.RecipeCacheIo } {
+fn shoot(t: f32, mut ctx: xerry3d.video.VideoFrameCtxV2) -> u8
+    needs { xerry3d.video.RecipeCacheIo } {
     let w = ctx.fb.width()
     let h = ctx.fb.height()
     let fade = (0.38f32 + 0.62f32 * ramp(0.0f32, 0.55f32, t))
         * (1.0f32 - 0.65f32 * ramp(29.1f32, 30.0f32, t))
-    let cache = blood3d.video.RecipeAssetCache.open(
+    let cache = xerry3d.video.RecipeAssetCache.open(
         ctx.film_dir, CACHE_TAG, ctx.v2.seed, ctx.assets)
     let world = World.build_base(ctx.v2.seed, cache)
 
     // Héroe PBR: DamagedHelmet.glb (rotación +90 X del nodo glTF, giro lento Y).
     if ctx.asset("assets/DamagedHelmet.glb") is .Some(helmet_bytes) {
-        let hit = blood3d.video.RecipeCacheIo.read_fast(cache, "helmet_tex.bin") ?? Vec.new<u8>()
+        let hit = xerry3d.video.RecipeCacheIo.read_fast(cache, "helmet_tex.bin") ?? Vec.new<u8>()
         let from_cache = hit.len() > 0u64
-        let opts = blood3d.loaders.gltf.ImportOptions {
+        let opts = xerry3d.loaders.gltf.ImportOptions {
             texture_budget_bytes: 268_435_456u64
             decode_textures: !from_cache
-            ..blood3d.loaders.gltf.ImportOptions.default()
+            ..xerry3d.loaders.gltf.ImportOptions.default()
         }
-        let imp = blood3d.loaders.gltf.import_gltf(
+        let imp = xerry3d.loaders.gltf.import_gltf(
             helmet_bytes, opts,
-            blood3d.loaders.gltf.ImportedScene.new(opts)) ?? return 11u8
+            xerry3d.loaders.gltf.ImportedScene.new(opts)) ?? return 11u8
         let fresh: Vec<u8> = Vec.new<u8>()
         if !from_cache {
             fresh = serialize_tex_cache(imp)
-            let _ = blood3d.video.RecipeCacheIo.write(cache, "helmet_tex.bin", fresh.view_of())
+            let _ = xerry3d.video.RecipeCacheIo.write(cache, "helmet_tex.bin", fresh.view_of())
         }
         let blob = if from_cache { hit.view_of() } else { fresh.view_of() }
         // El nodo glTF del casco gira +90 X para pasar de Z-up a Y-up; encima
@@ -1402,28 +1402,28 @@ fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8
         let q_gltf = math.Quat.from_xyzw(0.7071068f32, 0.0f32, 0.0f32, 0.7071068f32)
         let q_spin = math.Quat.mul(
             math.Quat.from_rotation_y(-1.25f32 + t * 0.085f32), q_gltf)
-        world.hero_root = attach_gltf(mut world, blood3d.scene.Scene.root(world.scene),
+        world.hero_root = attach_gltf(mut world, xerry3d.scene.Scene.root(world.scene),
             imp, "helmet", trs(0.0f32, 1.49f32, 0.0f32,
                 0.72f32, 0.72f32, 0.72f32, q_spin), blob)
     }
     // Personaje animado: Fox.glb en arco alrededor del pedestal.
     if ctx.asset("assets/Fox.glb") is .Some(fox_bytes) {
-        let hit = blood3d.video.RecipeCacheIo.read_fast(cache, "fox_tex.bin") ?? Vec.new<u8>()
+        let hit = xerry3d.video.RecipeCacheIo.read_fast(cache, "fox_tex.bin") ?? Vec.new<u8>()
         let from_cache = hit.len() > 0u64
-        let opts = blood3d.loaders.gltf.ImportOptions {
+        let opts = xerry3d.loaders.gltf.ImportOptions {
             // Fox.glb no trae NORMAL y tiene 3 vértices por triángulo: sin
             // suavizado por ángulo de pliegue el zorro queda con sombreado plano.
             smooth_normal_angle_deg: 60.0f32
             decode_textures: !from_cache
-            ..blood3d.loaders.gltf.ImportOptions.default()
+            ..xerry3d.loaders.gltf.ImportOptions.default()
         }
-        let imp = blood3d.loaders.gltf.import_gltf(
+        let imp = xerry3d.loaders.gltf.import_gltf(
             fox_bytes, opts,
-            blood3d.loaders.gltf.ImportedScene.new(opts)) ?? return 12u8
+            xerry3d.loaders.gltf.ImportedScene.new(opts)) ?? return 12u8
         let fresh: Vec<u8> = Vec.new<u8>()
         if !from_cache {
             fresh = serialize_tex_cache(imp)
-            let _ = blood3d.video.RecipeCacheIo.write(cache, "fox_tex.bin", fresh.view_of())
+            let _ = xerry3d.video.RecipeCacheIo.write(cache, "fox_tex.bin", fresh.view_of())
         }
         let blob = if from_cache { hit.view_of() } else { fresh.view_of() }
         let arc = (t - 13.5f32) * 0.060f32 + ramp(23.0f32, 30.0f32, t) * 0.75f32
@@ -1432,11 +1432,11 @@ fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8
         let fz = radius * std.f32.cos(arc)
         let yaw = arc + 1.5707963f32 + 0.06f32 * std.f32.sin(t * 0.9f32)
         if !world.fox_contact.is_none() {
-            let _ = blood3d.scene.Scene.set_local(mut world.scene, world.fox_contact,
+            let _ = xerry3d.scene.Scene.set_local(mut world.scene, world.fox_contact,
                 trs(fx, 0.0025f32, fz, 1.10f32, 1.0f32, 0.65f32,
                     math.Quat.from_rotation_y(yaw)))
         }
-        let _ = attach_gltf(mut world, blood3d.scene.Scene.root(world.scene),
+        let _ = attach_gltf(mut world, xerry3d.scene.Scene.root(world.scene),
             imp, "fox", trs(fx, 0.004f32, fz,
                 0.0125f32, 0.0125f32, 0.0125f32,
                 math.Quat.from_rotation_y(yaw)), blob)
@@ -1445,31 +1445,31 @@ fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8
     }
 
     let tl = camera_timeline()
-    blood3d.animation.CameraTimeline.advance(mut tl, t)
-    let bases = Vec.new<blood3d.animation.CameraRig>()
-    let pose = blood3d.animation.CameraPose.default()
-    let _ = blood3d.animation.evaluate_timeline(tl, bases.view_of(), mut pose)
-    let camera = blood3d.render.cpu.SceneCamera.perspective(
+    xerry3d.animation.CameraTimeline.advance(mut tl, t)
+    let bases = Vec.new<xerry3d.animation.CameraRig>()
+    let pose = xerry3d.animation.CameraPose.default()
+    let _ = xerry3d.animation.evaluate_timeline(tl, bases.view_of(), mut pose)
+    let camera = xerry3d.render.cpu.SceneCamera.perspective(
         pose.fov_y, w.to_f32() / h.to_f32(), 0.1f32, 50.0f32,
         [pose.eye.x, pose.eye.y + 0.015f32 * std.f32.sin(t * 1.4f32), pose.eye.z],
         [pose.target.x, pose.target.y, pose.target.z])
-    let _ = blood3d.scene.Scene.update_world(mut world.scene)
+    let _ = xerry3d.scene.Scene.update_world(mut world.scene)
 
-    let list = blood3d.render.RenderList.new(32u64)
-    let _ = blood3d.render.cpu.build_scene_list(mut list, world.scene, world.draws,
+    let list = xerry3d.render.RenderList.new(32u64)
+    let _ = xerry3d.render.cpu.build_scene_list(mut list, world.scene, world.draws,
         world.geometries, world.materials, camera,
-        blood3d.render.cpu.ListOptions {})
+        xerry3d.render.cpu.ListOptions {})
 
     // AgX + exposición 1,28 y balance [1,05, 1,0, 0,94] fijan el look del corto;
     // `options.color.srgb_output: false` deja la OETF sRGB única a
     // `encode_hdr_to_fb`, y el arnés v2 (`post: neutral`) ya no la repite.
-    let options = blood3d.render.RenderOptionsV2 {
+    let options = xerry3d.render.RenderOptionsV2 {
         quality: .Final
         backend: 0u32
         max_lights: 6u32
         ssaa: 1u32
         samples_spp: 1u32
-        post: blood3d.render.PostSettings {
+        post: xerry3d.render.PostSettings {
             bloom: true
             bloom_strength: 0.18f32
             dof: false
@@ -1482,7 +1482,7 @@ fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8
             vignette: 0.46f32
             grain: 0.010f32
         }
-        color: blood3d.render.ColorPipeline {
+        color: xerry3d.render.ColorPipeline {
             exposure: 1.12f32 * fade
             white_balance: [1.05f32, 1.0f32, 0.94f32]
             tonemap: .Agx
@@ -1490,12 +1490,12 @@ fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8
             dither: true
         }
     }
-    let target = blood3d.render.FrameTarget.new(w, h, .Rgba8)
-    let scratch = blood3d.render.cpu.RenderV2Scratch.new(target)
+    let target = xerry3d.render.FrameTarget.new(w, h, .Rgba8)
+    let scratch = xerry3d.render.cpu.RenderV2Scratch.new(target)
         ?? return 5u8
     // Los decals de contacto no occluden el mapa de sombras: si lo hicieran,
     // se auto-sombrearían y proyectarían un rectángulo duro sobre el suelo.
-    let shadow_list = blood3d.render.RenderList.new(32u64)
+    let shadow_list = xerry3d.render.RenderList.new(32u64)
     let li = 0u64
     while li < list.len() {
         let item = list.get(li) ?? break
@@ -1506,7 +1506,7 @@ fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8
     }
     let env = showcase_env(ctx.asset("assets/studio_small_09_1k.hdr") ?? [0u8], cache)
     let shadow = showcase_shadow(shadow_list, world.scene, world.geometries)
-    let input = blood3d.render.cpu.RenderV2Input {
+    let input = xerry3d.render.cpu.RenderV2Input {
         fb: ctx.fb
         list
         scene: world.scene, geometries: world.geometries,
@@ -1514,13 +1514,13 @@ fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8
         camera, lighting: showcase_lighting(t, fade),
         options, env: .Some(env), shadow_map: .Some(shadow),
         plan: .None, csm: .None,
-        deform: blood3d.render.cpu.V2Deform.none(),
-        sampler: blood3d.render.cpu.SamplerState.linear(),
+        deform: xerry3d.render.cpu.V2Deform.none(),
+        sampler: xerry3d.render.cpu.SamplerState.linear(),
         scratch: .Some(move scratch),
-        stats0: blood3d.render.FrameStatsV2.new()
+        stats0: xerry3d.render.FrameStatsV2.new()
     }
     let code = try {
-        let _ = blood3d.render.cpu.render_scene_v2(mut input)?
+        let _ = xerry3d.render.cpu.render_scene_v2(mut input)?
         0u8
     } catch { _ => 14u8 }
     ctx.fb = input.fb
@@ -1534,9 +1534,9 @@ fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8
     while pi < px.len() {
         let k = 0u64
         while k < 3u64 {
-            let lin = blood3d.render.cpu.srgb_decode_u8(px[pi + k])
-            let display = blood3d.render.post.srgb_encode_exact(lin)
-            px[pi + k] = blood3d.render.cpu.srgb_encode_u8(display)
+            let lin = xerry3d.render.cpu.srgb_decode_u8(px[pi + k])
+            let display = xerry3d.render.post.srgb_encode_exact(lin)
+            px[pi + k] = xerry3d.render.cpu.srgb_encode_u8(display)
             k += 1u64
         }
         pi += 4u64

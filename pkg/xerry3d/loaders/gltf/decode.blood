@@ -1,0 +1,428 @@
+namespace xerry3d.loaders.gltf
+
+/// Decodes a GLB into `Gltf`.
+///
+/// It reads `POSITION`, `NORMAL`, `TEXCOORD_0` and indices, the PBR base
+/// colour, `KHR_materials_unlit` and `KHR_lights_punctual`. Anything else is
+/// refused with a typed error rather than turned into a silently wrong mesh.
+@inline(never)
+pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
+    let chunks = parse_glb(bytes)?
+    let raw = decode_json(bytes, chunks.json)?
+    let bin = slice_of(bytes, chunks.bin)
+    let out = empty_gltf()
+    decode_materials(raw, mut out)?
+    decode_lights(raw, mut out)
+    decode_images(raw, bin, mut out)?
+    decode_primitives(raw, bin, mut out)?
+    decode_skins(raw, bin, mut out)?
+    decode_animations(raw, bin, mut out)?
+    decode_nodes(raw, mut out)?
+    out.raw = move raw
+    out
+}
+
+/// Strictly decodes the JSON chunk of a GLB, trimming its 4-byte padding.
+@inline(never)
+pub fn decode_json(bytes: [u8], json: Range) -> RawDoc fails { GltfError } {
+    let raw = slice_of(bytes, json)
+    let end = raw.len()
+    while end > 0u64 && (raw[end - 1u64] == 0x20u8 || raw[end - 1u64] == 0u8) {
+        end -= 1u64
+    }
+    j_decode_raw_doc(raw[0u64..end]) ?? fail GltfError.NotGltf { offset: json.start }
+}
+
+/// A fresh, empty decoded glTF document.
+@inline(never)
+pub fn empty_gltf() -> Gltf {
+    Gltf {
+        primitives: Vec.new(),
+        materials: Vec.new(),
+        lights: Vec.new(),
+        draws: Vec.new(),
+        light_dir: [0.25f32, 0.45f32, 0.85f32],
+        images: Vec.new(),
+        skins: Vec.new(),
+        animations: Vec.new(),
+        mesh_weights: Vec.new(),
+        mesh_primitives: Vec.new(),
+        raw: RawDoc {
+            asset: RawAsset { version: "2.0" },
+            nodes: Vec.new(),
+            meshes: Vec.new(),
+            accessors: Vec.new(),
+            bufferViews: Vec.new(),
+            skins: .None,
+            animations: .None,
+            materials: .None,
+            extensions: .None,
+            buffers: .None,
+            scenes: .None,
+            scene: .None,
+            images: .None,
+            textures: .None,
+            samplers: .None,
+            cameras: .None,
+            extensionsUsed: .None,
+        },
+    }
+}
+
+/// Resolves a glTF `textureInfo` to its image index and `KHR_texture_transform`.
+@inline(never)
+fn resolve_tex_ref(raw: RawDoc, tr: RawTexRef) -> (i32, UvTransform) fails { GltfError } {
+    let textures: Vec<RawTexture> = raw.textures ?? Vec.new()
+    let images: Vec<RawImage> = raw.images ?? Vec.new()
+    if tr.index.to_u64() >= textures.len() {
+        fail GltfError.MissingField { field: 33u32 }
+    }
+    let src = textures[tr.index].source ?? fail GltfError.MissingField { field: 34u32 }
+    if src.to_u64() >= images.len() {
+        fail GltfError.MissingField { field: 35u32 }
+    }
+    let uv = UV_TRANSFORM_IDENTITY
+    uv.uv_set = tr.texCoord ?? 0u32
+    if tr.extensions is .Some(te) && te.KHR_texture_transform is .Some(tt) {
+        if tt.offset is .Some(off) && off.len() >= 2u64 {
+            uv.offset[0u64] = off[0u64]
+            uv.offset[1u64] = off[1u64]
+        }
+        if tt.scale is .Some(sc) && sc.len() >= 2u64 {
+            uv.scale[0u64] = sc[0u64]
+            uv.scale[1u64] = sc[1u64]
+        }
+        if tt.rotation is .Some(rot) { uv.rotation = rot }
+    }
+    (src.to_i32(), uv)
+}
+
+@inline(never)
+fn vec3_or(bs: Option<Vec<f32>>, fallback: [f32; 3]) -> [f32; 3] {
+    let out = fallback
+    if bs is .Some(v) && v.len() >= 3u64 {
+        out[0u64] = v[0u64]; out[1u64] = v[1u64]; out[2u64] = v[2u64]
+    }
+    out
+}
+
+/// Decodes all materials of `raw` into `out`, including the six PBR map slots
+/// and the `KHR_materials_*` extension factors.
+@inline(never)
+pub fn decode_materials(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
+    if raw.materials is .Some(ms) {
+        for m in ms {
+            let rgb = [1.0f32, 1.0f32, 1.0f32]
+            let alpha = 1.0f32
+            let metal = 0.0f32
+            let rough = 1.0f32
+            let transforms: [UvTransform; 6] = [UV_TRANSFORM_IDENTITY, UV_TRANSFORM_IDENTITY,
+                UV_TRANSFORM_IDENTITY, UV_TRANSFORM_IDENTITY, UV_TRANSFORM_IDENTITY, UV_TRANSFORM_IDENTITY]
+            let tex = -1i32
+            let normal_tex = -1i32
+            let mr_tex = -1i32
+            let em_tex = -1i32
+            let occ_tex = -1i32
+            let alpha_tex = -1i32
+            let normal_scale = 1.0f32
+            let occ_strength = 1.0f32
+            if m.pbrMetallicRoughness is .Some(p) {
+                if p.baseColorFactor is .Some(bs) {
+                    if bs.len() >= 3u64 {
+                        rgb[0u64] = bs[0u64]; rgb[1u64] = bs[1u64]; rgb[2u64] = bs[2u64]
+                    }
+                    if bs.len() >= 4u64 { alpha = bs[3u64] }
+                }
+                if p.metallicFactor is .Some(v) { metal = v }
+                if p.roughnessFactor is .Some(v) { rough = v }
+                if p.baseColorTexture is .Some(tr) {
+                    let (src, uv) = resolve_tex_ref(raw, tr)?
+                    tex = src
+                    transforms[0u64] = uv
+                }
+                if p.metallicRoughnessTexture is .Some(tr) {
+                    let (src, uv) = resolve_tex_ref(raw, tr)?
+                    mr_tex = src
+                    transforms[2u64] = uv
+                }
+            }
+            if m.normalTexture is .Some(tr) {
+                let (src, uv) = resolve_tex_ref(raw, tr)?
+                normal_tex = src
+                transforms[1u64] = uv
+                normal_scale = tr.scale ?? 1.0f32
+            }
+            if m.emissiveTexture is .Some(tr) {
+                let (src, uv) = resolve_tex_ref(raw, tr)?
+                em_tex = src
+                transforms[3u64] = uv
+            }
+            if m.occlusionTexture is .Some(tr) {
+                let (src, uv) = resolve_tex_ref(raw, tr)?
+                occ_tex = src
+                transforms[4u64] = uv
+                occ_strength = tr.strength ?? 1.0f32
+            }
+            let unlit = false
+            let em_strength = 1.0f32
+            let clearcoat = 0.0f32
+            let clearcoat_rough = 0.0f32
+            let sheen = 0.0f32
+            let sheen_rough = 0.0f32
+            let sheen_color = [0.0f32, 0.0f32, 0.0f32]
+            let transmission = 0.0f32
+            let ior = 1.5f32
+            let anisotropy = 0.0f32
+            let anisotropy_rot = 0.0f32
+            let attenuation_color = [1.0f32, 1.0f32, 1.0f32]
+            let attenuation_distance = 0.0f32
+            let iridescence = 0.0f32
+            let specular_factor = 1.0f32
+            if m.extensions is .Some(e) {
+                unlit = e.KHR_materials_unlit is .Some(_)
+                if e.KHR_materials_emissive_strength is .Some(es) {
+                    em_strength = es.emissiveStrength ?? 1.0f32
+                }
+                if e.KHR_materials_clearcoat is .Some(cc) {
+                    clearcoat = cc.clearcoatFactor ?? 0.0f32
+                    clearcoat_rough = cc.clearcoatRoughnessFactor ?? 0.0f32
+                }
+                if e.KHR_materials_sheen is .Some(sh) {
+                    sheen = sh.sheenStrengthFactor ?? 1.0f32
+                    sheen_rough = sh.sheenRoughnessFactor ?? 0.5f32
+                    sheen_color = vec3_or(sh.sheenColorFactor, sheen_color)
+                }
+                if e.KHR_materials_transmission is .Some(tr) {
+                    transmission = tr.transmissionFactor ?? 0.0f32
+                }
+                if e.KHR_materials_ior is .Some(i) { ior = i.ior ?? 1.5f32 }
+                if e.KHR_materials_anisotropy is .Some(an) {
+                    anisotropy = an.anisotropyStrength ?? 0.0f32
+                    anisotropy_rot = an.anisotropyRotation ?? 0.0f32
+                }
+                if e.KHR_materials_volume is .Some(vol) {
+                    attenuation_color = vec3_or(vol.attenuationColor, attenuation_color)
+                    attenuation_distance = vol.attenuationDistance ?? 0.0f32
+                }
+                if e.KHR_materials_iridescence is .Some(ir) {
+                    iridescence = ir.iridescenceFactor ?? 0.0f32
+                }
+                if e.KHR_materials_specular is .Some(sp) {
+                    specular_factor = sp.specularFactor ?? 1.0f32
+                }
+                if e.KHR_materials_alpha is .Some(at) {
+                    let (src, uv) = resolve_tex_ref(raw, at)?
+                    alpha_tex = src
+                    transforms[5u64] = uv
+                }
+            }
+            let emissive = vec3_or(m.emissiveFactor, [0.0f32, 0.0f32, 0.0f32])
+            let alpha_mode = match m.alphaMode ?? "OPAQUE" {
+                "BLEND" => xerry3d.material.AlphaMode.Blend
+                "MASK" => xerry3d.material.AlphaMode.Mask
+                _ => xerry3d.material.AlphaMode.Opaque
+            }
+            out.materials.push(Material {
+                base_color: rgb, metallic: metal, roughness: rough, unlit,
+                emissive_light: -1i32, base_texture: tex,
+                normal_texture: normal_tex, metallic_roughness_texture: mr_tex,
+                emissive_texture: em_tex, occlusion_texture: occ_tex, alpha_texture: alpha_tex,
+                uv_transforms: transforms, normal_scale, occlusion_strength: occ_strength,
+                clearcoat, clearcoat_roughness: clearcoat_rough,
+                sheen, sheen_roughness: sheen_rough, sheen_color,
+                transmission, ior, anisotropy, anisotropy_rotation: anisotropy_rot,
+                attenuation_color, attenuation_distance, iridescence, specular_factor,
+                emissive_strength: em_strength,
+                uv_offset: transforms[0u64].offset, uv_scale: transforms[0u64].scale,
+                alpha, alpha_mode,
+                alpha_cutoff: m.alphaCutoff ?? 0.5f32,
+                double_sided: m.doubleSided ?? false,
+                emissive_factor: emissive,
+            })
+        }
+    }
+}
+
+/// Decodes `KHR_lights_punctual` lights of `raw` into `out`.
+@inline(never)
+pub fn decode_lights(raw: RawDoc, mut out: Gltf) -> () {
+    if raw.extensions is .Some(ext) {
+        if ext.KHR_lights_punctual is .Some(lp) {
+            for l in lp.lights {
+                let kind = match l.r#type ?? "" {
+                    "point" => LightKind.Point
+                    "spot" => LightKind.Spot
+                    _ => LightKind.Directional
+                }
+                let c = [1.0f32, 1.0f32, 1.0f32]
+                if l.color is .Some(cs) && cs.len() >= 3u64 {
+                    c[0u64] = cs[0u64]
+                    c[1u64] = cs[1u64]
+                    c[2u64] = cs[2u64]
+                }
+                out.lights.push(Light { kind, color: c, intensity: l.intensity ?? 1.0f32 })
+            }
+        }
+    }
+}
+
+/// Decodes embedded images of `raw` into `out`.
+@inline(never)
+fn decode_images(raw: RawDoc, bin: [u8], mut out: Gltf) -> () fails { GltfError } {
+    if raw.images is .Some(imgs) {
+        for img in imgs {
+            out.images.push(read_image(raw, img, bin)?)
+        }
+    }
+}
+
+/// Decodes all primitives of every mesh, plus default morph weights.
+@inline(never)
+fn decode_primitives(raw: RawDoc, bin: [u8], mut out: Gltf) -> () fails { GltfError } {
+    let mi = 0u64
+    while mi < raw.meshes.len() {
+        let mesh = raw.meshes[mi]
+        if mesh.primitives.len() == 0u64 {
+            fail GltfError.NoPosition { mesh: mi.to_u32() }
+        }
+        let first_prim = out.primitives.len().to_u32()
+        let pi = 0u64
+        while pi < mesh.primitives.len() {
+            out.primitives.push(read_primitive_at(raw, mi, pi, bin)?)
+            pi += 1u64
+        }
+        out.mesh_primitives.push((first_prim, mesh.primitives.len().to_u32()))
+        let mw: Vec<f32> = Vec.new()
+        if mesh.weights is .Some(ws) {
+            let wi = 0u64
+            while wi < ws.len() {
+                mw.push(ws[wi])
+                wi += 1u64
+            }
+        }
+        out.mesh_weights.push(move mw)
+        mi += 1u64
+    }
+}
+
+/// Decodes skins of `raw` into `out`.
+@inline(never)
+fn decode_skins(raw: RawDoc, bin: [u8], mut out: Gltf) -> () fails { GltfError } {
+    if raw.skins is .Some(skins) {
+        let si = 0u64
+        while si < skins.len() {
+            out.skins.push(read_skin(raw, skins[si], bin)?)
+            si += 1u64
+        }
+    }
+}
+
+/// Decodes animations of `raw` into `out`.
+@inline(never)
+fn decode_animations(raw: RawDoc, bin: [u8], mut out: Gltf) -> () fails { GltfError } {
+    if raw.animations is .Some(anims) {
+        let ai = 0u64
+        while ai < anims.len() {
+            out.animations.push(read_animation(raw, anims[ai], bin)?)
+            ai += 1u64
+        }
+    }
+}
+
+/// Flattens `raw`'s node hierarchy into world-space draws in `out`.
+@inline(never)
+pub fn decode_nodes(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
+    // Parents, so a child's world can be composed from its ancestors.
+    let parents = Vec.filled(raw.nodes.len(), -1i32)
+    let pi = 0u64
+    while pi < raw.nodes.len() {
+        if raw.nodes[pi].children is .Some(kids) {
+            for k in kids {
+                if k.to_u64() >= parents.len() {
+                    fail GltfError.NotGltf { offset: k.to_u64() }
+                }
+                if parents[k] >= 0i32 {
+                    fail GltfError.NotGltf { offset: k.to_u64() }
+                }
+                parents[k] = pi.to_i32()
+            }
+        }
+        pi += 1u64
+    }
+    // World matrices in pre-order: every node has at most one parent, so an
+    // iterative DFS from each root resolves the forest in O(N) regardless of
+    // the order in the file (a child's world composes its already-resolved
+    // parent). Any node not reached belongs to (or descends from) a cycle; the
+    // first unresolved index reproduces the exact `NotGltf` offset.
+    let worlds = Vec.filled(raw.nodes.len(), math.Mat4.IDENTITY)
+    let done = Vec.filled(raw.nodes.len(), false)
+    let stack: Vec<u64> = Vec.with_capacity(raw.nodes.len())
+    let ri = 0u64
+    while ri < raw.nodes.len() {
+        if parents[ri] < 0i32 && !done[ri] {
+            let sp = 0u64
+            stack.push(ri)
+            sp += 1u64
+            while sp > 0u64 {
+                sp -= 1u64
+                let ni = stack[sp]
+                stack.truncate(sp)
+                let parent = parents[ni]
+                worlds[ni] = if parent < 0i32 {
+                    node_world(raw.nodes[ni])
+                } else {
+                    math.Mat4.mul(worlds[parent.to_u64()], node_world(raw.nodes[ni]))
+                }
+                done[ni] = true
+                if raw.nodes[ni].children is .Some(kids) {
+                    let k = kids.len()
+                    while k > 0u64 {
+                        k -= 1u64
+                        stack.push(kids[k].to_u64())
+                        sp += 1u64
+                    }
+                }
+            }
+        }
+        ri += 1u64
+    }
+    let ni = 0u64
+    while ni < raw.nodes.len() {
+        if !done[ni] { fail GltfError.NotGltf { offset: ni } }
+        ni += 1u64
+    }
+    // Draws: every primitive of every node that names a mesh.
+    let di = 0u64
+    while di < raw.nodes.len() {
+        let n = raw.nodes[di]
+        let sk = if n.skin is .Some(sidx) {
+            if sidx.to_u64() >= out.skins.len() {
+                fail GltfError.AccessorOutOfRange {
+                    accessor: sidx, wanted: saturating_add(sidx.to_u64(), 1u64),
+                    available: out.skins.len(),
+                }
+            }
+            sidx.to_i32()
+        } else { -1i32 }
+        if n.mesh is .Some(m) {
+            if m.to_u64() >= out.mesh_primitives.len() {
+                fail GltfError.AccessorOutOfRange {
+                    accessor: m, wanted: saturating_add(m.to_u64(), 1u64),
+                    available: out.mesh_primitives.len(),
+                }
+            }
+            let range = out.mesh_primitives[m.to_u64()]
+            let k = 0u32
+            while k < range.1 {
+                out.draws.push(NodeDraw {
+                    mesh: (range.0 + k).to_i32(),
+                    skin: sk,
+                    world: worlds[di],
+                })
+                k += 1u32
+            }
+        }
+        di += 1u64
+    }
+}
+

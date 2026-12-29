@@ -10,7 +10,7 @@
 | Target | nativo |
 | Runtime | core |
 | Entry | — |
-| Deps | blood3d.loaders.gltf |
+| Deps | xerry3d.loaders.gltf |
 | Test deps | — |
 
 Contexto local: [pkg/bindings.draco/AGENTS.md](../../pkg/bindings.draco/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
@@ -32,25 +32,25 @@ Failure of the external Draco codec.
 
 Path of the configured `draco_decoder` executable, or `.None` when absent.
 
-`BLOOD3D_DRACO_CODEC` overrides the path; otherwise the executable is
-looked up in `BLOOD3D_CODEC_DIR` (default `/tmp/opencode/codecs`).
+`XERRY3D_DRACO_CODEC` overrides the path; otherwise the executable is
+looked up in `XERRY3D_CODEC_DIR` (default `/tmp/opencode/codecs`).
 
-### `pub fn decode_buffer(bytes: [u8]) -> blood3d.loaders.gltf.DracoDecoded needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { DracoCodecError }`
+### `pub fn decode_buffer(bytes: [u8]) -> xerry3d.loaders.gltf.DracoDecoded needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { DracoCodecError }`
 
 Decodes one real Google Draco bitstream with the official `draco_decoder`
-CLI into plain vertex attributes (`blood3d.loaders.gltf.DracoDecoded`).
+CLI into plain vertex attributes (`xerry3d.loaders.gltf.DracoDecoded`).
 
 The bitstream is written to a deterministic temporary file named after the
 BLAKE3 digest of `bytes` (no real clock or RNG), decoded to OBJ by the
 official decoder, parsed into typed attributes and cleaned up.
 
-### `pub fn decode_glb(bytes: [u8]) -> Vec<Option<blood3d.loaders.gltf.DracoDecoded>> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { DracoCodecError }`
+### `pub fn decode_glb(bytes: [u8]) -> Vec<Option<xerry3d.loaders.gltf.DracoDecoded>> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { DracoCodecError }`
 
 Decodes every `KHR_draco_mesh_compression` primitive of GLB `bytes` into
 plain `DracoDecoded` data, in `Gltf.primitives` order.
 
-Feed the result to `blood3d.loaders.gltf.expand_draco_glb` and then
-`blood3d.loaders.gltf.import_gltf` to build a real `ImportedScene`.
+Feed the result to `xerry3d.loaders.gltf.expand_draco_glb` and then
+`xerry3d.loaders.gltf.import_gltf` to build a real `ImportedScene`.
 
 ### `pub fn is_available() -> bool needs { std.sys.Env, std.sys.Fs }`
 

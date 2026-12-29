@@ -1,6 +1,6 @@
 # AGENTS · native-cli
 
-CLI nativa de blood.3d: despacha `help`, `info`, `catalog`, `params`, `verify`,
+CLI nativa de xerry.3d: despacha `help`, `info`, `catalog`, `params`, `verify`,
 `pick`, `measure` y los demás subcomandos de agente, además de `render`/`bench`
 sobre el renderer software canónico.
 
@@ -8,23 +8,23 @@ sobre el renderer software canónico.
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-tools/blood3d help
-tools/blood3d info --json
-tools/blood3d catalog "shadow" --json --limit 3
-tools/blood3d params films/showcase --json --set ssaa=1 --set samples_spp=4
-tools/blood3d verify films/showcase --json
-tools/blood3d pick examples/native-cli/fixtures/pick_2x2.png 0,0 --json
-tools/blood3d measure examples/native-cli/fixtures/pick_2x2.png examples/native-cli/fixtures/pick_2x2.png --json
-tools/blood3d stills tools/mcp/sample-film --at f0,f1 --dry-run --json
-tools/blood3d proof /tmp/opencode/sample.mp4 --json
-tools/blood3d render --out /tmp/opencode/frame.png
+tools/xerry3d help
+tools/xerry3d info --json
+tools/xerry3d catalog "shadow" --json --limit 3
+tools/xerry3d params films/showcase --json --set ssaa=1 --set samples_spp=4
+tools/xerry3d verify films/showcase --json
+tools/xerry3d pick examples/native-cli/fixtures/pick_2x2.png 0,0 --json
+tools/xerry3d measure examples/native-cli/fixtures/pick_2x2.png examples/native-cli/fixtures/pick_2x2.png --json
+tools/xerry3d stills tools/mcp/sample-film --at f0,f1 --dry-run --json
+tools/xerry3d proof /tmp/opencode/sample.mp4 --json
+tools/xerry3d render --out /tmp/opencode/frame.png
 blood build examples/native-cli --release -o /tmp/native-cli
 blood run native_cli.main -- info
 ```
 
-`tools/blood3d` resuelve la raíz del workspace desde el cwd, exporta
+`tools/xerry3d` resuelve la raíz del workspace desde el cwd, exporta
 `$HOME/.blood/bin` y delega en `blood run --release native_cli.main -- "$@"`
-(o en `BLOOD3D_BIN` si está definido). Los subcomandos puros no renderizan
+(o en `XERRY3D_BIN` si está definido). Los subcomandos puros no renderizan
 ni escriben en `film.json`; las órdenes aún pendientes devuelven exit 3 con
 un diagnóstico en stderr.
 
@@ -68,7 +68,7 @@ si el TSV está desactualizado. El test de fixture autónomo es
 
 ## Inspección de PNG (`image_cli.blood`)
 
-Los PNG se validan con `blood3d.loaders.textures.detect_format`/`load_data` y se
+Los PNG se validan con `xerry3d.loaders.textures.detect_format`/`load_data` y se
 decodifican a RGBA8 con `image.decode_into`; cada plano se libera explícitamente
 con `defer release_image`. `/dev/stdout` solo recibe JSON o la línea compacta;
 los diagnósticos van a stderr y los errores de uso o imagen devuelven exit 2.
@@ -98,7 +98,7 @@ renderizan, lanzan Chrome ni escriben en `film.json`.
   effective, recipe_inputs}` o una línea compacta `params: project=… width=…`.
   Las claves de `--set` (`quality`, `backend`, `post`, `samples_spp`/`spp`,
   `ssaa`, `width`, `height`, `seed`) se validan con la misma tabla de nombres y
-  rangos que `blood3d.video.resolve_plan_v2` vía `apply_override_v2` y
+  rangos que `xerry3d.video.resolve_plan_v2` vía `apply_override_v2` y
   `resolve_plan_v2_with_overrides`; `effective` y `recipe_inputs` reflejan los
   overrides sin mutar el proyecto. `recipe_inputs` incluye `film_sha256` y no
   contiene marcas de tiempo ni rutas absolutas. Clave desconocida, tipo
@@ -117,9 +117,9 @@ Fixtures: `fixtures/bad_film.json` (dimensión negativa y `fps=0`),
 
 ## Stills y prueba de vídeo decodificado
 
-- `stills` se despacha en `tools/blood3d` antes del binario Blood y delega en
-  `python3 tools/mcp/blood3d_stills.py`, que invoca
-  `python3 tools/mcp/blood3d_mcp.py --call preview_frame` por cada frame. Con
+- `stills` se despacha en `tools/xerry3d` antes del binario Blood y delega en
+  `python3 tools/mcp/xerry3d_stills.py`, que invoca
+  `python3 tools/mcp/xerry3d_mcp.py --call preview_frame` por cada frame. Con
   `--at f0,f180` (o tiempos en segundos), `--out DIR`, `--set k=v`,
   `--width`/`--height` y `--json` guarda `<out>/f<N>.png` y devuelve
   `{frames:[{frame,time_s,path,pixel_blake3,raw_sha256}], recipe_hash}`.
@@ -128,7 +128,7 @@ Fixtures: `fixtures/bad_film.json` (dimensión negativa y `fps=0`),
 - `proof <video> [--out slice.jpg] [--frames N] [--json]` (`proof_cli.blood`)
   consulta dimensiones y fps con `ffprobe` y decodifica el vídeo completo con
   `ffmpeg` a `rgb24` por Streaming (`std.sys.spawn_io` + `read_stdout_some`),
-  alimentando el hasher incremental `blood3d.video.sha256_new`/
+  alimentando el hasher incremental `xerry3d.video.sha256_new`/
   `sha256_update`/`sha256_finish` en memoria constante. Devuelve
   `{ok,video,frames,width,height,fps,decoded_rgb_sha256}` o una línea compacta;
   con `--out` extrae el primer frame y con `--frames N` acota la decodificación.
@@ -159,7 +159,7 @@ siempre en stderr. Los tests generan fixtures MKV gray sin pérdida con `ffmpeg`
 en `/tmp/opencode/b3d-cli-qa-tests` (sin Chrome ni GPU).
 
 ```sh
-tools/blood3d qa /tmp/opencode/b3d-cli-qa-tests/loop3.mkv --json
+tools/xerry3d qa /tmp/opencode/b3d-cli-qa-tests/loop3.mkv --json
 tools/check-perf-log.sh
 sh tools/tests/check_perf_log_test.sh
 ```

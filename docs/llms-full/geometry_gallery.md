@@ -8,9 +8,9 @@
 | Ruta | `examples/geometry-gallery` |
 | Capa | app |
 | Target | nativo |
-| Runtime | blood3d.core, geometry |
+| Runtime | xerry3d.core, geometry |
 | Entry | `geometry_gallery.main` |
-| Deps | blood3d.core, blood3d.geometry, math |
+| Deps | xerry3d.core, xerry3d.geometry, math |
 | Test deps | — |
 
 Contexto local: [examples/geometry-gallery/AGENTS.md](../../examples/geometry-gallery/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
@@ -21,7 +21,7 @@ API pública documentada: 1 items en 1 ficheros. Cada firma y su doc comment vie
 
 ### `pub fn main() -> u8`
 
-Walks every builder of `blood3d.geometry` without rendering: it checks the
+Walks every builder of `xerry3d.geometry` without rendering: it checks the
 counts, that every index is in range, that nothing grew, that bounds are
 finite, that normals are unit and UVs finite, and that the builders are
 deterministic byte for byte. It also exercises the curve and shape helpers.

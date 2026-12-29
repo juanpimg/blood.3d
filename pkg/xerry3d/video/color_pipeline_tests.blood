@@ -1,0 +1,92 @@
+namespace xerry3d.video
+
+// ---------------------------------------------------------------------------
+// L12 · Color management of the v2 harness: sRGB is encoded exactly once.
+// `apply_color_pipeline` / `execute_post_stack` produce display-ready values
+// (sRGB-encoded when `ColorPipeline.srgb_output` is true); `rgba8_from_hdr`
+// only quantizes that plane to RGBA8 and never applies a second sRGB OETF.
+// ---------------------------------------------------------------------------
+
+test "video color: neutral pipeline encodes linear HDR to sRGB once" {
+    let src = xerry3d.render.post.HdrBuffer.new(1u32, 1u32)
+    xerry3d.render.post.HdrBuffer.set(mut src, 0u32, 0u32, [0.5f32, 0.18f32, 0.25f32, 0.75f32])
+    let out = xerry3d.render.post.HdrBuffer.new(1u32, 1u32)
+    xerry3d.render.post.apply_color_pipeline(src, mut out, xerry3d.render.ColorPipeline.neutral())
+    let px = rgba8_from_hdr(out)
+    // 50% linear grey is 188 in sRGB, never 225 (double encode), 128 (linear).
+    assert px[0u64] == 188u8
+    assert px[1u64] == 118u8
+    assert px[2u64] == 137u8
+    // Alpha stays linear: 0.75 -> 191, never sRGB-encoded.
+    assert px[3u64] == 191u8
+}
+
+test "video color: display RGBA8 round trip through the harness is bit-exact" {
+    let i = 0u64
+    while i <= 255u64 {
+        let b = i.to_u8()
+        let src = hdr_from_rgba8([b, b, b, 200u8], 1u32, 1u32)
+        let out = xerry3d.render.post.HdrBuffer.new(1u32, 1u32)
+        xerry3d.render.post.apply_color_pipeline(src, mut out, xerry3d.render.ColorPipeline.neutral())
+        let px = rgba8_from_hdr(out)
+        assert px[0u64] == b
+        assert px[1u64] == b
+        assert px[2u64] == b
+        assert px[3u64] == 200u8
+        i += 1u64
+    }
+}
+
+test "video color: tonemapped presets apply one sRGB OETF after tonemap" {
+    let x = 0.5f32
+    let c = color_pipeline_for_post(.Cinematic)
+    assert c.tonemap == .Aces && c.srgb_output
+    let src = xerry3d.render.post.HdrBuffer.new(1u32, 1u32)
+    xerry3d.render.post.HdrBuffer.set(mut src, 0u32, 0u32, [x, x, x, 1.0f32])
+    let out = xerry3d.render.post.HdrBuffer.new(1u32, 1u32)
+    xerry3d.render.post.apply_color_pipeline(src, mut out, c)
+    let px = rgba8_from_hdr(out)
+    let expected = xerry3d.render.cpu.srgb_encode_u8(
+        xerry3d.render.post.tonemap_scalar(x, .Aces))
+    assert px[0u64] == expected
+    assert px[1u64] == expected
+    assert px[2u64] == expected
+    assert px[3u64] == 255u8
+    // AgX (`night`) also encodes once after tonemapping.
+    let n = color_pipeline_for_post(.Night)
+    assert n.tonemap == .Agx && n.srgb_output
+    let out_night = xerry3d.render.post.HdrBuffer.new(1u32, 1u32)
+    xerry3d.render.post.apply_color_pipeline(src, mut out_night, n)
+    let px_night = rgba8_from_hdr(out_night)
+    let expected_night = xerry3d.render.cpu.srgb_encode_u8(
+        xerry3d.render.post.tonemap_scalar(x * n.exposure, .Agx))
+    assert px_night[0u64] == expected_night
+}
+
+test "video color: cpu_pt backend encodes sRGB once through render_frame_cpu_pt" {
+    let scene = xerry3d.render.pt.PtScene.new()
+    let cam0 = xerry3d.render.pt.PtCamera.look_at(
+        [0.0f32, 0.0f32, 0.0f32], [0.0f32, 0.0f32, -1.0f32],
+        [0.0f32, 1.0f32, 0.0f32], 0.88f32, 1.0f32, 0.0f32, 1.0f32, 0.0f32)
+    let cam = xerry3d.render.pt.PtCamera.with_dimensions(cam0, 2u32, 2u32)
+    let lights = xerry3d.render.LightingV2.new()
+    let env = xerry3d.render.pt.PtEnv.none()
+    env.ambient = [0.5f32, 0.25f32, 0.0f32]
+    let params = xerry3d.render.pt.PtFrameParams {
+        spp: 2u32, workers: 1u32, denoise: false, max_bounces: 1u32, seed: 1u64
+    }
+    let frame = render_frame_cpu_pt(scene, cam, lights, env, params,
+        xerry3d.render.ColorPipeline.neutral())
+    assert frame.rgba8.len() == 16u64
+    let i = 0u64
+    while i < 4u64 {
+        let at = i * 4u64
+        assert frame.rgba8[at] == 188u8
+        assert frame.rgba8[at + 1u64] == 137u8
+        assert frame.rgba8[at + 2u64] == 0u8
+        assert frame.rgba8[at + 3u64] == 255u8
+        i += 1u64
+    }
+    // EXR keeps the scene-linear radiance untouched.
+    assert frame.exr.len() > 0u64
+}

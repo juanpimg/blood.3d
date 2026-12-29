@@ -1,0 +1,463 @@
+namespace xerry3d.render.cpu
+
+/// How a sampler...
+@derive(Copy, Eq, Show)
+pub enum WrapMode {
+    /// Tile: `u - floor(u)`.
+    Repeat
+/// Clamp to the edge...
+    ClampToEdge
+/// Tile with the odd...
+    MirroredRepeat
+}
+
+/// How a sampler reads...
+@derive(Copy, Eq, Show)
+pub enum FilterMode {
+/// The texel under the...
+    Nearest
+/// The bilinear blend...
+    Linear
+}
+
+/// The full sampler...
+@derive(Copy, Eq, Show)
+pub struct SamplerState {
+    /// Horizontal wrap.
+    pub wrap_u: WrapMode = WrapMode.Repeat
+    /// Vertical wrap.
+    pub wrap_v: WrapMode = WrapMode.Repeat
+/// Filter used when...
+    pub mag_filter: FilterMode = FilterMode.Linear
+/// Filter used inside...
+    pub min_filter: FilterMode = FilterMode.Linear
+/// Level selection:...
+    pub mip_filter: bool = false
+/// The level...
+    pub lod: f32 = 0.0
+/// Cap on anisotropic filter taps, in `1..=MAX_ANISO_TAPS`; `1` is bilinear.
+    pub max_aniso: u32 = 1u32
+}
+
+/// The default...
+pub fn SamplerState.linear() -> SamplerState { SamplerState {} }
+
+/// Linear sampler with an anisotropic tap cap clamped to `1..=MAX_ANISO_TAPS`.
+pub fn SamplerState.aniso(cap: u32) -> SamplerState {
+    let n = if cap < 1u32 { 1u32 } else if cap > MAX_ANISO_TAPS { MAX_ANISO_TAPS } else { cap }
+    SamplerState { max_aniso: n, ..SamplerState.linear() }
+}
+
+/// Nearest sampling...
+pub fn SamplerState.nearest() -> SamplerState {
+    SamplerState {
+        wrap_u: WrapMode.Repeat
+        wrap_v: WrapMode.Repeat
+        mag_filter: FilterMode.Nearest
+        min_filter: FilterMode.Nearest
+        mip_filter: false
+        lod: 0.0f32
+        max_aniso: 1u32
+    }
+}
+
+/// Byte offset of mip...
+pub fn level_offset(desc: xerry3d.resource.TextureDesc, level: u32) -> u64 {
+    let bpp = desc.format.bytes_per_pixel().to_u64()
+    let at = 0u64
+    let i = 0u32
+    while i < level && i < desc.mip_levels {
+        let w = level_size(desc.width, i)
+        let h = level_size(desc.height, i)
+        at += w.to_u64() * h.to_u64() * bpp * desc.samples.to_u64()
+        i += 1u32
+    }
+    at
+}
+
+/// Width of mip `level`,
+pub fn level_width(desc: xerry3d.resource.TextureDesc, level: u32) -> u32 {
+    level_size(desc.width, level)
+}
+
+/// Height of mip `level`,
+pub fn level_height(desc: xerry3d.resource.TextureDesc, level: u32) -> u32 {
+    level_size(desc.height, level)
+}
+
+/// One axis of `base`...
+priv fn level_size(base: u32, level: u32) -> u32 {
+    let size = base
+    let i = 0u32
+    while i < level {
+        size = size / 2u32
+        if size == 0u32 { return 1u32 }
+        i += 1u32
+    }
+    if size == 0u32 { 1u32 } else { size }
+}
+
+/// Wraps one...
+pub fn wrap_coord(u: f32, mode: WrapMode) -> f32 {
+    if !std.f32.is_finite(u) { return 0.0f32 }
+    match mode {
+        .Repeat => {
+            let f = u - std.f32.floor(u)
+            if f < 0.0f32 { 0.0f32 } else if f >= 1.0f32 { 0.0f32 } else { f }
+        }
+        .ClampToEdge => if u < 0.0f32 { 0.0f32 } else if u > 1.0f32 { 1.0f32 } else { u }
+        .MirroredRepeat => {
+            let f = u - std.f32.floor(u)
+            let period = std.f32.floor(u)
+            let odd = (period * 0.5f32) != std.f32.floor(period * 0.5f32)
+            if odd { 1.0f32 - f } else { f }
+        }
+    }
+}
+
+/// Decodes texel `at` of
+pub fn decode_texel(bytes: [u8], at: u64, format: xerry3d.resource.TextureFormat) -> [f32; 4] {
+    decode_texel_ex(bytes, at, format, format.is_srgb())
+}
+
+/// Decodes texel `at`...
+/// `texture_srgb` for...
+/// `TextureDesc` layouts
+pub fn decode_texel_ex(bytes: [u8], at: u64, format: xerry3d.resource.TextureFormat, texture_srgb: bool) -> [f32; 4] {
+    match format {
+        .Rgba8Unorm => [
+            if texture_srgb { srgb_decode_u8(bytes[at]) } else { bytes[at].to_f32() / 255.0f32 }
+            if texture_srgb { srgb_decode_u8(bytes[at + 1u64]) } else { bytes[at + 1u64].to_f32() / 255.0f32 }
+            if texture_srgb { srgb_decode_u8(bytes[at + 2u64]) } else { bytes[at + 2u64].to_f32() / 255.0f32 }
+            bytes[at + 3u64].to_f32() / 255.0f32,
+        ]
+        .Rgba8UnormSrgb => [
+            srgb_decode_u8(bytes[at])
+            srgb_decode_u8(bytes[at + 1u64])
+            srgb_decode_u8(bytes[at + 2u64])
+            bytes[at + 3u64].to_f32() / 255.0f32,
+        ]
+        .R8Unorm => {
+            let v = bytes[at]
+            let r = if texture_srgb { srgb_decode_u8(v) } else { v.to_f32() / 255.0f32 }
+            [r, r, r, 1.0f32]
+        }
+        .Rg8Unorm => [
+            if texture_srgb { srgb_decode_u8(bytes[at]) } else { bytes[at].to_f32() / 255.0f32 }
+            if texture_srgb { srgb_decode_u8(bytes[at + 1u64]) } else { bytes[at + 1u64].to_f32() / 255.0f32 }
+            0.0f32
+            1.0f32,
+        ]
+        .Rgba16Float => [
+            decode_f16(le16(bytes, at))
+            decode_f16(le16(bytes, at + 2u64))
+            decode_f16(le16(bytes, at + 4u64))
+            decode_f16(le16(bytes, at + 6u64))
+        ]
+        .Rgba32Float => [
+            std.f32.from_bits(le32(bytes, at))
+            std.f32.from_bits(le32(bytes, at + 4u64))
+            std.f32.from_bits(le32(bytes, at + 8u64))
+            std.f32.from_bits(le32(bytes, at + 12u64))
+        ]
+        _ => [0.0f32, 0.0f32, 0.0f32, 0.0f32],
+    }
+}
+
+/// Texel column of the...
+pub fn texel_coord(s: f32, size: u32) -> u32 {
+    if size == 0u32 { return 0u32 }
+    let f = std.f32.floor(s * size.to_f32())
+    if f < 0.0f32 { return 0u32 }
+    if f >= size.to_f32() { return size - 1u32 }
+    f.to_u32()
+}
+
+/// Samples `tex` at...
+pub fn sample(tex: view xerry3d.resource.Texture, state: SamplerState, u: f32, v: f32) -> [f32; 4] {
+    let desc = tex.desc()
+    let bytes = tex.bytes()
+    return sample_bytes(bytes, desc, state, u, v)
+}
+
+/// Samples a...
+pub fn sample_bytes(bytes: [u8], desc: xerry3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32) -> [f32; 4] {
+    sample_bytes_ex(bytes, desc, state, u, v, desc.format.is_srgb())
+}
+
+/// Samples a
+pub fn sample_bytes_ex(bytes: [u8], desc: xerry3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, texture_srgb: bool) -> [f32; 4] {
+    sample_bytes_at(bytes, 0u64, desc, state, u, v, texture_srgb)
+}
+
+/// Samples a
+priv fn sample_bytes_at(bytes: [u8], origin: u64, desc: xerry3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, texture_srgb: bool) -> [f32; 4] {
+    let level = if state.mip_filter { select_level(desc, state.lod) } else { 0u32 }
+    let filter = if state.mip_filter { state.min_filter } else { state.mag_filter }
+    // Resolve the mip offset, dimensions and bytes per pixel once per sample:
+    // the four bilinear reads then share the same base instead of each walking
+    // the level-offset loop again.
+    let base = origin + level_offset(desc, level)
+    let w = level_width(desc, level)
+    let h = level_height(desc, level)
+    let bpp = desc.format.bytes_per_pixel().to_u64()
+    match filter {
+        .Nearest => {
+            let su = wrap_coord(u, state.wrap_u)
+            let sv = wrap_coord(v, state.wrap_v)
+            let x = texel_coord(su, w)
+            let y = texel_coord(sv, h)
+            decode_texel_ex(bytes, texel_at(base, w, bpp, x, y), desc.format, texture_srgb)
+        }
+        .Linear => sample_bilinear_ex(bytes, desc.format, base, w, h, bpp, state, u, v, texture_srgb)
+    }
+}
+
+/// The mip level `lod`...
+pub fn select_level(desc: xerry3d.resource.TextureDesc, lod: f32) -> u32 {
+    if !std.f32.is_finite(lod) { return 0u32 }
+    if lod <= 0.0f32 { return 0u32 }
+    let max_level = desc.mip_levels - 1u32
+    let rounded = std.f32.floor(lod + 0.5f32)
+    if rounded >= max_level.to_f32() { return max_level }
+    rounded.to_u32()
+}
+
+/// Byte offset of the...
+priv fn texel_at(base: u64, w: u32, bpp: u64, x: u32, y: u32) -> u64 {
+    base + (y.to_u64() * w.to_u64() + x.to_u64()) * bpp
+}
+
+/// Byte offset of the...
+priv fn level_texel(desc: xerry3d.resource.TextureDesc, level: u32, x: u32, y: u32) -> u64 {
+    texel_at(level_offset(desc, level), level_width(desc, level), desc.format.bytes_per_pixel().to_u64(), x, y)
+}
+
+/// Bilinear sample of...
+priv fn sample_bilinear(bytes: [u8], format: xerry3d.resource.TextureFormat, base: u64, w: u32, h: u32, bpp: u64, state: SamplerState, u: f32, v: f32) -> [f32; 4] {
+    sample_bilinear_ex(bytes, format, base, w, h, bpp, state, u, v, format.is_srgb())
+}
+
+/// Bilinear sample
+priv fn sample_bilinear_ex(bytes: [u8], format: xerry3d.resource.TextureFormat, base: u64, w: u32, h: u32, bpp: u64, state: SamplerState, u: f32, v: f32, texture_srgb: bool) -> [f32; 4] {
+    // Sample points sit at texel centers: subtract half a texel so `u = 0`
+    // lands on the center of the first texel.
+    let su = wrap_coord(u, state.wrap_u) * w.to_f32() - 0.5f32
+    let sv = wrap_coord(v, state.wrap_v) * h.to_f32() - 0.5f32
+    let x0f = std.f32.floor(su)
+    let y0f = std.f32.floor(sv)
+    let fx = su - x0f
+    let fy = sv - y0f
+    let x0 = wrap_texel(x0f, w, state.wrap_u)
+    let x1 = wrap_texel(x0f + 1.0f32, w, state.wrap_u)
+    let y0 = wrap_texel(y0f, h, state.wrap_v)
+    let y1 = wrap_texel(y0f + 1.0f32, h, state.wrap_v)
+    let row_w = w.to_u64()
+    let a = decode_texel_ex(bytes, base + (y0.to_u64() * row_w + x0.to_u64()) * bpp, format, texture_srgb)
+    let b = decode_texel_ex(bytes, base + (y0.to_u64() * row_w + x1.to_u64()) * bpp, format, texture_srgb)
+    let c = decode_texel_ex(bytes, base + (y1.to_u64() * row_w + x0.to_u64()) * bpp, format, texture_srgb)
+    let d = decode_texel_ex(bytes, base + (y1.to_u64() * row_w + x1.to_u64()) * bpp, format, texture_srgb)
+    let out = [0.0f32, 0.0f32, 0.0f32, 0.0f32]
+    let i = 0u64
+    while i < 4u64 {
+        let top = a[i] + (b[i] - a[i]) * fx
+        let bottom = c[i] + (d[i] - c[i]) * fx
+        out[i] = top + (bottom - top) * fy
+        i += 1u64
+    }
+    out
+}
+
+/// Wraps a texel index...
+priv fn wrap_texel(x: f32, size: u32, mode: WrapMode) -> u32 {
+    if size == 0u32 { return 0u32 }
+    let n = size.to_i64()
+    let v = x.to_i64()
+    match mode {
+        .ClampToEdge => {
+            if v < 0i64 { 0u32 } else if v >= n { size - 1u32 } else { v.to_u32() }
+        }
+        .Repeat => {
+            let r = v % n
+            (if r < 0i64 { r + n } else { r }).to_u32()
+        }
+        .MirroredRepeat => {
+            let period = 2i64 * n
+            let r = v % period
+            let m = if r < 0i64 { r + period } else { r }
+            if m < n { m.to_u32() } else { (period - 1i64 - m).to_u32() }
+        }
+    }
+}
+
+/// Generates the mip...
+/// for sRGB textures...
+pub fn generate_mips(mut bytes: [u8], desc: xerry3d.resource.TextureDesc) -> u32 {
+    generate_mips_ex(mut bytes, desc, desc.format.is_srgb())
+}
+
+/// Generates the mip
+/// so an sRGB view of an
+/// sRGB codes back and a
+pub fn generate_mips_ex(mut bytes: [u8], desc: xerry3d.resource.TextureDesc, texture_srgb: bool) -> u32 {
+    let bpp = desc.format.bytes_per_pixel()
+    if bpp != 4u32 && bpp != 1u32 && bpp != 2u32 && bpp != 8u32 && bpp != 16u32 { return 0u32 }
+    if desc.mip_levels <= 1u32 || !desc.validate() || bytes.len() < desc.byte_size() { return 0u32 }
+    let srgb = texture_srgb && bpp <= 4u32
+    let bpp64 = bpp.to_u64()
+    let filled = 0u32
+    let level = 1u32
+    while level < desc.mip_levels {
+        let src_w = level_width(desc, level - 1u32)
+        let src_h = level_height(desc, level - 1u32)
+        let dst_w = level_width(desc, level)
+        let dst_h = level_height(desc, level)
+        // Resolve the plane bases and row strides once per level.
+        let src_base = level_offset(desc, level - 1u32)
+        let src_stride = src_w.to_u64() * bpp64
+        let dst_base = level_offset(desc, level)
+        let dst_stride = dst_w.to_u64() * bpp64
+        let ty = 0u32
+        while ty < dst_h {
+            let tx = 0u32
+            while tx < dst_w {
+                let sx = tx * 2u32
+                let sy = ty * 2u32
+                let sx1 = if sx + 1u32 < src_w { sx + 1u32 } else { sx }
+                let sy1 = if sy + 1u32 < src_h { sy + 1u32 } else { sy }
+                let at0 = src_base + sy.to_u64() * src_stride + sx.to_u64() * bpp64
+                let at1 = src_base + sy.to_u64() * src_stride + sx1.to_u64() * bpp64
+                let at2 = src_base + sy1.to_u64() * src_stride + sx.to_u64() * bpp64
+                let at3 = src_base + sy1.to_u64() * src_stride + sx1.to_u64() * bpp64
+                let dst = dst_base + ty.to_u64() * dst_stride + tx.to_u64() * bpp64
+                if bpp == 16u32 {
+                    let c = 0u64
+                    while c < 16u64 {
+                        let sum = std.f32.from_bits(le32(bytes, at0 + c))
+                            + std.f32.from_bits(le32(bytes, at1 + c))
+                            + std.f32.from_bits(le32(bytes, at2 + c))
+                            + std.f32.from_bits(le32(bytes, at3 + c))
+                        let bits = (sum * 0.25f32).to_bits()
+                        bytes[dst + c] = (bits & 0xFFu32).to_u8()
+                        bytes[dst + c + 1u64] = ((bits >> 8u32) & 0xFFu32).to_u8()
+                        bytes[dst + c + 2u64] = ((bits >> 16u32) & 0xFFu32).to_u8()
+                        bytes[dst + c + 3u64] = ((bits >> 24u32) & 0xFFu32).to_u8()
+                        c += 4u64
+                    }
+                } else if bpp == 8u32 {
+                    let c = 0u64
+                    while c < 8u64 {
+                        let sum = decode_f16(le16(bytes, at0 + c))
+                            + decode_f16(le16(bytes, at1 + c))
+                            + decode_f16(le16(bytes, at2 + c))
+                            + decode_f16(le16(bytes, at3 + c))
+                        let h = encode_f16(sum * 0.25f32)
+                        bytes[dst + c] = (h & 0xFFu16).to_u8()
+                        bytes[dst + c + 1u64] = (h >> 8u16).to_u8()
+                        c += 2u64
+                    }
+                } else {
+                    let c = 0u32
+                    while c < bpp {
+                        // sRGB channels (RGB of a 4-channel map, or R/RG) are
+                        // decoded to linear before averaging and re-encoded, so
+                        // mips of sRGB textures match linear-space filtering.
+                        let is_color = srgb && !(bpp == 4u32 && c == 3u32)
+                        let sum = 0.0f32
+                        let k = 0u64
+                        while k < 4u64 {
+                            let at = if k == 0u64 { at0 } else if k == 1u64 { at1 } else if k == 2u64 { at2 } else { at3 }
+                            let code = bytes[at + c.to_u64()]
+                            sum += if is_color { srgb_decode_u8(code) } else { code.to_f32() }
+                            k += 1u64
+                        }
+                        let avg = sum * 0.25f32
+                        let code = if is_color { srgb_encode_u8(avg) } else { linear_u8(avg / 255.0f32) }
+                        bytes[dst + c.to_u64()] = code
+                        c += 1u32
+                    }
+                }
+                tx += 1u32
+            }
+            ty += 1u32
+        }
+        filled += 1u32
+        level += 1u32
+    }
+    filled
+}
+
+/// Little-endian...
+pub fn le16(bytes: [u8], at: u64) -> u16 {
+    bytes[at].to_u16() | (bytes[at + 1u64].to_u16() << 8u16)
+}
+
+/// Little-endian...
+pub fn le32(bytes: [u8], at: u64) -> u32 {
+    bytes[at].to_u32()
+        | (bytes[at + 1u64].to_u32() << 8u32)
+        | (bytes[at + 2u64].to_u32() << 16u32)
+        | (bytes[at + 3u64].to_u32() << 24u32)
+}
+
+/// Little-endian...
+pub fn le48(bytes: [u8], at: u64) -> u64 {
+    le32(bytes, at).to_u64() | (le16(bytes, at + 4u64).to_u64() << 32u64)
+}
+
+/// Little-endian...
+pub fn le64(bytes: [u8], at: u64) -> u64 {
+    le32(bytes, at).to_u64() | (le32(bytes, at + 4u64).to_u64() << 32u64)
+}
+
+/// Converts an...
+pub fn decode_f16(h: u16) -> f32 {
+    let hv = h.to_u32()
+    let sign = (hv & 0x8000u32) << 16u32
+    let exp = (hv >> 10u32) & 0x1Fu32
+    let mant = hv & 0x03FFu32
+    if exp == 0u32 {
+        if mant == 0u32 { return std.f32.from_bits(sign) }
+        let m = mant
+        let e = 0i32
+        while (m & 0x0400u32) == 0u32 {
+            m = m << 1u32
+            e -= 1i32
+        }
+        let masked = m & 0x03FFu32
+        let f_exp = (127i32 - 14i32 + e).to_u32() << 23u32
+        std.f32.from_bits(sign | f_exp | (masked << 13u32))
+    } else if exp == 31u32 {
+        let h_mant = if mant != 0u32 { 0x00400000u32 } else { 0u32 }
+        std.f32.from_bits(sign | 0x7F800000u32 | h_mant)
+    } else {
+        let f_exp = ((exp.to_i32() - 15i32 + 127i32).to_u32()) << 23u32
+        std.f32.from_bits(sign | f_exp | (mant << 13u32))
+    }
+}
+
+/// Converts a finite
+pub fn encode_f16(v: f32) -> u16 {
+    let bits = v.to_bits()
+    let sign = (bits >> 16u32) & 0x8000u32
+    let exp = ((bits >> 23u32) & 0xFFu32).to_i32() - 127i32
+    let mant = bits & 0x007FFFFFu32
+    if exp == 128i32 {
+        let h_mant = if mant != 0u32 { 0x0200u32 } else { 0u32 }
+        return (sign | 0x7C00u32 | h_mant).to_u16()
+    }
+    if exp > 15i32 { return (sign | 0x7C00u32).to_u16() }
+    if exp > -15i32 {
+        let h_exp = (exp + 15i32).to_u32() << 10u32
+        let h_mant = (mant + 0x00001000u32) >> 13u32
+        if h_mant == 0x0400u32 { return (sign | (h_exp + 0x0400u32)).to_u16() }
+        return (sign | h_exp | h_mant).to_u16()
+    }
+    if exp >= -24i32 {
+        let full = mant | 0x00800000u32
+        let shift = (-14i32 - exp).to_u32() + 13u32
+        let h_mant = (full + (1u32 << (shift - 1u32))) >> shift
+        return (sign | h_mant).to_u16()
+    }
+    sign.to_u16()
+}

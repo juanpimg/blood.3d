@@ -10,7 +10,7 @@
 | Target | nativo |
 | Runtime | host.native, testing, render.cpu |
 | Entry | `native_viewer.main` |
-| Deps | blood3d.host.native, blood3d.testing, blood3d.render.cpu |
+| Deps | xerry3d.host.native, xerry3d.testing, xerry3d.render.cpu |
 | Test deps | — |
 
 Contexto local: [examples/native-viewer/AGENTS.md](../../examples/native-viewer/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).

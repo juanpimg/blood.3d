@@ -1,0 +1,230 @@
+namespace xerry3d.render.exact
+
+/// Alpha-over compositing of a Q16.16 overlay `src` (with `alpha`) onto `dst`.
+pub fn q16_blend_over(dst: [i32; 4], src: [i32; 4], alpha: i32) -> [i32; 4] {
+    let a = q16_clamp(alpha, 0i32, 65536i32)
+    let inv = 65536i32 - a
+    let out: [i32; 4] = [0i32, 0i32, 0i32, 0i32]
+    let c = 0u64
+    while c < 3u64 {
+        out[c] = q16_add_sat(q16_mul(src[c], a), q16_mul(dst[c], inv))
+        c += 1u64
+    }
+    out[3u64] = q16_add_sat(a, q16_mul(dst[3u64], inv))
+    out
+}
+
+priv fn exact_depth_at(depth: [i32], w: u32, h: u32, x: i32, y: i32) -> i32 {
+    let wm = w.to_i32() - 1i32
+    let hm = h.to_i32() - 1i32
+    let cx = if x < 0i32 { 0i32 } else if x > wm { wm } else { x }
+    let cy = if y < 0i32 { 0i32 } else if y > hm { hm } else { y }
+    let at = cy.to_u64() * w.to_u64() + cx.to_u64()
+    if at < depth.len() { depth[at] } else { 0i32 }
+}
+
+/// 8-neighbor screen-space ambient occlusion factor in `0..65536` from a
+/// Q16.16 depth buffer: each neighbor closer than `center - bias` occludes
+/// 1/8 of the factor.
+pub fn q16_ssao_factor(depth: [i32], w: u32, h: u32, x: u32, y: u32, radius: u32, bias: i32) -> i32 {
+    if w == 0u32 || h == 0u32 { return 65536i32 }
+    let r = if radius == 0u32 { 1i32 } else { radius.to_i32() }
+    let cx = x.to_i32()
+    let cy = y.to_i32()
+    let center = exact_depth_at(depth, w, h, cx, cy)
+    let nx = [cx - r, cx + r, cx, cx, cx - r, cx + r, cx - r, cx + r]
+    let ny = [cy, cy, cy - r, cy + r, cy - r, cy - r, cy + r, cy + r]
+    let occ = 0i32
+    let k = 0u64
+    while k < 8u64 {
+        let d = exact_depth_at(depth, w, h, nx[k], ny[k])
+        if d + bias < center { occ += 1i32 }
+        k += 1u64
+    }
+    q16_clamp(65536i32 - occ * 8192i32, 0i32, 65536i32)
+}
+
+/// Multiplies Q16.16 RGB by an AO factor.
+pub fn q16_ssao_apply(c: [i32; 3], ao: i32) -> [i32; 3] {
+    let a = q16_clamp(ao, 0i32, 65536i32)
+    [q16_mul(c[0u64], a), q16_mul(c[1u64], a), q16_mul(c[2u64], a)]
+}
+
+/// Bloom bright-pass: scales RGB by `(luma - threshold) / luma` above threshold.
+pub fn q16_bright_pass(c: [i32; 3], threshold: i32) -> [i32; 3] {
+    let t = q16_clamp(threshold, 0i32, 65536i32)
+    let luma = q16_luma(c[0u64], c[1u64], c[2u64])
+    if luma <= t || luma <= 0i32 { return [0i32, 0i32, 0i32] }
+    let k = q16_div(q16_sub_sat(luma, t), luma)
+    [q16_mul(c[0u64], k), q16_mul(c[1u64], k), q16_mul(c[2u64], k)]
+}
+
+/// Additive bloom combine: `base + bloom * strength`.
+pub fn q16_bloom_combine(base: [i32; 3], bloom: [i32; 3], strength: i32) -> [i32; 3] {
+    let s = q16_clamp(strength, 0i32, 65536i32)
+    [q16_add_sat(base[0u64], q16_mul(bloom[0u64], s)),
+     q16_add_sat(base[1u64], q16_mul(bloom[1u64], s)),
+     q16_add_sat(base[2u64], q16_mul(bloom[2u64], s))]
+}
+
+/// 5-tap cross FXAA-lite: returns `center` in flat areas (luma range of the
+/// four neighbors below `threshold`), otherwise a `(2*center + n+s+e+w)/6`
+/// blend.
+pub fn q16_fxaa_cross(center: [i32; 3], n: [i32; 3], s: [i32; 3], e: [i32; 3], w: [i32; 3],
+                      threshold: i32) -> [i32; 3] {
+    let ln = q16_luma(n[0u64], n[1u64], n[2u64])
+    let ls = q16_luma(s[0u64], s[1u64], s[2u64])
+    let le = q16_luma(e[0u64], e[1u64], e[2u64])
+    let lw = q16_luma(w[0u64], w[1u64], w[2u64])
+    let lmax = ln
+    let lmin = ln
+    if ls > lmax { lmax = ls }
+    if ls < lmin { lmin = ls }
+    if le > lmax { lmax = le }
+    if le < lmin { lmin = le }
+    if lw > lmax { lmax = lw }
+    if lw < lmin { lmin = lw }
+    if lmax - lmin < threshold { return center }
+    let out: [i32; 3] = [0i32, 0i32, 0i32]
+    let c = 0u64
+    while c < 3u64 {
+        out[c] = (center[c] * 2i32 + n[c] + s[c] + e[c] + w[c]) / 6i32
+        c += 1u64
+    }
+    out
+}
+
+/// Reflection of view `v` about normal `n` (Q16.16): `normalize(2*(n·v)*n - v)`
+/// with `n·v` clamped to `[0, 1]` (split-sum IBL reflection vector).
+pub fn q16_reflect3(n: [i32; 3], v: [i32; 3]) -> [i32; 3] {
+    let ndv = q16_clamp(q16_dot3(n, v), 0i32, 65536i32)
+    let two = q16_add_sat(ndv, ndv)
+    let r = [
+        q16_sub_sat(q16_mul(two, n[0u64]), v[0u64]),
+        q16_sub_sat(q16_mul(two, n[1u64]), v[1u64]),
+        q16_sub_sat(q16_mul(two, n[2u64]), v[2u64]),
+    ]
+    q16_normalize3(r)
+}
+
+/// Nearest split-sum BRDF LUT sample: `x = min(floor(clamp01(ndotv) * size), size-1)`,
+/// same for `y` with `roughness`. `lut` holds 2 Q16.16 values `(scale, bias)` per texel.
+pub fn q16_brdf_lut_sample(lut: [i32], size: u32, ndotv: i32, roughness: i32) -> [i32; 2] {
+    let out: [i32; 2] = [0i32, 0i32]
+    if size == 0u32 || lut.len() < 2u64 { return out }
+    let si = size.to_i32()
+    let s = si - 1i32
+    let fx = q16_mul(q16_clamp(ndotv, 0i32, 65536i32), si * 65536i32) >> 16i32
+    let fy = q16_mul(q16_clamp(roughness, 0i32, 65536i32), si * 65536i32) >> 16i32
+    let cx = if fx >= si { s } else { fx }
+    let cy = if fy >= si { s } else { fy }
+    let at = (cy.to_u64() * size.to_u64() + cx.to_u64()) * 2u64
+    if at + 1u64 >= lut.len() { return out }
+    out[0u64] = lut[at]
+    out[1u64] = lut[at + 1u64]
+    out
+}
+
+/// Split-sum IBL specular combine: `env * (f0 * ab[0] + ab[1])`, clamped at 0.
+pub fn q16_ibl_specular(env: [i32; 3], f0: [i32; 3], ab: [i32; 2]) -> [i32; 3] {
+    let out: [i32; 3] = [0i32, 0i32, 0i32]
+    let c = 0u64
+    while c < 3u64 {
+        let k = q16_add_sat(q16_mul(f0[c], ab[0u64]), ab[1u64])
+        let val = q16_mul(env[c], k)
+        out[c] = if val > 0i32 { val } else { 0i32 }
+        c += 1u64
+    }
+    out
+}
+
+/// Indirect diffuse IBL term matching the CPU v2 shader:
+/// `(ambient + SH9(n)) * base * (1 - metallic) * (1 - fresnel(max(n·v, 0), f0)) * ao`.
+pub fn q16_pbr_indirect(base: [i32; 3], metallic: i32, n: [i32; 3], view: [i32; 3],
+                       ao: i32, sh9: [i32], ambient: [i32; 3]) -> [i32; 3] {
+    let m = q16_clamp(metallic, 0i32, 65536i32)
+    let ndv = q16_lambert(n, view)
+    let idiff = q16_sh9_eval(n, sh9)
+    let a = q16_clamp(ao, 0i32, 65536i32)
+    let out: [i32; 3] = [0i32, 0i32, 0i32]
+    let c = 0u64
+    while c < 3u64 {
+        let f0 = q16_f0(base[c], m)
+        let fv = q16_fresnel(f0, ndv)
+        let amb = q16_add_sat(ambient[c], idiff[c])
+        let k = q16_mul(q16_sub_sat(65536i32, m), q16_sub_sat(65536i32, fv))
+        let val = q16_mul(q16_mul(amb, base[c]), q16_mul(k, a))
+        out[c] = if val > 0i32 { val } else { 0i32 }
+        c += 1u64
+    }
+    out
+}
+
+/// Combines direct, indirect diffuse, specular IBL and emissive:
+/// `direct + indirect + spec + emissive * strength`, clamped at 0.
+pub fn q16_pbr_combine(direct: [i32; 3], indirect: [i32; 3], spec: [i32; 3],
+                       emissive: [i32; 3], emissive_strength: i32) -> [i32; 3] {
+    let s = q16_clamp(emissive_strength, 0i32, 65536i32)
+    let out: [i32; 3] = [0i32, 0i32, 0i32]
+    let c = 0u64
+    while c < 3u64 {
+        let sum = q16_add_sat(q16_add_sat(direct[c], indirect[c]),
+                              q16_add_sat(spec[c], q16_mul(emissive[c], s)))
+        out[c] = if sum > 0i32 { sum } else { 0i32 }
+        c += 1u64
+    }
+    out
+}
+
+/// Applies exposure and per-channel white balance: `c * exposure * balance`.
+pub fn q16_exposure_balance(c: [i32; 3], exposure: i32, balance: [i32; 3]) -> [i32; 3] {
+    let out: [i32; 3] = [0i32, 0i32, 0i32]
+    let k = 0u64
+    while k < 3u64 {
+        out[k] = q16_mul(c[k], q16_mul(exposure, balance[k]))
+        k += 1u64
+    }
+    out
+}
+
+/// Showcase grade: exposure + white balance followed by AgX tone mapping.
+pub fn q16_agx_graded(c: [i32; 3], exposure: i32, balance: [i32; 3]) -> [i32; 3] {
+    let e = q16_exposure_balance(c, exposure, balance)
+    q16_agx_apply(e)
+}
+
+/// Point-light direction and radiance at a world position (Q16.16):
+/// returns `[dir.x, dir.y, dir.z, rad.r, rad.g, rad.b]` with
+/// `window = (1 - (d2/range^2)^2)^2` when `range > 0`, and
+/// `radiance = color * intensity * window / (d2 + 1)`.
+pub fn q16_point_light(world: [i32; 3], light_pos: [i32; 3], color: [i32; 3],
+                       intensity: i32, range: i32) -> [i32; 6] {
+    let dx = q16_sub_sat(light_pos[0], world[0])
+    let dy = q16_sub_sat(light_pos[1], world[1])
+    let dz = q16_sub_sat(light_pos[2], world[2])
+    let d2 = q16_add_sat(q16_add_sat(q16_mul(dx, dx), q16_mul(dy, dy)), q16_mul(dz, dz))
+    let dir = q16_normalize3([dx, dy, dz])
+    let out: [i32; 6] = [0i32, 0i32, 0i32, 0i32, 0i32, 0i32]
+    out[0u64] = dir[0]
+    out[1u64] = dir[1]
+    out[2u64] = dir[2]
+    let window = 65536i32
+    if range > 0i32 {
+        let r2 = q16_mul(range, range)
+        if r2 > 0i32 {
+            let ratio = q16_div(d2, r2)
+            let q = q16_sub_sat(65536i32, q16_mul(ratio, ratio))
+            if q <= 0i32 { window = 0i32 } else { window = q16_mul(q, q) }
+        }
+    }
+    let denom = q16_add_sat(d2, 65536i32)
+    let atten = if denom > 0i32 { q16_div(window, denom) } else { 0i32 }
+    let inten = if intensity > 0i32 { intensity } else { 0i32 }
+    let c = 0u64
+    while c < 3u64 {
+        let cc = if color[c] > 0i32 { color[c] } else { 0i32 }
+        out[3u64 + c] = q16_mul(q16_mul(cc, inten), atten)
+        c += 1u64
+    }
+    out
+}

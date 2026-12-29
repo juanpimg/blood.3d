@@ -10,7 +10,7 @@
 | Target | wasm32 |
 | Runtime | core, scene, geometry, material, resource, render, render.cpu |
 | Entry | `core_probe.main` |
-| Deps | blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math |
+| Deps | xerry3d.core, xerry3d.scene, xerry3d.geometry, xerry3d.material, xerry3d.resource, xerry3d.render, xerry3d.render.cpu, math |
 | Test deps | — |
 
 Contexto local: [examples/core-probe/AGENTS.md](../../examples/core-probe/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).

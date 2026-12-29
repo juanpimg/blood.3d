@@ -1,4 +1,4 @@
-# blood.3d
+# xerry.3d
 
 [![Blood](https://img.shields.io/badge/Blood-0.0.23-6f42c1)](workspace.blood)
 [![Tests](https://img.shields.io/badge/tests-1551%20passing-brightgreen)](bench/calibration.md)
@@ -42,16 +42,16 @@ blood build examples/web-gltf --emit cdylib --release \
   --target wasm32-unknown-unknown -o dist/web-gltf.wasm
 ```
 
-CLI de agente (`tools/blood3d`) para descubrir la API, inspeccionar píxeles y
+CLI de agente (`tools/xerry3d`) para descubrir la API, inspeccionar píxeles y
 verificar películas sin renderizar:
 
 ```sh
-tools/blood3d help
-tools/blood3d catalog "shadow" --json --limit 3
-tools/blood3d params films/showcase --json
-tools/blood3d verify films/showcase --json
-tools/blood3d pick examples/native-cli/fixtures/pick_2x2.png 0,0 --json
-tools/blood3d qa <video> --json
+tools/xerry3d help
+tools/xerry3d catalog "shadow" --json --limit 3
+tools/xerry3d params films/showcase --json
+tools/xerry3d verify films/showcase --json
+tools/xerry3d pick examples/native-cli/fixtures/pick_2x2.png 0,0 --json
+tools/xerry3d qa <video> --json
 ```
 
 ## Qué incluye
@@ -65,14 +65,14 @@ tools/blood3d qa <video> --json
 | **Render GPU** | `GpuResources`, `FrameRecording`, `GpuCommand`, `PassGraph`, WebGL2 y WebGPU reales desde wasm (`host.web.gl` / `host.web.wgpu`) |
 | **Assets** | glTF 2.0/GLB (jerarquía, texturas, skins, morphs, animaciones, sparse, meshopt, multi-primitiva), streaming por ventanas de 1 MiB, OBJ/MTL, PLY, STL, FBX, USD, 3MF, HDR/TGA/PPM/EXR/KTX2/DDS, exportadores |
 | **Interacción y depuración** | picking con BVH SAH, 9 controles de cámara, `Stats`, `InspectorSnapshot`, helpers de línea |
-| **Hosts y herramientas** | puentes wasm↔WebGL2/WebGPU, backend nativo headless, `AssetStore` LRU, `TaskScheduler`, arnés de benchmarks, comparativa, CLI `tools/blood3d` y MCP de vídeo determinista para agentes (`docs/mcp.md`, `examples/native-cli/AGENTS.md`) |
+| **Hosts y herramientas** | puentes wasm↔WebGL2/WebGPU, backend nativo headless, `AssetStore` LRU, `TaskScheduler`, arnés de benchmarks, comparativa, CLI `tools/xerry3d` y MCP de vídeo determinista para agentes (`docs/mcp.md`, `examples/native-cli/AGENTS.md`) |
 
 ## Rendimiento medido
 
 Mismo `grid.glb` (300 cubos, textura PNG embebida), misma cámara y **58 344
 píxeles dibujados en ambos motores**, 640×360, 30 frames:
 
-| Backend | blood.3d | three.js r188 | Draws |
+| Backend | xerry.3d | three.js r188 | Draws |
 |---|---:|---:|---:|
 | **Intel Iris Xe (Mesa)** | **0,80 ms** | 1,50 ms | 1 vs 300 |
 | **NVIDIA RTX 4060 (WebGPU)** | **0,10 ms** | — | 1 |
@@ -89,7 +89,7 @@ píxeles dibujados en ambos motores**, 640×360, 30 frames:
 AGENTS.md            contexto para agentes de IA y humanos (≤ 300 líneas)
 README.md            este fichero
 LICENSE / NOTICE     MIT
-pkg/blood3d/         52 paquetes: core, scene, geometry, material, shader, render,
+pkg/xerry3d/         52 paquetes: core, scene, geometry, material, shader, render,
                      render.cpu, render.gpu, render.post, loaders, host.web,
                      host.native, animation, assets, controls, debug, pick, ...
 pkg/bindings/        FFI opcional (basisu, draco)
@@ -103,7 +103,7 @@ docs/                roadmap, arquitectura, determinismo, rendimiento, paridad,
 ## Documentación
 
 - [Estado vigente y deudas (Ola 15)](docs/state.md) ·
-  [Roadmap (29 hitos)](docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md)
+  [Roadmap (29 hitos)](docs/superpowers/plans/2026-12-23-xerry-3d-roadmap.md)
 - [Arquitectura](docs/architecture.md) · [Determinismo](docs/determinism.md) · [Rendimiento](docs/performance.md)
 - [Catálogo de API](docs/catalog.tsv) · [Glosario](docs/GLOSSARY.md) · [Estilo](docs/style.md) · [Bitácora de experimentos](bench/perf-log.jsonl)
 - [Paridad con three.js](docs/parity-inventory.md) · [Guía de migración](docs/migration-threejs.md)

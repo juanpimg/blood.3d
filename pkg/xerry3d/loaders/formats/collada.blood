@@ -1,0 +1,168 @@
+namespace xerry3d.loaders.formats
+
+// Minimal Collada (.dae) geometry loader: scans the XML text for the POSITION
+// float_array and the first <triangles> (or <polylist>) index list. No full
+// XML parser; no materials, normals or UVs.
+
+fn find_sub(s: str, needle: str, from: u64) -> Option<u64> {
+    let n = s.len()
+    let m = needle.len()
+    if m == 0u64 { return .Some(from) }
+    if n < m || from + m > n { return .None }
+    let i = from
+    while i + m <= n {
+        let j = 0u64
+        let ok = true
+        while j < m {
+            if s.byte(i + j) != needle.byte(j) { ok = false; break }
+            j += 1u64
+        }
+        if ok { return .Some(i) }
+        i += 1u64
+    }
+    .None
+}
+
+/// Extracts the text between `<tag ...>` and `</tag>` starting at `from`.
+fn tag_content(s: str, tag: str, from: u64) -> Option<str> {
+    let open = find_sub(s, tag, from)?
+    let gt = find_sub(s, ">", open)?
+    let body = gt + 1u64
+    let name_start = open + 1u64
+    let space = find_sub(s, " ", name_start) ?? gt
+    let name_end = if space < gt { space } else { gt }
+    let close_tag = "</${substr(s, name_start, name_end)}>"
+    let close = find_sub(s, close_tag, body)?
+    .Some(substr(s, body, close))
+}
+
+fn attr_value(s: str, attr: str) -> Option<str> {
+    let at = find_sub(s, attr, 0u64)?
+    let eq = find_sub(s, "=", at + attr.len())?
+    let q = eq + 1u64
+    if q >= s.len() { return .None }
+    let quote = s.byte(q)
+    if quote != 34u8 && quote != 39u8 { return .None }
+    let start = q + 1u64
+    let end = find_sub(s, if quote == 34u8 { "\"" } else { "'" }, start)?
+    .Some(substr(s, start, end))
+}
+
+fn parse_float_array(body: str) -> Vec<f32> fails { FormatError } {
+    let toks = split_ws(body)
+    let out: Vec<f32> = Vec.with_capacity(toks.len())
+    let i = 0u64
+    while i < toks.len() {
+        out.push(parse_f32_ascii(toks[i]) ?? fail FormatError.InvalidData { offset: i })
+        i += 1u64
+    }
+    out
+}
+
+fn parse_index_list(body: str) -> Vec<u32> fails { FormatError } {
+    let toks = split_ws(body)
+    let out: Vec<u32> = Vec.with_capacity(toks.len())
+    let i = 0u64
+    while i < toks.len() {
+        let v = parse_u64_ascii(toks[i]) ?? fail FormatError.InvalidData { offset: i }
+        if v > 4294967295u64 { fail FormatError.InvalidData { offset: i } }
+        out.push(v.to_u32())
+        i += 1u64
+    }
+    out
+}
+
+/// Parses a Collada (`.dae`) mesh: POSITION `float_array` and the first
+/// `<triangles>` or `<polylist>` index list (fan-triangulated).
+pub fn parse_collada(text: str) -> LoadedMesh fails { FormatError } {
+    // Locate POSITION source id via <vertices><input semantic="POSITION" ...>.
+    let pos_source: str = ""
+    if find_sub(text, "<vertices", 0u64) is .Some(vat) {
+        let vbody = tag_content(text, "<vertices", vat) ?? ""
+        if find_sub(vbody, "POSITION", 0u64) is .Some(pat) {
+            let frag = substr(vbody, pat, vbody.len())
+            if attr_value(frag, "source") is .Some(src) {
+                if src.len() > 1u64 && src.byte(0u64) == 35u8 {
+                    pos_source = substr(src, 1u64, src.len())
+                }
+            }
+        }
+    }
+    // Find the <source id="pos_source"> float_array, or the first float_array.
+    let fa_body: str = ""
+    let found_fa = false
+    if pos_source.len() > 0u64 {
+        let src_tag = "id=\"${pos_source}\""
+        if find_sub(text, src_tag, 0u64) is .Some(sat) {
+            let after = find_sub(text, "<float_array", sat)
+            if after is .Some(fat) {
+                fa_body = tag_content(text, "<float_array", fat) ?? ""
+                found_fa = fa_body.len() > 0u64
+            }
+        }
+    }
+    if !found_fa {
+        if find_sub(text, "<float_array", 0u64) is .Some(fat) {
+            fa_body = tag_content(text, "<float_array", fat) ?? ""
+        }
+    }
+    if fa_body.len() == 0u64 { fail FormatError.BadHeader { offset: 0u64 } }
+    let positions = parse_float_array(fa_body)?
+    if positions.len() % 3u64 != 0u64 { fail FormatError.InvalidData { offset: 0u64 } }
+    let vcount = (positions.len() / 3u64).to_u32()
+
+    let indices: Vec<u32> = Vec.new()
+    // Prefer <triangles>, else <polylist>.
+    if find_sub(text, "<triangles", 0u64) is .Some(tat) {
+        let tbody = tag_content(text, "<triangles", tat) ?? ""
+        if find_sub(tbody, "<p>", 0u64) is .Some(pat) {
+            let pbody = tag_content(tbody, "<p>", pat) ?? ""
+            let raw = parse_index_list(pbody)?
+            let k = 0u64
+            while k + 2u64 < raw.len() {
+                indices.push(raw[k]); indices.push(raw[k + 1u64]); indices.push(raw[k + 2u64])
+                k += 3u64
+            }
+        }
+    } else if find_sub(text, "<polylist", 0u64) is .Some(tat) {
+        let tbody = tag_content(text, "<polylist", tat) ?? ""
+        let vc_body = if find_sub(tbody, "<vcount>", 0u64) is .Some(vat) {
+            tag_content(tbody, "<vcount>", vat) ?? ""
+        } else { "" }
+        let p_body = if find_sub(tbody, "<p>", 0u64) is .Some(pat) {
+            tag_content(tbody, "<p>", pat) ?? ""
+        } else { "" }
+        let vcounts = parse_index_list(vc_body)?
+        let raw = parse_index_list(p_body)?
+        let cursor = 0u64
+        let pi = 0u64
+        while pi < vcounts.len() {
+            let nv = vcounts[pi].to_u64()
+            if cursor + nv > raw.len() { fail FormatError.Truncated { wanted: cursor + nv, available: raw.len() } }
+            if nv >= 3u64 {
+                let first = raw[cursor]
+                let k = 1u64
+                while k + 1u64 < nv {
+                    indices.push(first)
+                    indices.push(raw[cursor + k])
+                    indices.push(raw[cursor + k + 1u64])
+                    k += 1u64
+                }
+            }
+            cursor += nv
+            pi += 1u64
+        }
+    }
+    let k = 0u64
+    while k < indices.len() {
+        if indices[k] >= vcount { fail FormatError.InvalidData { offset: k } }
+        k += 1u64
+    }
+    LoadedMesh {
+        positions: move positions,
+        normals: Vec.new(),
+        uvs: Vec.new(),
+        colors: Vec.new(),
+        indices: move indices,
+    }
+}

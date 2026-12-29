@@ -3,7 +3,7 @@ namespace native_cli.project_cli
 // ---------------------------------------------------------------------------
 // Parámetros y preflight CPU de proyectos de película (sin render ni Chrome).
 // Toda la escalera de calidad, backend, post y overrides vive en
-// `blood3d.video`: aquí solo se parsean argumentos, se lee `film.json` y se
+// `xerry3d.video`: aquí solo se parsean argumentos, se lee `film.json` y se
 // formatea la salida estable (JSON o texto compacto).
 // ---------------------------------------------------------------------------
 
@@ -127,7 +127,7 @@ pub struct ProjectResult {
 /// Dispatches `params` and `verify` from `argv` (subcommand first).
 pub fn dispatch(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env } {
     if argv.is_empty() {
-        return usage("project: usage: tools/blood3d params|verify <project> [--json]")
+        return usage("project: usage: tools/xerry3d params|verify <project> [--json]")
     }
     if argv[0u64] == "params" { return params_args(argv) }
     if argv[0u64] == "verify" { return verify_args(argv) }
@@ -159,7 +159,7 @@ fn params_args(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env } {
         i += 1u64
     }
     if project.is_empty() {
-        return usage("params: usage: tools/blood3d params <project> [--json] [--set key=value]...")
+        return usage("params: usage: tools/xerry3d params <project> [--json] [--set key=value]...")
     }
     let film_path = match resolve_project("params", project) {
         .Ok(p) => p
@@ -171,13 +171,13 @@ fn params_args(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env } {
     if json_err.len() > 0u64 {
         return usage("params: invalid film.json syntax: ${json_err}")
     }
-    let decoded: Result<blood3d.video.FilmSpec, std.json.Bad> = try std.json.decode<blood3d.video.FilmSpec>(text)
+    let decoded: Result<xerry3d.video.FilmSpec, std.json.Bad> = try std.json.decode<xerry3d.video.FilmSpec>(text)
     let film = match decoded {
         .Ok(v) => v
         .Err(_) => return usage("params: film.json does not match the v1 film format")
     }
-    let v2dec: Result<blood3d.video.FilmSpecV2, u8> = try {
-        .Ok(blood3d.video.decode_film_v2(text)?)
+    let v2dec: Result<xerry3d.video.FilmSpecV2, u8> = try {
+        .Ok(xerry3d.video.decode_film_v2(text)?)
     } catch {
         _ => .Err(1u8)
     }
@@ -185,9 +185,9 @@ fn params_args(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env } {
         .Ok(v) => v
         .Err(_) => return usage("params: invalid v2 keys in film.json")
     }
-    let plain_args = blood3d.video.VideoJobV2.default()
-    let base: Result<blood3d.video.VideoPlanV2, u8> = try {
-        .Ok(blood3d.video.resolve_plan_v2(film.clone(), v2, plain_args)?)
+    let plain_args = xerry3d.video.VideoJobV2.default()
+    let base: Result<xerry3d.video.VideoPlanV2, u8> = try {
+        .Ok(xerry3d.video.resolve_plan_v2(film.clone(), v2, plain_args)?)
     } catch {
         _ => .Err(1u8)
     }
@@ -195,7 +195,7 @@ fn params_args(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env } {
         .Ok(v) => v
         .Err(_) => return usage("params: invalid film parameters (dimensions, fps, frames or settings)")
     }
-    let ov = blood3d.video.FilmOverridesV2.default()
+    let ov = xerry3d.video.FilmOverridesV2.default()
     let j = 0u64
     while j < overrides.len() {
         let raw = overrides[j]
@@ -204,7 +204,7 @@ fn params_args(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env } {
             return usage("params: invalid --set '${raw}' (expected key=value)")
         }
         let done: Result<(), u8> = try {
-            blood3d.video.apply_override_v2(mut ov, kv[0u64].trim(), kv[1u64].trim())?
+            xerry3d.video.apply_override_v2(mut ov, kv[0u64].trim(), kv[1u64].trim())?
             .Ok(())
         } catch {
             _ => .Err(1u8)
@@ -214,8 +214,8 @@ fn params_args(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env } {
         }
         j += 1u64
     }
-    let resolved: Result<blood3d.video.VideoPlanV2, u8> = try {
-        .Ok(blood3d.video.resolve_plan_v2_with_overrides(film.clone(), v2, plain_args, ov)?)
+    let resolved: Result<xerry3d.video.VideoPlanV2, u8> = try {
+        .Ok(xerry3d.video.resolve_plan_v2_with_overrides(film.clone(), v2, plain_args, ov)?)
     } catch {
         _ => .Err(1u8)
     }
@@ -229,11 +229,11 @@ fn params_args(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env } {
         height: p0.base.height
         fps: film.fps
         frame_count: p0.frame_count
-        quality: blood3d.video.quality_preset_name(p0.v2.quality)
-        post: blood3d.video.post_preset_name(p0.v2.post)
+        quality: xerry3d.video.quality_preset_name(p0.v2.quality)
+        post: xerry3d.video.post_preset_name(p0.v2.post)
         samples_spp: p0.v2.samples_spp
         ssaa: p0.v2.ssaa
-        backend: blood3d.video.backend_name(p0.v2.backend)
+        backend: xerry3d.video.backend_name(p0.v2.backend)
         seed: p0.base.seed
         overrides: overrides
         effective: EffectiveJson {
@@ -241,11 +241,11 @@ fn params_args(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env } {
             height: p1.base.height
             fps: film.fps
             frame_count: p1.frame_count
-            quality: blood3d.video.quality_preset_name(p1.v2.quality)
-            post: blood3d.video.post_preset_name(p1.v2.post)
+            quality: xerry3d.video.quality_preset_name(p1.v2.quality)
+            post: xerry3d.video.post_preset_name(p1.v2.post)
             samples_spp: p1.v2.samples_spp
             ssaa: p1.v2.ssaa
-            backend: blood3d.video.backend_name(p1.v2.backend)
+            backend: xerry3d.video.backend_name(p1.v2.backend)
             seed: p1.base.seed
         }
         recipe_inputs: RecipeInputsJson {
@@ -253,13 +253,13 @@ fn params_args(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env } {
             height: p1.base.height
             fps: film.fps
             duration_s: film.duration_s
-            quality: blood3d.video.quality_preset_name(p1.v2.quality)
-            post: blood3d.video.post_preset_name(p1.v2.post)
+            quality: xerry3d.video.quality_preset_name(p1.v2.quality)
+            post: xerry3d.video.post_preset_name(p1.v2.post)
             samples_spp: p1.v2.samples_spp
             ssaa: p1.v2.ssaa
-            backend: blood3d.video.backend_name(p1.v2.backend)
+            backend: xerry3d.video.backend_name(p1.v2.backend)
             seed: p1.base.seed
-            film_sha256: blood3d.video.sha256_hex(bytes.view_of())
+            film_sha256: xerry3d.video.sha256_hex(bytes.view_of())
         }
     }
     if json {
@@ -287,7 +287,7 @@ fn verify_args(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env } {
         i += 1u64
     }
     if project.is_empty() {
-        return usage("verify: usage: tools/blood3d verify <project> [--json]")
+        return usage("verify: usage: tools/xerry3d verify <project> [--json]")
     }
     let film_path = match resolve_project("verify", project) {
         .Ok(p) => p
@@ -300,10 +300,10 @@ fn verify_args(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env } {
     let text = to_utf8(bytes.view_of()) ?? return usage("verify: film.json is not valid UTF-8")
     let checks: Vec<CheckJson> = Vec.new<CheckJson>()
     let syntax_err = strict_json_syntax(bytes.view_of())
-    let film_res: Result<blood3d.video.FilmSpec, str> = if syntax_err.len() > 0u64 {
+    let film_res: Result<xerry3d.video.FilmSpec, str> = if syntax_err.len() > 0u64 {
         .Err("invalid JSON syntax: ${syntax_err}")
     } else {
-        let dec: Result<blood3d.video.FilmSpec, std.json.Bad> = try std.json.decode<blood3d.video.FilmSpec>(text)
+        let dec: Result<xerry3d.video.FilmSpec, std.json.Bad> = try std.json.decode<xerry3d.video.FilmSpec>(text)
         match dec {
             .Ok(f) => .Ok(f)
             .Err(_) => .Err("film.json does not match the v1 film format")
@@ -318,8 +318,8 @@ fn verify_args(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env } {
             } else if f.total_frames() == 0u64 {
                 .Err("frame_count must be > 0")
             } else {
-                let v2dec: Result<blood3d.video.FilmSpecV2, u8> = try {
-                    .Ok(blood3d.video.decode_film_v2(text)?)
+                let v2dec: Result<xerry3d.video.FilmSpecV2, u8> = try {
+                    .Ok(xerry3d.video.decode_film_v2(text)?)
                 } catch {
                     _ => .Err(1u8)
                 }
@@ -355,15 +355,15 @@ fn verify_args(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env } {
     })
     let plan_check: CheckJson = match film_res {
         .Ok(f) => {
-            let v2dec: Result<blood3d.video.FilmSpecV2, u8> = try {
-                .Ok(blood3d.video.decode_film_v2(text)?)
+            let v2dec: Result<xerry3d.video.FilmSpecV2, u8> = try {
+                .Ok(xerry3d.video.decode_film_v2(text)?)
             } catch {
                 _ => .Err(1u8)
             }
             match v2dec {
                 .Ok(v2) => {
-                    let r: Result<blood3d.video.VideoPlanV2, u8> = try {
-                        .Ok(blood3d.video.resolve_plan_v2(f, v2, blood3d.video.VideoJobV2.default())?)
+                    let r: Result<xerry3d.video.VideoPlanV2, u8> = try {
+                        .Ok(xerry3d.video.resolve_plan_v2(f, v2, xerry3d.video.VideoJobV2.default())?)
                     } catch {
                         _ => .Err(1u8)
                     }
@@ -371,7 +371,7 @@ fn verify_args(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env } {
                         .Ok(p) => CheckJson {
                             name: "plan_v2"
                             ok: true
-                            detail: "quality=${blood3d.video.quality_preset_name(p.v2.quality)} post=${blood3d.video.post_preset_name(p.v2.post)} samples_spp=${p.v2.samples_spp} ssaa=${p.v2.ssaa} backend=${blood3d.video.backend_name(p.v2.backend)}"
+                            detail: "quality=${xerry3d.video.quality_preset_name(p.v2.quality)} post=${xerry3d.video.post_preset_name(p.v2.post)} samples_spp=${p.v2.samples_spp} ssaa=${p.v2.ssaa} backend=${xerry3d.video.backend_name(p.v2.backend)}"
                         }
                         .Err(_) => CheckJson {
                             name: "plan_v2"
@@ -605,7 +605,7 @@ pub fn check_assets(film_dir: str, declared: [(str, Option<str>)]) -> Result<str
     let i = 0u64
     while i < declared.len() {
         let name = declared[i].0
-        if blood3d.video.safe_asset_path(film_dir, name).is_none() {
+        if xerry3d.video.safe_asset_path(film_dir, name).is_none() {
             return .Err("unsafe asset path '${name}'")
         }
         let path = std.path.join(film_dir, name)
@@ -615,7 +615,7 @@ pub fn check_assets(film_dir: str, declared: [(str, Option<str>)]) -> Result<str
         }
         match declared[i].1 {
             .Some(want) => {
-                let got = blood3d.video.sha256_hex(bytes.view_of())
+                let got = xerry3d.video.sha256_hex(bytes.view_of())
                 if got != want { return .Err("sha256 mismatch for '${name}'") }
             }
             .None => ()

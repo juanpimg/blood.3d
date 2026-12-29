@@ -1,0 +1,618 @@
+namespace xerry3d.loaders.gltf
+
+// Strict, non-generic RFC 8259 decoding of the glTF JSON chunk into `RawDoc`.
+//
+// `std.json.decode<RawDoc>` monomorphises one `Json_for_*` decoder per struct,
+// `Option<T>` and `Vec<T>` in `raw.blood`. The second-generation parser used
+// `std.json.Cursor`, whose failure paths were replicated at every field and
+// array site. Here `json_scan.blood` performs one strict validation pass and
+// all extraction goes through `@inline(never)` `Option`-returning helpers on
+// the lightweight `Jc` byte cursor: no generic `Json_for_*` decoders and no
+// unwind tables in the document decoder. Public `RawDoc` and `decode_json`
+// are unchanged.
+
+@inline(never)
+fn jc_bool(c: Jc) -> Option<(bool, Jc)> {
+    let x = jc_peek(c)?
+    if x == 0x74u8 {
+        match jc_lit(c, "true") { .Some(n) => .Some((true, n)), .None => .None }
+    } else if x == 0x66u8 {
+        match jc_lit(c, "false") { .Some(n) => .Some((false, n)), .None => .None }
+    } else {
+        .None
+    }
+}
+
+@inline(never)
+fn j_opt_u64(c: Jc, key: str) -> Option<u64> {
+    match jc_find(c, key) {
+        .Some(v) => match jc_u64(v) { .Some((x, _)) => .Some(x), .None => .None }
+        .None => .None
+    }
+}
+
+@inline(never)
+fn j_u64_or(c: Jc, key: str, fallback: u64) -> Option<u64> {
+    match jc_find(c, key) {
+        .None => .Some(fallback)
+        .Some(v) => match jc_u64(v) { .Some((x, _)) => .Some(x), .None => .None }
+    }
+}
+
+@inline(never)
+fn j_opt_u32(c: Jc, key: str) -> Option<u32> {
+    match j_opt_u64(c, key) {
+        .Some(v) => {
+            if v > std.u32.MAX_U64 { return .None }
+            .Some(v.to_u32())
+        }
+        .None => .None
+    }
+}
+
+@inline(never)
+fn j_u32_or(c: Jc, key: str, fallback: u32) -> Option<u32> {
+    let v = j_u64_or(c, key, fallback.to_u64())?
+    if v > std.u32.MAX_U64 { return .None }
+    .Some(v.to_u32())
+}
+
+@inline(never)
+fn j_opt_f64(c: Jc, key: str) -> Option<f64> {
+    match jc_find(c, key) {
+        .Some(v) => match jc_f64(v) { .Some((x, _)) => .Some(x), .None => .None }
+        .None => .None
+    }
+}
+
+@inline(never)
+fn j_f64_or(c: Jc, key: str, fallback: f64) -> Option<f64> {
+    match jc_find(c, key) {
+        .None => .Some(fallback)
+        .Some(v) => match jc_f64(v) { .Some((x, _)) => .Some(x), .None => .None }
+    }
+}
+
+@inline(never)
+fn j_opt_f32(c: Jc, key: str) -> Option<f32> {
+    match j_opt_f64(c, key) {
+        .Some(v) => .Some(v.to_f32())
+        .None => .None
+    }
+}
+
+@inline(never)
+fn j_f32_or(c: Jc, key: str, fallback: f32) -> Option<f32> {
+    let v = j_f64_or(c, key, fallback.to_f64())?
+    .Some(v.to_f32())
+}
+
+@inline(never)
+fn j_opt_bool(c: Jc, key: str) -> Option<bool> {
+    match jc_find(c, key) {
+        .Some(v) => match jc_bool(v) { .Some((x, _)) => .Some(x), .None => .None }
+        .None => .None
+    }
+}
+
+@inline(never)
+fn j_bool_or(c: Jc, key: str, fallback: bool) -> Option<bool> {
+    match jc_find(c, key) {
+        .None => .Some(fallback)
+        .Some(v) => match jc_bool(v) { .Some((x, _)) => .Some(x), .None => .None }
+    }
+}
+
+@inline(never)
+fn j_opt_str(c: Jc, key: str) -> Option<str> {
+    match jc_find(c, key) {
+        .Some(v) => match jc_string(v) { .Some((s, _)) => .Some(s), .None => .None }
+        .None => .None
+    }
+}
+
+@inline(never)
+fn j_str_or(c: Jc, key: str, move fallback: str) -> Option<str> {
+    match jc_find(c, key) {
+        .None => .Some(fallback)
+        .Some(v) => match jc_string(v) { .Some((s, _)) => .Some(s), .None => .None }
+    }
+}
+
+@inline(never)
+fn j_req_str(c: Jc, key: str) -> Option<str> {
+    match j_opt_str(c, key) {
+        .Some(s) => .Some(s)
+        .None => .None
+    }
+}
+
+@inline(never)
+fn j_opt_cursor(c: Jc, key: str) -> Option<Jc> { jc_find(c, key) }
+
+@inline(never)
+fn j_req_cursor(c: Jc, key: str) -> Option<Jc> { jc_find(c, key) }
+
+@inline(never)
+fn j_elem_f32(c: Jc) -> Option<(f32, Jc)> {
+    match jc_f64(c) { .Some((v, n)) => .Some((v.to_f32(), n)), .None => .None }
+}
+
+@inline(never)
+fn j_elem_u32(c: Jc) -> Option<(u32, Jc)> {
+    match jc_u64(c) {
+        .Some((v, n)) => {
+            if v > std.u32.MAX_U64 { return .None }
+            .Some((v.to_u32(), n))
+        }
+        .None => .None
+    }
+}
+
+@inline(never)
+fn j_elem_str(c: Jc) -> Option<(str, Jc)> { jc_string(c) }
+
+@inline(never)
+fn j_f32_vec(c: Jc) -> Option<Vec<f32>> {
+    if jc_peek(c) != .Some(0x5Bu8) { return .None }
+    let p = jc_ws(Jc { b: c.b, p: c.p + 1u64 })
+    let out: Vec<f32> = Vec.new()
+    if jc_peek(p) == .Some(0x5Du8) { return .Some(out) }
+    loop {
+        let (v, n) = j_elem_f32(jc_ws(p))?
+        out.push(v)
+        p = jc_ws(n)
+        if jc_peek(p) == .Some(0x2Cu8) { p = jc_ws(Jc { b: p.b, p: p.p + 1u64 }) }
+        else if jc_peek(p) == .Some(0x5Du8) { return .Some(out) }
+        else { return .None }
+    }
+}
+
+@inline(never)
+fn j_u32_vec(c: Jc) -> Option<Vec<u32>> {
+    if jc_peek(c) != .Some(0x5Bu8) { return .None }
+    let p = jc_ws(Jc { b: c.b, p: c.p + 1u64 })
+    let out: Vec<u32> = Vec.new()
+    if jc_peek(p) == .Some(0x5Du8) { return .Some(out) }
+    loop {
+        let (v, n) = j_elem_u32(jc_ws(p))?
+        out.push(v)
+        p = jc_ws(n)
+        if jc_peek(p) == .Some(0x2Cu8) { p = jc_ws(Jc { b: p.b, p: p.p + 1u64 }) }
+        else if jc_peek(p) == .Some(0x5Du8) { return .Some(out) }
+        else { return .None }
+    }
+}
+
+@inline(never)
+fn j_str_vec(c: Jc) -> Option<Vec<str>> {
+    if jc_peek(c) != .Some(0x5Bu8) { return .None }
+    let p = jc_ws(Jc { b: c.b, p: c.p + 1u64 })
+    let out: Vec<str> = Vec.new()
+    if jc_peek(p) == .Some(0x5Du8) { return .Some(out) }
+    loop {
+        let (v, n) = j_elem_str(jc_ws(p))?
+        out.push(v)
+        p = jc_ws(n)
+        if jc_peek(p) == .Some(0x2Cu8) { p = jc_ws(Jc { b: p.b, p: p.p + 1u64 }) }
+        else if jc_peek(p) == .Some(0x5Du8) { return .Some(out) }
+        else { return .None }
+    }
+}
+
+@inline(never)
+fn j_opt_f32s(c: Jc, key: str) -> Option<Vec<f32>> {
+    match j_opt_cursor(c, key) {
+        .Some(v) => j_f32_vec(v)
+        .None => .None
+    }
+}
+
+@inline(never)
+fn j_opt_u32s(c: Jc, key: str) -> Option<Vec<u32>> {
+    match j_opt_cursor(c, key) {
+        .Some(v) => j_u32_vec(v)
+        .None => .None
+    }
+}
+
+@inline(never)
+fn j_req_u32s(c: Jc, key: str) -> Option<Vec<u32>> {
+    j_u32_vec(j_req_cursor(c, key)?)
+}
+
+@inline(never)
+fn j_opt_strs(c: Jc, key: str) -> Option<Vec<str>> {
+    match j_opt_cursor(c, key) {
+        .Some(v) => j_str_vec(v)
+        .None => .None
+    }
+}
+
+@inline(never)
+fn j_read_empty(c: Jc) -> Option<(RawEmpty, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawEmpty { unused: j_opt_bool(c, "unused") }, end))
+}
+
+@inline(never)
+fn j_read_asset(c: Jc) -> Option<(RawAsset, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawAsset { version: j_req_str(c, "version")? }, end))
+}
+
+@inline(never)
+fn j_read_node_lights(c: Jc) -> Option<(RawNodeLights, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawNodeLights { light: j_u32_or(c, "light", 0u32)? }, end))
+}
+
+@inline(never)
+fn j_read_node_ext(c: Jc) -> Option<(RawNodeExt, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawNodeExt {
+        KHR_lights_punctual: match j_opt_cursor(c, "KHR_lights_punctual") {
+            .Some(v) => .Some(j_read_node_lights(v)?.0)
+            .None => .None
+        }
+    }, end))
+}
+
+@inline(never)
+fn j_read_node(c: Jc) -> Option<(RawNode, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawNode {
+        name: j_opt_str(c, "name")
+        mesh: j_opt_u32(c, "mesh")
+        skin: j_opt_u32(c, "skin")
+        camera: j_opt_u32(c, "camera")
+        children: j_opt_u32s(c, "children")
+        translation: j_opt_f32s(c, "translation")
+        rotation: j_opt_f32s(c, "rotation")
+        scale: j_opt_f32s(c, "scale")
+        weights: j_opt_f32s(c, "weights")
+        extensions: match j_opt_cursor(c, "extensions") {
+            .Some(v) => .Some(j_read_node_ext(v)?.0)
+            .None => .None
+        }
+    }, end))
+}
+
+@inline(never)
+fn j_read_perspective(c: Jc) -> Option<(RawPerspective, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawPerspective {
+        yfov: j_opt_f32(c, "yfov")
+        xfov: j_opt_f32(c, "xfov")
+        aspectRatio: j_opt_f32(c, "aspectRatio")
+        znear: j_opt_f32(c, "znear")
+        zfar: j_opt_f32(c, "zfar")
+    }, end))
+}
+
+@inline(never)
+fn j_read_orthographic(c: Jc) -> Option<(RawOrthographic, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawOrthographic {
+        xmag: j_opt_f32(c, "xmag")
+        ymag: j_opt_f32(c, "ymag")
+        znear: j_opt_f32(c, "znear")
+        zfar: j_opt_f32(c, "zfar")
+    }, end))
+}
+
+@inline(never)
+fn j_read_camera_ext(c: Jc) -> Option<(RawCameraExt, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawCameraExt {
+        KHR_camera_perspective: match j_opt_cursor(c, "KHR_camera_perspective") {
+            .Some(v) => .Some(j_read_perspective(v)?.0)
+            .None => .None
+        }
+    }, end))
+}
+
+@inline(never)
+fn j_read_camera(c: Jc) -> Option<(RawCamera, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawCamera {
+        r#type: j_opt_str(c, "type")
+        perspective: match j_opt_cursor(c, "perspective") {
+            .Some(v) => .Some(j_read_perspective(v)?.0)
+            .None => .None
+        }
+        orthographic: match j_opt_cursor(c, "orthographic") {
+            .Some(v) => .Some(j_read_orthographic(v)?.0)
+            .None => .None
+        }
+        extensions: match j_opt_cursor(c, "extensions") {
+            .Some(v) => .Some(j_read_camera_ext(v)?.0)
+            .None => .None
+        }
+    }, end))
+}
+
+@inline(never)
+fn j_read_sparse_indices(c: Jc) -> Option<(RawSparseIndices, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawSparseIndices {
+        bufferView: j_u32_or(c, "bufferView", 0u32)?
+        byteOffset: j_opt_u64(c, "byteOffset")
+        componentType: j_u32_or(c, "componentType", 5123u32)?
+    }, end))
+}
+
+@inline(never)
+fn j_read_sparse_values(c: Jc) -> Option<(RawSparseValues, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawSparseValues {
+        bufferView: j_u32_or(c, "bufferView", 0u32)?
+        byteOffset: j_opt_u64(c, "byteOffset")
+    }, end))
+}
+
+@inline(never)
+fn j_read_sparse(c: Jc) -> Option<(RawSparse, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawSparse {
+        count: j_u64_or(c, "count", 0u64)?
+        indices: j_read_sparse_indices(j_req_cursor(c, "indices")?)?.0
+        values: j_read_sparse_values(j_req_cursor(c, "values")?)?.0
+    }, end))
+}
+
+@inline(never)
+fn j_read_accessor(c: Jc) -> Option<(RawAccessor, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawAccessor {
+        bufferView: j_opt_u32(c, "bufferView")
+        byteOffset: j_opt_u64(c, "byteOffset")
+        componentType: j_u32_or(c, "componentType", 5126u32)?
+        count: j_u64_or(c, "count", 0u64)?
+        r#type: j_opt_str(c, "type")
+        normalized: j_opt_bool(c, "normalized")
+        min: j_opt_f32s(c, "min")
+        max: j_opt_f32s(c, "max")
+        sparse: match j_opt_cursor(c, "sparse") {
+            .Some(v) => .Some(j_read_sparse(v)?.0)
+            .None => .None
+        }
+    }, end))
+}
+
+@inline(never)
+fn j_read_meshopt(c: Jc) -> Option<(RawMeshopt, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawMeshopt {
+        buffer: j_u32_or(c, "buffer", 0u32)?
+        byteOffset: j_opt_u64(c, "byteOffset")
+        byteLength: j_u64_or(c, "byteLength", 0u64)?
+        byteStride: j_u32_or(c, "byteStride", 0u32)?
+        count: j_u32_or(c, "count", 0u32)?
+        r#type: j_opt_str(c, "type")
+        filter: j_opt_str(c, "filter")
+    }, end))
+}
+
+@inline(never)
+fn j_read_view_ext(c: Jc) -> Option<(RawViewExt, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawViewExt {
+        EXT_meshopt_compression: match j_opt_cursor(c, "EXT_meshopt_compression") {
+            .Some(v) => .Some(j_read_meshopt(v)?.0)
+            .None => .None
+        }
+    }, end))
+}
+
+@inline(never)
+fn j_read_view(c: Jc) -> Option<(RawView, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawView {
+        byteOffset: j_opt_u64(c, "byteOffset")
+        byteLength: j_u64_or(c, "byteLength", 0u64)?
+        byteStride: j_opt_u64(c, "byteStride")
+        extensions: match j_opt_cursor(c, "extensions") {
+            .Some(v) => .Some(j_read_view_ext(v)?.0)
+            .None => .None
+        }
+    }, end))
+}
+
+@inline(never)
+fn j_read_attributes(c: Jc) -> Option<(RawAttributes, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawAttributes {
+        POSITION: j_opt_u32(c, "POSITION")
+        NORMAL: j_opt_u32(c, "NORMAL")
+        TANGENT: j_opt_u32(c, "TANGENT")
+        TEXCOORD_0: j_opt_u32(c, "TEXCOORD_0")
+        TEXCOORD_1: j_opt_u32(c, "TEXCOORD_1")
+        COLOR_0: j_opt_u32(c, "COLOR_0")
+        JOINTS_0: j_opt_u32(c, "JOINTS_0")
+        WEIGHTS_0: j_opt_u32(c, "WEIGHTS_0")
+    }, end))
+}
+
+@inline(never)
+fn j_read_morph_target(c: Jc) -> Option<(RawMorphTarget, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawMorphTarget {
+        POSITION: j_opt_u32(c, "POSITION")
+        NORMAL: j_opt_u32(c, "NORMAL")
+    }, end))
+}
+
+@inline(never)
+fn j_morph_target_vec(c: Jc) -> Option<Vec<RawMorphTarget>> {
+    if jc_peek(c) != .Some(0x5Bu8) { return .None }
+    let p = jc_ws(Jc { b: c.b, p: c.p + 1u64 })
+    let out: Vec<RawMorphTarget> = Vec.new()
+    if jc_peek(p) == .Some(0x5Du8) { return .Some(out) }
+    loop {
+        let (v, n) = j_read_morph_target(jc_ws(p))?
+        out.push(v)
+        p = jc_ws(n)
+        if jc_peek(p) == .Some(0x2Cu8) { p = jc_ws(Jc { b: p.b, p: p.p + 1u64 }) }
+        else if jc_peek(p) == .Some(0x5Du8) { return .Some(out) }
+        else { return .None }
+    }
+}
+
+@inline(never)
+fn j_read_draco(c: Jc) -> Option<(RawDraco, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawDraco {
+        bufferView: j_u32_or(c, "bufferView", 0u32)?
+        attributes: match j_opt_cursor(c, "attributes") {
+            .Some(v) => .Some(j_read_empty(v)?.0)
+            .None => .None
+        }
+    }, end))
+}
+
+@inline(never)
+fn j_read_primitive_ext(c: Jc) -> Option<(RawPrimitiveExt, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawPrimitiveExt {
+        KHR_draco_mesh_compression: match j_opt_cursor(c, "KHR_draco_mesh_compression") {
+            .Some(v) => .Some(j_read_draco(v)?.0)
+            .None => .None
+        }
+    }, end))
+}
+
+@inline(never)
+fn j_read_primitive(c: Jc) -> Option<(RawPrimitive, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawPrimitive {
+        attributes: j_read_attributes(j_req_cursor(c, "attributes")?)?.0
+        targets: match j_opt_cursor(c, "targets") {
+            .Some(v) => .Some(j_morph_target_vec(v)?)
+            .None => .None
+        }
+        indices: j_opt_u32(c, "indices")
+        material: j_opt_u32(c, "material")
+        mode: j_opt_u32(c, "mode")
+        extensions: match j_opt_cursor(c, "extensions") {
+            .Some(v) => .Some(j_read_primitive_ext(v)?.0)
+            .None => .None
+        }
+    }, end))
+}
+
+@inline(never)
+fn j_primitive_vec(c: Jc) -> Option<Vec<RawPrimitive>> {
+    if jc_peek(c) != .Some(0x5Bu8) { return .None }
+    let p = jc_ws(Jc { b: c.b, p: c.p + 1u64 })
+    let out: Vec<RawPrimitive> = Vec.new()
+    if jc_peek(p) == .Some(0x5Du8) { return .Some(out) }
+    loop {
+        let (v, n) = j_read_primitive(jc_ws(p))?
+        out.push(v)
+        p = jc_ws(n)
+        if jc_peek(p) == .Some(0x2Cu8) { p = jc_ws(Jc { b: p.b, p: p.p + 1u64 }) }
+        else if jc_peek(p) == .Some(0x5Du8) { return .Some(out) }
+        else { return .None }
+    }
+}
+
+@inline(never)
+fn j_read_mesh(c: Jc) -> Option<(RawMesh, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawMesh {
+        primitives: j_primitive_vec(j_req_cursor(c, "primitives")?)?
+        weights: j_opt_f32s(c, "weights")
+    }, end))
+}
+
+@inline(never)
+fn j_read_skin(c: Jc) -> Option<(RawSkin, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawSkin {
+        inverseBindMatrices: j_opt_u32(c, "inverseBindMatrices")
+        joints: j_req_u32s(c, "joints")?
+        skeleton: j_opt_u32(c, "skeleton")
+    }, end))
+}
+
+@inline(never)
+fn j_read_anim_sampler(c: Jc) -> Option<(RawAnimSampler, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawAnimSampler {
+        input: j_u32_or(c, "input", 0u32)?
+        output: j_u32_or(c, "output", 0u32)?
+        interpolation: j_opt_str(c, "interpolation")
+    }, end))
+}
+
+@inline(never)
+fn j_anim_sampler_vec(c: Jc) -> Option<Vec<RawAnimSampler>> {
+    if jc_peek(c) != .Some(0x5Bu8) { return .None }
+    let p = jc_ws(Jc { b: c.b, p: c.p + 1u64 })
+    let out: Vec<RawAnimSampler> = Vec.new()
+    if jc_peek(p) == .Some(0x5Du8) { return .Some(out) }
+    loop {
+        let (v, n) = j_read_anim_sampler(jc_ws(p))?
+        out.push(v)
+        p = jc_ws(n)
+        if jc_peek(p) == .Some(0x2Cu8) { p = jc_ws(Jc { b: p.b, p: p.p + 1u64 }) }
+        else if jc_peek(p) == .Some(0x5Du8) { return .Some(out) }
+        else { return .None }
+    }
+}
+
+@inline(never)
+fn j_read_anim_target(c: Jc) -> Option<(RawAnimTarget, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawAnimTarget {
+        node: j_opt_u32(c, "node")
+        path: j_req_str(c, "path")?
+    }, end))
+}
+
+@inline(never)
+fn j_read_anim_channel(c: Jc) -> Option<(RawAnimChannel, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawAnimChannel {
+        sampler: j_u32_or(c, "sampler", 0u32)?
+        target: j_read_anim_target(j_req_cursor(c, "target")?)?.0
+    }, end))
+}
+
+@inline(never)
+fn j_anim_channel_vec(c: Jc) -> Option<Vec<RawAnimChannel>> {
+    if jc_peek(c) != .Some(0x5Bu8) { return .None }
+    let p = jc_ws(Jc { b: c.b, p: c.p + 1u64 })
+    let out: Vec<RawAnimChannel> = Vec.new()
+    if jc_peek(p) == .Some(0x5Du8) { return .Some(out) }
+    loop {
+        let (v, n) = j_read_anim_channel(jc_ws(p))?
+        out.push(v)
+        p = jc_ws(n)
+        if jc_peek(p) == .Some(0x2Cu8) { p = jc_ws(Jc { b: p.b, p: p.p + 1u64 }) }
+        else if jc_peek(p) == .Some(0x5Du8) { return .Some(out) }
+        else { return .None }
+    }
+}
+
+@inline(never)
+fn j_read_animation(c: Jc) -> Option<(RawAnimation, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawAnimation {
+        name: j_opt_str(c, "name")
+        samplers: j_anim_sampler_vec(j_req_cursor(c, "samplers")?)?
+        channels: j_anim_channel_vec(j_req_cursor(c, "channels")?)?
+    }, end))
+}
+
+@inline(never)
+fn j_read_tex_transform(c: Jc) -> Option<(RawTexTransform, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawTexTransform {
+        offset: j_opt_f32s(c, "offset")
+        scale: j_opt_f32s(c, "scale")
+        rotation: j_opt_f32(c, "rotation")
+    }, end))
+}
+

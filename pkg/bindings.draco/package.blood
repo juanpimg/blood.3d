@@ -2,6 +2,6 @@ Package {
     name: "bindings.draco"
     version: "0.1.0"
     deps: [
-        Dep { name: "blood3d.loaders.gltf", source: .Path { path: "../blood3d/loaders/gltf" } }
+        Dep { name: "xerry3d.loaders.gltf", source: .Path { path: "../xerry3d/loaders/gltf" } }
     ]
 }

@@ -14,7 +14,7 @@
 #
 # PNG decoding and diff encoding use Python stdlib (zlib/struct) as a
 # transitional bridge until Fase 3 migrates the image tooling to native Blood;
-# the actual fixture PNGs come from blood3d.testing via the native CLI.
+# the actual fixture PNGs come from xerry3d.testing via the native CLI.
 set -eu
 
 usage() {
@@ -67,8 +67,8 @@ else
         [ "$parent" != "$dir" ] || break
         dir=$parent
     done
-    if [ -z "$root" ] || [ ! -f "$root/tools/blood3d" ]; then
-        echo "pictures: not inside a blood.3d workspace (no workspace.blood in any parent directory)" >&2
+    if [ -z "$root" ] || [ ! -f "$root/tools/xerry3d" ]; then
+        echo "pictures: not inside a xerry.3d workspace (no workspace.blood in any parent directory)" >&2
         exit 2
     fi
 fi
@@ -80,15 +80,15 @@ if [ "$mode" = "approve" ]; then
     esac
 fi
 
-goldens="$root/pkg/blood3d/testing/goldens"
+goldens="$root/pkg/xerry3d/testing/goldens"
 out="$root/target/pictures"
 actual="$out/actual"
 mkdir -p "$actual"
 
 if [ "$fixture" -eq 0 ]; then
     # Build the current fixture frames with the repository's own generator
-    # (blood3d.testing.build_fixture + dump_framebuffer) before comparing.
-    if ! (cd "$root" && "$root/tools/blood3d" pictures-actual "$actual") >&2; then
+    # (xerry3d.testing.build_fixture + dump_framebuffer) before comparing.
+    if ! (cd "$root" && "$root/tools/xerry3d" pictures-actual "$actual") >&2; then
         echo "pictures: cannot build actual fixture PNGs" >&2
         exit 2
     fi
@@ -253,7 +253,7 @@ for name in names:
 
 def frozen_fixture_hashes():
     """BLAKE3 color-plane hashes computed by the native fixture generator."""
-    proc = subprocess.run([str(root / "tools" / "blood3d"), "pictures-hashes"],
+    proc = subprocess.run([str(root / "tools" / "xerry3d"), "pictures-hashes"],
                           cwd=str(root), capture_output=True, text=True)
     if proc.returncode != 0:
         fail("cannot recompute frozen golden hashes: "
@@ -272,7 +272,7 @@ def frozen_fixture_hashes():
 
 def update_frozen_constants(approved, hashes):
     """Update M3_TRIANGLE_HASH/M3_CUBE_HASH; return old->new log suffixes."""
-    source = root / "pkg/blood3d/testing/frame_golden.blood"
+    source = root / "pkg/xerry3d/testing/frame_golden.blood"
     text = source.read_text(encoding="utf-8")
     updates = {}
     for name in approved:
@@ -302,7 +302,7 @@ def update_frozen_constants(approved, hashes):
 if mode == "approve":
     if diffs:
         approved = [name for name, _, _ in diffs]
-        frozen_source = root / "pkg/blood3d/testing/frame_golden.blood"
+        frozen_source = root / "pkg/xerry3d/testing/frame_golden.blood"
         updates = (update_frozen_constants(approved, frozen_fixture_hashes())
                    if any(n in FROZEN for n in approved) and frozen_source.is_file()
                    else {})
@@ -337,13 +337,13 @@ if [ "$fixture" -eq 0 ]; then
                 release) set -- --release ;;
                 guard) set -- --release --guard ;;
             esac
-            if ! (cd "$root" && "$blood_bin" test pkg/blood3d/testing -k golden "$@") >&2; then
+            if ! (cd "$root" && "$blood_bin" test pkg/xerry3d/testing -k golden "$@") >&2; then
                 echo "pictures: golden tests failed after approval ($variant)" >&2
                 exit 1
             fi
         done
     elif [ "$mode" = "check" ]; then
-        if ! (cd "$root" && "$blood_bin" test pkg/blood3d/testing -k golden) >&2; then
+        if ! (cd "$root" && "$blood_bin" test pkg/xerry3d/testing -k golden) >&2; then
             echo "pictures: golden tests failed" >&2
             exit 1
         fi

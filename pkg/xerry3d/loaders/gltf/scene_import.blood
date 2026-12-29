@@ -1,0 +1,343 @@
+namespace xerry3d.loaders.gltf
+
+/// Options that govern a glTF scene import. Every field is committed to
+/// `ImportedScene.content_hash`, so two imports with different options have
+/// different content hashes.
+@derive(Copy, Eq, Show)
+pub struct ImportOptions {
+    /// Compute MikkTSpace tangents when the file omits `TANGENT`.
+    pub compute_tangents: bool = true
+    /// Derive area-weighted normals when the file omits `NORMAL`.
+    pub compute_normals: bool = true
+    /// Crease angle in degrees (0 disables) for welding coincident vertices
+    /// when deriving normals: faces within this angle share a smoothed normal,
+    /// sharper creases stay split. Only applies when `NORMAL` is omitted.
+    pub smooth_normal_angle_deg: f32 = 0.0f32
+    /// Allocate `ResourceStore` textures for embedded images.
+    pub decode_textures: bool = true
+    /// Owner tag of the imported `Scene`'s name interner.
+    pub scene_owner: u32 = 1u32
+    /// Byte budget of the imported `ResourceStore` (bytes).
+    pub texture_budget_bytes: u64 = 67108864u64
+}
+
+/// Conservative defaults: compute tangents and normals, allocate textures,
+/// `scene_owner = 1` and a 64 MiB texture budget.
+pub fn ImportOptions.default() -> ImportOptions {
+    ImportOptions {
+        compute_tangents: true,
+        compute_normals: true,
+        smooth_normal_angle_deg: 0.0f32,
+        decode_textures: true,
+        scene_owner: 1u32,
+        texture_budget_bytes: 67108864u64,
+    }
+}
+
+/// One glTF node resolved into the imported `Scene` hierarchy.
+@derive(Copy, Eq)
+pub struct ImportedNode {
+    /// Parent glTF node index, `-1` for a root.
+    pub parent: i32
+    /// Created `Scene` node id.
+    pub id: xerry3d.scene.NodeId
+    /// Mesh index (`-1` when the node draws no mesh).
+    pub mesh: i32
+    /// Skin index (`-1` when unskinned).
+    pub skin: i32
+    /// Local translation.
+    pub translation: [f32; 3]
+    /// Local rotation quaternion (`x, y, z, w`).
+    pub rotation: [f32; 4]
+    /// Local scale.
+    pub scale: [f32; 3]
+    /// Initial visibility.
+    pub visible: bool
+    /// Number of primitives drawn by this glTF node (`0` when it has no mesh).
+    /// `1` keeps the geometry on `id`; `> 1` creates one child mesh node per
+    /// primitive, in glTF primitive order.
+    pub primitive_count: u32
+}
+
+/// One imported primitive: geometry and material handles plus counts.
+@derive(Copy, Eq)
+pub struct ImportedPrimitive {
+    /// Geometry id in `ImportedScene.geometries`.
+    pub geometry: xerry3d.geometry.GeometryId
+    /// Material id in `ImportedScene.materials` (`MATERIAL_ID_NONE` when none).
+    pub material: xerry3d.material.MaterialId
+    /// Number of vertices.
+    pub vertices: u32
+    /// Number of triangles.
+    pub triangles: u32
+    /// Number of morph targets.
+    pub morph_targets: u32
+    /// True when `JOINTS_0` and `WEIGHTS_0` were imported.
+    pub skinned: bool
+}
+
+/// One imported glTF skin, ready for `PoseMixer` (L9).
+@derive(Eq)
+pub struct ImportedSkeleton {
+    /// Joint glTF node indices in palette order.
+    pub joints: Vec<u32>
+    /// Inverse bind matrix per joint.
+    pub inverse_bind: Vec<math.Mat4>
+    /// Optional root skeleton node index (`-1` when absent).
+    pub skeleton: i32
+}
+
+/// One imported camera, carrying its glTF projection parameters.
+@derive(Copy, Eq, Show)
+pub struct ImportedCamera {
+    /// glTF node index that carries the camera.
+    pub node: u32
+    /// True for orthographic projection.
+    pub orthographic: bool
+    /// Vertical field of view in radians (perspective).
+    pub yfov: f32
+    /// Horizontal field of view in radians (perspective, when `yfov` is absent).
+    pub xfov: f32
+    /// Aspect ratio.
+    pub aspect: f32
+    /// Horizontal half-width (orthographic).
+    pub xmag: f32
+    /// Vertical half-height (orthographic).
+    pub ymag: f32
+    /// Orthographic zoom.
+    pub zoom: f32
+    /// Near clipping plane.
+    pub znear: f32
+    /// Far clipping plane.
+    pub zfar: f32
+}
+
+/// Builds a `xerry3d.scene.Camera` from `c`, returning the typed
+/// `CameraError` when the projection parameters are invalid.
+pub fn ImportedCamera.to_camera(c: ImportedCamera)
+    -> Result<xerry3d.scene.Camera, xerry3d.scene.CameraError> {
+    if c.orthographic {
+        let half_w = c.xmag / c.zoom
+        let half_h = c.ymag / c.zoom
+        let o = xerry3d.scene.Orthographic {
+            left: -half_w, right: half_w, bottom: -half_h, top: half_h,
+            z_near: c.znear, z_far: c.zfar,
+        }
+        try { .Ok(xerry3d.scene.Camera.orthographic(o)?) } catch { e => .Err(e) }
+    } else {
+        let p = xerry3d.scene.Perspective {
+            fov_y: c.yfov, aspect: c.aspect, z_near: c.znear, z_far: c.zfar,
+        }
+        try { .Ok(xerry3d.scene.Camera.perspective(p)?) } catch { e => .Err(e) }
+    }
+}
+
+/// One imported `KHR_lights_punctual` light attached to a node.
+@derive(Copy, Eq, Show)
+pub struct ImportedLight {
+    /// glTF node index that carries the light.
+    pub node: u32
+    /// Index into the file's `KHR_lights_punctual.lights` array.
+    pub light: u32
+    /// Light kind.
+    pub kind: LightKind
+    /// Linear RGB colour.
+    pub color: [f32; 3]
+    /// Intensity.
+    pub intensity: f32
+    /// Attenuation range (`0` means infinite).
+    pub range: f32
+    /// Spot inner cone angle in radians.
+    pub inner_cone_angle: f32
+    /// Spot outer cone angle in radians.
+    pub outer_cone_angle: f32
+}
+
+/// One texture allocated in `ImportedScene.textures` for a material map slot.
+@derive(Copy, Eq, Show)
+pub struct ImportedTexture {
+    /// Index into `ImportedScene.images` / `Gltf.images`.
+    pub image: u32
+    /// Material map slot served by this texture.
+    pub slot: xerry3d.material.MapSlot
+    /// True when the stored format is sRGB, false for linear data.
+    pub srgb: bool
+    /// Texture id in `ImportedScene.textures`.
+    pub id: xerry3d.resource.TextureId
+}
+
+/// The complete result of importing one glTF 2.0 document (contract C5).
+pub struct ImportedScene {
+    /// Scene graph with instantiated hierarchy, cameras, lights, skins and morphs.
+    pub scene: xerry3d.scene.Scene
+    /// Imported geometries, one per decoded primitive.
+    pub geometries: xerry3d.geometry.GeometryStore
+    /// Imported PBR materials.
+    pub materials: xerry3d.material.MaterialStore
+    /// CPU texture storage for decoded/sized images.
+    pub textures: xerry3d.resource.ResourceStore
+    /// Material ids in glTF material order.
+    pub material_ids: Vec<xerry3d.material.MaterialId>
+    /// Still-encoded image bytes from the source (`Gltf.images`).
+    pub images: Vec<ImageBytes>
+    /// Allocated textures with their map slot and sRGB/linear flag.
+    pub imported_textures: Vec<ImportedTexture>
+    /// Imported primitives in `Gltf.primitives` order.
+    pub primitives: Vec<ImportedPrimitive>
+    /// Imported nodes in glTF node-index order.
+    pub nodes: Vec<ImportedNode>
+    /// Imported skins in glTF skin order.
+    pub skeletons: Vec<ImportedSkeleton>
+    /// Skin store ids in glTF skin order (`SKIN_NONE` when no mesh node uses it).
+    pub skin_ids: Vec<xerry3d.scene.SkinId>
+    /// Animation clips in glTF animation order, ready for `animation` (L9).
+    pub clips: Vec<AnimClipData>
+    /// Cameras in node order.
+    pub cameras: Vec<ImportedCamera>
+    /// Punctual lights in node order.
+    pub lights: Vec<ImportedLight>
+    /// Single C2 `MaterialExtV2` sidecar in glTF material order, derived from
+    /// the decoded `KHR_materials_*` and `KHR_texture_transform` factors.
+    /// `emissive_strength` stays at `1.0`: the glTF factor is baked once into
+    /// `Material.emissive` so C2 renderers never double-scale emission.
+    pub pbr_ext_v2: Vec<xerry3d.material.MaterialExtV2>
+    /// Morph target deltas per primitive in `Gltf.primitives` order.
+    pub morph_targets: Vec<Vec<MorphTargetData>>
+    /// Non-fatal diagnostics: unsupported extensions, undecodable images, etc.
+    pub diagnostics: Vec<str>
+    /// Deterministic BLAKE3 digest of input bytes and `options`.
+    pub content_hash: [u8; 32]
+    /// Options used for this import.
+    pub options: ImportOptions
+}
+
+/// A fresh, empty `ImportedScene` configured with `options`.
+pub fn ImportedScene.new(options: ImportOptions) -> ImportedScene {
+    ImportedScene {
+        scene: xerry3d.scene.Scene.new(options.scene_owner),
+        geometries: xerry3d.geometry.GeometryStore.new(),
+        materials: xerry3d.material.MaterialStore.new(),
+        textures: xerry3d.resource.ResourceStore.new(
+            xerry3d.resource.MemoryBudget.new(options.texture_budget_bytes)),
+        material_ids: Vec.new(),
+        images: Vec.new(),
+        imported_textures: Vec.new(),
+        primitives: Vec.new(),
+        nodes: Vec.new(),
+        skeletons: Vec.new(),
+        skin_ids: Vec.new(),
+        clips: Vec.new(),
+        cameras: Vec.new(),
+        lights: Vec.new(),
+        pbr_ext_v2: Vec.new(),
+        morph_targets: Vec.new(),
+        diagnostics: Vec.new(),
+        content_hash: [0u8; 32],
+        options,
+    }
+}
+
+/// Deterministic content hash of `bytes` and `options` (BLAKE3).
+pub fn content_hash_of(bytes: [u8], options: ImportOptions) -> [u8; 32] {
+    let h = std.hash.Blake3.new()
+    std.hash.Blake3.update(mut h, bytes)
+    let meta: [u8; 16] = [
+        if options.compute_tangents { 1u8 } else { 0u8 },
+        if options.compute_normals { 1u8 } else { 0u8 },
+        if options.decode_textures { 1u8 } else { 0u8 },
+        if options.smooth_normal_angle_deg > 0.0f32 && options.smooth_normal_angle_deg < 180.0f32 {
+            (std.f32.floor(options.smooth_normal_angle_deg + 0.5f32)).to_u8()
+        } else { 0u8 },
+        (options.scene_owner & 0xFFu32).to_u8(),
+        ((options.scene_owner >> 8u32) & 0xFFu32).to_u8(),
+        ((options.scene_owner >> 16u32) & 0xFFu32).to_u8(),
+        ((options.scene_owner >> 24u32) & 0xFFu32).to_u8(),
+        (options.texture_budget_bytes & 0xFFu64).to_u8(),
+        ((options.texture_budget_bytes >> 8u64) & 0xFFu64).to_u8(),
+        ((options.texture_budget_bytes >> 16u64) & 0xFFu64).to_u8(),
+        ((options.texture_budget_bytes >> 24u64) & 0xFFu64).to_u8(),
+        ((options.texture_budget_bytes >> 32u64) & 0xFFu64).to_u8(),
+        ((options.texture_budget_bytes >> 40u64) & 0xFFu64).to_u8(),
+        ((options.texture_budget_bytes >> 48u64) & 0xFFu64).to_u8(),
+        ((options.texture_budget_bytes >> 56u64) & 0xFFu64).to_u8(),
+    ]
+    std.hash.Blake3.update(mut h, meta)
+    std.hash.Blake3.finish(h)
+}
+
+/// Result-returning wrapper around `import_gltf` for callers that prefer a
+/// `Result` over `fails { GltfError }`.
+pub fn try_import_gltf(bytes: [u8], options: ImportOptions, move out: ImportedScene)
+    -> Result<ImportedScene, GltfError> {
+    try { .Ok(import_gltf(bytes, options, move out)?) } catch { e => .Err(e) }
+}
+
+/// Imports a glTF 2.0 GLB into `out`: geometries with MikkTSpace tangents,
+/// PBR materials with six map slots, skins, morph targets, clips, cameras,
+/// lights and the full node hierarchy.
+///
+/// Malformed files fail with a typed `GltfError`; unsupported image formats or
+/// compression extensions append a diagnostic and never trap.
+pub fn import_gltf(bytes: [u8], options: ImportOptions, move out: ImportedScene)
+    -> ImportedScene fails { GltfError } {
+    import_gltf_inner(bytes, options, [], move out)?
+}
+
+/// Imports a Draco-compressed GLB whose bitstreams were decoded beforehand by
+/// the host via `bindings.draco` (`decode_glb`), in `Gltf.primitives` order.
+///
+/// Core packages stay free of `std.sys`: the host owns the codec process.
+pub fn import_gltf_with_draco(bytes: [u8], decoded: [Option<DracoDecoded>],
+                              options: ImportOptions, move out: ImportedScene)
+    -> ImportedScene fails { GltfError } {
+    let plain = expand_draco_glb(bytes, decoded)?
+    import_gltf_inner(plain.view_of(), options, [], move out)?
+}
+
+/// Imports a GLB with host-decoded Draco geometry and KTX2 images.
+///
+/// `decoded` is `bindings.draco::decode_glb` output; `ktx2` holds one entry per
+/// `Gltf.images` slot produced by `bindings.basisu::transcode_ktx2`. Decoded
+/// pixels are written into `out.textures` while `out.images` keeps the original
+/// encoded bytes.
+pub fn import_gltf_with_codecs(bytes: [u8], decoded: [Option<DracoDecoded>],
+                               ktx2: [Option<xerry3d.loaders.textures.TranscodedKtx2>],
+                               options: ImportOptions, move out: ImportedScene)
+    -> ImportedScene fails { GltfError } {
+    let plain = expand_draco_glb(bytes, decoded)?
+    import_gltf_inner(plain.view_of(), options, ktx2, move out)?
+}
+
+fn import_gltf_inner(bytes: [u8], options: ImportOptions,
+                     ktx2: [Option<xerry3d.loaders.textures.TranscodedKtx2>],
+                     move out: ImportedScene)
+    -> ImportedScene fails { GltfError } {
+    let g = decode(bytes)?
+    out.options = options
+    out.content_hash = content_hash_of(bytes, options)
+    report_extensions(g.raw, mut out)
+    import_textures(g, mut out, options, ktx2)?
+    import_materials(g, mut out, options, ktx2)
+    import_geometries(g, mut out, options)?
+    import_hierarchy(g, mut out)?
+    out.clips = move g.animations
+    out.images = move g.images
+    out.scene.update_world()
+    out
+}
+
+/// Emits diagnostics for compression extensions whose codec is not linked.
+fn report_extensions(raw: view RawDoc, mut out: ImportedScene) {
+    for d in compression_diagnostics(raw) {
+        out.diagnostics.push(d.clone())
+    }
+}
+
+fn clamp01(v: f32) -> f32 {
+    let x = if std.f32.is_finite(v) { v } else { 0.0f32 }
+    if x < 0.0f32 { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
+}
+
+fn finite_or(v: f32, fallback: f32) -> f32 {
+    if std.f32.is_finite(v) { v } else { fallback }
+}

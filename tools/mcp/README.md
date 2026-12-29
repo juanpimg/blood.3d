@@ -1,7 +1,7 @@
-# blood3d-mcp
+# xerry3d-mcp
 
 Servidor MCP local para crear, previsualizar, renderizar y verificar vídeos
-deterministas con `blood.3d` 0.0.23. **Python 3 stdlib solamente** (sin
+deterministas con `xerry.3d` 0.0.23. **Python 3 stdlib solamente** (sin
 `pip`), usa `blood` y `ffmpeg` como procesos locales.
 
 v2 añade calidad/backend/post/spp, assets/glTF, overlays, audio WAV, EXR,
@@ -10,7 +10,7 @@ los 7 nombres de herramientas ni los 4 recursos v1.
 
 ## Transporte
 
-`python3 tools/mcp/blood3d_mcp.py` habla **MCP sobre stdio con JSON-RPC 2.0 en
+`python3 tools/mcp/xerry3d_mcp.py` habla **MCP sobre stdio con JSON-RPC 2.0 en
 líneas delimitadas por salto de línea** (`newline-delimited JSON`: un objeto
 JSON por línea en `stdin`, una respuesta por línea en `stdout`). También acepta
 mensajes con cabecera `Content-Length` para clientes que usan el framing
@@ -37,15 +37,15 @@ JSON-RPC.
 
 | Variable | Por defecto | Qué hace |
 |---|---|---|
-| `BLOOD3D_MCP_WORKSPACE` | cwd | Raíz del workspace blood.3d |
+| `XERRY3D_MCP_WORKSPACE` | cwd | Raíz del workspace xerry.3d |
 | `BLOOD` | `~/.blood/bin/blood` | Binario de toolchain 0.0.23 |
-| `BLOOD3D_MCP_FFMPEG` | `ffmpeg` | Binario de ffmpeg |
-| `BLOOD3D_MCP_ENGINE_VERSION` | `0.1.0` | Versión del motor en el recipe |
-| `BLOOD3D_MCP_MAX_WIDTH` / `_HEIGHT` | `1920` / `1080` | Resolución máxima |
-| `BLOOD3D_MCP_MAX_FRAMES` | `900` | Fotogramas máximos |
-| `BLOOD3D_MCP_COMPILE_TIMEOUT_S` | `180` | Timeout de `blood build` y ffmpeg |
-| `BLOOD3D_MCP_FRAME_TIMEOUT_S` | `60` | Timeout por fotograma |
-| `BLOOD3D_MCP_MAX_WORKERS` | `4` | Procesos de frame en paralelo (`render_farm`) |
+| `XERRY3D_MCP_FFMPEG` | `ffmpeg` | Binario de ffmpeg |
+| `XERRY3D_MCP_ENGINE_VERSION` | `0.1.0` | Versión del motor en el recipe |
+| `XERRY3D_MCP_MAX_WIDTH` / `_HEIGHT` | `1920` / `1080` | Resolución máxima |
+| `XERRY3D_MCP_MAX_FRAMES` | `900` | Fotogramas máximos |
+| `XERRY3D_MCP_COMPILE_TIMEOUT_S` | `180` | Timeout de `blood build` y ffmpeg |
+| `XERRY3D_MCP_FRAME_TIMEOUT_S` | `60` | Timeout por fotograma |
+| `XERRY3D_MCP_MAX_WORKERS` | `4` | Procesos de frame en paralelo (`render_farm`) |
 
 Nota: `blood build <project_dir>` resuelve el entry del proyecto cuando ese
 directorio está cubierto por `members` en `workspace.blood` (p. ej. `films/*` y
@@ -55,8 +55,8 @@ directorio está cubierto por `members` en `workspace.blood` (p. ej. `films/*` y
 Ejemplo de cliente:
 
 ```json
-{"command": "python3", "args": ["/ruta/tools/mcp/blood3d_mcp.py"],
- "env": {"BLOOD3D_MCP_WORKSPACE": "/ruta/blood.3d"}}
+{"command": "python3", "args": ["/ruta/tools/mcp/xerry3d_mcp.py"],
+ "env": {"XERRY3D_MCP_WORKSPACE": "/ruta/xerry.3d"}}
 ```
 
 ## Herramientas
@@ -84,7 +84,7 @@ Ejemplo de cliente:
   samples_spp, post, width, height, fps, duration, encoder_settings))`.
   Los ficheros producidos por el propio MCP (`audio_out`, `exr`, `out`) se
   registran en `manifest_v2.generated_outputs` y se excluyen de la receta.
-- Caché en `<project>/.blood3d/cache/<recipe_hash>/` con el binario `film`,
+- Caché en `<project>/.xerry3d/cache/<recipe_hash>/` con el binario `film`,
   `frames/`, `sequence/`, `exr/`, `poster.png`, `contact_sheet.png`,
   `manifest.json` y `farm/<rango>/`. Antes de reutilizar el binario se
   comprueba `recipe.json`; antes de reutilizar frames de farm se comprueba
@@ -119,7 +119,7 @@ Los comentarios y literales de cadena se ignoran al inspeccionar. Los assets
 pueden declararse como rutas (v1) o como objetos `{path, id?, name?, kind?,
 sha256?, required?}` (v2); todos deben residir dentro del proyecto y se
 hashean en la receta (rutas absolutas/`..` → `VALIDATION_ERROR`, symlinks que
-escapan → `POLICY_ERROR`). Su lectura ocurre a través de `blood3d.video`, nunca
+escapan → `POLICY_ERROR`). Su lectura ocurre a través de `xerry3d.video`, nunca
 por E/S directa en `scene.blood`. El tiempo siempre es `frame_index / fps` y la
 semilla está en `film.json`.
 
@@ -135,12 +135,12 @@ semilla está en `film.json`.
 
 ## Recursos
 
-- `blood3d://docs/llms.txt`
-- `blood3d://docs/llms-full/<paquete>.md` (listados desde `<workspace>/docs/llms-full/`)
-- `blood3d://mcp/film-schema` (esquema v1+v2 y política)
-- `blood3d://mcp/examples/sample` (información de `tools/mcp/sample-film`)
-- `blood3d://mcp/capabilities` (JSON de `capabilities_v2`: backends, calidades, presets, formatos y política)
-- `blood3d://mcp/templates` (JSON con `minimal`, `pbr-showcase` y `character`)
+- `xerry3d://docs/llms.txt`
+- `xerry3d://docs/llms-full/<paquete>.md` (listados desde `<workspace>/docs/llms-full/`)
+- `xerry3d://mcp/film-schema` (esquema v1+v2 y política)
+- `xerry3d://mcp/examples/sample` (información de `tools/mcp/sample-film`)
+- `xerry3d://mcp/capabilities` (JSON de `capabilities_v2`: backends, calidades, presets, formatos y política)
+- `xerry3d://mcp/templates` (JSON con `minimal`, `pbr-showcase` y `character`)
 
 Las rutas de recursos se resuelven y confinan al workspace.
 
@@ -168,8 +168,8 @@ presente, se ejecuta además la integración contra `tools/mcp/sample-film` o
 
 ## Estructura del código
 
-`blood3d_mcp.py` es el entrypoint fino (reexporta la superficie pública y
-arranca `main()`). El cuerpo vive en `blood3d_mcp_lib/`, con módulos ≤ 600
+`xerry3d_mcp.py` es el entrypoint fino (reexporta la superficie pública y
+arranca `main()`). El cuerpo vive en `xerry3d_mcp_lib/`, con módulos ≤ 600
 líneas: `constants`, `config`, `image`, `policy`, `film`, `shaders`,
 `gpu_harness`, `server_core` (`class Server` compuesta de mixins),
 `server_projects`, `server_video`, `server_encode`, `server_farm`,

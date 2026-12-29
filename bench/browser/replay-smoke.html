@@ -203,7 +203,7 @@ try {
   const pixelAt = (px, x, y) => Array.from(px.subarray((y * W + x) * 4, (y * W + x) * 4 + 3));
   const isRed = (p) => p[0] > 245 && p[1] < 10 && p[2] < 10;
 
-  const draws = e.blood3d_gl_replay_tape(session, COUNT, 1) >>> 0;
+  const draws = e.xerry3d_gl_replay_tape(session, COUNT, 1) >>> 0;
   const pxBoth = readAll();
   const quadPixel = pixelAt(pxBoth, 160, 90);
   const litPixels = (() => {
@@ -215,12 +215,12 @@ try {
   })();
 
   // Control: same 300 instances, single pipeline (no second BindPipeline).
-  const drawsControl = e.blood3d_gl_replay_tape(session, COUNT, 0) >>> 0;
+  const drawsControl = e.xerry3d_gl_replay_tape(session, COUNT, 0) >>> 0;
   const pxControl = readAll();
   const quadControl = pixelAt(pxControl, 160, 90);
 
   const result = {
-    engine: 'blood.3d', scene: 'replay-tape', api: 'WebGL2',
+    engine: 'xerry.3d', scene: 'replay-tape', api: 'WebGL2',
     instances: COUNT, asset_bytes: grid.vertices.byteLength + grid.indices.byteLength,
     draw_calls: draws, draws_control: drawsControl,
     lit_pixels: litPixels,

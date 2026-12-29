@@ -10,7 +10,7 @@ La referencia de paridad es three.js **0.188.0** (tag `r188`), pinneada en
 
 ## Diferencias intencionales (`D-01`..`D-09`)
 
-| ID | three.js | blood.3d | Motivo | Receta de migración | Familias afectadas |
+| ID | three.js | xerry.3d | Motivo | Receta de migración | Familias afectadas |
 |---|---|---|---|---|---|
 | D-01 | `Object3D` con herencia y banderas `is*` (`isMesh`, `isLight`…) | `NodeId` + `Node` + `Payload` + stores tipados | Blood no tiene herencia; la composición es nativa | Sustituir `new Mesh(geometry, material)` y los `if (obj.isMesh)` por un alta de nodo con su `kind`/`Payload` en la escena, y discriminar por el payload o el `kind`, nunca por bandera `is*` | M-17, O-01 |
 | D-02 | Mutación in-place (`mesh.position.x = …`, `obj.rotation.y = …`) | `graph.set_local(id, Trs…)` a través del dueño | Préstamos sin setters mágicos: el dueño de la escena controla cuándo cambia el grafo | Leer con `local(id)` solo durante la operación; escribir con `set_local`/`set_trs`; no guardar la referencia al `Trs` entre llamadas ni mutarla después | O-01 |
@@ -50,34 +50,34 @@ La referencia de paridad es three.js **0.188.0** (tag `r188`), pinneada en
 
 ## Correcciones de dueño en M2
 
-La regla dura "`blood3d.core` solo nombra `std`" (AGENTS.md raíz, §2.2) obliga a
+La regla dura "`xerry3d.core` solo nombra `std`" (AGENTS.md raíz, §2.2) obliga a
 corregir el dueño de las familias que necesitan `math` o `color`. **No se duplica
 ningún tipo y no se cambia el tier**: solo cambia la columna `owner` del
 manifiesto para que apunte al paquete que de verdad implementa el adaptador.
 
 | Familia | Dueño en la semilla | Dueño real en M2 | Dónde vive |
 |---|---|---|---|
-| M-01 `Vector2/3/4` | `blood3d.core` | `blood3d.geometry` | reexportado tal cual desde `pkg/math`; `core` no puede nombrarlo |
-| M-02 `Matrix2/3/4` | `blood3d.core` | `blood3d.geometry` | `Mat2` es nuevo (`geometry.Mat2`), `Mat3/4` son de `math` |
-| M-03 `Quaternion` | `blood3d.core` | `blood3d.geometry` | `math.Quat` + `math.EulerRot`, sin envolver |
-| M-04 `Euler` | `blood3d.core` | `blood3d.geometry` | `geometry.Euler` (math solo trae `EulerRot`) |
-| M-05 `Color`, `ColorManagement` | `blood3d.core` | `blood3d.material` | `material.Color` sobre `color.Rgb`/`ColorSpace` |
-| M-06 `Box3, Sphere, Plane, Ray, Frustum` | `blood3d.core` | `blood3d.geometry` | `math.Aabb`/`math.Ray` reales; `Sphere`/`Plane` en `geometry`; `Frustum` en `scene` |
+| M-01 `Vector2/3/4` | `xerry3d.core` | `xerry3d.geometry` | reexportado tal cual desde `pkg/math`; `core` no puede nombrarlo |
+| M-02 `Matrix2/3/4` | `xerry3d.core` | `xerry3d.geometry` | `Mat2` es nuevo (`geometry.Mat2`), `Mat3/4` son de `math` |
+| M-03 `Quaternion` | `xerry3d.core` | `xerry3d.geometry` | `math.Quat` + `math.EulerRot`, sin envolver |
+| M-04 `Euler` | `xerry3d.core` | `xerry3d.geometry` | `geometry.Euler` (math solo trae `EulerRot`) |
+| M-05 `Color`, `ColorManagement` | `xerry3d.core` | `xerry3d.material` | `material.Color` sobre `color.Rgb`/`ColorSpace` |
+| M-06 `Box3, Sphere, Plane, Ray, Frustum` | `xerry3d.core` | `xerry3d.geometry` | `math.Aabb`/`math.Ray` reales; `Sphere`/`Plane` en `geometry`; `Frustum` en `scene` |
 
 Además:
 
-- **M-10 `MathUtils`** se queda en `blood3d.core`: son funciones escalares sobre
+- **M-10 `MathUtils`** se queda en `xerry3d.core`: son funciones escalares sobre
   `std.f32`, sin `math`.
-- **M-20 `Uniform`, `UniformsGroup`** figuraba con dueño `blood3d.render`, pero
-  §6 de M2 lo entrega en `blood3d.shader`. El tipo vive ahí; `blood3d.render` lo
+- **M-20 `Uniform`, `UniformsGroup`** figuraba con dueño `xerry3d.render`, pero
+  §6 de M2 lo entrega en `xerry3d.shader`. El tipo vive ahí; `xerry3d.render` lo
   usará (y podrá reexportarlo) en M3/M4. La fila pasa a `covered` con dueño
-  `blood3d.shader` y nota, no se duplica el tipo.
-- **M-21 `Clock` y M-22 `Timer`** se entregan en `blood3d.core` porque son
+  `xerry3d.shader` y nota, no se duplica el tipo.
+- **M-21 `Clock` y M-22 `Timer`** se entregan en `xerry3d.core` porque son
   relojes virtuales sobre `u64`, sin `math`. La fila de §6 de M2 los citaba como
-  extensiones de `scene`: la reconciliación está en `pkg/blood3d/core/AGENTS.md`
-  y `pkg/blood3d/scene/AGENTS.md`.
+  extensiones de `scene`: la reconciliación está en `pkg/xerry3d/core/AGENTS.md`
+  y `pkg/xerry3d/scene/AGENTS.md`.
 - **M-23 `Curve, CurvePath` y M-24 `Shape, ShapePath, Path`** se entregan en
-  `blood3d.geometry` (no en `core`): usan `math.Vec2/3`.
+  `xerry3d.geometry` (no en `core`): usan `math.Vec2/3`.
 - **M-11 `Interpolant`** no está en esta lista: sigue siendo de M18 y la fila
   sigue `pending`. M2 entrega el tipo puro `geometry.Interpolant` como
   preparación, no como paridad cerrada.
@@ -90,12 +90,12 @@ el manifiesto pasó de 313 a 318; la sexta, `TGALoader`, se resuelve sin crear
 una familia duplicada ni cambiar los conteos:
 
 - **`TGALoader` → `LD-02` (P0).** `LD-02` es la familia de loaders de imagen y
-  textura, con dueño `blood3d.loaders.textures` y test
+  textura, con dueño `xerry3d.loaders.textures` y test
   `load_tests.blood`. `detect_format` reconoce TGA 24/32-bit sin comprimir
   (tipo 2, sin mapa de color, descriptor válido, payload completo) y
   `load_image` delega en `decode_tga`. TGA no ocupa el slot único
   `LD-16`/`C1-09`, que sigue asignado a `3MFLoader` en
-  `blood3d.loaders.formats`.
+  `xerry3d.loaders.formats`.
 - **Granularidad de las filas `Mat-18`..`Mat-21`.** Las cuatro están integradas
   en `render_scene_v2`: `Mat-18` usa `MaterialKind.Normal` (ya existente) con
   `FLAG_FLAT_SHADING`; `Mat-19`/`Mat-20`/`Mat-21` añaden variantes
@@ -105,14 +105,14 @@ una familia duplicada ni cambiar los conteos:
   (`Material` 100 B, `MaterialExtV2` 84 B, `DrawItem` 56 B). `shade_pixel_v2`
   despacha por `MaterialKind` antes de la rama PBR; `Matcap` usa `matcap_uv` y
   `shade_matcap`, `Shadow` usa `shade_shadow_material` con el `ShadowMap`/CSM
-  real, y `Distance` delega en `blood3d.scene.DistanceMaterial.encode_depth`
+  real, y `Distance` delega en `xerry3d.scene.DistanceMaterial.encode_depth`
   reutilizando `emissive`, `roughness` y `metalness` de `Material` como
   referencia/near/far (sin nuevos campos). D-05 se conserva: variantes
   compile-time con `match` exhaustivo, sin despacho dinámico. Límites y tests
   en `docs/parity-gaps.md` y `debug_materials_v2_tests.blood`.
-- **`M-29` (`CatmullRomCurve3`).** Conserva `owner: blood3d.core` de la semilla
+- **`M-29` (`CatmullRomCurve3`).** Conserva `owner: xerry3d.core` de la semilla
   P1 (el canonical del inventario pina `owner`), igual que `M-23`/`M-24`,
-  aunque la implementación y sus tests viven en `blood3d.geometry`.
+  aunque la implementación y sus tests viven en `xerry3d.geometry`.
 
 ## Cierre de 17 huecos P2 (318 → 328 familias)
 

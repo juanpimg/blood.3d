@@ -1,0 +1,200 @@
+namespace xerry3d.render.cpu
+
+/// A lit, neutral surface for the shading tests: normal along +z, white.
+fn lit_surface(normal_z: f32) -> Surface {
+    Surface {
+        normal: [0.0f32, 0.0f32, normal_z],
+        uv: [0.0f32, 0.0f32],
+        color: [1.0f32, 1.0f32, 1.0f32],
+        depth: 0.5f32,
+    }
+}
+
+/// A grey dielectric material with `shading`.
+fn grey(shading: xerry3d.material.ShadingModel) -> ShadeMaterial {
+    ShadeMaterial {
+        shading: shading,
+        base_color: [0.5f32, 0.5f32, 0.5f32],
+        emissive: [0.0f32, 0.0f32, 0.0f32],
+        roughness: 0.5f32,
+        metalness: 0.0f32,
+        opacity: 1.0f32,
+        point_size: 1.0f32,
+        vertex_colors: false,
+    }
+}
+
+/// A light pointing at the surface (+z) plus a small ambient term.
+fn front_light() -> Lighting {
+    Lighting {
+        light: DirLight {
+            direction: [0.0f32, 0.0f32, 1.0f32],
+            color: [1.0f32, 1.0f32, 1.0f32],
+            intensity: 1.0f32,
+        },
+        ambient: [0.1f32, 0.1f32, 0.1f32],
+    }
+}
+
+test "shading: pbr with a face turned away from the light still shows ambient" {
+    // The normal points away from the light, so N·L is 0 and the diffuse light
+    // term vanishes. Ambient must remain, or the surface renders pure black.
+    let out = shade_surface(lit_surface(-1.0f32), grey(xerry3d.material.ShadingModel.Pbr), front_light())
+    assert out[0] > 0.0f32
+    assert out[0] < 0.2f32
+    assert out[0] == out[1]
+}
+
+test "shading: pbr highlights the face turned to the light" {
+    let lit = shade_surface(lit_surface(1.0f32), grey(xerry3d.material.ShadingModel.Pbr), front_light())
+    let unlit = shade_surface(lit_surface(-1.0f32), grey(xerry3d.material.ShadingModel.Pbr), front_light())
+    assert lit[0] > unlit[0]
+    assert lit[0] > 0.4f32
+}
+
+test "shading: lambert and pbr agree on the shadow side" {
+    let l = shade_surface(lit_surface(-1.0f32), grey(xerry3d.material.ShadingModel.Lambert), front_light())
+    let p = shade_surface(lit_surface(-1.0f32), grey(xerry3d.material.ShadingModel.Pbr), front_light())
+    // Both fall back to base * ambient when N·L is zero.
+    assert l[0] > 0.0f32
+    assert p[0] > 0.0f32
+    assert std.f32.abs(l[0] - p[0]) < 0.01f32
+}
+
+test "shading: unlit ignores the lighting entirely" {
+    let a = shade_surface(lit_surface(1.0f32), grey(xerry3d.material.ShadingModel.Unlit), front_light())
+    let dark = front_light()
+    dark.light.intensity = 0.0f32
+    dark.ambient = [0.0f32, 0.0f32, 0.0f32]
+    let b = shade_surface(lit_surface(1.0f32), grey(xerry3d.material.ShadingModel.Unlit), dark)
+    assert a == b
+    assert a[0] == 0.5f32
+}
+
+test "Mat-18: MeshNormalMaterial encodes view-space normals and ignores lights" {
+    let m = xerry3d.material.Material { kind: xerry3d.material.MaterialKind.Normal }
+    let sm = ShadeMaterial.of(m)
+    assert sm.shading == xerry3d.material.ShadingModel.Normal
+    let s = Surface {
+        normal: [0.0f32, 0.6f32, 0.8f32]
+        uv: [0.0f32, 0.0f32]
+        color: [1.0f32, 1.0f32, 1.0f32]
+        depth: 0.5f32
+    }
+    let lit = shade_surface(s, sm, front_light())
+    let dark = front_light()
+    dark.light.intensity = 0.0f32
+    dark.ambient = [0.0f32; 3]
+    assert lit == shade_surface(s, sm, dark)
+    assert std.f32.abs(lit[0] - 0.5f32) < 1.0e-5f32
+    assert std.f32.abs(lit[1] - 0.8f32) < 1.0e-5f32
+    assert std.f32.abs(lit[2] - 0.9f32) < 1.0e-5f32
+    assert lit[3] == 1.0f32
+    let back = Surface {
+        normal: [0.0f32, 0.0f32, -1.0f32]
+        uv: [0.0f32, 0.0f32]
+        color: [1.0f32, 1.0f32, 1.0f32]
+        depth: 0.5f32
+    }
+    let out = shade_surface(back, sm, front_light())
+    assert std.f32.abs(out[0] - 0.5f32) < 1.0e-5f32
+    assert std.f32.abs(out[1] - 0.5f32) < 1.0e-5f32
+    assert out[2] == 0.0f32
+}
+
+test "shading: precomputed lighting constants are bit-exact against the direct path" {
+    let models = [
+        xerry3d.material.ShadingModel.Unlit
+        xerry3d.material.ShadingModel.Normal
+        xerry3d.material.ShadingModel.Depth
+        xerry3d.material.ShadingModel.Lambert
+        xerry3d.material.ShadingModel.Phong
+        xerry3d.material.ShadingModel.Pbr
+        xerry3d.material.ShadingModel.Line
+        xerry3d.material.ShadingModel.Points
+        xerry3d.material.ShadingModel.Matcap
+        xerry3d.material.ShadingModel.Shadow
+        xerry3d.material.ShadingModel.Distance
+    ]
+    let normals = [
+        [0.0f32, 0.0f32, 1.0f32]
+        [0.3f32, -0.5f32, 0.8f32]
+        [0.0f32, 0.0f32, -1.0f32]
+        [0.7f32, 0.2f32, -0.1f32]
+    ]
+    let roughnesses = [0.05f32, 0.25f32, 0.5f32, 0.9f32, 1.4f32]
+    let metalnesses = [0.0f32, 0.35f32, 1.0f32]
+    let light = DirLight {
+        direction: [0.4f32, 0.3f32, 0.8660254f32]
+        color: [0.9f32, 0.75f32, 0.6f32]
+        intensity: 2.3f32
+    }
+    let ambient = [0.07f32, 0.09f32, 0.11f32]
+    for model in models {
+        for r in roughnesses {
+            for m in metalnesses {
+                let mat = grey(model)
+                mat.roughness = r
+                mat.metalness = m
+                let pre = LightingConst.of(Lighting { light, ambient }, mat)
+                for n in normals {
+                    let s = Surface { normal: n, uv: [0.0f32, 0.0f32], color: [1.0f32, 1.0f32, 1.0f32], depth: 0.63f32 }
+                    let direct = shade_surface(s, mat, Lighting { light, ambient })
+                    let hoisted = shade_surface_pre(s, mat, pre)
+                    for c in 0..4u64 {
+                        assert direct[c].to_bits() == hoisted[c].to_bits()
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "shading: every output channel stays in [0, 1] under a bright light" {
+    let hot = front_light()
+    hot.light.intensity = 100.0f32
+    for model in 0..xerry3d.material.ShadingModel.all_count() {
+        let m = xerry3d.material.ShadingModel.from_index(model) ?? xerry3d.material.ShadingModel.Unlit
+        let out = shade_surface(lit_surface(1.0f32), grey(m), hot)
+        assert out[0] >= 0.0f32
+        assert out[0] <= 1.0f32
+        assert out[1] <= 1.0f32
+        assert out[2] <= 1.0f32
+    }
+}
+
+test "l2-shading: shade_surface_v2 uses the camera view direction and v2 lights" {
+    let mat = xerry3d.material.pbr_colored(xerry3d.material.Color.linear(0.6f32, 0.4f32, 0.2f32), 0.2f32, 0.0f32)
+    let ext = xerry3d.material.MaterialExtV2.default()
+    let s = lit_surface(1.0f32)
+    let l = [0.6f32, 0.0f32, 0.8f32]
+    let lights = [xerry3d.render.LightV2.directional(l, [1.0f32, 1.0f32, 1.0f32], 1.0f32)]
+    let ambient = [0.05f32, 0.05f32, 0.05f32]
+    // Mirror reflection direction of `l` about n = +z.
+    let mirror = [-0.6f32, 0.0f32, 0.8f32]
+    let a = shade_surface_v2(s, mat, ext, mirror, lights, ambient)
+    let b = shade_surface_v2(s, mat, ext, l, lights, ambient)
+    assert a[0] > b[0]
+    assert std.f32.is_finite(a[0])
+    // v1 is unchanged: it uses the fixed +z eye and ignores `ext`.
+    ext.clearcoat = 1.0f32
+    ext.clearcoat_roughness = 0.02f32
+    let v2_coated = shade_surface_v2(s, mat, ext, mirror, lights, ambient)
+    assert v2_coated[0] > a[0]
+    let v1 = shade_surface(s, ShadeMaterial.of(mat), Lighting {})
+    let v1_again = shade_surface(s, ShadeMaterial.of(mat), Lighting {})
+    assert v1[0].to_bits() == v1_again[0].to_bits()
+}
+
+test "l2-shading: shade_surface_v2 handles point and spot light attenuation" {
+    let mat = xerry3d.material.pbr_colored(xerry3d.material.Color.linear(0.8f32, 0.8f32, 0.8f32), 0.5f32, 0.0f32)
+    let ext = xerry3d.material.MaterialExtV2.default()
+    let s = lit_surface(1.0f32)
+    let near = xerry3d.render.LightV2.point([0.0f32, 0.0f32, 1.0f32], [1.0f32, 1.0f32, 1.0f32], 10.0f32, 10.0f32)
+    let far = xerry3d.render.LightV2.point([0.0f32, 0.0f32, 5.0f32], [1.0f32, 1.0f32, 1.0f32], 10.0f32, 10.0f32)
+    let view = [0.0f32, 0.0f32, 1.0f32]
+    let a = shade_surface_v2(s, mat, ext, view, [near], [0.0f32; 3])
+    let b = shade_surface_v2(s, mat, ext, view, [far], [0.0f32; 3])
+    assert a[0] > b[0]
+}
+

@@ -6,7 +6,7 @@
 <body>
 <canvas id="c" width="640" height="360"></canvas>
 <script type="module">
-// The many-draws scene on blood.3d's WebGL2 host: 900 cubes, one uploaded
+// The many-draws scene on xerry.3d's WebGL2 host: 900 cubes, one uploaded
 // geometry, per-node matrices. This is where resource management shows up.
 import { createGlHost } from './gl-host.js';
 
@@ -31,7 +31,7 @@ try {
   const session = glHost.gl_create_session(W, H);
   if (!session) throw new Error('no WebGL2 session');
 
-  const frame = () => instance.exports.blood3d_gl_many(COUNT, COLS, session, W, H) >>> 0;
+  const frame = () => instance.exports.xerry3d_gl_many(COUNT, COLS, session, W, H) >>> 0;
 
   for (let i = 0; i < WARMUP; i++) frame();
 
@@ -54,7 +54,7 @@ try {
     if (Math.abs(px[i] - 13) > 6 || Math.abs(px[i + 1] - 15) > 6 || Math.abs(px[i + 2] - 23) > 6) lit_pixels++;
 
   report({
-    engine: 'blood.3d',
+    engine: 'xerry.3d',
     scene: 'many-draws',
     objects: COUNT,
     api: 'WebGL2',
