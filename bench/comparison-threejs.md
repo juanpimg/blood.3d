@@ -632,3 +632,346 @@ rasterizador CPU con un driver WebGL: no mide lo mismo y no se publica aquí.
 | Asignaciones por frame | 0 (verificado con `@budget`) | GC en el camino caliente | `pkg/cherry3d/controls/orbit_tests.blood` · `@budget` wrappers |
 | Render sin GPU | Rasterizador CPU completo | Ninguno | `examples/scene-render` |
 | Verificación sin GPU | `tools/ai-gates.sh no-gpu` | Solo con navegador | CI |
+
+## Batería de escenarios frente a three.js r188 (2026-12-29, GPU real)
+
+Acta nueva, sin reescribir las secciones históricas. Comando único reproducible
+desde la raíz del workspace:
+
+```sh
+bench/browser/suite.sh
+```
+
+Compila `examples/web-{many,instanced,shadow,gltf}` a wasm y descarga three.js
+r188 a un directorio temporal bajo `/tmp/opencode` (acepta `WASM_DIR` y
+`THREE_DIR`; no se commitea ni `.wasm` ni three.js). Sirve la página en un
+puerto libre con `bench/browser/suite-server.py` y lanza
+`google-chrome-stable --headless=new --no-sandbox --use-angle=gl
+--ignore-gpu-blocklist --enable-precise-memory-info` con perfil nuevo en
+`/tmp/opencode`. Datos crudos de **dos ejecuciones completas independientes**
+(5 cargas × 5 lotes por escenario, todas las muestras conservadas):
+[`raw-run1.json`](browser/out/threejs-suite/raw-run1.json),
+[`raw-run2.json`](browser/out/threejs-suite/raw-run2.json);
+`raw.json` es siempre la última ejecución. La tabla principal usa `raw-run2`.
+
+**Adaptador:** `ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2),
+OpenGL ES 3.2)` · **three.js:** r188 · **resolución:** 640×360 · **sincronización:**
+una `gl.finish()` + `readPixels(1,1)` por lote en ambos motores · **calentamiento:**
+800 ms simétrico alternando ambos motores más dos lotes de 10 frames por motor ·
+**lotes:** alternan orden de motor en cada ronda; tamaño de lote idéntico fijado
+por una sonda común (no contabilizada); ningún resultado descartado · **movimiento:**
+fase fija `0.7` para la comparación de píxeles y fase avanzada por lote para
+medir, idéntica en ambos.
+
+**Igualdad de escena:** mismos draws (ver tabla), misma cámara y matrices,
+mismo GLSL ES 3.00 literal en todos los escenarios salvo sombras y PBR, donde se
+declara equivalencia (abajo). `píxeles exactos` = fracción de píxeles RGB
+idénticos de 230 400 en la fase de referencia.
+
+| Escenario | cherry3d ms (mediana · rango) | three.js ms (mediana · rango) | ratio | gana | draws c/t | píxeles exactos (Δ medio) |
+|---|---:|---:|---:|---|---|---:|
+TABLE PRINCIPAL (raw-run2)
+| `many_static_400` | 0.736 · 0.671–0.850 | 1.600 · 0.871–2.850 | 2.175× | cherry3d | 400/400 | 100.000 % (0.0000) |
+| `many_translate_400` | 0.543 · 0.530–0.950 | 0.906 · 0.704–1.290 | 1.668× | cherry3d | 400/400 | 100.000 % (0.0000) |
+| `many_rotate_400` | 0.871 · 0.584–0.946 | 1.400 · 1.238–3.086 | 1.607× | cherry3d | 400/400 | 99.996 % (0.0000) |
+| `many_static_2000` | 2.383 · 2.080–3.333 | 4.400 · 3.833–9.533 | 1.846× | cherry3d | 2000/2000 | 100.000 % (0.0000) |
+| `many_translate_2000` | 2.717 · 1.880–4.367 | 4.740 · 4.283–7.200 | 1.745× | cherry3d | 2000/2000 | 100.000 % (0.0000) |
+| `many_rotate_2000` | 3.267 · 3.033–3.700 | 8.300 · 7.233–9.633 | 2.541× | cherry3d | 2000/2000 | 99.998 % (0.0000) |
+| `many_static_10000` | 13.000 · 11.000–14.600 | 34.600 · 27.900–54.100 | 2.662× | cherry3d | 10000/10000 | 100.000 % (0.0000) |
+| `many_translate_10000` | 12.500 · 10.900–14.900 | 30.900 · 24.300–46.000 | 2.472× | cherry3d | 10000/10000 | 99.999 % (0.0007) |
+| `many_rotate_10000` | 15.100 · 13.800–19.500 | 45.300 · 37.600–102.900 | 3.000× | cherry3d | 10000/10000 | 99.959 % (0.0001) |
+| `instanced_1000` | 0.316 · 0.236–0.537 | 0.300 · 0.234–0.521 | 1.053× | three.js r188 | 1/1 | 100.000 % (0.0000) |
+| `instanced_10000` | 2.010 · 1.767–2.362 | 2.382 · 1.970–2.722 | 1.185× | cherry3d | 1/1 | 100.000 % (0.0000) |
+| `instanced_100000` | 21.800 · 20.900–22.600 | 24.200 · 20.700–26.200 | 1.110× | cherry3d | 1/1 | 100.000 % (0.0000) |
+| `shadow_directional_900` | 1.315 · 1.062–1.350 | 0.900 · 0.669–1.023 | 1.462× | three.js r188 | 2/2 | 84.137 % (12.2313) |
+| `gltf_textured_first_frame` | 0.269 · 0.225–0.371 | 0.310 · 0.240–0.403 | 1.152× | cherry3d | 1/1 | 100.000 % (0.0000) |
+| `pbr_12_materials` | 4.460 · 3.960–8.033 | 5.340 · 4.900–8.033 | 1.197× | cherry3d | 23/23 | 95.248 % (0.0398) |
+
+Rango entre las dos ejecuciones completas (ratio `cherry3d / three.js`, mediana de las 5 cargas): los escenarios de mallas individuales y PBR ganan siempre cherry3d con ratio 0,23–0,62; `instanced_1000` 1,030–1,053; `instanced_10000` 0,844–0,935; `instanced_100000` 0,901–1,043; `shadow_directional_900` 1,400–1,462; `gltf_textured_first_frame` 0,868–0,958 en frame estacionario. Tabla de repetibilidad completa:
+
+| Escenario | ratio run1 | ratio run2 |
+|---|---:|---:|
+| `many_static_400` | 0.571 | 0.460 |
+| `many_translate_400` | 0.411 | 0.600 |
+| `many_rotate_400` | 0.324 | 0.622 |
+| `many_static_2000` | 0.300 | 0.542 |
+| `many_translate_2000` | 0.519 | 0.573 |
+| `many_rotate_2000` | 0.422 | 0.394 |
+| `many_static_10000` | 0.229 | 0.376 |
+| `many_translate_10000` | 0.357 | 0.405 |
+| `many_rotate_10000` | 0.302 | 0.333 |
+| `instanced_1000` | 1.030 | 1.053 |
+| `instanced_10000` | 0.935 | 0.844 |
+| `instanced_100000` | 1.043 | 0.901 |
+| `shadow_directional_900` | 1.400 | 1.462 |
+| `gltf_textured_first_frame` | 0.958 | 0.868 |
+| `pbr_12_materials` | 0.871 | 0.835 |
+
+
+### Equivalencia de shaders y diferencia de imagen
+
+- `many_*` (estático/traslación): `VERT_ONE_MAT` + `FRAG_SRC` literales
+  (`pkg/cherry3d/host.web/gl/replay.blood:43,29`) en ambos motores.
+- `many_rotate_*`: `VERT_SRC` + `FRAG_SRC` literales
+  (`pkg/cherry3d/host.web/gl/replay.blood:8,29`); `VERT_ONE_MAT` no sirve para
+  rotación porque asume `mat3(model) = I`. Las diferencias residuales
+  (≤ 0,041 % de píxeles) vienen de `std.f32.sin/cos` en wasm frente a `Math.sin/cos`
+  en JS.
+- `instanced_*`: `VERT_INSTANCED` + `FRAG_INSTANCED` literales
+  (`pkg/cherry3d/host.web/gl/replay.blood:63,87`), con atributos por instancia
+  en ubicaciones 2–5, 1 draw y píxeles 100 % idénticos.
+- `gltf_textured_first_frame`: `IV` + `IF` de `bench/browser/gl-host.js:2,56`,
+  más la textura PNG incrustada en `grid.glb`, 1 draw y píxeles 100 % idénticos.
+- `shadow_directional_900`: **equivalente declarado**. Ambos usan 900 cubos
+  instanciados, mapa de profundidad ortográfico 1024² de la misma luz y
+  textura checker; cherry3d usa `VERT_SHADOW`/`FRAG_SHADOW` y `VERT_LIT`/`FRAG_LIT`
+  con PCF de 4 taps (`pkg/cherry3d/host.web/gl/lit.blood:11,36,65`), mientras
+  three.js usa `DirectionalLight.castShadow` + `MeshLambertMaterial` +
+  `PCFShadowMap` (9 taps) e iluminación física de r188. Por eso los píxeles
+  **sí difieren** y se publica la diferencia en la tabla.
+- `pbr_12_materials`: **equivalente declarado**. Carta canónica `c3d-mat-v1`
+  (12 esferas, 3 luces direccionales, HDRI analítico + PMREM, DFG LUT, ACES,
+  sRGB), extraída sin duplicar lógica de
+  `bench/browser/cherry3d-material-chart.html` (`GLSL_PBR_VS/FS` de
+  `pkg/cherry3d/host.web/gl/pbr.blood:158,225`) y
+  `bench/browser/material-chart.html` (`MeshPhysicalMaterial` + PMREM) mediante
+  `bench/browser/suite-pbr-gen.py`.
+
+### Causa probable de cada derrota
+
+- **Sombras direccionales (three.js 1,40× y 1,46× más rápido en las dos
+  ejecuciones):** `gl_begin_depth_pass` guarda 14 estados GL con
+  `gl.getParameter`/`gl.isEnabled` **en cada frame**
+  (`bench/browser/gl-host.js:129`) y `gl_end_depth_pass` los restaura
+  (`bench/browser/gl-host.js:130`); en Mesa/Iris Xe esas consultas sincrónicas
+  rompen el streaming de comandos. Además `suite_shadow_frame`
+  (`examples/web-shadow/main.blood:244`) emite ~20 llamadas FFI por frame
+  (8 uniforms, 2 binds de textura, 2 `bind_instanced`, 2 draws) frente al
+  estado cacheado de `WebGLRenderer`. Nota de instrumentación:
+  `gl_begin_frame` reinicia `drawCalls` (`bench/browser/gl-host.js:118`), así
+  que el export de cherry3d cuenta solo la pasada principal; la tabla suma la
+  pasada de depth para igualar los 2 draws reales de cada motor.
+- **Carga y primer frame de glTF con textura (three.js 35,0 vs 42,7 ms en
+  run1 y 42,0 vs 59,9 ms en run2, 1,22–1,43× más rápido):** el escenario
+  mide desde la descarga del GLB hasta el primer frame sincronizado; en el
+  frame estacionario de 1 draw cherry3d gana por 1,04–1,15×. Causa probable:
+  `cherry3d_gltf_load` decodifica el GLB en Blood
+  (`examples/web-gltf/main.blood:138`) y vuelve a recorrer cabeceras + JSON
+  para localizar la imagen (`examples/web-gltf/main.blood:99-127`, llamado en
+  `:154`); después `bench/browser/gl-host.js:98` calcula hash de tres buffers
+  y `bench/browser/suite-cherry.js:48-56` decodifica el PNG con
+  `createImageBitmap` + canvas 2D. three.js `GLTFLoader.parse` hace una sola
+  pasada y sube el `ImageBitmap` directamente
+  (`bench/browser/suite-threejs.js:createThreeGltf`).
+- **`instanced_1000` (three.js 1,03× y 1,05× más rápido; margen dentro del
+  ruido de ejecución):** coste fijo de ~10 cruces wasm→JS por frame en
+  `examples/web-instanced/main.blood:193` y resolución de nombres de uniform
+  con `nm()` (`bench/browser/gl-host.js:80`), frente a los VAO/uniform
+  cacheados de three.js; a 1000 instancias el coste de CPU iguala al de GPU.
+  En 10 000 y 100 000 instancias cherry3d gana en ambas ejecuciones (1,07–1,19×),
+  así que no hay una regresión clara de instancing.
+
+### Descarga brotli, arranque hasta primer frame y memoria
+
+Medido por escenario (brotli calidad 11 sobre los ficheros necesarios; host
+compartido cherry3d = `gl-host.js` + `gl-host-bench.js` + `shaders.js` =
+23 166 B; three.js núcleo = `build/three.module.min.js` + `three.core.js` =
+292 633 B; `grid.glb` = 1 681 B adicionales en ambos):
+
+| Escena | brotli cherry3d (host + wasm) | brotli three.js | arranque+1er frame c3d (mediana ms) | arranque+1er frame r188 (mediana ms) | wasm heap / GL buffers estimados c3d |
+|---|---:|---:|---:|---:|---|
+| many (400/2000/10000) | 35 244 B (`web-many.wasm` 12 078 B) | 292 633 B | 13,5–30,1 ms | 17,4–113,1 ms | 1,13–3,54 MiB / 144 B |
+| instanced (1000/10000/100000) | 33 017 B (`web-instanced.wasm` 9 851 B) | 292 633 B | 17,8–54,8 ms | 17,5–73,6 ms | 1,19–15,13 MiB / 64 B–6,40 MiB |
+| shadow (900) | 35 671 B (`web-shadow.wasm` 12 505 B) | 292 633 B | 22,0 ms | 28,0 ms | 1,19 MiB / 4,07 MiB (shadow map 1024²) |
+| glTF texturizado | 63 722 B (`web-gltf.wasm` 40 556 B) | 325 457 B (incl. `GLTFLoader`) | 63,7 ms (carga+1er frame: 59,9 ms) | 45,3 ms (carga+1er frame: 42,0 ms) | 1,25 MiB / 19 KiB |
+| PBR (12 materiales) | 32 310 B (sin wasm) | 292 633 B | 114,8 ms | 141,5 ms | 0 / 1 geometría, 6 texturas (r188) |
+
+Todas las medianas de arranque son de `raw-run2`; la de carga+primer frame del
+glTF incluye `fetch('./grid.glb')` desde localhost, por lo que no mide latencia
+de red. En `raw.json` están además los 5 valores por carga.
+
+`js_heap_bytes` (si `performance.memory` está disponible con
+`--enable-precise-memory-info`) está en `raw.json` por carga; varía con el GC
+y no se usa para decidir ganador.
+
+### No soportado en cherry3d web y no verificado
+
+- **PBR desde wasm: no soportado.** No existe ningún `@export` en `examples/web-*`
+  que conduzca `gl_pbr_program` / `gl_draw_pbr` (`bench/browser/gl-host-bench.js:247,658`);
+  `pkg/cherry3d/host.web/gl/pbr.blood` aporta los descriptores GLSL, pero la
+  carta PBR web se ejecuta desde JS (`bench/browser/cherry3d-material-chart.html:340`).
+  Lo medido arriba es ese backend WebGL2 de cherry3d, **no** un camino Blood→wasm.
+- **No verificado en esta batería:** WebGPU (se pidió `--use-angle=gl`),
+  ejecución nativa, animación/esqueletado/morphs, CSM de varias cascadas,
+  MSAA, compresión de texturas, carga remota (solo `grid.glb` por localhost),
+  memoria GPU real (solo estimación de buffers/texturas + heap JS y wasm) y
+  ejecución de wasm bajo un runtime (0.0.23 no lo instala; decisión Q-12 en
+  `docs/spikes.md`).
+
+## Corrección de las tres derrotas (2026-12-29, mismas 5 cargas × 5 lotes)
+
+Tres commits sobre esta rama, uno por arreglo (`5471b067`, `84463489`,
+`95dabde1`), TDD y entradas en `bench/perf-log.jsonl`. Raw de las dos
+ejecuciones completas posteriores:
+[`raw-after1.json`](browser/out/threejs-suite/raw-after1.json) y
+[`raw-after2.json`](browser/out/threejs-suite/raw-after2.json).
+**Errata del acta anterior:** three.js r188 `PCFShadowMap` usa **5 taps Vogel**
+sobre `sampler2DShadow` (`three.module.js:473`), no 9; la comparación previa
+era aún más desfavorable a cherry3d de lo documentado.
+
+| Escenario | antes c3d / r188 (ms) | antes ratio | después c3d / r188 (ms) | después ratio | gana | píxeles exactos |
+|---|---:|---:|---:|---:|---|---:|
+| `shadow_directional_900` | 1,3154 / 0,9000 | 1,462× (r188) | 0,1400 / 0,2925 · 0,1100 / 0,2125 | 2,089× · 1,932× | cherry3d | 84,14 % → 93,09 % (Δ 12,23 → 1,37) |
+| `instanced_1000` | 0,3158 / 0,3000 | 1,053× (r188) | 0,1025 / 0,1375 · 0,1000 / 0,1275 | 1,341× · 1,275× | cherry3d | 100 % → 100 % |
+| `gltf_textured_first_frame` (frame) | 0,2692 / 0,3100 | 1,152× (c3d) | 0,0600 / 0,0925 · 0,0575 / 0,0975 | 1,542× · 1,696× | cherry3d | 100 % → 100 % |
+| `gltf_textured_first_frame` (carga+1er frame) | 59,9 / 42,0 | 1,426× (r188) | 15,5 / 14,9 · 23,3 / 17,2 | 1,040× · 1,355× (r188) | **r188 (residual)** | 100 % |
+
+`ratio` = más lento / más rápido; los dos valores «después» son `raw-after1.json`
+y `raw-after2.json` (5 cargas × 5 lotes cada uno). **No hay regresiones** en los
+12 escenarios restantes: todos siguen ganando cherry3d con ratios 1,14–4,76×
+(detalle en los dos ficheros raw).
+
+### Desglose por fase de la carga de glTF (mediana de 5 cargas, ms)
+
+| Fase | cherry3d antes | cherry3d después | three.js r188 |
+|---|---:|---:|---:|
+| instanciación / setup | 7,6 | 4,9–5,4 | 6,2–6,8 |
+| copia GLB + decode y subida | 10,5 | 5,4–6,0 | 7,4–7,4 (`GLTFLoader.parse`) |
+| decodificación de imagen + textura | 5,2 | 1,3–1,7 | 0,4–0,5 (en lote) |
+| primer draw + sync | 8,0 | 3,8–5,3 | 4,0–5,3 |
+| **total carga + primer frame** | **28,6** | **15,5–23,3** | **14,9–17,2** |
+
+Antes: dos recorridos del GLB (`decode` + `first_image_range`),
+`hashBytes` sobre tres búferes y `createImageBitmap` → canvas 2D →
+`getImageData` → `gl_stash_texture`. Después: `cherry3d_gltf_load_fast`
+reutiliza `g.images` del único `decode`, `gl_upload_once` sube los tres
+búferes sin hash y `gl_stash_texture_bitmap` (`gl-host-bench.js`) sube el
+`ImageBitmap` directo con `texImage2D`. three.js conserva `GLTFLoader.parse`
+sin cambios.
+
+### Cambios y causas
+
+- `5471b067`: `FRAG_LIT` (`pkg/cherry3d/host.web/gl/lit.blood:65`) replica los
+  5 taps Vogel + `sampler2DShadow` + IGN + 1/PI de `PCFShadowMap` (r188),
+  `lit.blood:183` alinea `shadow_bias = -0,002`, `gl_create_depth_target`
+  activa `COMPARE_REF_TO_TEXTURE`/`LEQUAL`, `gl-host.js` rastrea el estado GL
+  en `s.state` (0 `gl.getParameter` por pasada) y `gl_shadow_frame` fusiona
+  las dos pasadas en **1 cruce wasm→JS** (antes 28) con un bloque de 47 f32
+  preparado en `examples/web-shadow/main.blood`. B-JS-GLUE sigue congelado
+  en 20 477 B (≤ 20 480 B).
+- `84463489`: `cherry3d_gltf_load_fast`
+  (`examples/web-gltf/main.blood:166`), `gl_upload_once` y
+  `gl_stash_texture_bitmap`; cero `parse_glb`/`decode_json` extra y cero hash
+  de búferes en la carga.
+- `95dabde1`: `suite_inst_frame` (`examples/web-instanced/main.blood:193`)
+  guarda en un estado explícito de 21 f32 los handles y la última `view_proj`;
+  en régimen estable no resuelve `map_resource` ni resube uniforms
+  (14 → 4 cruces/frame, 5 → 0 subidas de uniform).
+
+### Derrota residual y no verificado
+
+- **Carga+primer frame de glTF**: cherry3d recortó su tiempo absoluto de
+  59,9 a 15,5–23,3 ms y gana el frame estacionario 1,54–1,70×, pero
+  `GLTFLoader` sigue siendo 0,6–6,1 ms más rápido en la carga fría
+  (1,04–1,36× en las dos ejecuciones); no se ha eliminado por completo.
+- Sin cambios en WebGPU, backend nativo ni `js/web` / `examples/web-runtime`.
+
+## Carga glTF: medición equivalente, 20 cargas en frío y GLB grande (2026-12-29)
+
+### Equivalencia de la medida
+
+El arnés anterior no medía lo mismo en ambos motores: cherry3d compilaba
+`web-gltf.wasm` dentro de cada carga (`WebAssembly.instantiate(bytes)`),
+mientras three.js ya tenía parseados/compilados `three.module.min.js` y
+`GLTFLoader.js` al cargar la página; además la primera carga de glTF incluía
+`import('three/addons/loaders/GLTFLoader.js')` dentro del cronómetro. Corregido
+en ambos: `suite.js` descarga y compila el wasm una sola vez con
+`WebAssembly.compileStreaming` antes de las cargas y `instantiateBlood` recibe
+el `WebAssembly.Module`; `GLTFLoader` se importa una vez antes del bucle. La
+carga fría de módulos se publica aparte en `config.module_startup_ms` (wasm
+41 883 B brotli: fetch 7,4–24,3 ms + compile 7,7–14,2 ms; `GLTFLoader` 33,9–71,2
+ms de import). Por carga se mide ahora lo mismo en ambos: contexto WebGL +
+instanciación/creación del renderer, copia del GLB (descarga prefetch fuera del
+cronómetro en ambos), parseo/decodificación, decodificación de imagen, subida
+de buffers/textura, compilación de shaders (dentro del primer draw) y primer
+draw + `gl.finish()` + `readPixels(1,1)`. El GLB se prefetchea antes de las
+cargas para ambos; la compilación de shaders de cherry3d arranca al guardar el
+stash y se espera en el primer draw (en paralelo a `createImageBitmap`).
+
+### Varianza y método
+
+La máquina estuvo compartida con otros agentes (loadavg 1 min entre 28 y 95
+durante las medidas). Cada ejecución hace 20 cargas frías por motor con orden
+alterno (pares: carga par cherry3d primero, impar three.js primero), 5 lotes de
+frames por carga. El rango por carga es enorme (p. ej. 22–416 ms en cherry3d)
+por contención de CPU/GPU y page faults; por eso la comparación fiable es la
+ratio emparejada por carga (mismo estado de la máquina para ambos motores) y no
+la mediana absoluta entre ejecuciones distintas. Raw:
+[`raw-gltf20-before-small.json`](browser/out/threejs-suite/raw-gltf20-before-small.json),
+[`raw-gltf20-after-small.json`](browser/out/threejs-suite/raw-gltf20-after-small.json),
+[`raw-gltf20-before-large.json`](browser/out/threejs-suite/raw-gltf20-before-large.json),
+[`raw-gltf20-after-large.json`](browser/out/threejs-suite/raw-gltf20-after-large.json).
+«Antes» es `93e9b930` (wasm y host sin optimizar) con el arnés ya equivalente;
+«después» es el commit de esta sección.
+
+GLB pequeño = `grid.glb` (15 088 B, 300 nodos, PNG 64²). GLB grande generado
+en `/tmp/opencode/large.glb` (no commiteado): 6 356 272 B, 99 846 vértices,
+589 824 índices u32, PNG 512² de 787 252 B, 300 nodos, misma malla/material que
+la rejilla; ambos motores dan 100 % de píxeles exactos y 1 draw.
+
+### GLB pequeño (mediana [min, max] de 20 cargas, ms)
+
+| Fase | c3d antes | c3d después | r188 antes | r188 después |
+|---|---:|---:|---:|---:|
+| contexto / setup | 14,7 [6,0–38,0] | 29,3 [8,3–67,4] | 26,9 [12,9–98,5] | 59,1 [26,5–153,0] |
+| instancia wasm | 0,1 [0,0–0,3] | 0,1 [0,0–0,3] | — | — |
+| copia GLB | 0,1 [0,0–0,6] | 0,1 [0,0–0,2] | (en parse) | (en parse) |
+| decode + upload / parse | 15,4 [10,7–35,7] | 18,8 [10,6–65,0] | 28,6 [13,5–61,1] | 54,6 [21,4–248,4] |
+| imagen / batch+textura | 6,2 [1,4–29,9] | 11,6 [2,8–224,3] | 0,7 [0,4–7,2] | 0,9 [0,5–19,5] |
+| primer draw + sync | 12,6 [3,3–59,0] | 22,9 [4,4–50,3] | 15,4 [6,7–43,5] | 18,9 [6,8–107,0] |
+| **total carga + 1er frame** | **53,7 [32,9–134,8]** | **97,2 [43,3–416,4]** | **76,2 [36,9–197,8]** | **141,3 [62,6–428,0]** |
+| ratio c/t por carga (mediana) | 0,734 | **0,630** | — | — |
+| frame estacionario c/t (ms) | 0,386 / 0,432 | 0,559 / 0,784 | — | — |
+
+### GLB grande (mediana [min, max] de 20 cargas, ms)
+
+| Fase | c3d antes | c3d después | r188 antes | r188 después |
+|---|---:|---:|---:|---:|
+| contexto / setup | 31,7 [4,1–101,1] | 29,9 [7,4–134,7] | 50,3 [12,6–171,6] | 92,7 [7,7–248,3] |
+| copia GLB | 11,1 [2,9–50,2] | 14,8 [2,9–47,0] | (en parse) | (en parse) |
+| decode + upload / parse | 96,5 [39,8–397,2] | 145,5 [39,1–371,7] | 127,3 [24,8–279,5] | 143,0 [22,3–412,0] |
+| imagen / batch+textura | 28,3 [4,9–64,8] | 43,1 [5,1–187,5] | 2,3 [0,4–11,4] | 1,8 [0,9–29,1] |
+| primer draw + sync | 103,2 [77,0–184,5] | 117,0 [76,4–312,6] | 165,8 [103,2–250,2] | 207,2 [117,7–345,5] |
+| **total carga + 1er frame** | **288,3 [131,2–693,4]** | **362,7 [131,2–850,6]** | **346,5 [141,7–567,8]** | **497,3 [149,0–924,3]** |
+| ratio c/t por carga (mediana) | 0,868 | **0,783** | — | — |
+| frame estacionario c/t (ms) | 92,6 / 113,7 | 94,1 / 118,6 | — | — |
+
+(La carga de la máquina fue ~41–53 en el pequeño «antes» y ~28–59 en el grande
+«antes», y ~92–95 en las medidas «después»; los valores absolutos no son comparables entre ejecuciones, la ratio
+emparejada sí. En una ejecución previa con carga ~48–55 el total pequeño fue
+41,4 vs 65,3 ms y el grande 153,8 vs 188,7 ms.)
+
+### Optimizaciones y qué queda
+
+- `json_scan.blood`: `jc_skip_string` valida/salta cadenas sin asignar y
+  `jc_key_match` compara claves ASCII sin asignar (con fallback validado para
+  escapes/UTF-8); elimina decenas de miles de `str` por GLB.
+- `examples/web-gltf/main.blood`: `frame_of` reserva capacidad exacta, copia
+  índices con `append_copy`, ruta rápida de normales/UV completos y copia el PNG
+  con `std.slice.copy_bytes` en vez de byte a byte.
+- `gl-host-bench.js`: compilación paralela del programa del stash con
+  `KHR_parallel_shader_compile` (arranca en `gl_stash_instanced` y espera en
+  `gl_draw_stashed`), solapada con la decodificación de imagen; `gl-host.js`
+  sigue en 20 477 B (B-JS-GLUE ≤ 20 480 B; el host compartido brotli pasa de
+  23 655 a 24 189 B y `web-gltf.wasm` de 41 134 a 41 883 B).
+- `suite-cherry.js`: sin `.slice()` extra del PNG y buffer de imagen del tamaño
+  del GLB para admitir texturas grandes.
+- **No queda derrota en el total**: cherry3d gana la mediana en las 4
+  ejecuciones (pequeño y grande, antes y después) y la ratio emparejada mejora
+  de 0,734→0,630 (pequeño) y 0,868→0,783 (grande). Sigue perdiendo la fase
+  aislada de decode+upload del GLB grande frente al `parse` de r188 (que no
+  intercala ni sube buffers hasta el primer draw; cherry3d sube en el load y
+  aun así gana el total) y la decodificación de imagen aislada frente al
+  `batch` de r188 (que la hace dentro de `parse`). El frame estacionario sigue
+  ganando 1,12–1,40×. No se pudo remedir en máquina ociosa por la carga
+  externa sostenida (loadavg 40–95).

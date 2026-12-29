@@ -118,6 +118,150 @@ fn grid_frame(count: u32, cols: u32, step: f32, width: u32, height: u32) -> cher
     f
 }
 
+// --- Suite de comparación frente a three.js r188 ---------------------------
+// Los draws de esta sección no usan culling de frustum: el mismo `count` se emite
+// en ambos motores, con la misma cámara (`vp` desde JS) y el mismo shader.
+
+const SUITE_ONE_PROGRAM: u32 = 1u32
+const SUITE_SRC_PROGRAM: u32 = 11u32
+
+fn suite_vp_of(vp: [f32]) -> [f32; 16] {
+    let out = [0.0f32; 16]
+    let i = 0u64
+    while i < 16u64 && i < vp.len() {
+        out[i] = vp[i]
+        i += 1u64
+    }
+    out
+}
+
+fn suite_mat4_of(v: [f32; 16]) -> math.Mat4 {
+    math.Mat4.from_cols(
+        math.Vec4.new(v[0], v[1], v[2], v[3]),
+        math.Vec4.new(v[4], v[5], v[6], v[7]),
+        math.Vec4.new(v[8], v[9], v[10], v[11]),
+        math.Vec4.new(v[12], v[13], v[14], v[15]))
+}
+
+fn suite_color(shade: u32) -> [f32; 3] {
+    match shade {
+        0u32 => [0.85f32, 0.35f32, 0.12f32]
+        1u32 => [0.20f32, 0.55f32, 0.75f32]
+        _u32 => [0.35f32, 0.70f32, 0.30f32]
+    }
+}
+
+/// Construye `count` draws individuales sin culling.
+///
+/// `anim`: 0 = estático, 1 = traslación, 2 = rotación, 3 = traslación + rotación.
+/// La rotación exige `VERT_SRC` (`model` además de `model_view_proj`).
+fn suite_draws(count: u32, cols: u32, vp: math.Mat4, anim: u32, phase: f32)
+    -> Vec<cherry3d.host.web.gl.GlDraw>
+    requires count >= 1u32 && cols >= 1u32 && cols <= count {
+    let cube = cherry3d.geometry.box(math.Vec3.new(0.8f32, 0.8f32, 0.8f32), 1u32, 1u32, 1u32)
+    let rows = (count + cols - 1u32) / cols
+    let half_w = (cols - 1u32).to_f32() * 0.5f32
+    let half_h = (rows - 1u32).to_f32() * 0.5f32
+    let draws = Vec.new<cherry3d.host.web.gl.GlDraw>()
+    let i = 0u32
+    while i < count {
+        let cx = (i % cols).to_f32()
+        let cz = (i / cols).to_f32()
+        let x0 = (cx - half_w) * 1.6f32
+        let y0 = if (cz.to_u32() % 2u32) == 0u32 { 0.4f32 } else { 1.0f32 }
+        let z = (cz - half_h) * 1.6f32
+        let fi = i.to_f32()
+        let x = if anim >= 1u32 { x0 + 0.35f32 * std.f32.sin(phase + fi * 0.13f32) } else { x0 }
+        let y = if anim >= 1u32 { y0 + 0.25f32 * std.f32.cos(phase * 1.1f32 + fi * 0.07f32) } else { y0 }
+        let rot = if anim >= 2u32 {
+            math.Mat4.mul(
+                math.Mat4.from_rotation_y(phase * 0.8f32 + fi * 0.11f32),
+                math.Mat4.from_rotation_x(0.30f32 * std.f32.sin(phase + fi * 0.05f32)))
+        } else {
+            math.Mat4.IDENTITY
+        }
+        let model = math.Mat4.mul(math.Mat4.from_translation(math.Vec3.new(x, y, z)), rot)
+        draws.push(cherry3d.host.web.gl.GlDraw {
+            model,
+            mvp: math.Mat4.mul(vp, model),
+            color: suite_color(cx.to_u32() % 3u32),
+            index_start: 0u32,
+            index_count: cube.index_count(),
+        })
+        i += 1u32
+    }
+    draws
+}
+
+/// Sube la geometría compartida y el programa (`src_flag`: 0 = VERT_ONE_MAT,
+/// 1 = VERT_SRC), devolviendo 1 si todo quedó residente.
+@export("cherry3d_suite_many_init")
+pub fn suite_many_init(count: u32, cols: u32, session: u32, src_flag: u32) -> u32 {
+    provide { cherry3d.host.web.gl.Gl } {
+        if session == 0u32 || count == 0u32 || cols == 0u32 || cols > count { return 0u32 }
+        let (vertices, indices) = many_geometry()
+        let vbytes = cherry3d.host.web.gl.floats_bytes(vertices.view_of())
+        let ibytes = cherry3d.host.web.gl.u32_bytes(indices.view_of())
+        let vbuf = cherry3d.host.web.gl.Gl.create_array_buffer(session, VERTEX_ID, vbytes.view_of())
+        let ibuf = cherry3d.host.web.gl.Gl.create_index_buffer(session, INDEX_ID, ibytes.view_of())
+        let vs_str = if src_flag == 0u32 {
+            cherry3d.host.web.gl.VERT_ONE_MAT
+        } else {
+            cherry3d.host.web.gl.VERT_SRC
+        }
+        let vs = cherry3d.host.web.gl.bytes_of_str(vs_str)
+        let fs = cherry3d.host.web.gl.bytes_of_str(cherry3d.host.web.gl.FRAG_SRC)
+        let prog = cherry3d.host.web.gl.Gl.create_program(
+            session, SUITE_ONE_PROGRAM + src_flag, vs.view_of(), fs.view_of())
+        if vbuf == 0u32 || ibuf == 0u32 || prog == 0u32 { return 0u32 }
+        1u32
+    }
+}
+
+/// Dibuja `count` mallas individuales con la cámara y el movimiento dados.
+///
+/// Devuelve los draw calls emitidos; `anim >= 2u32` exige `src_flag = 1u32`.
+@export("cherry3d_suite_many_frame")
+pub fn suite_many_frame(count: u32, cols: u32, session: u32, anim: u32, phase: f32,
+                        src_flag: u32, vp: [f32]) -> u32 {
+    provide { cherry3d.host.web.gl.Gl } {
+        if session == 0u32 || count == 0u32 || cols == 0u32 || cols > count { return 0u32 }
+        if anim >= 2u32 && src_flag == 0u32 { return 0u32 }
+        let prog = cherry3d.host.web.gl.Gl.map_resource(session, 0u32, SUITE_ONE_PROGRAM + src_flag)
+        let vbuf = cherry3d.host.web.gl.Gl.map_resource(session, 1u32, VERTEX_ID)
+        let ibuf = cherry3d.host.web.gl.Gl.map_resource(session, 2u32, INDEX_ID)
+        if prog == 0u32 || vbuf == 0u32 || ibuf == 0u32 { return 0u32 }
+        let draws = suite_draws(count, cols, suite_mat4_of(suite_vp_of(vp)), anim, phase)
+        cherry3d.host.web.gl.Gl.begin_frame(session, CLEAR[0], CLEAR[1], CLEAR[2], 1.0f32)
+        cherry3d.host.web.gl.Gl.set_vec3(session, prog, b"light_dir", LIGHT_DIR)
+        cherry3d.host.web.gl.Gl.set_vec3(session, prog, b"light_color", LIGHT_COLOR)
+        cherry3d.host.web.gl.Gl.set_vec3(session, prog, b"ambient", AMBIENT)
+        cherry3d.host.web.gl.Gl.bind_draw(session, prog, vbuf, ibuf, 0u32, STRIDE)
+        let i = 0u64
+        let has_color = false
+        let prev_color = [0.0f32, 0.0f32, 0.0f32]
+        while i < draws.len() {
+            let d = draws[i]
+            cherry3d.host.web.gl.Gl.set_mat4(session, prog, b"model_view_proj",
+                cherry3d.host.web.gl.mat4_floats(d.mvp))
+            if src_flag != 0u32 {
+                cherry3d.host.web.gl.Gl.set_mat4(session, prog, b"model",
+                    cherry3d.host.web.gl.mat4_floats(d.model))
+            }
+            if !has_color || prev_color[0u64] != d.color[0u64]
+                    || prev_color[1u64] != d.color[1u64] || prev_color[2u64] != d.color[2u64] {
+                cherry3d.host.web.gl.Gl.set_vec3(session, prog, b"base_color", d.color)
+                has_color = true
+                prev_color = d.color
+            }
+            cherry3d.host.web.gl.Gl.draw_elements(session, d.index_count, d.index_start * 4u32)
+            i += 1u64
+        }
+        cherry3d.host.web.gl.Gl.end_frame(session)
+        cherry3d.host.web.gl.Gl.draw_calls(session)
+    }
+}
+
 /// Uploads the shared cube and the `VERT_ONE_MAT` program once, returning `1`.
 ///
 /// Resource ids match `GlFrame.new()` so `cherry3d_gl_many` and

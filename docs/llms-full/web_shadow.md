@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-shadow/AGENTS.md](../../examples/web-shadow/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 2 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 4 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-shadow/main.blood`
 
@@ -26,3 +26,11 @@ Entry point required by the package.
 ### `pub fn shadowed(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32`
 
 Renderiza la escena con textura y sombra; devuelve los draw calls.
+
+### `pub fn suite_shadow_frame(count: u32, session: u32, vp: [f32], light_vp: [f32]) -> u32`
+
+Ejecuta las dos pasadas en un solo cruce wasm→JS; devuelve draw calls.
+
+### `pub fn suite_shadow_init(count: u32, cols: u32, session: u32) -> u32`
+
+Sube malla, instancias, textura, shadow map y los dos programas una vez.

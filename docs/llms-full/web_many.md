@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-many/AGENTS.md](../../examples/web-many/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 4 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 6 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-many/main.blood`
 
@@ -41,3 +41,14 @@ Uploads the shared cube and the `VERT_ONE_MAT` program once, returning `1`.
 
 Resource ids match `GlFrame.new()` so `cherry3d_gl_many` and
 `cherry3d_gl_many_frame` reuse the same resident handles in a session.
+
+### `pub fn suite_many_frame(count: u32, cols: u32, session: u32, anim: u32, phase: f32, src_flag: u32, vp: [f32]) -> u32`
+
+Dibuja `count` mallas individuales con la cámara y el movimiento dados.
+
+Devuelve los draw calls emitidos; `anim >= 2u32` exige `src_flag = 1u32`.
+
+### `pub fn suite_many_init(count: u32, cols: u32, session: u32, src_flag: u32) -> u32`
+
+Sube la geometría compartida y el programa (`src_flag`: 0 = VERT_ONE_MAT,
+1 = VERT_SRC), devolviendo 1 si todo quedó residente.

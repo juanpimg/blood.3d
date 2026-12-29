@@ -97,6 +97,15 @@ extern service Gl {
     /// `data` holds `w * h * 4` bytes. Returns `1` on success, `0` otherwise.
     fn update_texture(session: u32, id: u32, x: u32, y: u32, w: u32, h: u32,
                       data: [u8]) -> u32 = "gl_update_texture";
+    /// Ejecuta en un solo cruce las dos pasadas de sombra (depth + lit) usando
+    /// un bloque de 47 f32 preparado por Blood; devuelve los draw calls.
+    fn shadow_frame(session: u32, shadow_program: u32, lit_program: u32,
+                    vertex: u32, index: u32, instances: u32, texture: u32,
+                    target: u32, index_count: u32, count: u32,
+                    state: [f32]) -> u32 = "gl_shadow_frame";
+    /// Sube un búfer una sola vez sin calcular hash de contenido. `kind` es
+    /// `1 = array`, `2 = index`, `3 = instance`; devuelve el handle 1-based.
+    fn upload_once(session: u32, kind: u32, id: u32, data: [u8]) -> u32 = "gl_upload_once";
 }
 
 /// What one WebGL2 frame did, as the benchmark reports it.

@@ -145,5 +145,135 @@ pub fn shadowed(count: u32, cols: u32, session: u32, width: u32, height: u32) ->
     }
 }
 
+// --- Suite de comparación frente a three.js r188 ---------------------------
+// Dos pasadas instanciadas (depth desde la luz, lit con textura y PCF 4 taps),
+// sin culling: `count` instancias en ambos motores, cámaras desde JS.
+
+fn suite_scene(count: u32, cols: u32) -> cherry3d.host.web.gl.LitScene {
+    let cube = cherry3d.geometry.box(math.Vec3.new(0.8f32, 0.8f32, 0.8f32), 1u32, 1u32, 1u32)
+    let s = cherry3d.host.web.gl.LitScene.new()
+    let v = 0u64
+    let n = cube.vertex_count().to_u64()
+    while v < n {
+        let p = cube.position(v.to_u32()) ?? math.Vec3.ZERO
+        let nr = cube.normal(v.to_u32()) ?? math.Vec3.new(0.0f32, 0.0f32, 1.0f32)
+        s.vertices.push(p.x); s.vertices.push(p.y); s.vertices.push(p.z)
+        s.vertices.push(nr.x); s.vertices.push(nr.y); s.vertices.push(nr.z)
+        s.vertices.push(0.0f32); s.vertices.push(0.0f32)
+        v += 1u64
+    }
+    let u = 0u64
+    while u < n {
+        if cube.uv0(u.to_u32()) is .Some(t) {
+            s.vertices[u * 8u64 + 6u64] = t.x
+            s.vertices[u * 8u64 + 7u64] = t.y
+        }
+        u += 1u64
+    }
+    let ix = cube.indices()
+    let k = 0u64
+    while k < ix.len() {
+        s.indices.push(ix[k])
+        k += 1u64
+    }
+    let rows = (count + cols - 1u32) / cols
+    let half_w = (cols - 1u32).to_f32() * 0.5f32
+    let half_h = (rows - 1u32).to_f32() * 0.5f32
+    let i = 0u32
+    while i < count {
+        let cx = (i % cols).to_f32()
+        let cz = (i / cols).to_f32()
+        let x = (cx - half_w) * 1.6f32
+        let y = if (cz.to_u32() % 2u32) == 0u32 { 0.4f32 } else { 1.0f32 }
+        let z = (cz - half_h) * 1.6f32
+        s.instances.push(1.0f32); s.instances.push(0.0f32)
+        s.instances.push(0.0f32); s.instances.push(0.0f32)
+        s.instances.push(0.0f32); s.instances.push(1.0f32)
+        s.instances.push(0.0f32); s.instances.push(0.0f32)
+        s.instances.push(0.0f32); s.instances.push(0.0f32)
+        s.instances.push(1.0f32); s.instances.push(0.0f32)
+        s.instances.push(x); s.instances.push(y)
+        s.instances.push(z); s.instances.push(1.0f32)
+        i += 1u32
+    }
+    s.count = count
+    s.texels = checker(s.tex_size, [232u8, 196u8, 140u8], [178u8, 138u8, 92u8])
+    s
+}
+
+/// Sube malla, instancias, textura, shadow map y los dos programas una vez.
+@export("cherry3d_suite_shadow_init")
+pub fn suite_shadow_init(count: u32, cols: u32, session: u32) -> u32 {
+    provide { cherry3d.host.web.gl.Gl } {
+        if session == 0u32 || count == 0u32 || cols == 0u32 || cols > count { return 0u32 }
+        let s = suite_scene(count, cols)
+        let vbytes = cherry3d.host.web.gl.floats_bytes(s.vertices.view_of())
+        let ibytes = cherry3d.host.web.gl.u32_bytes(s.indices.view_of())
+        let instbytes = cherry3d.host.web.gl.floats_bytes(s.instances.view_of())
+        let vbuf = cherry3d.host.web.gl.Gl.create_array_buffer(session, s.vertex_id, vbytes.view_of())
+        let ibuf = cherry3d.host.web.gl.Gl.create_index_buffer(session, s.index_id, ibytes.view_of())
+        let instbuf = cherry3d.host.web.gl.Gl.create_instance_buffer(session, s.instance_id, instbytes.view_of())
+        let tex = cherry3d.host.web.gl.Gl.create_texture(session, s.texture_id, s.tex_size, s.tex_size, s.texels.view_of())
+        let target = cherry3d.host.web.gl.Gl.create_depth_target(session, s.shadow_id, s.shadow_size)
+        let sh_vs = cherry3d.host.web.gl.bytes_of_str(cherry3d.host.web.gl.VERT_SHADOW)
+        let sh_fs = cherry3d.host.web.gl.bytes_of_str(cherry3d.host.web.gl.FRAG_SHADOW)
+        let lit_vs = cherry3d.host.web.gl.bytes_of_str(cherry3d.host.web.gl.VERT_LIT)
+        let lit_fs = cherry3d.host.web.gl.bytes_of_str(cherry3d.host.web.gl.FRAG_LIT)
+        let shadow_prog = cherry3d.host.web.gl.Gl.create_program(
+            session, s.shadow_program_id, sh_vs.view_of(), sh_fs.view_of())
+        let lit_prog = cherry3d.host.web.gl.Gl.create_program(
+            session, s.lit_program_id, lit_vs.view_of(), lit_fs.view_of())
+        if vbuf == 0u32 || ibuf == 0u32 || instbuf == 0u32 || tex == 0u32 || target == 0u32
+                || shadow_prog == 0u32 || lit_prog == 0u32 { return 0u32 }
+        1u32
+    }
+}
+
+/// Empaqueta en un bloque de 47 f32 las matrices y luces de las dos pasadas.
+fn suite_shadow_state(vp: [f32], light_vp: [f32]) -> [f32; 47] {
+    let s = cherry3d.host.web.gl.LitScene.new()
+    let out = [0.0f32; 47]
+    let i = 0u64
+    while i < 16u64 && i < light_vp.len() {
+        out[i] = light_vp[i]
+        i += 1u64
+    }
+    let j = 0u64
+    while j < 16u64 && j < vp.len() {
+        out[16u64 + j] = vp[j]
+        j += 1u64
+    }
+    let n = std.f32.sqrt(0.9875f32)
+    out[32u64] = 0.25f32 / n
+    out[33u64] = 0.45f32 / n
+    out[34u64] = 0.85f32 / n
+    out[35u64] = s.light_color[0u64]
+    out[36u64] = s.light_color[1u64]
+    out[37u64] = s.light_color[2u64]
+    out[38u64] = s.ambient[0u64]
+    out[39u64] = s.ambient[1u64]
+    out[40u64] = s.ambient[2u64]
+    out[41u64] = s.tex_scale[0u64]
+    out[42u64] = s.tex_scale[1u64]
+    out[43u64] = s.shadow_bias
+    out[44u64] = s.clear[0u64]
+    out[45u64] = s.clear[1u64]
+    out[46u64] = s.clear[2u64]
+    out
+}
+
+/// Ejecuta las dos pasadas en un solo cruce wasm→JS; devuelve draw calls.
+@export("cherry3d_suite_shadow_frame")
+pub fn suite_shadow_frame(count: u32, session: u32, vp: [f32], light_vp: [f32]) -> u32 {
+    provide { cherry3d.host.web.gl.Gl } {
+        if session == 0u32 || count == 0u32 { return 0u32 }
+        let s = cherry3d.host.web.gl.LitScene.new()
+        let state = suite_shadow_state(vp, light_vp)
+        cherry3d.host.web.gl.Gl.shadow_frame(
+            session, s.shadow_program_id, s.lit_program_id, s.vertex_id, s.index_id,
+            s.instance_id, s.texture_id, s.shadow_id, 36u32, count, state)
+    }
+}
+
 /// Entry point required by the package.
 pub fn main() -> u8 { 0u8 }

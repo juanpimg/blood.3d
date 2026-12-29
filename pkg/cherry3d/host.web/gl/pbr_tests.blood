@@ -105,8 +105,8 @@ test "pbr: JS host exposes production PBR hooks inside B-JS-GLUE" {
         let glTests = std.sys.Fs.read_text("pkg/cherry3d/host.web/gl/gl_host_tests.blood") ?? return
         let litTests = std.sys.Fs.read_text("pkg/cherry3d/host.web/gl/lit_tests.blood") ?? return
         let both = "${js}\n${bench}"
-        // Frozen contracts: 31 ABI imports, 5 GLSL literals, JS glue <= 20480 B.
-        assert abi.split("= \"gl_").len() == 32u64
+        // Frozen contracts: 33 ABI imports, 5 GLSL literals, JS glue <= 20480 B.
+        assert abi.split("= \"gl_").len() == 34u64
         assert js.split("#version 300 es").len() == 6u64
         assert js.len() <= 20480u64
         assert glTests.contains("assert js.split(\"#version 300 es\").len() == 6u64")
@@ -155,7 +155,7 @@ test "pbr: JS host exposes production PBR hooks inside B-JS-GLUE" {
         assert bench.contains("from './shaders.js'")
         assert !bench.contains("#version 300 es")
         assert js.contains("throw Error(gl.getProgramInfoLog(p))")
-        assert glTests.contains("return fail(s, msg)")
+        assert glTests.contains("return fail(s,'prog: '+(err&&err.message||err))")
         assert both.contains("fail(s, 'pbr program: ' + e.message)")
         assert both.contains("fail(s, 'hdr: EXT_color_buffer_float missing')")
         // Layout mirror matches Blood constants.
@@ -241,5 +241,17 @@ test "pbr: physical layers and exact JS mirror" {
         assert GLSL_POST_FS.contains("-12.47393")
         assert GLSL_POST_FS.contains("15.5 * x4 * x2")
         assert GLSL_POST_FS.contains("1.19687900512017")
+    }
+}
+
+/// La textura del GLB se sube desde el ImageBitmap sin ida y vuelta por canvas 2D.
+test "pbr: host uploads stashed ImageBitmap straight to WebGL2 texture" {
+    provide { std.sys.Host } {
+        let bench = std.sys.Fs.read_text("bench/browser/gl-host-bench.js") ?? return
+        assert bench.contains("host.gl_stash_texture_bitmap = (")
+        assert bench.contains("gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,img)")
+        let suite = std.sys.Fs.read_text("bench/browser/suite-cherry.js") ?? return
+        assert suite.contains("gl_stash_texture_bitmap(")
+        assert !suite.contains("ctx.getImageData(")
     }
 }

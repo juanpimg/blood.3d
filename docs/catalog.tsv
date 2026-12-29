@@ -817,7 +817,7 @@ struct	cherry3d.host.web.gl	Batcher	pub struct Batcher	Splits the instance strea
 fn	cherry3d.host.web.gl	Batcher.new	pub fn Batcher.new() -> Batcher	An empty batch.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	Batcher.push	pub fn Batcher.push(mut b: Batcher, mut runs: [u32], texture: Option<u32>) -> Option<u32>	Accounts for one more instance and returns the texture slot its shader must sample, or `None` when `runs` is full. `texture` is `None` for untextured instances. Order is preserved, so transparency stays correct.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	FRAG_INSTANCED	pub const FRAG_INSTANCED: str	The instanced fragment shader: clamps the per-vertex Lambert colour.	docs/llms-full/cherry3d.host.web.gl.md
-const	cherry3d.host.web.gl	FRAG_LIT	pub const FRAG_LIT: str	El fragment de la pasada principal: textura base, Lambert y sombra con PCF de 3x3 y un sesgo constante.	docs/llms-full/cherry3d.host.web.gl.md
+const	cherry3d.host.web.gl	FRAG_LIT	pub const FRAG_LIT: str	El fragment de la pasada principal: textura base, Lambert (1/PI) y sombra con el mismo PCF de 5 taps Vogel sobre `sampler2DShadow` que r188 (`PCFShadowMap`); así el trabajo y la imagen son comparables taps a taps.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	FRAG_SHADOW	pub const FRAG_SHADOW: str	El fragment de la pasada de sombra: vacío, la profundidad basta.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	FRAG_SRC	pub const FRAG_SRC: str	The fragment shader: clamps the per-vertex Lambert colour. Flat faces keep one normal per face, so this is the same image with a much cheaper fragment.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_PBR_FS	pub const GLSL_PBR_FS: str	GLSL ES 3.00 fragment shader: metallic-roughness GGX with 6 PBR maps, 16 lights in a std140 UBO, CSM with PCF/PCSS, IBL cubemap + SH9 + BRDF LUT, emissive HDR and optional ACES/AgX + gamma output.	docs/llms-full/cherry3d.host.web.gl.md
@@ -3468,15 +3468,20 @@ fn	showcase_pt	main	pub fn main() -> u8	«Materia y luz · path tracer» · cort
 fn	wasm_smoke	main	pub fn main() -> u8	Smoke entry for `wasm32-unknown-unknown`: exercises `Handle`, `ID_NONE`, `Names` and `Arena`. Returns 0 when all of them behave, or the number of the failing check.	docs/llms-full/wasm_smoke.md
 fn	web_gltf	draw	pub fn draw(session: u32, stash: u32) -> u32	Draws the stashed batch: one call, no decode, no upload.	docs/llms-full/web_gltf.md
 fn	web_gltf	load	pub fn load(bytes: [u8], session: u32, width: u32, height: u32, vp: [f32], mut meta: [u32]) -> u32	Decodes the GLB **once**: uploads its buffers, stashes the batch and writes `[image_offset, image_length, image_count]` into `meta` so the page can hand the encoded PNG straight to the browser without decoding the GLB again.	docs/llms-full/web_gltf.md
+fn	web_gltf	load_fast	pub fn load_fast(bytes: [u8], mut png_out: [u8], session: u32, width: u32, height: u32, vp: [f32], mut meta: [u32]) -> u32	Carga rápida en un solo recorrido del GLB: `decode` ya entrega `g.images` con los bytes PNG del BIN, así que no se vuelven a leer cabeceras ni JSON. Escribe la imagen en `png_out` y devuelve el id del stash.	docs/llms-full/web_gltf.md
 fn	web_gltf	main	pub fn main() -> u8	Entry point required by the package.	docs/llms-full/web_gltf.md
 fn	web_instanced	instanced	pub fn instanced(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32	Renders `count` cubes as one instanced draw and returns the draw calls.	docs/llms-full/web_instanced.md
 fn	web_instanced	instanced_frame	pub fn instanced_frame(count: u32, session: u32, width: u32, height: u32) -> u32	Draws the cached instanced batch: uniforms and one draw call, no uploads.	docs/llms-full/web_instanced.md
 fn	web_instanced	instanced_init	pub fn instanced_init(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32	Uploads the static instanced batch once and returns `1` on success.	docs/llms-full/web_instanced.md
 fn	web_instanced	main	pub fn main() -> u8	Entry point required by the package.	docs/llms-full/web_instanced.md
+fn	web_instanced	suite_inst_frame	pub fn suite_inst_frame(count: u32, session: u32, vp: [f32], mut state: [f32]) -> u32	Dibuja el lote residente en un solo `drawElementsInstanced`.	docs/llms-full/web_instanced.md
+fn	web_instanced	suite_inst_init	pub fn suite_inst_init(count: u32, cols: u32, session: u32) -> u32	Sube la malla y `count` matrices de instancia una sola vez, devolviendo 1.	docs/llms-full/web_instanced.md
 fn	web_many	main	pub fn main() -> u8	Entry point required by the package.	docs/llms-full/web_many.md
 fn	web_many	many	pub fn many(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32	Renders `count` cubes through the WebGL2 host and returns the draw calls.	docs/llms-full/web_many.md
 fn	web_many	many_frame	pub fn many_frame(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32	Draws the cached grid: rebuilds the draw list, sets uniforms and draws.	docs/llms-full/web_many.md
 fn	web_many	many_init	pub fn many_init(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32	Uploads the shared cube and the `VERT_ONE_MAT` program once, returning `1`.	docs/llms-full/web_many.md
+fn	web_many	suite_many_frame	pub fn suite_many_frame(count: u32, cols: u32, session: u32, anim: u32, phase: f32, src_flag: u32, vp: [f32]) -> u32	Dibuja `count` mallas individuales con la cámara y el movimiento dados.	docs/llms-full/web_many.md
+fn	web_many	suite_many_init	pub fn suite_many_init(count: u32, cols: u32, session: u32, src_flag: u32) -> u32	Sube la geometría compartida y el programa (`src_flag`: 0 = VERT_ONE_MAT, 1 = VERT_SRC), devolviendo 1 si todo quedó residente.	docs/llms-full/web_many.md
 fn	web_probe	add	pub fn add(a: i32, b: i32) -> i32	Adds two numbers: JavaScript calls in, reads the result back.	docs/llms-full/web_probe.md
 fn	web_probe	boot	pub fn boot() -> u8	Exported so the page drives the run and can read the status.	docs/llms-full/web_probe.md
 fn	web_probe	main	pub fn main() -> u8	Runs the bridge both ways and asserts the clock came from JavaScript.	docs/llms-full/web_probe.md
@@ -3487,6 +3492,8 @@ fn	web_scene	replay_tape	pub fn replay_tape(session: u32, instances: u32, two_pi
 fn	web_scene	scene_init	pub fn scene_init(width: u32, height: u32, session: u32) -> u32	Uploads geometry, shader and program once; the host caches by logical id.	docs/llms-full/web_scene.md
 fn	web_shadow	main	pub fn main() -> u8	Entry point required by the package.	docs/llms-full/web_shadow.md
 fn	web_shadow	shadowed	pub fn shadowed(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32	Renderiza la escena con textura y sombra; devuelve los draw calls.	docs/llms-full/web_shadow.md
+fn	web_shadow	suite_shadow_frame	pub fn suite_shadow_frame(count: u32, session: u32, vp: [f32], light_vp: [f32]) -> u32	Ejecuta las dos pasadas en un solo cruce wasm→JS; devuelve draw calls.	docs/llms-full/web_shadow.md
+fn	web_shadow	suite_shadow_init	pub fn suite_shadow_init(count: u32, cols: u32, session: u32) -> u32	Sube malla, instancias, textura, shadow map y los dos programas una vez.	docs/llms-full/web_shadow.md
 fn	web_wgpu	begin_readback	pub fn begin_readback(session: u32) -> u32	Requests an asynchronous readback of the next submitted frame.	docs/llms-full/web_wgpu.md
 fn	web_wgpu	destroy	pub fn destroy(session: u32)	Releases every GPU resource of `session`.	docs/llms-full/web_wgpu.md
 fn	web_wgpu	draw_calls	pub fn draw_calls(session: u32) -> u32	Draws issued by the last frame.	docs/llms-full/web_wgpu.md

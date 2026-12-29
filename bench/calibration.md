@@ -114,7 +114,7 @@ Comando: `blood bench --samples 30 --format=json` (30 muestras por bench).
 |---|---:|---:|---|
 | `B-SW-640` (`bench_cpu_canonical_640`) | p50 **15,94 ms**, p95 **16,73 ms**, 0 allocs, 0 copies | 33 ms / objetivo 16 ms | `Calibrado` |
 | `B-BENCH` (`bench_arena_insert_remove`) | **6,01 ns/iter**, 0 allocs | 1 000 000 ns/frame | `Calibrado` |
-| `B-TEST-TIME` (`blood test`, 1556 tests; medición con 1419) | **36,4 s** (medición Ola 4 con 1419 tests declarados: 240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
+| `B-TEST-TIME` (`blood test`, 1564 tests; medición con 1419) | **36,4 s** (medición Ola 4 con 1419 tests declarados: 240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
 | `B-ALLOC-HOT` (`bench_raster_640x360_10k`) | 0 allocs, 0 copies, p50 12,18 ms | 0 | ya `Calibrado` |
 
 `B-SW-640` queda `Calibrado` y no `Congelado`: la dispersión entre corridas
@@ -1197,7 +1197,7 @@ Se regeneraron goldens CPU **pre-6E** en
 `scene.blood @ a4e34c9`, look 5C con casco hueco, `cpu_raster`, `ssaa: 1`,
 `post: neutral`, frames 0/180/405/540/870). Métricas PSNR dB / SSIM frente a
 esos goldens (frames 0/180/405/540/870): WebGL2 **16,39 / 14,85 / 13,56 /
-14,50 / 14,45 dB** y SSIM **0,1029 / 0,3252 / 0,2487 / 0,1559 / 0,0529**;
+14,50 / 14,45 dB** y SSIM **0,1029 / 0,3252 / 0,2487 / 0,1563 / 0,0529**;
 WebGPU **17,81 / 13,67 / 12,72 / 13,91 / 13,73 dB** y SSIM **0,1131 /
 0,2729 / 0,2466 / 0,2318 / 0,1483** (región `top` de frame 180: 31,6 dB
 estructural). Evidencia en `/home/jp/opencode-gpu-qa/v6/status.json`,

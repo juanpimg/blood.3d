@@ -4,7 +4,7 @@
 
 ## Qué es
 
-Biblioteca de gráficos 3D en tiempo real en **Blood 0.0.26**, con paridad funcional con three.js (o más); corre en wasm y nativo Linux/macOS, sin GC ni asignaciones en el camino caliente. Presupuestos en `bench/budgets.blood` y `size-budget.json`.
+Biblioteca de gráficos 3D en tiempo real en **Blood 0.0.23**, con paridad funcional con three.js (o más); corre en wasm y nativo Linux/macOS, sin GC ni asignaciones en el camino caliente. Presupuestos en `bench/budgets.blood` y `size-budget.json`.
 
 Índice generado de los doc comments `///` del código con `tools/gen-docs.sh`; si algo no cuadra, manda el código.
 
@@ -19,9 +19,9 @@ Biblioteca de gráficos 3D en tiempo real en **Blood 0.0.26**, con paridad funci
 | `asset_peak` | app | nativo | `asset_peak.main` | cherry3d.loaders.gltf, cherry3d.loaders.io | [llms-full/asset_peak.md](llms-full/asset_peak.md) | [AGENTS.md](../examples/asset-peak/AGENTS.md) |
 | `bindings.basisu` | bindings | nativo | — | cherry3d.loaders.textures, cherry3d.loaders.gltf | [llms-full/bindings.basisu.md](llms-full/bindings.basisu.md) | [AGENTS.md](../pkg/bindings.basisu/AGENTS.md) |
 | `bindings.draco` | bindings | nativo | — | cherry3d.loaders.gltf | [llms-full/bindings.draco.md](llms-full/bindings.draco.md) | [AGENTS.md](../pkg/bindings.draco/AGENTS.md) |
-| `cherry3d.animation` | núcleo | nativo + wasm | — | cherry3d.core, math | [llms-full/cherry3d.animation.md](llms-full/cherry3d.animation.md) | [AGENTS.md](../pkg/cherry3d/animation/AGENTS.md) |
+| `cherry3d.animation` | núcleo | nativo + wasm | — | math | [llms-full/cherry3d.animation.md](llms-full/cherry3d.animation.md) | [AGENTS.md](../pkg/cherry3d/animation/AGENTS.md) |
 | `cherry3d.assets` | núcleo | nativo + wasm | — | cherry3d.core | [llms-full/cherry3d.assets.md](llms-full/cherry3d.assets.md) | [AGENTS.md](../pkg/cherry3d/assets/AGENTS.md) |
-| `cherry3d.bench` | app | nativo | `cherry3d.bench.main` | cherry3d.core, cherry3d.testing, cherry3d.scene, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.render, cherry3d.render.cpu, cherry3d.render.pt, cherry3d.loaders.gltf, cherry3d.loaders.io, math, cherry3d.pick, cherry3d.render.post | [llms-full/cherry3d.bench.md](llms-full/cherry3d.bench.md) | [AGENTS.md](../bench/AGENTS.md) |
+| `cherry3d.bench` | app | nativo | `cherry3d.bench.main` | cherry3d.core, cherry3d.testing, cherry3d.scene, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.render, cherry3d.render.cpu, cherry3d.loaders.gltf, cherry3d.loaders.io, math, cherry3d.pick, cherry3d.render.post | [llms-full/cherry3d.bench.md](llms-full/cherry3d.bench.md) | [AGENTS.md](../bench/AGENTS.md) |
 | `cherry3d.controls` | núcleo | nativo + wasm | — | math | [llms-full/cherry3d.controls.md](llms-full/cherry3d.controls.md) | [AGENTS.md](../pkg/cherry3d/controls/AGENTS.md) |
 | `cherry3d.core` | núcleo | nativo + wasm | — | — | [llms-full/cherry3d.core.md](llms-full/cherry3d.core.md) | [AGENTS.md](../pkg/cherry3d/core/AGENTS.md) |
 | `cherry3d.debug` | núcleo | nativo + wasm | — | cherry3d.core, cherry3d.geometry, cherry3d.material, math | [llms-full/cherry3d.debug.md](llms-full/cherry3d.debug.md) | [AGENTS.md](../pkg/cherry3d/debug/AGENTS.md) |
@@ -31,7 +31,7 @@ Biblioteca de gráficos 3D en tiempo real en **Blood 0.0.26**, con paridad funci
 | `cherry3d.host.web.audio` | host | wasm32 | — | cherry3d.core | [llms-full/cherry3d.host.web.audio.md](llms-full/cherry3d.host.web.audio.md) | [AGENTS.md](../pkg/cherry3d/host.web.audio/AGENTS.md) |
 | `cherry3d.host.web.dom` | host | wasm32 | — | cherry3d.core | [llms-full/cherry3d.host.web.dom.md](llms-full/cherry3d.host.web.dom.md) | [AGENTS.md](../pkg/cherry3d/host.web.dom/AGENTS.md) |
 | `cherry3d.host.web.gl` | host | wasm32 | — | cherry3d.core, cherry3d.render, cherry3d.render.gpu, math | [llms-full/cherry3d.host.web.gl.md](llms-full/cherry3d.host.web.gl.md) | [AGENTS.md](../pkg/cherry3d/host.web/gl/AGENTS.md) |
-| `cherry3d.host.web.wgpu` | host | wasm32 | — | cherry3d.render.gpu, cherry3d.render | [llms-full/cherry3d.host.web.wgpu.md](llms-full/cherry3d.host.web.wgpu.md) | [AGENTS.md](../pkg/cherry3d/host.web.wgpu/AGENTS.md) |
+| `cherry3d.host.web.wgpu` | host | wasm32 | — | cherry3d.render.gpu | [llms-full/cherry3d.host.web.wgpu.md](llms-full/cherry3d.host.web.wgpu.md) | [AGENTS.md](../pkg/cherry3d/host.web.wgpu/AGENTS.md) |
 | `cherry3d.host.web.xr` | host | wasm32 | — | cherry3d.core | [llms-full/cherry3d.host.web.xr.md](llms-full/cherry3d.host.web.xr.md) | [AGENTS.md](../pkg/cherry3d/host.web.xr/AGENTS.md) |
 | `cherry3d.loaders.formats` | núcleo | nativo + wasm | — | cherry3d.core | [llms-full/cherry3d.loaders.formats.md](llms-full/cherry3d.loaders.formats.md) | [AGENTS.md](../pkg/cherry3d/loaders/formats/AGENTS.md) |
 | `cherry3d.loaders.gltf` | núcleo | nativo + wasm | — | cherry3d.core, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.scene, cherry3d.loaders.textures, image, math | [llms-full/cherry3d.loaders.gltf.md](llms-full/cherry3d.loaders.gltf.md) | [AGENTS.md](../pkg/cherry3d/loaders/gltf/AGENTS.md) |
@@ -40,7 +40,7 @@ Biblioteca de gráficos 3D en tiempo real en **Blood 0.0.26**, con paridad funci
 | `cherry3d.material` | núcleo | nativo + wasm | — | cherry3d.core, cherry3d.resource, color | [llms-full/cherry3d.material.md](llms-full/cherry3d.material.md) | [AGENTS.md](../pkg/cherry3d/material/AGENTS.md) |
 | `cherry3d.physics` | núcleo | nativo + wasm | — | — | [llms-full/cherry3d.physics.md](llms-full/cherry3d.physics.md) | [AGENTS.md](../pkg/cherry3d.physics/AGENTS.md) |
 | `cherry3d.pick` | núcleo | nativo + wasm | — | cherry3d.core, cherry3d.scene, math | [llms-full/cherry3d.pick.md](llms-full/cherry3d.pick.md) | [AGENTS.md](../pkg/cherry3d/pick/AGENTS.md) |
-| `cherry3d.render` | núcleo | nativo + wasm | — | cherry3d.core, math | [llms-full/cherry3d.render.md](llms-full/cherry3d.render.md) | [AGENTS.md](../pkg/cherry3d/render/AGENTS.md) |
+| `cherry3d.render` | núcleo | nativo + wasm | — | — | [llms-full/cherry3d.render.md](llms-full/cherry3d.render.md) | [AGENTS.md](../pkg/cherry3d/render/AGENTS.md) |
 | `cherry3d.render.cpu` | núcleo | nativo + wasm | — | cherry3d.render, cherry3d.core, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.scene, cherry3d.render.post, math | [llms-full/cherry3d.render.cpu.md](llms-full/cherry3d.render.cpu.md) | [AGENTS.md](../pkg/cherry3d/render/cpu/AGENTS.md) |
 | `cherry3d.render.exact` | núcleo | nativo + wasm | — | math, cherry3d.core, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.material, cherry3d.scene, cherry3d.resource | [llms-full/cherry3d.render.exact.md](llms-full/cherry3d.render.exact.md) | [AGENTS.md](../pkg/cherry3d/render/exact/AGENTS.md) |
 | `cherry3d.render.gpu` | núcleo | nativo + wasm | — | cherry3d.core, cherry3d.render, gpu, math | [llms-full/cherry3d.render.gpu.md](llms-full/cherry3d.render.gpu.md) | [AGENTS.md](../pkg/cherry3d/render/gpu/AGENTS.md) |
@@ -60,15 +60,14 @@ Biblioteca de gráficos 3D en tiempo real en **Blood 0.0.26**, con paridad funci
 | `data_smoke` | app | nativo | `data_smoke.main` | cherry3d.core, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.scene, math | [llms-full/data_smoke.md](llms-full/data_smoke.md) | [AGENTS.md](../examples/data-smoke/AGENTS.md) |
 | `film_sample` | app | nativo + wasm | `film_sample.main` | cherry3d.video, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.core, math | [llms-full/film_sample.md](llms-full/film_sample.md) | [AGENTS.md](../tools/mcp/sample-film/AGENTS.md) |
 | `geometry_gallery` | app | nativo | `geometry_gallery.main` | cherry3d.core, cherry3d.geometry, math | [llms-full/geometry_gallery.md](llms-full/geometry_gallery.md) | [AGENTS.md](../examples/geometry-gallery/AGENTS.md) |
-| `gltf_bench` | app | nativo | — | cherry3d.loaders.gltf, cherry3d.pick | [llms-full/gltf_bench.md](llms-full/gltf_bench.md) | [AGENTS.md](../examples/gltf-bench/AGENTS.md) |
-| `native_cli` | app | nativo | `native_cli.main` | image, cherry3d.host.native, cherry3d.testing, cherry3d.render.cpu, cherry3d.video, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.render, cherry3d.render.exact, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.scene, math | [llms-full/native_cli.md](llms-full/native_cli.md) | [AGENTS.md](../examples/native-cli/AGENTS.md) |
-| `native_viewer` | app | nativo | `native_viewer.main` | cherry3d.host.native, cherry3d.testing, cherry3d.render.cpu, cherry3d.render | [llms-full/native_viewer.md](llms-full/native_viewer.md) | [AGENTS.md](../examples/native-viewer/AGENTS.md) |
-| `pt_showcase` | núcleo | nativo | — | cherry3d.core, cherry3d.scene, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.render, cherry3d.render.cpu, cherry3d.render.post, cherry3d.render.pt, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.animation, cherry3d.video, math | [llms-full/pt_showcase.md](llms-full/pt_showcase.md) | [AGENTS.md](../examples/pt-showcase/AGENTS.md) |
-| `pt_showcase_cli` | app | nativo | `pt_showcase_cli.main` | pt_showcase, cherry3d.render, cherry3d.render.pt, cherry3d.loaders.textures | [llms-full/pt_showcase_cli.md](llms-full/pt_showcase_cli.md) | [AGENTS.md](../examples/pt-showcase-cli/AGENTS.md) |
+| `gltf_bench` | app | nativo | — | cherry3d.loaders.gltf | [llms-full/gltf_bench.md](llms-full/gltf_bench.md) | [AGENTS.md](../examples/gltf-bench/AGENTS.md) |
+| `native_cli` | app | nativo | `native_cli.main` | image, cherry3d.host.native, cherry3d.testing, cherry3d.render.cpu, cherry3d.video, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.render, cherry3d.render.exact, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.scene | [llms-full/native_cli.md](llms-full/native_cli.md) | [AGENTS.md](../examples/native-cli/AGENTS.md) |
+| `native_viewer` | app | nativo | `native_viewer.main` | cherry3d.host.native, cherry3d.testing, cherry3d.render.cpu | [llms-full/native_viewer.md](llms-full/native_viewer.md) | [AGENTS.md](../examples/native-viewer/AGENTS.md) |
+| `pt_showcase` | app | nativo | `pt_showcase.main` | cherry3d.core, cherry3d.scene, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.render, cherry3d.render.cpu, cherry3d.render.post, cherry3d.render.pt, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.animation, cherry3d.video, math | [llms-full/pt_showcase.md](llms-full/pt_showcase.md) | [AGENTS.md](../examples/pt-showcase/AGENTS.md) |
 | `scene_render` | app | nativo | `scene_render.main` | cherry3d.core, cherry3d.scene, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.render, cherry3d.render.cpu, math, image | [llms-full/scene_render.md](llms-full/scene_render.md) | [AGENTS.md](../examples/scene-render/AGENTS.md) |
 | `secret_tunnel` | app | nativo + wasm | `secret_tunnel.main` | cherry3d.video, cherry3d.render, cherry3d.render.cpu, cherry3d.scene, cherry3d.geometry, cherry3d.material, cherry3d.resource, math | [llms-full/secret_tunnel.md](llms-full/secret_tunnel.md) | [AGENTS.md](../films/secret-tunnel/AGENTS.md) |
 | `showcase` | app | nativo + wasm | `showcase.main` | cherry3d.video, cherry3d.render, cherry3d.render.cpu, cherry3d.render.post, cherry3d.scene, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.animation, math | [llms-full/showcase.md](llms-full/showcase.md) | [AGENTS.md](../films/showcase/AGENTS.md) |
-| `showcase_pt` | app | nativo | `showcase_pt.main` | pt_showcase, cherry3d.video, cherry3d.render, cherry3d.render.cpu, cherry3d.render.pt, cherry3d.material, cherry3d.resource, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.core, math | [llms-full/showcase_pt.md](llms-full/showcase_pt.md) | [AGENTS.md](../films/showcase-pt/AGENTS.md) |
+| `showcase_pt` | app | nativo | `showcase_pt.main` | pt_showcase, cherry3d.video, cherry3d.render, cherry3d.render.cpu, cherry3d.render.pt, cherry3d.material, cherry3d.resource, cherry3d.loaders.gltf, cherry3d.loaders.textures, math | [llms-full/showcase_pt.md](llms-full/showcase_pt.md) | [AGENTS.md](../films/showcase-pt/AGENTS.md) |
 | `wasm_smoke` | app | wasm32 | `wasm_smoke.main` | cherry3d.core | [llms-full/wasm_smoke.md](llms-full/wasm_smoke.md) | [AGENTS.md](../examples/wasm-smoke/AGENTS.md) |
 | `web_gltf` | app | wasm32 | `web_gltf.main` | cherry3d.host.web.gl, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.loaders.gltf, cherry3d.core, math | [llms-full/web_gltf.md](llms-full/web_gltf.md) | [AGENTS.md](../examples/web-gltf/AGENTS.md) |
 | `web_instanced` | app | wasm32 | `web_instanced.main` | cherry3d.host.web.gl, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.core, math | [llms-full/web_instanced.md](llms-full/web_instanced.md) | [AGENTS.md](../examples/web-instanced/AGENTS.md) |
@@ -78,15 +77,15 @@ Biblioteca de gráficos 3D en tiempo real en **Blood 0.0.26**, con paridad funci
 | `web_shadow` | app | wasm32 | `web_shadow.main` | cherry3d.host.web.gl, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.core, math | [llms-full/web_shadow.md](llms-full/web_shadow.md) | [AGENTS.md](../examples/web-shadow/AGENTS.md) |
 | `web_wgpu` | app | wasm32 | `web_wgpu.main` | cherry3d.host.web.wgpu, cherry3d.render.gpu | [llms-full/web_wgpu.md](llms-full/web_wgpu.md) | [AGENTS.md](../examples/web-wgpu/AGENTS.md) |
 
-Total: 3484 items `pub` documentados en 61 paquetes; API por paquete en `docs/llms-full/<paquete>.md`, tabla de rutas/capas/runtime en [`docs/packages.md`](packages.md).
+Total: 3491 items `pub` documentados en 60 paquetes; API por paquete en `docs/llms-full/<paquete>.md`, tabla de rutas/capas/runtime en [`docs/packages.md`](packages.md).
 
 ## Comandos
 
-Toolchain pinneada: Blood 0.0.26 (`workspace.blood`). En la máquina de desarrollo vive en `~/.blood/bin/blood` y no está en `PATH`.
+Toolchain pinneada: Blood 0.0.23 (`workspace.blood`). En la máquina de desarrollo vive en `~/.blood/bin/blood` y no está en `PATH`.
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-blood --version        # blood 0.0.26
+blood --version        # blood 0.0.23
 
 blood check            # typecheck y ownership de todo el workspace
 blood test             # tests de todos los miembros
@@ -95,7 +94,7 @@ blood test pkg/cherry3d/core -k arena     # un paquete o un filtro
 
 blood map --sig pkg/cherry3d/core         # firmas de un paquete
 blood show --docs cherry3d.core.Arena     # el doc comment de un símbolo
-blood guide std                          # la std real de 0.0.26
+blood guide std                          # la std real de 0.0.23
 ```
 
 Puertas de calidad (las mismas que la CI):
@@ -120,7 +119,7 @@ Las ocho subórdenes de `tools/ai-gates.sh` están cableadas.
 tools/ai-gates.sh no-gpu
 ```
 
-Goldens PNG software, `tools/check-docs.sh` (C3D, doc comments, presupuestos, docs generadas), suite completa y `tools/no-mutable-globals.sh`. Carril wasm de compilación: `blood test` de 0.0.26 no acepta `--target` y no hay runtime wasm (Q-12).
+Goldens PNG software, `tools/check-docs.sh` (C3D, doc comments, presupuestos, docs generadas), suite completa y `tools/no-mutable-globals.sh`. Carril wasm de compilación: `blood test` de 0.0.23 no acepta `--target` y no hay runtime wasm (Q-12).
 
 ## Errores
 

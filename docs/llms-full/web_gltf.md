@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-gltf/AGENTS.md](../../examples/web-gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 3 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 4 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-gltf/main.blood`
 
@@ -30,6 +30,12 @@ Decodes the GLB **once**: uploads its buffers, stashes the batch and writes
 the encoded PNG straight to the browser without decoding the GLB again.
 
 Returns the stash id (`0` on failure).
+
+### `pub fn load_fast(bytes: [u8], mut png_out: [u8], session: u32, width: u32, height: u32, vp: [f32], mut meta: [u32]) -> u32`
+
+Carga rápida en un solo recorrido del GLB: `decode` ya entrega `g.images`
+con los bytes PNG del BIN, así que no se vuelven a leer cabeceras ni JSON.
+Escribe la imagen en `png_out` y devuelve el id del stash.
 
 ### `pub fn main() -> u8`
 

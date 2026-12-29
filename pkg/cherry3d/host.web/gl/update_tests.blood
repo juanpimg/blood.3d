@@ -19,14 +19,14 @@ test "update: JS host upholds the incremental ABI and cache coherence" {
         assert js.contains("gl.bufferSubData(tgt,off,")
         assert js.contains("gl.texSubImage2D(gl.TEXTURE_2D,0,x0,y0,w0,h0,gl.RGBA,gl.UNSIGNED_BYTE,d.subarray(0,w0*h0*4))")
         // Bounds checks reject out-of-range updates with 0.
-        assert js.contains("off+l0<=sh.length")
+        assert js.contains("off+d.length<=sh.length")
         assert js.contains("x0+w0<=sz[0]&&y0+h0<=sz[1]")
         assert js.contains("d.length>=w0*h0*4")
         // Content caches are refreshed from the shadow, so stale keys are gone.
         assert js.contains("s.bufferByKey.delete(")
         assert js.contains("s.textureByKey.delete(")
-        assert js.contains("ck=lk+':'+hashBytes(sh)")
-        assert js.contains("ck=lg+':'+sz[0]+':'+sz[1]+':'+hashBytes(sh)")
+        assert js.contains("const c=k+':'+hashBytes(sh)")
+        assert js.contains("rh(s.textureByKey,s.tkl,lg+':'+sz[0]+':'+sz[1],h,sh)")
         // Session teardown clears the shadow maps too.
         assert js.contains("'bufShadow','texShadow','texSize'")
     }
