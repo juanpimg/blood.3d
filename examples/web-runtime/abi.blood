@@ -11,7 +11,7 @@ pub const VERSION: u32 = 1u32
 /// Length in f32 words of the state float slice.
 pub const SF_LEN: u64 = 12288u64
 /// Length in u32 words of the state integer slice.
-pub const SI_LEN: u64 = 8192u64
+pub const SI_LEN: u64 = 16384u64
 /// Length in u32 words of the raw event slice.
 pub const EV_LEN: u64 = 2048u64
 /// Length in u32 words of the GL command output slice.

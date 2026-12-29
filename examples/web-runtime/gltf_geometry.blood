@@ -1,0 +1,210 @@
+namespace web_runtime
+
+// Writes glTF primitives into the staging byte slice in the PBR vertex layout:
+// position(12), normal(12), uv(8), joints(16 as floats), weights(16) and up to
+// four morph target delta pairs (24 bytes each).
+
+fn put_u32_le(mut db: [u8], at: u64, v: u32) {
+    db[at] = (v & 255u32).to_u8()
+    db[at + 1u64] = ((v >> 8u32) & 255u32).to_u8()
+    db[at + 2u64] = ((v >> 16u32) & 255u32).to_u8()
+    db[at + 3u64] = ((v >> 24u32) & 255u32).to_u8()
+}
+
+fn put_f32_le(mut db: [u8], at: u64, v: f32) {
+    put_u32_le(mut db, at, std.f32.to_bits(v))
+}
+
+@derive(Copy, Eq, Hash)
+struct WeldPos {
+    x: i64
+    y: i64
+    z: i64
+}
+
+fn weld_comp(v: f32) -> i64 {
+    let q = std.f32.floor(v * 10000.0f32 + 0.5f32)
+    let clamped = if q > 1.0e12f32 { 1.0e12f32 }
+        else if q < -1.0e12f32 { -1.0e12f32 }
+        else { q }
+    clamped.to_i64()
+}
+
+fn add_face_normal(mut sums: Vec<f32>, group: u64, n: [f32; 3]) {
+    let at = group * 3u64
+    sums[at] += n[0u64]
+    sums[at + 1u64] += n[1u64]
+    sums[at + 2u64] += n[2u64]
+}
+
+/// Area-weighted smooth normals for glTF meshes that omit `NORMAL`; vertices
+/// sharing a quantized position share the accumulated face normal.
+fn derive_smooth_normals(positions: [f32], indices: [u32]) -> Vec<f32> {
+    let nverts = positions.len() / 3u64
+    let group_of = Vec.filled<u64>(nverts, 0u64)
+    let key_to_group = Map.new<WeldPos, u64>()
+    let groups = Vec.new<WeldPos>()
+    let i = 0u64
+    while i < nverts {
+        let b = i * 3u64
+        let key = WeldPos {
+            x: weld_comp(positions[b]),
+            y: weld_comp(positions[b + 1u64]),
+            z: weld_comp(positions[b + 2u64]),
+        }
+        let g = match key_to_group.lookup(key) {
+            .Some(found) => found,
+            .None => {
+                let added = groups.len()
+                groups.push(key)
+                let _ = key_to_group.insert(key, added)
+                added
+            }
+        }
+        group_of[i] = g
+        i += 1u64
+    }
+    let sums = Vec.filled<f32>(groups.len() * 3u64, 0.0f32)
+    let t = 0u64
+    while t + 2u64 < indices.len() {
+        let a = indices[t].to_u64()
+        let b = indices[t + 1u64].to_u64()
+        let c = indices[t + 2u64].to_u64()
+        if a < nverts && b < nverts && c < nverts {
+            let pa = a * 3u64
+            let pb = b * 3u64
+            let pc = c * 3u64
+            let e1x = positions[pb] - positions[pa]
+            let e1y = positions[pb + 1u64] - positions[pa + 1u64]
+            let e1z = positions[pb + 2u64] - positions[pa + 2u64]
+            let e2x = positions[pc] - positions[pa]
+            let e2y = positions[pc + 1u64] - positions[pa + 1u64]
+            let e2z = positions[pc + 2u64] - positions[pa + 2u64]
+            let n = [e1y * e2z - e1z * e2y,
+                     e1z * e2x - e1x * e2z,
+                     e1x * e2y - e1y * e2x]
+            add_face_normal(mut sums, group_of[a], n)
+            add_face_normal(mut sums, group_of[b], n)
+            add_face_normal(mut sums, group_of[c], n)
+        }
+        t += 3u64
+    }
+    let out = Vec.filled<f32>(nverts * 3u64, 0.0f32)
+    i = 0u64
+    while i < nverts {
+        let at = group_of[i] * 3u64
+        let x = sums[at]
+        let y = sums[at + 1u64]
+        let z = sums[at + 2u64]
+        let l2 = x * x + y * y + z * z
+        let b = i * 3u64
+        if l2 > 1.0e-18f32 && std.f32.is_finite(l2) {
+            let inv = 1.0f32 / std.f32.sqrt(l2)
+            out[b] = x * inv
+            out[b + 1u64] = y * inv
+            out[b + 2u64] = z * inv
+        } else {
+            out[b] = 0.0f32
+            out[b + 1u64] = 0.0f32
+            out[b + 2u64] = 1.0f32
+        }
+        i += 1u64
+    }
+    out
+}
+
+/// Appends one glTF primitive to `db` and records its table entry in `du`.
+///
+/// Returns `0` on success or `80` (`C3D-0080`) when a fixed table overflows.
+pub fn gltf_write_primitive(mut db: [u8], mut cursor: u64,
+                            p: cherry3d.loaders.gltf.Primitive, prim_index: u32,
+                            material_id: u32, mut du: [u32]) -> u32 {
+    let vcount = p.positions.len() / 3u64
+    let icount = p.indices.len()
+    if vcount == 0u64 || icount == 0u64 { return 80u32 }
+    if p.morph_targets.len() > MAX_GLTF_MORPHS.to_u64() { return 80u32 }
+    let morph_n = p.morph_targets.len().to_u32()
+    let stride = 64u64 + morph_n.to_u64() * 24u64
+    let voff = align4(cursor)
+    let vbytes = vcount * stride
+    let ioff = align4(voff + vbytes)
+    let ibytes = icount * 4u64
+    if ioff + ibytes > DB_LEN { return 80u32 }
+    let derived = Vec.new<f32>()
+    if p.normals.len() < vcount * 3u64 {
+        derived = derive_smooth_normals(p.positions.view_of(), p.indices.view_of())
+    }
+    let vi = 0u64
+    while vi < vcount {
+        let at = voff + vi * stride
+        let b = vi * 3u64
+        put_f32_le(mut db, at, p.positions[b])
+        put_f32_le(mut db, at + 4u64, p.positions[b + 1u64])
+        put_f32_le(mut db, at + 8u64, p.positions[b + 2u64])
+        if p.normals.len() >= b + 3u64 {
+            put_f32_le(mut db, at + 12u64, p.normals[b])
+            put_f32_le(mut db, at + 16u64, p.normals[b + 1u64])
+            put_f32_le(mut db, at + 20u64, p.normals[b + 2u64])
+        } else {
+            put_f32_le(mut db, at + 12u64, derived[b])
+            put_f32_le(mut db, at + 16u64, derived[b + 1u64])
+            put_f32_le(mut db, at + 20u64, derived[b + 2u64])
+        }
+        let ub = vi * 2u64
+        if p.uvs.len() >= ub + 2u64 {
+            put_f32_le(mut db, at + 24u64, p.uvs[ub])
+            put_f32_le(mut db, at + 28u64, p.uvs[ub + 1u64])
+        } else {
+            put_f32_le(mut db, at + 24u64, 0.0f32)
+            put_f32_le(mut db, at + 28u64, 0.0f32)
+        }
+        let jb = vi * 4u64
+        let jc = 0u64
+        while jc < 4u64 {
+            let jv = if p.joints.len() >= jb + 4u64 {
+                p.joints[jb + jc].to_u32().to_f32()
+            } else { 0.0f32 }
+            put_f32_le(mut db, at + 32u64 + jc * 4u64, jv)
+            let wv = if p.weights.len() >= jb + 4u64 {
+                p.weights[jb + jc]
+            } else { 0.0f32 }
+            put_f32_le(mut db, at + 48u64 + jc * 4u64, wv)
+            jc += 1u64
+        }
+        let mk = 0u64
+        while mk < morph_n.to_u64() {
+            let mt = p.morph_targets[mk]
+            let mo = at + 64u64 + mk * 24u64
+            let c = 0u64
+            while c < 3u64 {
+                let pv = if mt.positions.len() >= b + 3u64 {
+                    mt.positions[b + c]
+                } else { 0.0f32 }
+                put_f32_le(mut db, mo + c * 4u64, pv)
+                let nv = if mt.normals.len() >= b + 3u64 {
+                    mt.normals[b + c]
+                } else { 0.0f32 }
+                put_f32_le(mut db, mo + 12u64 + c * 4u64, nv)
+                c += 1u64
+            }
+            mk += 1u64
+        }
+        vi += 1u64
+    }
+    let ii = 0u64
+    while ii < icount {
+        put_u32_le(mut db, ioff + ii * 4u64, p.indices[ii])
+        ii += 1u64
+    }
+    let po = DU_PRIM_BASE + prim_index.to_u64() * DU_PRIM_STRIDE
+    du[po] = material_id
+    du[po + 1u64] = vcount.to_u32()
+    du[po + 2u64] = icount.to_u32()
+    du[po + 3u64] = voff.to_u32()
+    du[po + 4u64] = ioff.to_u32()
+    du[po + 5u64] = stride.to_u32()
+    du[po + 6u64] = morph_n
+    du[po + 7u64] = 1u32 + morph_n
+    cursor = ioff + ibytes
+    0u32
+}

@@ -16,6 +16,7 @@
     "index.d.ts",
     "README.md",
     "examples/cube.html",
+    "examples/gltf.html",
     "dist/cherry3d-web.wasm"
   ],
   "scripts": {

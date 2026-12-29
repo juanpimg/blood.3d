@@ -1,0 +1,124 @@
+namespace web_runtime
+
+// TDD: GLB loading, invalid-asset diagnostics, texture staging, hierarchy and
+// animation/skinning/morph sampling of the web runtime.
+
+struct GltfLoaded {
+    code: u32
+    sf: Vec<f32>
+    si: Vec<u32>
+    df: Vec<f32>
+    du: Vec<u32>
+    db: Vec<u8>
+}
+
+fn load_gltf_bytes(bytes: [u8]) -> GltfLoaded {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    let du = Vec.filled<u32>(DU_LEN, 0u32)
+    let db = Vec.filled<u8>(DB_LEN, 0u8)
+    state_init(mut sf, mut si, 512u32, 512u32)
+    gltf_init_shaders(mut si, mut db)
+    let code = gltf_load(mut sf, mut si, mut df, mut du, mut db, bytes)
+    GltfLoaded { code, sf, si, df, du, db }
+}
+
+test "gltf: multi-primitive GLB loads hierarchy, primitives and materials" {
+    provide { std.sys.Host } {
+        let bytes = std.sys.Fs.read("pkg/cherry3d/loaders/gltf/corpus/multi_primitives.glb") ?? return
+        let l = load_gltf_bytes(bytes.view_of())
+        assert l.code == 0u32
+        assert l.si[I_GLTF_LOADED] == 1u32
+        assert l.si[I_GLTF_NODE_COUNT] == 1u32
+        assert l.si[I_GLTF_PRIM_COUNT] == 2u32
+        assert l.si[I_GLTF_DRAW_COUNT] == 2u32
+        assert l.si[I_GLTF_MAT_COUNT] == 2u32
+        assert l.si[I_GLTF_IMAGE_COUNT] == 0u32
+        assert l.df[DF_MAT_BASE] == 1.0f32
+        assert l.df[DF_MAT_BASE + 1u64] == 0.0f32
+        assert l.df[DF_MAT_BASE + 2u64] == 0.0f32
+        let m1 = DF_MAT_BASE + DF_MAT_STRIDE
+        assert l.df[m1] == 0.0f32
+        assert l.df[m1 + 2u64] == 1.0f32
+        let p0 = DU_PRIM_BASE
+        assert l.du[p0 + 1u64] == 3u32
+        assert l.du[p0 + 2u64] == 3u32
+        assert l.du[p0 + 5u64] == 64u32
+        assert l.du[p0 + 7u64] == 1u32
+        let p1 = DU_PRIM_BASE + DU_PRIM_STRIDE
+        assert l.du[p1 + 1u64] == 4u32
+        assert l.du[p1 + 2u64] == 6u32
+        let d0 = DU_DRAW_BASE
+        let d1 = DU_DRAW_BASE + DU_DRAW_STRIDE
+        assert l.du[d0] == 0u32
+        assert l.du[d0 + 1u64] == 0u32
+        assert l.du[d0 + 3u64] == 0u32
+        assert l.du[d1 + 1u64] == 1u32
+        assert l.du[d1 + 3u64] == 1u32
+        assert l.df[DF_NODE_WORLD + 12u64] == 1.0f32
+        assert l.df[DF_NODE_WORLD + 13u64] == 2.0f32
+        assert l.df[DF_NODE_WORLD + 14u64] == 3.0f32
+    }
+}
+
+test "gltf: invalid GLB returns a typed C3D code instead of trapping" {
+    let bad = Vec.filled<u8>(16u64, 0x41u8)
+    let l = load_gltf_bytes(bad.view_of())
+    assert l.code == 40u32
+    assert l.si[I_GLTF_LOADED] == 0u32
+    let cap = WebGltfError.Capacity { table: 1u32, wanted: 2u32, limit: 1u32 }
+    assert cap.c3d_id() == "C3D-0080"
+    assert cap.code() == 80u32
+}
+
+test "gltf: Fox PNG image is staged and material map slots resolve" {
+    provide { std.sys.Host } {
+        let bytes = std.sys.Fs.read("films/showcase/assets/Fox.glb") ?? return
+        let l = load_gltf_bytes(bytes.view_of())
+        assert l.code == 0u32
+        assert l.si[I_GLTF_NODE_COUNT] == 26u32
+        assert l.si[I_GLTF_IMAGE_COUNT] == 1u32
+        assert l.si[I_GLTF_SKIN_COUNT] == 1u32
+        assert l.si[I_GLTF_CLIP_COUNT] == 3u32
+        assert l.si[I_GLTF_IMG_BASE] == 0u32
+        assert l.si[I_GLTF_IMG_BASE + 2u64] > 0u32
+        let to = DU_MAT_TEX_BASE
+        assert l.du[to] == 1u32
+        assert l.du[to + 1u64] == 0u32
+        assert l.du[DU_SKIN_INFO] == 24u32
+    }
+}
+
+test "gltf: skinned GLB samples translation, STEP scale, rotation and morph" {
+    provide { std.sys.Host } {
+        let bytes = std.sys.Fs.read("pkg/cherry3d/loaders/gltf/corpus/skinned.glb") ?? return
+        let l = load_gltf_bytes(bytes.view_of())
+        assert l.code == 0u32
+        assert l.si[I_GLTF_NODE_COUNT] == 3u32
+        assert l.si[I_GLTF_DRAW_COUNT] == 1u32
+        assert l.si[I_GLTF_SKIN_COUNT] == 1u32
+        assert l.si[I_GLTF_CLIP_COUNT] == 1u32
+        let p0 = DU_PRIM_BASE
+        assert l.du[p0 + 6u64] == 1u32
+        assert l.du[p0 + 7u64] == 2u32
+        let sf = l.sf
+        let si = l.si
+        let df = l.df
+        let du = l.du
+        sf[F_TIME] = 0.0f32
+        gltf_animate(sf.view_of(), si.view_of(), mut df, du.view_of())
+        let n1 = DF_NODE_LOCAL + DF_NODE_STRIDE
+        assert std.f32.abs(df[n1] - 0.0f32) < 0.0001f32
+        assert std.f32.abs(df[n1 + 1u64] - 1.0f32) < 0.0001f32
+        assert std.f32.abs(df[DF_MORPH_CUR]) < 0.0001f32
+        let skin0 = df[DF_SKIN_MAT + 16u64 + 12u64]
+        sf[F_TIME] = 0.5f32
+        gltf_animate(sf.view_of(), si.view_of(), mut df, du.view_of())
+        assert std.f32.abs(df[n1] - 0.5f32) < 0.0001f32
+        assert std.f32.abs(df[n1 + 1u64] - 1.0f32) < 0.0001f32
+        assert std.f32.abs(df[n1 + 7u64] - 1.0f32) < 0.0001f32
+        assert std.f32.abs(df[DF_MORPH_CUR] - 0.5f32) < 0.0001f32
+        assert std.f32.abs(df[DF_SKIN_MAT + 16u64 + 12u64] - skin0) > 0.0001f32
+    }
+}

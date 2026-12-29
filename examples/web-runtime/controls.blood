@@ -28,11 +28,17 @@ pub fn invalidate_gl_cache(mut si: [u32]) {
         si[I_GEOM_UPLOADED_BASE + i.to_u64()] = 0u32
         i += 1u32
     }
+    let g = 0u32
+    while g < MAX_GLTF_PRIMS {
+        si[I_GLTF_UPLOADED_BASE + g.to_u64()] = 0u32
+        g += 1u32
+    }
     si[I_GL_BLEND] = u32.MAX
     si[I_GL_DEPTH_WRITE] = u32.MAX
     si[I_GL_CULL] = u32.MAX
     si[I_GL_PROGRAM] = u32.MAX
     si[I_GL_VAO] = u32.MAX
+    si[I_GLTF_PBR_READY] = 0u32
 }
 
 /// Converts raw pointer, wheel, resize and context events into orbit motion.

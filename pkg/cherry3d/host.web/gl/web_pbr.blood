@@ -1,0 +1,148 @@
+namespace cherry3d.host.web.gl
+
+/// GLSL ES 3.00 vertex shader of the web runtime PBR pipeline: morph targets,
+/// linear-blend skinning, normal matrix and world-space varyings.
+pub const GLSL_WEB_PBR_VS: str = """
+#version 300 es
+precision highp float;
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 normal;
+layout(location = 2) in vec2 uv;
+layout(location = 3) in vec4 joints;
+layout(location = 4) in vec4 weights;
+layout(location = 5) in vec3 morph0_pos;
+layout(location = 6) in vec3 morph0_nrm;
+layout(location = 7) in vec3 morph1_pos;
+layout(location = 8) in vec3 morph1_nrm;
+layout(location = 9) in vec3 morph2_pos;
+layout(location = 10) in vec3 morph2_nrm;
+layout(location = 11) in vec3 morph3_pos;
+layout(location = 12) in vec3 morph3_nrm;
+uniform mat4 view_proj;
+uniform mat4 model;
+uniform mat3 normal_matrix;
+uniform mat4 bones[64];
+uniform vec4 morph_weights;
+uniform float skin_flag;
+out vec3 v_world_pos;
+out vec3 v_normal;
+out vec2 v_uv;
+void main() {
+    vec3 p = position + morph0_pos * morph_weights.x + morph1_pos * morph_weights.y
+           + morph2_pos * morph_weights.z + morph3_pos * morph_weights.w;
+    vec3 n = normal + morph0_nrm * morph_weights.x + morph1_nrm * morph_weights.y
+           + morph2_nrm * morph_weights.z + morph3_nrm * morph_weights.w;
+    mat4 m = model;
+    if (skin_flag > 0.5) {
+        mat4 sk = bones[int(joints.x)] * weights.x + bones[int(joints.y)] * weights.y
+                + bones[int(joints.z)] * weights.z + bones[int(joints.w)] * weights.w;
+        m = model * sk;
+        v_normal = mat3(m) * n;
+    } else {
+        v_normal = normal_matrix * n;
+    }
+    vec4 world = m * vec4(p, 1.0);
+    v_world_pos = world.xyz;
+    v_uv = uv;
+    gl_Position = view_proj * world;
+}
+"""
+
+/// GLSL ES 3.00 fragment shader of the web runtime PBR pipeline: metallic-
+/// roughness GGX, directional light, hemisphere IBL, six maps, alpha modes,
+/// emissive and sRGB output.
+pub const GLSL_WEB_PBR_FS: str = """
+#version 300 es
+precision highp float;
+in vec3 v_world_pos;
+in vec3 v_normal;
+in vec2 v_uv;
+uniform vec3 camera_pos;
+uniform vec3 light_dir;
+uniform vec3 light_color;
+uniform vec3 ambient;
+uniform vec4 base_color;
+uniform vec4 pbr_params;
+uniform vec4 alpha_params;
+uniform vec4 emissive;
+uniform vec4 map_flags;
+uniform vec4 map_flags2;
+uniform vec4 uv_params;
+uniform sampler2D base_map;
+uniform sampler2D normal_map;
+uniform sampler2D orm_map;
+uniform sampler2D emissive_map;
+uniform sampler2D ao_map;
+uniform sampler2D alpha_map;
+out vec4 out_color;
+const float PI = 3.14159265359;
+vec3 srgb(vec3 c) {
+    return mix(1.055 * pow(max(c, vec3(0.0)), vec3(0.41666667)) - 0.055,
+               c * 12.92, vec3(lessThanEqual(c, vec3(0.0031308))));
+}
+void main() {
+    vec2 tuv = v_uv * uv_params.zw + uv_params.xy;
+    vec4 base = base_color;
+    if (map_flags.x > 0.5) base *= texture(base_map, tuv);
+    float alpha = base.a;
+    if (map_flags2.y > 0.5) alpha *= texture(alpha_map, tuv).a;
+    int mode = int(alpha_params.y + 0.5);
+    if (mode == 1 && alpha < alpha_params.x) discard;
+    if (mode == 0) alpha = 1.0;
+    if (alpha_params.z > 0.5) {
+        out_color = vec4(srgb(clamp(base.rgb, 0.0, 1.0)), alpha);
+        return;
+    }
+    vec3 nn = normalize(v_normal);
+    vec3 n = nn;
+    if (map_flags.y > 0.5) {
+        vec3 dp1 = dFdx(v_world_pos);
+        vec3 dp2 = dFdy(v_world_pos);
+        vec2 duv1 = dFdx(v_uv);
+        vec2 duv2 = dFdy(v_uv);
+        float det = duv1.x * duv2.y - duv1.y * duv2.x;
+        vec3 t = normalize(det != 0.0
+            ? (dp1 * duv2.y - dp2 * duv1.y) * sign(det)
+            : vec3(1.0, 0.0, 0.0));
+        vec3 b = normalize(cross(n, t));
+        t = normalize(cross(b, n));
+        vec3 tn = texture(normal_map, tuv).xyz * 2.0 - 1.0;
+        tn.xy *= pbr_params.z;
+        n = normalize(mat3(t, b, n) * tn);
+    }
+    vec3 orm = vec3(1.0);
+    if (map_flags.z > 0.5) orm = texture(orm_map, tuv).rgb;
+    float metallic = clamp(orm.b * pbr_params.x, 0.0, 1.0);
+    float rough = clamp(orm.g * pbr_params.y, 0.045, 1.0);
+    float ao = (map_flags2.x > 0.5) ? texture(ao_map, tuv).r * pbr_params.w : 1.0;
+    vec3 diffuse = base.rgb * (1.0 - metallic);
+    vec3 f0 = mix(vec3(0.04), base.rgb, metallic);
+    vec3 v = normalize(camera_pos - v_world_pos);
+    float ndv = max(dot(n, v), 0.001);
+    vec3 l = normalize(light_dir);
+    float ndl = max(dot(n, l), 0.0);
+    vec3 h = normalize(l + v);
+    float ndh = max(dot(n, h), 0.0);
+    float vdh = max(dot(v, h), 0.0);
+    float a = rough * rough;
+    float a2 = a * a;
+    float denom = ndh * ndh * (a2 - 1.0) + 1.0;
+    float d = a2 / max(PI * denom * denom, 1e-6);
+    float k = (rough + 1.0) * (rough + 1.0) / 8.0;
+    float g = (ndl / (ndl * (1.0 - k) + k)) * (ndv / (ndv * (1.0 - k) + k));
+    vec3 f = f0 + (vec3(1.0) - f0) * pow(clamp(1.0 - vdh, 0.0, 1.0), 5.0);
+    vec3 spec = d * g * f / max(4.0 * ndl * ndv, 0.001);
+    vec3 direct = (diffuse / PI + spec) * light_color * ndl;
+    vec3 sky = ambient * 1.25;
+    vec3 ground = ambient * 0.45;
+    vec3 irradiance = mix(ground, sky, n.y * 0.5 + 0.5);
+    vec3 rdir = reflect(-v, n);
+    vec3 env = mix(ground, sky, rdir.y * 0.5 + 0.5);
+    vec3 fr = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(clamp(1.0 - ndv, 0.0, 1.0), 5.0);
+    vec3 indirect = diffuse * irradiance + env * fr * (1.0 - rough * 0.6) * ao;
+    vec3 em = emissive.rgb;
+    if (map_flags.w > 0.5) em *= texture(emissive_map, tuv).rgb;
+    vec3 color = direct + indirect * ao + em;
+    out_color = vec4(srgb(clamp(color, 0.0, 1.0)), alpha);
+}
+"""

@@ -91,17 +91,25 @@ fn emit_mat4(mut out: [u32], p: u64, loc: u32, m: math.Mat4) -> u64 {
 fn emit_mat3(mut out: [u32], p: u64, loc: u32, m: [f32]) -> u64 {
     let q = emit_cmd(mut out, p, OP_UNIFORM_MAT3, loc, (p + CMD_HEADER).to_u32(), 0u32, 0u32)
     emit_floats(mut out, q, [
-        m[0u64], m[1u64], m[2u64], 0.0f32,
-        m[3u64], m[4u64], m[5u64], 0.0f32,
-        m[6u64], m[7u64], m[8u64], 0.0f32,
+        m[0u64], m[1u64], m[2u64],
+        m[3u64], m[4u64], m[5u64],
+        m[6u64], m[7u64], m[8u64],
+        0.0f32, 0.0f32, 0.0f32,
     ])
 }
 
-fn emit_state(mut si: [u32], mut out: [u32], p: u64, blend: u32, depth_write: u32) -> u64 {
-    if si[I_GL_BLEND] == blend && si[I_GL_DEPTH_WRITE] == depth_write { return p }
+fn emit_state_full(mut si: [u32], mut out: [u32], p: u64, blend: u32,
+                   depth_write: u32, cull: u32, depth_test: u32) -> u64 {
+    if si[I_GL_BLEND] == blend && si[I_GL_DEPTH_WRITE] == depth_write
+        && si[I_GL_CULL] == cull { return p }
     si[I_GL_BLEND] = blend
     si[I_GL_DEPTH_WRITE] = depth_write
-    emit_cmd(mut out, p, OP_STATE, blend, depth_write, 1u32, 1u32)
+    si[I_GL_CULL] = cull
+    emit_cmd(mut out, p, OP_STATE, blend, depth_write, cull, depth_test)
+}
+
+fn emit_state(mut si: [u32], mut out: [u32], p: u64, blend: u32, depth_write: u32) -> u64 {
+    emit_state_full(mut si, mut out, p, blend, depth_write, 1u32, 1u32)
 }
 
 /// Builds the frame command stream and packed draw records; returns draw count.

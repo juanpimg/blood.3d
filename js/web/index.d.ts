@@ -3,12 +3,13 @@
 export interface Bridge {
   /** Exportaciones crudas del módulo wasm (para diagnóstico y benchmarks). */
   readonly exports: WebAssembly.Exports;
-  /** Direcciones de los cuatro bloques de estado en memoria wasm. */
-  readonly state: { sf: number; si: number; ev: number; out: number };
+  /** Direcciones de los bloques de estado en memoria wasm. */
+  readonly state: { sf: number; si: number; ev: number; out: number;
+    df: number; du: number; db: number };
   /** Activa el camino de imports GL para comparar con el búfer lineal. */
   setImports(enabled: boolean): void;
-  /** Ejecuta un frame completo (wasm + comandos GL); devuelve palabras de comando. */
-  frame(): number;
+  /** Ejecuta un frame completo (wasm + comandos GL); `time` en segundos. */
+  frame(time?: number): number;
   /** Detiene o reanuda el bucle de render. */
   pause(): void;
   resume(): void;
@@ -16,5 +17,5 @@ export interface Bridge {
   dispose(): void;
 }
 
-/** Carga el wasm y arranca el bucle de render sobre `canvas`. */
-export function mount(canvas: HTMLCanvasElement, wasmUrl: string | URL): Promise<Bridge>;
+/** Carga el wasm, opcionalmente un GLB, y arranca el bucle de render. */
+export function mount(canvas: HTMLCanvasElement, wasmUrl: string | URL, gltfUrl?: string | URL): Promise<Bridge>;

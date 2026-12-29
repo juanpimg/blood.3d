@@ -10,12 +10,12 @@
 | Target | wasm32 |
 | Runtime | geometry, controls, pick, scene, render, math |
 | Entry | `web_runtime.main` |
-| Deps | cherry3d.geometry, cherry3d.controls, cherry3d.pick, cherry3d.scene, cherry3d.render, math |
+| Deps | cherry3d.host.web.gl, cherry3d.loaders.gltf, cherry3d.material, cherry3d.geometry, cherry3d.controls, cherry3d.pick, cherry3d.scene, cherry3d.render, math |
 | Test deps | — |
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 138 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 231 items en 13 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -560,6 +560,392 @@ Registers geometry `kind` (0 box, 1 sphere, 2 plane, 3 custom) and its local AAB
 Custom buffers are copied into the state block; builtin shapes are
 regenerated deterministically whenever the GL cache needs an upload.
 
+## `examples/web-runtime/gltf_abi.blood`
+
+### `pub const DB_LEN: u64`
+
+Length in bytes of the staging slice (shaders, encoded images, geometry).
+
+### `pub const DF_ANIM_BASE: u64`
+
+Base of the animation times and values in `df`.
+
+### `pub const DF_LEN: u64`
+
+Length in f32 words of the persistent GLB data slice.
+
+### `pub const DF_MAT_BASE: u64`
+
+Base of the material parameter table in `df`.
+
+### `pub const DF_MAT_STRIDE: u64`
+
+f32 words per material entry in `df`.
+
+### `pub const DF_MORPH_BASE: u64`
+
+Base of the default morph weights per draw in `df`.
+
+### `pub const DF_MORPH_CUR: u64`
+
+Base of the current morph weights per draw in `df`.
+
+### `pub const DF_MORPH_STRIDE: u64`
+
+f32 words per draw morph weights entry.
+
+### `pub const DF_NODE_BASE: u64`
+
+Base of the node bind TRS table in `df`.
+
+### `pub const DF_NODE_LOCAL: u64`
+
+Base of the animated node local TRS table in `df`.
+
+### `pub const DF_NODE_STRIDE: u64`
+
+f32 words per node local/base TRS (translation, rotation, scale).
+
+### `pub const DF_NODE_WORLD: u64`
+
+Base of the node world matrices in `df`.
+
+### `pub const DF_SKIN_INV: u64`
+
+Base of the skin inverse-bind matrices in `df`.
+
+### `pub const DF_SKIN_MAT: u64`
+
+Base of the skin palette matrices in `df`.
+
+### `pub const DU_CHAN_BASE: u64`
+
+Animation channel metadata table in `du`.
+
+### `pub const DU_CHAN_STRIDE: u64`
+
+u32 words per channel entry.
+
+### `pub const DU_CLIP_BASE: u64`
+
+Animation clip metadata table in `du`.
+
+### `pub const DU_CLIP_STRIDE: u64`
+
+u32 words per clip entry.
+
+### `pub const DU_DRAW_BASE: u64`
+
+Draw instance table in `du`.
+
+### `pub const DU_DRAW_STRIDE: u64`
+
+u32 words per draw instance.
+
+### `pub const DU_LEN: u64`
+
+Length in u32 words of the persistent GLB metadata slice.
+
+### `pub const DU_MAT_TEX_BASE: u64`
+
+Material texture image table (image index + 1, 0 for none) in `du`.
+
+### `pub const DU_MAT_TEX_STRIDE: u64`
+
+u32 words per material texture table entry.
+
+### `pub const DU_NODE_MESH: u64`
+
+Node mesh index table (`u32.MAX` for none) in `du`.
+
+### `pub const DU_NODE_ORDER: u64`
+
+Parent-first node traversal order in `du`.
+
+### `pub const DU_NODE_PARENT: u64`
+
+Node parent table (u32, `u32.MAX` for roots) in `du`.
+
+### `pub const DU_NODE_SKIN: u64`
+
+Node skin index table (`u32.MAX` for none) in `du`.
+
+### `pub const DU_PRIM_BASE: u64`
+
+Primitive table in `du`.
+
+### `pub const DU_PRIM_STRIDE: u64`
+
+u32 words per primitive.
+
+### `pub const DU_SKIN_INFO: u64`
+
+Skin joint counts in `du`.
+
+### `pub const DU_SKIN_JOINTS: u64`
+
+Skin joint node indices in `du`.
+
+### `pub const DU_SKIN_JOINTS_STRIDE: u64`
+
+u32 words per skin joint table entry.
+
+### `pub const I_GLTF_CLIP: u64`
+
+Active animation clip index.
+
+### `pub const I_GLTF_CLIP_COUNT: u64`
+
+GLB clip count in `si`.
+
+### `pub const I_GLTF_DB_USED: u64`
+
+Current byte cursor of the staging slice.
+
+### `pub const I_GLTF_DRAW_COUNT: u64`
+
+GLB draw count in `si`.
+
+### `pub const I_GLTF_FS_LEN: u64`
+
+Byte length of the PBR fragment shader source.
+
+### `pub const I_GLTF_FS_OFF: u64`
+
+Byte offset of the PBR fragment shader source in `db`.
+
+### `pub const I_GLTF_IMAGE_COUNT: u64`
+
+GLB image count in `si`.
+
+### `pub const I_GLTF_IMG_BASE: u64`
+
+Per-image metadata table in `si`: kind, db offset, db length, spare.
+
+### `pub const I_GLTF_IMG_STRIDE: u64`
+
+u32 words per image metadata entry.
+
+### `pub const I_GLTF_LOADED: u64`
+
+Flag set to 1 when a GLB scene is loaded.
+
+### `pub const I_GLTF_MAT_COUNT: u64`
+
+GLB material count in `si`.
+
+### `pub const I_GLTF_NODE_COUNT: u64`
+
+GLB node count in `si`.
+
+### `pub const I_GLTF_PBR_READY: u64`
+
+Flag set once the PBR program definition was emitted for this GL context.
+
+### `pub const I_GLTF_PRIM_COUNT: u64`
+
+GLB primitive count in `si`.
+
+### `pub const I_GLTF_SKIN_COUNT: u64`
+
+GLB skin count in `si`.
+
+### `pub const I_GLTF_UPLOADED_BASE: u64`
+
+Per-primitive GPU upload flags in `si`.
+
+### `pub const I_GLTF_VS_LEN: u64`
+
+Byte length of the PBR vertex shader source.
+
+### `pub const I_GLTF_VS_OFF: u64`
+
+Byte offset of the PBR vertex shader source in `db`.
+
+### `pub const MAX_GLTF_BONES: u32`
+
+Maximum number of bones per skin supported by the shader.
+
+### `pub const MAX_GLTF_CHANNELS: u32`
+
+Maximum number of glTF animation channels supported.
+
+### `pub const MAX_GLTF_CLIPS: u32`
+
+Maximum number of glTF animation clips supported.
+
+### `pub const MAX_GLTF_DRAWS: u32`
+
+Maximum number of glTF draw instances supported.
+
+### `pub const MAX_GLTF_IMAGES: u32`
+
+Maximum number of glTF images supported.
+
+### `pub const MAX_GLTF_MATERIALS: u32`
+
+Maximum number of glTF materials supported.
+
+### `pub const MAX_GLTF_MORPHS: u32`
+
+Maximum number of morph targets per primitive supported.
+
+### `pub const MAX_GLTF_NODES: u32`
+
+Maximum number of glTF nodes supported.
+
+### `pub const MAX_GLTF_PRIMS: u32`
+
+Maximum number of glTF primitives supported.
+
+### `pub const MAX_GLTF_SKINS: u32`
+
+Maximum number of glTF skins supported.
+
+### `pub const OP_PROGRAM_DEF: u32`
+
+Command opcode: define a GL program from two shader sources in `db`.
+
+### `pub const OP_TEXTURE_BIND: u32`
+
+Command opcode: bind a decoded image to a texture unit.
+
+### `pub const OP_UNIFORM_MAT4_N: u32`
+
+Command opcode: upload a matrix array referenced in `df`.
+
+### `pub const OP_UPLOAD_REF: u32`
+
+Command opcode: upload a buffer slice referenced in `db`.
+
+### `pub const SLOT_ALPHA: u64`
+
+Material texture slot order: alpha map.
+
+### `pub const SLOT_AO: u64`
+
+Material texture slot order: occlusion map.
+
+### `pub const SLOT_BASE: u64`
+
+Material texture slot order: base colour.
+
+### `pub const SLOT_EMISSIVE: u64`
+
+Material texture slot order: emissive map.
+
+### `pub const SLOT_NORMAL: u64`
+
+Material texture slot order: normal map.
+
+### `pub const SLOT_ORM: u64`
+
+Material texture slot order: metallic-roughness map.
+
+### `pub const U_ALPHA_PARAMS: u32`
+
+Uniform location index of `alpha_params` (vec4).
+
+### `pub const U_BONES: u32`
+
+Uniform location index of `bones[0]` (mat4 array).
+
+### `pub const U_CAMERA_POS: u32`
+
+Uniform location index of `camera_pos` (vec3).
+
+### `pub const U_EMISSIVE: u32`
+
+Uniform location index of `emissive` (vec4).
+
+### `pub const U_MAP_FLAGS: u32`
+
+Uniform location index of `map_flags` (vec4).
+
+### `pub const U_MAP_FLAGS2: u32`
+
+Uniform location index of `map_flags2` (vec4).
+
+### `pub const U_MORPH_WEIGHTS: u32`
+
+Uniform location index of `morph_weights` (vec4).
+
+### `pub const U_PBR_PARAMS: u32`
+
+Uniform location index of `pbr_params` (vec4).
+
+### `pub const U_SKIN_FLAG: u32`
+
+Uniform location index of `skin_flag` (float).
+
+### `pub const U_UV_PARAMS: u32`
+
+Uniform location index of `uv_params` (vec4).
+
+### `pub enum WebGltfError`
+
+Error of the web GLB runtime.
+
+**Miembros:**
+
+- `Capacity`: The asset exceeds a fixed runtime table.
+
+### `pub fn WebGltfError.c3d_id(e: WebGltfError) -> str`
+
+Stable diagnostic code of `e`: `C3D-0080`.
+
+### `pub fn WebGltfError.code(e: WebGltfError) -> u32`
+
+Numeric diagnostic code of `e` (`80` for `C3D-0080`).
+
+### `pub fn align4(v: u64) -> u64`
+
+Aligns `v` up to the next multiple of four.
+
+## `examples/web-runtime/gltf_anim.blood`
+
+### `pub fn df_get_mat4(df: [f32], off: u64) -> math.Mat4`
+
+Reads a column-major `Mat4` from `df` at float offset `off`.
+
+### `pub fn df_set_mat4(mut df: [f32], off: u64, m: math.Mat4)`
+
+Writes a column-major `Mat4` into `df` at float offset `off`.
+
+### `pub fn gltf_animate(sf: [f32], si: [u32], mut df: [f32], du: [u32])`
+
+Samples the active clip at `sf[F_TIME]`, updates node locals, morph weights,
+node world matrices and skin palette matrices.
+
+## `examples/web-runtime/gltf_frame.blood`
+
+### `pub fn build_gltf_frame(sf: [f32], mut si: [u32], mut df: [f32], du: [u32], mut out: [u32], vp: math.Mat4, cam: [f32; 3]) -> u32`
+
+Builds the GLB frame command stream and returns the number of draws.
+
+### `pub fn gltf_build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], du: [u32]) -> u32`
+
+Builds a GLB frame after consuming browser events and computing the camera.
+
+## `examples/web-runtime/gltf_geometry.blood`
+
+### `pub fn gltf_write_primitive(mut db: [u8], mut cursor: u64, p: cherry3d.loaders.gltf.Primitive, prim_index: u32, material_id: u32, mut du: [u32]) -> u32`
+
+Appends one glTF primitive to `db` and records its table entry in `du`.
+
+Returns `0` on success or `80` (`C3D-0080`) when a fixed table overflows.
+
+## `examples/web-runtime/gltf_load.blood`
+
+### `pub fn gltf_init_shaders(mut si: [u32], mut db: [u8])`
+
+Copies the PBR shader sources into `db` and records their ranges in `si`.
+
+### `pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32`
+
+Loads a GLB into the runtime slices; returns `0` on success or a numeric
+C3D code (40..45 from the loader, 80 when a fixed table overflows).
+
 ## `examples/web-runtime/imports.blood`
 
 ### `pub fn replay_imports(out: [u32], draw_calls: u32) -> u32 needs { ProbeGl }`
@@ -572,13 +958,18 @@ Replays `draw_calls` commands from `out` through the `ProbeGl` imports.
 
 Entry point required by the package.
 
-### `pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) -> u32 needs { ProbeGl }`
+### `pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], du: [u32], time_s: f32) -> u32 needs { ProbeGl }`
 
-The single JS→wasm call per frame: app animation, events, culling and GL commands.
+The single JS→wasm call per frame: clock parameter, animation, events,
+culling and GL commands.
 
-### `pub fn sdk_init(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], width: u32, height: u32) -> u32`
+### `pub fn sdk_init(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], mut du: [u32], mut db: [u8], width: u32, height: u32) -> u32`
 
 Initializes the state block and runs the app's Blood setup; returns 1.
+
+### `pub fn sdk_load_glb(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32`
+
+Loads a GLB from wasm memory; returns 0 or a numeric C3D diagnostic code.
 
 ### `pub fn sdk_set_imports(mut si: [u32], enabled: u32) -> u32`
 

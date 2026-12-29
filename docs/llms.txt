@@ -73,12 +73,12 @@ Biblioteca de gráficos 3D en tiempo real en **Blood 0.0.23**, con paridad funci
 | `web_instanced` | app | wasm32 | `web_instanced.main` | cherry3d.host.web.gl, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.core, math | [llms-full/web_instanced.md](llms-full/web_instanced.md) | [AGENTS.md](../examples/web-instanced/AGENTS.md) |
 | `web_many` | app | wasm32 | `web_many.main` | cherry3d.host.web.gl, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.core, math | [llms-full/web_many.md](llms-full/web_many.md) | [AGENTS.md](../examples/web-many/AGENTS.md) |
 | `web_probe` | app | wasm32 | `web_probe.main` | cherry3d.host.web, cherry3d.core, cherry3d.render, cherry3d.render.cpu, math, image | [llms-full/web_probe.md](llms-full/web_probe.md) | [AGENTS.md](../examples/web-probe/AGENTS.md) |
-| `web_runtime` | app | wasm32 | `web_runtime.main` | cherry3d.geometry, cherry3d.controls, cherry3d.pick, cherry3d.scene, cherry3d.render, math | [llms-full/web_runtime.md](llms-full/web_runtime.md) | [AGENTS.md](../examples/web-runtime/AGENTS.md) |
+| `web_runtime` | app | wasm32 | `web_runtime.main` | cherry3d.host.web.gl, cherry3d.loaders.gltf, cherry3d.material, cherry3d.geometry, cherry3d.controls, cherry3d.pick, cherry3d.scene, cherry3d.render, math | [llms-full/web_runtime.md](llms-full/web_runtime.md) | [AGENTS.md](../examples/web-runtime/AGENTS.md) |
 | `web_scene` | app | wasm32 | `web_scene.main` | cherry3d.host.web.gl, cherry3d.render, cherry3d.render.cpu, cherry3d.render.gpu, cherry3d.geometry, cherry3d.core, math | [llms-full/web_scene.md](llms-full/web_scene.md) | [AGENTS.md](../examples/web-scene/AGENTS.md) |
 | `web_shadow` | app | wasm32 | `web_shadow.main` | cherry3d.host.web.gl, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.core, math | [llms-full/web_shadow.md](llms-full/web_shadow.md) | [AGENTS.md](../examples/web-shadow/AGENTS.md) |
 | `web_wgpu` | app | wasm32 | `web_wgpu.main` | cherry3d.host.web.wgpu, cherry3d.render.gpu | [llms-full/web_wgpu.md](llms-full/web_wgpu.md) | [AGENTS.md](../examples/web-wgpu/AGENTS.md) |
 
-Total: 3622 items `pub` documentados en 61 paquetes; API por paquete en `docs/llms-full/<paquete>.md`, tabla de rutas/capas/runtime en [`docs/packages.md`](packages.md).
+Total: 3717 items `pub` documentados en 61 paquetes; API por paquete en `docs/llms-full/<paquete>.md`, tabla de rutas/capas/runtime en [`docs/packages.md`](packages.md).
 
 ## Comandos
 
@@ -206,6 +206,7 @@ Códigos `C3D-XXXX` estables (causa completa en [`docs/errors.md`](errors.md); p
 | C3D-0077 | `ExactError.BadMagic` | Un snapshot `C3DX` no empieza por la magic `C3DX` |
 | C3D-0078 | `ExactError.BadVersion` | La versión del snapshot `C3DX` no es la soportada (1) |
 | C3D-0079 | `ExactError.Truncated` | El snapshot `C3DX` está truncado o malformado |
+| C3D-0080 | `WebGltfError.Capacity` | Un GLB supera una tabla fija del runtime web (nodos,… |
 
 ## Dónde leer
 

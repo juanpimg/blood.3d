@@ -1,0 +1,210 @@
+namespace web_runtime
+
+// CPU sampling of glTF animation channels and per-frame node worlds, skin
+// palettes and morph weights. Skinning itself runs in the vertex shader; this
+// module only fills the palette matrices and morph weight arrays.
+
+/// Reads a column-major `Mat4` from `df` at float offset `off`.
+pub fn df_get_mat4(df: [f32], off: u64) -> math.Mat4 {
+    math.Mat4.from_cols(
+        math.Vec4.new(df[off], df[off + 1u64], df[off + 2u64], df[off + 3u64]),
+        math.Vec4.new(df[off + 4u64], df[off + 5u64], df[off + 6u64], df[off + 7u64]),
+        math.Vec4.new(df[off + 8u64], df[off + 9u64], df[off + 10u64], df[off + 11u64]),
+        math.Vec4.new(df[off + 12u64], df[off + 13u64], df[off + 14u64], df[off + 15u64]))
+}
+
+/// Writes a column-major `Mat4` into `df` at float offset `off`.
+pub fn df_set_mat4(mut df: [f32], off: u64, m: math.Mat4) {
+    df[off] = m.x_axis.x; df[off + 1u64] = m.x_axis.y
+    df[off + 2u64] = m.x_axis.z; df[off + 3u64] = m.x_axis.w
+    df[off + 4u64] = m.y_axis.x; df[off + 5u64] = m.y_axis.y
+    df[off + 6u64] = m.y_axis.z; df[off + 7u64] = m.y_axis.w
+    df[off + 8u64] = m.z_axis.x; df[off + 9u64] = m.z_axis.y
+    df[off + 10u64] = m.z_axis.z; df[off + 11u64] = m.z_axis.w
+    df[off + 12u64] = m.w_axis.x; df[off + 13u64] = m.w_axis.y
+    df[off + 14u64] = m.w_axis.z; df[off + 15u64] = m.w_axis.w
+}
+
+/// Builds the local matrix of a TRS block (`t3, q4, s3`) stored in `df`.
+fn df_trs_mat4(df: [f32], off: u64) -> math.Mat4 {
+    let t = math.Vec3.new(df[off], df[off + 1u64], df[off + 2u64])
+    let q = math.Quat.normalize_or_identity(math.Quat.from_xyzw(
+        df[off + 3u64], df[off + 4u64], df[off + 5u64], df[off + 6u64]))
+    let s = math.Vec3.new(df[off + 7u64], df[off + 8u64], df[off + 9u64])
+    math.Mat4.from_scale_rotation_translation(s, q, t)
+}
+
+fn key_value(df: [f32], values_off: u64, comp: u64, interp: u32,
+             key: u64, ci: u64) -> f32 {
+    let stride = if interp == 2u32 { 3u64 * comp } else { comp }
+    let bias = if interp == 2u32 { comp } else { 0u64 }
+    df[values_off + key * stride + bias + ci]
+}
+
+fn sample_scalar(df: [f32], times_off: u64, tlen: u64, values_off: u64,
+                 interp: u32, comp: u64, t: f32, ci: u64) -> f32 {
+    if tlen == 0u64 { return 0.0f32 }
+    let first = df[times_off]
+    if t <= first { return key_value(df, values_off, comp, interp, 0u64, ci) }
+    let last = df[times_off + tlen - 1u64]
+    if t >= last {
+        return key_value(df, values_off, comp, interp, tlen - 1u64, ci)
+    }
+    let lo = 0u64
+    let hi = tlen
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2u64
+        if df[times_off + mid] <= t { lo = mid + 1u64 } else { hi = mid }
+    }
+    let i = lo - 1u64
+    if interp == 1u32 { return key_value(df, values_off, comp, interp, i, ci) }
+    let t0 = df[times_off + i]
+    let t1 = df[times_off + i + 1u64]
+    let dt = t1 - t0
+    if dt <= 0.0f32 { return key_value(df, values_off, comp, interp, i, ci) }
+    let u = (t - t0) / dt
+    let p0 = key_value(df, values_off, comp, interp, i, ci)
+    let p1 = key_value(df, values_off, comp, interp, i + 1u64, ci)
+    if interp == 2u32 {
+        let m0 = df[values_off + i * 3u64 * comp + 2u64 * comp + ci] * dt
+        let m1 = df[values_off + (i + 1u64) * 3u64 * comp + ci] * dt
+        let u2 = u * u
+        let u3 = u2 * u
+        let h00 = 2.0f32 * u3 - 3.0f32 * u2 + 1.0f32
+        let h10 = u3 - 2.0f32 * u2 + u
+        let h01 = -2.0f32 * u3 + 3.0f32 * u2
+        let h11 = u3 - u2
+        h00 * p0 + h10 * m0 + h01 * p1 + h11 * m1
+    } else {
+        p0 + (p1 - p0) * u
+    }
+}
+
+/// Samples the active clip at `sf[F_TIME]`, updates node locals, morph weights,
+/// node world matrices and skin palette matrices.
+pub fn gltf_animate(sf: [f32], si: [u32], mut df: [f32], du: [u32]) {
+    let node_count = si[I_GLTF_NODE_COUNT].to_u64()
+    let n = 0u64
+    while n < node_count {
+        let base = DF_NODE_BASE + n * DF_NODE_STRIDE
+        let local = DF_NODE_LOCAL + n * DF_NODE_STRIDE
+        let c = 0u64
+        while c < DF_NODE_STRIDE {
+            df[local + c] = df[base + c]
+            c += 1u64
+        }
+        n += 1u64
+    }
+    let draw_count = si[I_GLTF_DRAW_COUNT].to_u64()
+    let d = 0u64
+    while d < draw_count {
+        let from = DF_MORPH_BASE + d * DF_MORPH_STRIDE
+        let to = DF_MORPH_CUR + d * DF_MORPH_STRIDE
+        let c = 0u64
+        while c < DF_MORPH_STRIDE {
+            df[to + c] = df[from + c]
+            c += 1u64
+        }
+        d += 1u64
+    }
+    let clip_count = si[I_GLTF_CLIP_COUNT]
+    if clip_count > 0u32 {
+        let clip = si[I_GLTF_CLIP] % clip_count
+        let co = DU_CLIP_BASE + clip.to_u64() * DU_CLIP_STRIDE
+        let duration = std.f32.from_bits(du[co])
+        let ch_start = du[co + 1u64].to_u64()
+        let ch_count = du[co + 2u64].to_u64()
+        let t = sf[F_TIME]
+        if duration > 0.0f32 {
+            let wraps = std.f32.floor(t / duration)
+            t = t - wraps * duration
+        } else {
+            t = 0.0f32
+        }
+        let ci = 0u64
+        while ci < ch_count {
+            let cho = DU_CHAN_BASE + (ch_start + ci) * DU_CHAN_STRIDE
+            let target = du[cho]
+            if target != u32.MAX {
+                let path = du[cho + 1u64]
+                let interp = du[cho + 2u64]
+                let comp = du[cho + 3u64].to_u64()
+                let times_off = du[cho + 4u64].to_u64()
+                let tlen = du[cho + 5u64].to_u64()
+                let values_off = du[cho + 6u64].to_u64()
+                let wcount = du[cho + 8u64].to_u64()
+                if path == 3u32 {
+                    let val = [0.0f32; 4]
+                    let k = 0u64
+                    while k < wcount && k < 4u64 {
+                        val[k] = sample_scalar(df, times_off, tlen, values_off,
+                            interp, wcount, t, k)
+                        k += 1u64
+                    }
+                    let dd = 0u64
+                    while dd < draw_count {
+                        let doff = DU_DRAW_BASE + dd * DU_DRAW_STRIDE
+                        if du[doff] == target {
+                            let mo = DF_MORPH_CUR + dd * DF_MORPH_STRIDE
+                            let kk = 0u64
+                            while kk < 4u64 {
+                                df[mo + kk] = val[kk]
+                                kk += 1u64
+                            }
+                        }
+                        dd += 1u64
+                    }
+                } else {
+                    let val = [0.0f32; 4]
+                    let c = 0u64
+                    while c < comp && c < 4u64 {
+                        val[c] = sample_scalar(df, times_off, tlen, values_off,
+                            interp, comp, t, c)
+                        c += 1u64
+                    }
+                    let local = DF_NODE_LOCAL + target.to_u64() * DF_NODE_STRIDE
+                    if path == 0u32 {
+                        df[local] = val[0u64]
+                        df[local + 1u64] = val[1u64]
+                        df[local + 2u64] = val[2u64]
+                    } else if path == 1u32 {
+                        let q = math.Quat.normalize_or_identity(
+                            math.Quat.from_xyzw(val[0u64], val[1u64], val[2u64], val[3u64]))
+                        df[local + 3u64] = q.x; df[local + 4u64] = q.y
+                        df[local + 5u64] = q.z; df[local + 6u64] = q.w
+                    } else if path == 2u32 {
+                        df[local + 7u64] = val[0u64]
+                        df[local + 8u64] = val[1u64]
+                        df[local + 9u64] = val[2u64]
+                    }
+                }
+            }
+            ci += 1u64
+        }
+    }
+    let oi = 0u64
+    while oi < node_count {
+        let cur = du[DU_NODE_ORDER + oi].to_u64()
+        let local = df_trs_mat4(df, DF_NODE_LOCAL + cur * DF_NODE_STRIDE)
+        let parent = du[DU_NODE_PARENT + cur]
+        let world = if parent == u32.MAX { local }
+            else { math.Mat4.mul(df_get_mat4(df, DF_NODE_WORLD + parent.to_u64() * 16u64), local) }
+        df_set_mat4(mut df, DF_NODE_WORLD + cur * 16u64, world)
+        oi += 1u64
+    }
+    let skin_count = si[I_GLTF_SKIN_COUNT].to_u64()
+    let s = 0u64
+    while s < skin_count {
+        let jc = du[DU_SKIN_INFO + s].to_u64()
+        let j = 0u64
+        while j < jc {
+            let node = du[DU_SKIN_JOINTS + s * DU_SKIN_JOINTS_STRIDE + j].to_u64()
+            let world = df_get_mat4(df, DF_NODE_WORLD + node * 16u64)
+            let inv = df_get_mat4(df, DF_SKIN_INV + (s * DU_SKIN_JOINTS_STRIDE + j) * 16u64)
+            let pal = math.Mat4.mul(world, inv)
+            df_set_mat4(mut df, DF_SKIN_MAT + (s * DU_SKIN_JOINTS_STRIDE + j) * 16u64, pal)
+            j += 1u64
+        }
+        s += 1u64
+    }
+}
