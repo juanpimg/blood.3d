@@ -73,6 +73,11 @@ const MK=['locs','programByKey','pkl','bufferByKey','bkl','textureByKey','tkl','
 const dec=new TextDecoder(),px4=new Uint8Array(4);let mem=null,curProg=null;
 const V=(p,l)=>new Uint8Array(mem.buffer,p>>>0,l>>>0);
 const F=(p,l)=>new Float32Array(mem.buffer,p>>>0,(l>>>0)/4);
+let U8=null,F32=null;const names=new Map();
+// Whole-memory views, rebuilt only when wasm memory grows: uniforms allocate nothing.
+const hv=()=>{if(!U8||U8.buffer!==mem.buffer){U8=new Uint8Array(mem.buffer);F32=new Float32Array(mem.buffer)}};
+// Uniform name at (p,l): the bytes are compared, so a reused pointer is safe.
+const nm=(p,l)=>{hv();p>>>=0;l>>>=0;const e=names.get(p);if(e&&e.b.length===l){let i=0;while(i<l&&e.b[i]===U8[p+i])i++;if(i===l)return e.s}if(names.size>255)names.clear();const b=U8.slice(p,p+l),s=dec.decode(b);names.set(p,{b,s});return s};
 function hashBytes(bytes){let a=0x811c9dc5,b=0x9e3779b9;for(let i=0;i<bytes.length;i++){const c=bytes[i];a=Math.imul(a^c,0x01000193);b=Math.imul(b^(c+(i&255)),0x85ebca6b)^(b>>>13)}return bytes.length+":"+(a>>>0)+":"+(b>>>0)}
 const comp=(t,s)=>{const o=gl.createShader(t);if(!o)throw Error('shader');gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)){const e=gl.getShaderInfoLog(o);gl.deleteShader(o);throw Error('shader: '+e)}return o};
 const tp=(t,w)=>{gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,w);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,w)};
@@ -95,7 +100,7 @@ function rel(s){gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindVertexArray(null)
 const su=(s,p,x)=>{use(s,p);gl.uniformMatrix4fv(loc(s,p,'view_proj'),false,x.vp);gl.uniform3fv(loc(s,p,'base_color'),x.color)};
 const en=(f,v)=>v?gl.enable(f):gl.disable(f);
 const bd=(s,p,a,i,n,st)=>{const x=S(s);if(!x)return;const q=P(x,p);if(!q)return;use(x,q);bindL(x,A(x,a),I(x,i),n||null,st>>>0)};
-const u=(s,p,n,nl,d,f)=>{const st=S(s);if(!st)return;const pr=P(st,p);if(!pr)return;use(st,pr);f(loc(st,pr,dec.decode(V(n,nl))),d)};
+const u=(s,p,n,nl,d,f)=>{const st=S(s);if(!st)return;const pr=P(st,p);if(!pr)return;use(st,pr);f(loc(st,pr,nm(n,nl)),d)};
 const au=()=>gl.getParameter(gl.ACTIVE_TEXTURE);
 const HOST={
 setMemory(m){mem=m},
@@ -105,10 +110,10 @@ gl_create_program(x,id,vsPtr,vsLen,fsPtr,fsLen){const s=S(x);if(!s)return 0;cons
 gl_create_array_buffer(x,id,p,l){const s=S(x);return s?cb(s,'array',id,p,l):0},
 gl_create_index_buffer(x,id,p,l){const s=S(x);return s?cb(s,'index',id,p,l):0},
 gl_create_instance_buffer(x,id,p,l){const s=S(x);return s?cb(s,'instance',id,p,l):0},
-gl_set_mat4(s,p,n,nl,d){u(s,p,n,nl,d,(l,a)=>gl.uniformMatrix4fv(l,false,F(a,64)))},
-gl_set_vec3(s,p,n,nl,d){u(s,p,n,nl,d,(l,a)=>gl.uniform3fv(l,F(a,12)))},
-gl_set_vec4(s,p,n,nl,d){u(s,p,n,nl,d,(l,a)=>gl.uniform4fv(l,F(a,16)))},
-gl_set_vec2(s,p,n,nl,d){u(s,p,n,nl,d,(l,a)=>gl.uniform2fv(l,F(a,8)))},
+gl_set_mat4(s,p,n,nl,d){u(s,p,n,nl,d,(l,a)=>gl.uniformMatrix4fv(l,false,F32,a>>>2,16))},
+gl_set_vec3(s,p,n,nl,d){u(s,p,n,nl,d,(l,a)=>gl.uniform3fv(l,F32,a>>>2,3))},
+gl_set_vec4(s,p,n,nl,d){u(s,p,n,nl,d,(l,a)=>gl.uniform4fv(l,F32,a>>>2,4))},
+gl_set_vec2(s,p,n,nl,d){u(s,p,n,nl,d,(l,a)=>gl.uniform2fv(l,F32,a>>>2,2))},
 gl_set_float(s,p,n,nl,v){u(s,p,n,nl,v,(l,x)=>gl.uniform1f(l,x))},
 gl_begin_frame(x,r,g,b,a){const s=S(x);if(!s)return;gl.viewport(0,0,canvas.width,canvas.height);gl.clearColor(r,g,b,a);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);s.drawCalls = 0},
 gl_end_frame(){gl.finish();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px4)},
@@ -117,7 +122,7 @@ gl_draw_elements(x,count,off){const s=S(x);if(!s)return;gl.drawElements(gl.TRIAN
 gl_bind_instanced(s,p,a,i,inst,it,stride){bd(s,p,a,i,A(S(s),inst),stride)},
 gl_draw_elements_instanced(x,count,off,inst){const s=S(x);if(!s)return;gl.drawElementsInstanced(gl.TRIANGLES,count>>>0,gl.UNSIGNED_INT,off>>>0,inst>>>0);s.drawCalls++},
 gl_create_texture(x,id,w,h,p,l){const s=S(x);if(!s)return 0;const lg=id>>>0,w0=w>>>0,h0=h>>>0,d=V(p,l),ck=lg+':'+w0+':'+h0+':'+hashBytes(d),hit=s.textureByKey.get(ck);if(hit){s.resourceMaps.texture.set(lg,hit);return hit}const t=gl.createTexture();if(!t)return fail(s,'tex: createTexture failed');gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w0,h0,0,gl.RGBA,gl.UNSIGNED_BYTE,d);tp(t,gl.REPEAT);const pk=s.tkl.get(lg);if(pk)s.textureByKey.delete(pk);const prevHandle=s.resourceMaps.texture.get(lg);const handle=prevHandle||(s.textures.length+1);const old=s.textures[handle-1];if(old)gl.deleteTexture(old);s.textures[handle-1]=t;s.texShadow.set(handle,new Uint8Array(d));s.texSize.set(handle,[w0,h0]);s.textureByHandle.set(handle,t);s.textureByKey.set(ck,handle);s.tkl.set(lg,ck);s.resourceMaps.texture.set(lg,handle);return handle},
-gl_bind_texture(x,prog,n,nl,texture,unit){const s=S(x);if(!s)return;const p=P(s,prog),t=T(s,texture);if(!p||!t)return;use(s,p);const l=loc(s,p,dec.decode(V(n,nl))),prev=au();gl.activeTexture(gl.TEXTURE0+(unit>>>0));gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(l,unit>>>0);gl.activeTexture(prev)},
+gl_bind_texture(x,prog,n,nl,texture,unit){const s=S(x);if(!s)return;const p=P(s,prog),t=T(s,texture);if(!p||!t)return;use(s,p);const l=loc(s,p,nm(n,nl)),prev=au(),tu=gl.TEXTURE0+(unit>>>0);if(prev!==tu)gl.activeTexture(tu);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(l,unit>>>0);if(prev!==tu)gl.activeTexture(prev)},
 gl_create_depth_target(x,id,size){const s=S(x);if(!s)return 0;const logical=id>>>0,sz=size>>>0,cacheKey=logical+':'+sz,hit=s.depthByKey.get(cacheKey);if(hit)return hit;let tex=null,fbo=null,rb=null,ok=true;try{tex=gl.createTexture();if(!tex)throw Error('createTexture failed');gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,sz,sz,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);tp(tex,gl.CLAMP_TO_EDGE);fbo=gl.createFramebuffer();if(!fbo)throw Error('fbo');gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,tex,0);gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE}catch(err){ok=false;fail(s,'depth: '+err)}gl.bindFramebuffer(gl.FRAMEBUFFER,null);if(!ok){if (rb) gl.deleteRenderbuffer(rb);
 if (fbo) gl.deleteFramebuffer(fbo);
 if (tex) gl.deleteTexture(tex);return 0}const pk=s.dkl.get(logical);if(pk)s.depthByKey.delete(pk);const prevHandle=s.resourceMaps.depth.get(logical);const handle = prevHandle || (s.depthTargets.length + 1);const old=s.depthTargets[handle-1];if(old){if(old.rb)gl.deleteRenderbuffer(old.rb);if(old.fbo)gl.deleteFramebuffer(old.fbo);if(old.tex)gl.deleteTexture(old.tex)}s.depthTargets[handle-1]={fbo,tex,rb,size:sz};s.depthByKey.set(cacheKey, handle);s.dkl.set(logical,cacheKey);s.resourceMaps.depth.set(logical, handle);return handle},

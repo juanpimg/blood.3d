@@ -15,7 +15,39 @@
 
 Contexto local: [pkg/blood3d/host.web/gl/AGENTS.md](../../pkg/blood3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 77 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 82 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/host.web/gl/batch.blood`
+
+### `pub const BATCH_RUN: u64`
+
+Words per run: first instance, instance count, texture count and 8 ids.
+
+### `pub const BATCH_TEXTURES: u32`
+
+Textures one run can sample.
+
+### `pub struct Batcher`
+
+Splits the instance stream into as few draws as its textures allow.
+
+It keeps no memory of its own: it writes into the `runs` view the caller
+owns, so building a frame does not allocate.
+
+**Miembros:**
+
+- `count`: Instances pushed so far.
+- `used`: Words of `runs` in use.
+
+### `pub fn Batcher.new() -> Batcher`
+
+An empty batch.
+
+### `pub fn Batcher.push(mut b: Batcher, mut runs: [u32], texture: Option<u32>) -> Option<u32>`
+
+Accounts for one more instance and returns the texture slot its shader must
+sample, or `None` when `runs` is full. `texture` is `None` for untextured
+instances. Order is preserved, so transparency stays correct.
 
 ## `pkg/blood3d/host.web/gl/gl.blood`
 

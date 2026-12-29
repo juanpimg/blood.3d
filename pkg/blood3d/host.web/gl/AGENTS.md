@@ -46,12 +46,31 @@ completadas) y, si la extensión falta, cae a `performance.now() + gl.finish()`.
 Nunca entra en `gl-host.js` para no inflar `B-JS-GLUE`. `blood-gltf.html` y
 `gl-host-tests.html` publican el campo aditivo `gpu_ms` en `report`.
 
+## Modo por lotes (`GlBatch`)
+
+`batch.blood` + `bench/browser/gl-batch.js`: Blood escribe las instancias en su
+memoria y cruza a JavaScript **una vez por frame**. El host es independiente (no
+hace falta `gl-host.js`). `Batcher` parte el stream en el mínimo de draws, con
+hasta 8 texturas por draw, conserva el orden (transparencias) y no reserva memoria.
+
+Apple M1, Chrome, planos texturizados, CPU por frame (mediana de 6 pasadas):
+
+| Objetos | `GlBatch` | three.js r188, un `Mesh` por objeto | three.js r188, instanciado a mano |
+|---:|---:|---:|---:|
+| 100 | 0,004 ms | 0,087 ms | 0,007 ms |
+| 1 000 | 0,050 ms | 0,844 ms | 0,050 ms |
+| 3 000 | 0,150 ms | 2,665 ms | 0,150 ms |
+
+Frente a un three.js instanciado a mano el coste por objeto empata: la ventaja
+que queda es de tamaño y arranque.
+
 ## Invariantes
 
 1. `replay` devuelve `draw_calls: 0` en cualquier fallo, así un no-op silencioso
    no puede parecer éxito.
 2. `end_frame` **bloquea** (`gl.finish()` + `readPixels` de 1 píxel) para que el
-   reloj mida el frame y no la sumisión.
+   reloj mida el frame y no la sumisión. Una página real no debe llamarlo: con
+   `requestAnimationFrame` el navegador presenta el canvas solo.
 3. Una sesión con `id == 0` es un fallo, no un contexto válido.
 4. Las actualizaciones incrementales preservan handles, VAOs, unidad de textura
    activa y el enlace de textura de la unidad 0; nunca revierten por caché.

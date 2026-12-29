@@ -38,6 +38,8 @@ extern service Gl {
     /// Begins a frame: viewport, clear color and clear.
     fn begin_frame(session: u32, r: f32, g: f32, b: f32, a: f32) = "gl_begin_frame";
     /// Ends a frame and blocks until the GPU finished, so the clock is honest.
+    /// A page driven by `requestAnimationFrame` should not call it: the browser
+    /// presents the canvas by itself and the main thread never stalls.
     fn end_frame(session: u32) = "gl_end_frame";
     /// Binds a program and its attribute layout for the next draw.
     fn bind_draw(session: u32, program: u32, array: u32, index: u32,
