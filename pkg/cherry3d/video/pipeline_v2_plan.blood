@@ -197,9 +197,7 @@ fn decode_overlays(field: Option<std.json.Cursor>) -> Vec<OverlaySpec> fails { s
         .None => return out
     }
     let raws: Vec<OverlayRaw> = arr.decode<Vec<OverlayRaw>>()?
-    let i = 0u64
-    while i < raws.len() {
-        let r = raws[i].clone()
+    for r in move raws {
         let kind = r.kind.unwrap_or("text")
         let text = r.text.unwrap_or("")
         let color = match r.color {
@@ -211,8 +209,8 @@ fn decode_overlays(field: Option<std.json.Cursor>) -> Vec<OverlaySpec> fails { s
             .None => [0.0f32, 0.0f32, 0.0f32, 0.0f32]
         }
         out.push(OverlaySpec {
-            kind: kind
-            text: text
+            kind: move kind
+            text: move text
             x: r.x.unwrap_or(0.0f32)
             y: r.y.unwrap_or(0.0f32)
             width: r.width.unwrap_or(16.0f32)
@@ -223,7 +221,6 @@ fn decode_overlays(field: Option<std.json.Cursor>) -> Vec<OverlaySpec> fails { s
             rgba: color
             to_rgba: to_color
         })
-        i += 1u64
     }
     out
 }

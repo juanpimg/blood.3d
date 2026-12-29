@@ -318,7 +318,7 @@ fn import_gltf_inner(bytes: [u8], options: ImportOptions,
     report_extensions(g.raw, mut out)
     import_textures(g, mut out, options, ktx2)?
     import_materials(g, mut out, options, ktx2)
-    import_geometries(g, mut out, options)?
+    import_geometries(mut g, mut out, options)?
     import_hierarchy(g, mut out)?
     out.clips = move g.animations
     out.images = move g.images
