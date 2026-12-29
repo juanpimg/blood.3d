@@ -22,8 +22,11 @@ export async function createCherryInstanced(canvas, wasmBytes, cfg) {
   const ok = e.cherry3d_suite_inst_init(cfg.count, cfg.cols, c.session) >>> 0;
   if (!ok) throw new Error('cherry3d_suite_inst_init falló');
   const vpPtr = allocFloats(e, cfg.vp);
+  const statePtr = e.blood_alloc(84, 4) >>> 0;
+  if (!statePtr) throw new Error('blood_alloc inst state failed');
+  new Float32Array(e.memory.buffer, statePtr, 21).fill(0);
   const frame = () => {
-    const draws = e.cherry3d_suite_inst_frame(cfg.count, c.session, vpPtr, 16) >>> 0;
+    const draws = e.cherry3d_suite_inst_frame(cfg.count, c.session, vpPtr, 16, statePtr, 21) >>> 0;
     if (!draws) throw new Error('cherry3d_suite_inst_frame devolvió 0');
     return draws;
   };

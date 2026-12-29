@@ -38,9 +38,14 @@ WebGL2 session; `instanced_frame` only updates uniforms and draws.
 
 Entry point required by the package.
 
-### `pub fn suite_inst_frame(count: u32, session: u32, vp: [f32]) -> u32`
+### `pub fn suite_inst_frame(count: u32, session: u32, vp: [f32], mut state: [f32]) -> u32`
 
 Dibuja el lote residente en un solo `drawElementsInstanced`.
+
+`state` es un búfer de 21 f32 propiedad del llamador: guarda el flag de
+inicialización, la última `view_proj` y los cuatro handles resueltos
+(bits de u32). Si la cámara no cambia, no se resuben uniforms ni se
+vuelven a resolver recursos: solo bind + draw.
 
 ### `pub fn suite_inst_init(count: u32, cols: u32, session: u32) -> u32`
 
