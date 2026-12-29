@@ -10,6 +10,124 @@
 Comparaciones **medidas**, con el comando exacto al lado. Nada aquí es una
 estimación: si una fila no tiene comando, no entra.
 
+## Integración web-1 · medición en reposo (2026-12-30, GPU real)
+
+Acta nueva de la integración `integration/web-1` (Blood 0.0.26 + batería
+three.js + runtime wasm/glTF/PBR). No se reescriben las secciones históricas.
+Comandos reproducibles: `bench/browser/suite.sh` y
+`node js/web/test/bench-three.mjs`; Chrome `google-chrome-stable --headless=new
+--use-angle=gl --ignore-gpu-blocklist` con perfil nuevo en `/tmp/opencode`, sin
+tocar el Chrome del usuario. **Adaptador:** `ANGLE (Intel, Mesa Intel(R)
+Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)` · **three.js:** r188 ·
+**resolución:** 640×360 (batería) y 512×512 (runtime) · **loadavg 1 min al
+arrancar:** suite #1 **1,56**, suite #2 **1,00**, glTF pequeño **2,01** (en
+reposo 1,49 justo antes), glTF grande **1,30**, runtime **1,20**. Todas las
+cargas se conservan (0 descartadas); los crudos están en
+[`raw-integra-run1.json`](browser/out/threejs-suite/raw-integra-run1.json),
+[`raw-integra-run2.json`](browser/out/threejs-suite/raw-integra-run2.json),
+[`raw-integra-gltf20-small.json`](browser/out/threejs-suite/raw-integra-gltf20-small.json),
+[`raw-integra-gltf20-large.json`](browser/out/threejs-suite/raw-integra-gltf20-large.json)
+y [`raw-integra-runtime.json`](browser/out/threejs-suite/raw-integra-runtime.json);
+`raw.json` es la última ejecución completa (suite #2).
+
+### Batería completa cherry3d vs three.js r188 (suite #2)
+
+Mismo método que la sección anterior: 5 cargas × 5 lotes por escenario,
+`gl.finish()` + `readPixels(1,1)` por lote en ambos motores, calentamiento
+simétrico de 800 ms, orden alterno y fase fija para píxeles. `ratio` =
+más lento / más rápido (>1 gana cherry3d).
+
+| Escenario | cherry3d ms (mediana · rango) | three.js ms (mediana · rango) | ratio | gana | draws c/t | píxeles exactos (Δ medio) |
+|---|---:|---:|---:|---|---|---:|
+| `many_static_400` | 0.2410 · 0.212–0.436 | 0.4361 · 0.347–0.524 | 1.810× | cherry3d | 400/400 | 100.000 % (0.0000) |
+| `many_translate_400` | 0.2475 · 0.210–0.279 | 0.4282 · 0.420–0.442 | 1.730× | cherry3d | 400/400 | 100.000 % (0.0000) |
+| `many_rotate_400` | 0.3154 · 0.263–0.407 | 0.6750 · 0.659–0.742 | 2.140× | cherry3d | 400/400 | 99.996 % (0.0000) |
+| `many_static_2000` | 1.4667 · 1.240–2.100 | 5.4333 · 2.189–5.900 | 3.704× | cherry3d | 2000/2000 | 100.000 % (0.0000) |
+| `many_translate_2000` | 1.5333 · 1.450–2.240 | 2.8800 · 2.575–6.233 | 1.878× | cherry3d | 2000/2000 | 100.000 % (0.0000) |
+| `many_rotate_2000` | 2.0667 · 1.850–2.500 | 4.1667 · 3.467–5.917 | 2.016× | cherry3d | 2000/2000 | 99.998 % (0.0000) |
+| `many_static_10000` | 4.0500 · 3.800–4.650 | 12.2000 · 11.700–13.000 | 3.012× | cherry3d | 10000/10000 | 100.000 % (0.0000) |
+| `many_translate_10000` | 4.3000 · 3.950–4.300 | 12.6000 · 12.400–13.400 | 2.930× | cherry3d | 10000/10000 | 99.999 % (0.0000) |
+| `many_rotate_10000` | 5.7000 · 5.400–6.000 | 19.3000 · 18.400–19.700 | 3.386× | cherry3d | 10000/10000 | 99.959 % (0.0001) |
+| `instanced_1000` | 0.1400 · 0.115–0.190 | 0.1700 · 0.133–0.242 | 1.214× | cherry3d | 1/1 | 100.000 % (0.0000) |
+| `instanced_10000` | 0.2850 · 0.278–0.341 | 0.3750 · 0.350–0.428 | 1.316× | cherry3d | 1/1 | 100.000 % (0.0000) |
+| `instanced_100000` | 2.9200 · 2.700–3.060 | 3.7400 · 3.660–3.840 | 1.281× | cherry3d | 1/1 | 100.000 % (0.0000) |
+| `shadow_directional_900` | 0.1200 · 0.107–0.150 | 0.2300 · 0.198–0.282 | 1.917× | cherry3d | 2/2 | 93.087 % (1.3702) |
+| `gltf_textured_first_frame` | 0.0900 · 0.075–0.100 | 0.0975 · 0.087–0.117 | 1.083× | cherry3d | 1/1 | 100.000 % (0.0000) |
+| `pbr_12_materials` | 1.4250 · 1.133–2.783 | 1.7833 · 1.617–3.433 | 1.251× | cherry3d | 23/23 | 95.248 % (0.0398) |
+
+Repetibilidad entre las dos ejecuciones completas (ratio `cherry3d / three.js`):
+
+| Escenario | suite #1 | suite #2 |
+|---|---:|---:|
+| `many_static_400` | 1.461 | 1.810 |
+| `many_translate_400` | 1.419 | 1.730 |
+| `many_rotate_400` | 1.852 | 2.140 |
+| `many_static_2000` | 1.824 | 3.704 |
+| `many_translate_2000` | 2.260 | 1.878 |
+| `many_rotate_2000` | 2.255 | 2.016 |
+| `many_static_10000` | 3.061 | 3.012 |
+| `many_translate_10000` | 2.559 | 2.930 |
+| `many_rotate_10000` | 3.169 | 3.386 |
+| `instanced_1000` | 1.034 | 1.214 |
+| `instanced_10000` | 1.270 | 1.316 |
+| `instanced_100000` | 1.248 | 1.281 |
+| `shadow_directional_900` | 1.952 | 1.917 |
+| `gltf_textured_first_frame` | 1.050 | 1.083 |
+| `pbr_12_materials` | 1.271 | 1.251 |
+
+No hay derrotas en la batería completa. Quedan dos empates/márgenes <5 %:
+`instanced_1000` en suite #1 (3,4 % a favor de cherry3d) y el frame
+estacionario de `gltf_textured_first_frame` (1,05–1,08×, ~5–8 %). El resto
+gana cherry3d con 1,21–3,70×. Brotli de lo que descarga cada escena:
+`web-many.wasm` 11 573 B, `web-instanced.wasm` 9 850 B, `web-shadow.wasm`
+12 260 B, `web-gltf.wasm` 42 609 B, host compartido 24 189 B, frente a
+292 633 B de three.js core y 325 457 B con `GLTFLoader`.
+
+### Carga glTF en frío (20 cargas por motor, sin descartes)
+
+`SUITE_LOADS=20 SUITE_ROUNDS=5 SUITE_WARMUP=100
+SUITE_ONLY=gltf_textured_first_frame` con `grid.glb` (15 088 B) y
+`/tmp/opencode/large.glb` (6 356 272 B, 99 846 vértices, PNG 512²). Cada carga
+mide contexto WebGL + instanciación/setup, copia del GLB (prefetch fuera del
+cronómetro), parseo/decode + subida, imagen/textura, compilación de shaders y
+primer draw + `gl.finish()` + `readPixels(1,1)`. Mediana [min–max] de 20
+cargas; ratio emparejada por carga entre corchetes.
+
+| GLB | Motor | Sin arranque de módulos (ms) | Con arranque de módulos (ms) | Frame estacionario (ms) |
+|---|---|---:|---:|---:|
+| pequeño | cherry3d | 10,70 [9,2–33,9] | **12,50** (+ wasm fetch 0,9 + compile 0,9) | 0,1075 |
+| pequeño | three.js r188 | 13,45 [10,1–45,0] | **19,35** (+ `GLTFLoader` import 5,9) | 0,1125 |
+| grande | cherry3d | 101,35 [97,8–153,9] | **103,55** (+ wasm fetch 1,4 + compile 0,8) | 73,20 |
+| grande | three.js r188 | 123,00 [115,6–144,7] | **128,00** (+ `GLTFLoader` import 5,0) | 89,05 |
+
+Ratios cherry3d/three.js: pequeño sin/con módulos **0,796 / 0,646** (ratio
+emparejada 0,774 [0,453–1,183]); grande sin/con módulos **0,824 / 0,809**
+(ratio emparejada 0,842 [0,765–1,106]). cherry3d gana la carga fría en ambos
+tamaños, con y sin arranque de módulos, y el frame estacionario (1,047×
+pequeño, 1,217× grande). La cifra «con arranque» suma el fetch+compile de
+`web-gltf.wasm` a cherry3d y el `import()` dinámico de `GLTFLoader` a three.js;
+el módulo ES estático de three.js (`three.module.min.js` + `three.core.js`,
+292 633 B brotli) ya está cargado antes del cronómetro, igual que el módulo
+wasm se compila una vez fuera de las cargas, así que la cifra de three.js es
+conservadora a su favor. 20/20 cargas válidas por motor y GLB, sin descartes.
+
+### Fox y DamagedHelmet del runtime (`js/web`, wasm)
+
+`node js/web/test/bench-three.mjs --three /tmp/opencode/three-runtime
+--loader-dir /tmp/opencode/three-addons --repo . --frames 20 --rounds 5
+--json`: misma escena, cámara, luz direccional con sombra PCF y HDRI
+`studio_small_09_1k.hdr`, 512×512, 5 rondas alternas de 20 frames, un
+`readPixels(1,1)` por lote. Mediana de las 5 cargas (ms/frame):
+
+| Modelo | cherry3d | three.js r188 | ratio (three/cherry) | resultado |
+|---|---:|---:|---:|---|
+| `Fox.glb` | **0,175** | 0,235 | 1,34× | gana cherry3d |
+| `DamagedHelmet.glb` | 0,475 | **0,455** | 0,96× | three.js 4,2 % más rápido (empate <5 %) |
+
+Cargas crudas: Fox cherry `[0,175, 0,175, 0,160, 0,170, 0,285]` vs three
+`[0,245, 0,235, 0,250, 0,205, 0,230]`; DamagedHelmet cherry `[0,475, 0,535,
+0,470, 0,390, 0,490]` vs three `[0,485, 0,610, 0,455, 0,395, 0,380]`.
+
 ## Carta de 12 materiales PBR · comparación perceptual (2026-12-25)
 
 Misma carta `c3d-mat-v1` (12 esferas, 640×360, cámara/luces/HDRI/fondo/cadena de
