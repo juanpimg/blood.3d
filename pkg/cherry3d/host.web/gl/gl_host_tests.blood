@@ -14,7 +14,7 @@ test "gl-host: JS host upholds the resource lifecycle audit invariants" {
         assert js.contains("s.drawCalls = 0")
         assert js.contains("gl_draw_calls(session)")
         // Monotonic depth handles; logical -> handle and handle -> target maps.
-        assert js.contains("const depthAt = (s, h) => s.depthTargets[(h >>> 0) - 1] || null")
+        assert js.contains("const depthAt=(s,h)=>s.depthTargets[(h>>>0)-1]||null")
         assert js.contains("const handle = prevHandle || (s.depthTargets.length + 1)")
         assert js.contains("s.resourceMaps.depth.set(logical, handle)")
         assert js.contains("s.depthByKey.set(cacheKey, handle)")
@@ -23,7 +23,7 @@ test "gl-host: JS host upholds the resource lifecycle audit invariants" {
         assert js.contains("if (tex) gl.deleteTexture(tex)")
         // Content-aware caches: early return on hit, slot reuse on miss.
         assert js.contains("function hashBytes(bytes)")
-        assert js.contains("hashBytes(data)")
+        assert js.contains("hashBytes(d)")
         assert js.contains("s.bufferByKey.get(")
         assert js.contains("s.programByKey.get(")
         assert js.contains("s.textureByKey.get(")
@@ -82,8 +82,8 @@ test "gl-host: ABI imports, shader variants and B-JS-GLUE stay coherent" {
         let abi = std.sys.Fs.read_text("pkg/cherry3d/host.web/gl/gl.blood") ?? return
         let js = std.sys.Fs.read_text("bench/browser/gl-host.js") ?? return
         let parts = abi.split("= \"gl_")
-        // 29 original imports + 2 incremental-update imports + 1 fused shadow pass = 32 separators.
-        assert parts.len() == 33u64
+        // 29 original imports + 2 incremental-update imports + 2 fast-path imports = 33 separators.
+        assert parts.len() == 34u64
         let i = 1u64
         while i < parts.len() {
             let tail = parts[i]
@@ -133,5 +133,20 @@ test "gl-host: shadow frame is one crossing with a Blood-built state block" {
         assert !body.contains("Gl.set_mat4(")
         assert !body.contains("Gl.set_vec3(")
         assert !body.contains("Gl.map_resource(")
+    }
+}
+
+/// La carga de un GLB sube sus tres búferes una sola vez sin hash de contenido.
+test "gl-host: one-shot upload skips content hashing for fresh buffers" {
+    provide { std.sys.Host } {
+        let js = std.sys.Fs.read_text("bench/browser/gl-host.js") ?? return
+        let abi = std.sys.Fs.read_text("pkg/cherry3d/host.web/gl/gl.blood") ?? return
+        let gltf = std.sys.Fs.read_text("examples/web-gltf/main.blood") ?? return
+        assert abi.contains("= \"gl_upload_once\";")
+        assert js.contains("gl_upload_once(")
+        let f = gltf.find("pub fn load_fast(") ?? return
+        let body = gltf[f..gltf.len()]
+        assert body.contains("Gl.upload_once(")
+        assert !body.contains("create_array_buffer(")
     }
 }

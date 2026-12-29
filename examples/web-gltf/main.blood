@@ -162,6 +162,46 @@ pub fn load(bytes: [u8], session: u32, width: u32, height: u32, vp: [f32], mut m
     }
 }
 
+/// Carga rápida en un solo recorrido del GLB: `decode` ya entrega `g.images`
+/// con los bytes PNG del BIN, así que no se vuelven a leer cabeceras ni JSON.
+/// Escribe la imagen en `png_out` y devuelve el id del stash.
+@export("cherry3d_gltf_load_fast")
+pub fn load_fast(bytes: [u8], mut png_out: [u8], session: u32, width: u32, height: u32,
+                 vp: [f32], mut meta: [u32]) -> u32 {
+    provide { cherry3d.host.web.gl.Gl } {
+        if bytes.len() == 0u64 || meta.len() < 3u64 || png_out.len() == 0u64 { return 0u32 }
+        let decoded: Result<cherry3d.loaders.gltf.Gltf, cherry3d.loaders.gltf.GltfError> =
+            try { .Ok(cherry3d.loaders.gltf.decode(bytes)?) }
+            catch { _ => .Err(.NotGltf { offset: 0u64 }) }
+        if decoded is .Err(_) { return 0u32 }
+        let g = match decoded { .Ok(v) => v, .Err(_) => return 0u32 }
+        if g.primitives.len() == 0u64 || g.draws.len() == 0u64 { return 0u32 }
+        if g.images.len() == 0u64 { return 0u32 }
+        let imglen = g.images[0u64].bytes.len()
+        if imglen == 0u64 || imglen > png_out.len() { return 0u32 }
+        let f = frame_of(g, vp)
+        if f.count == 0u32 { return 0u32 }
+        let vbytes = cherry3d.host.web.gl.floats_bytes(f.vertices.view_of())
+        let ibytes = cherry3d.host.web.gl.u32_bytes(f.indices.view_of())
+        let nbytes = cherry3d.host.web.gl.floats_bytes(f.instances.view_of())
+        let vbuf = cherry3d.host.web.gl.Gl.upload_once(session, 1u32, f.vertex_id, vbytes.view_of())
+        let ibuf = cherry3d.host.web.gl.Gl.upload_once(session, 2u32, f.index_id, ibytes.view_of())
+        let instbuf = cherry3d.host.web.gl.Gl.upload_once(session, 3u32, f.instance_id, nbytes.view_of())
+        if vbuf == 0u32 || ibuf == 0u32 || instbuf == 0u32 { return 0u32 }
+        let i = 0u64
+        while i < imglen {
+            png_out[i] = g.images[0u64].bytes[i]
+            i += 1u64
+        }
+        meta[0u64] = 0u32
+        meta[1u64] = imglen.to_u32()
+        meta[2u64] = g.images.len().to_u32()
+        cherry3d.host.web.gl.Gl.stash_instanced(
+            session, f.count, f.view_proj, f.color, vbuf, ibuf, instbuf,
+            f.instances.view_of(), f.indices.len().to_u32())
+    }
+}
+
 /// Draws the stashed batch: one call, no decode, no upload.
 @export("cherry3d_gltf_draw")
 pub fn draw(session: u32, stash: u32) -> u32 {

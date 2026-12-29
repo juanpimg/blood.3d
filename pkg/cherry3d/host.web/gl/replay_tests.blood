@@ -222,3 +222,18 @@ test "replay_commands: end_frame follows the validated replay unconditionally" {
         assert !between.contains("fail ")
     }
 }
+
+/// La carga rápida de glTF no vuelve a recorrer el GLB: reusa `g.images` del
+/// primer decode y escribe los bytes PNG en el búfer de salida provided.
+test "replay: gltf fast load decodes the GLB once and stashes image bytes" {
+    provide { std.sys.Host } {
+        let src = std.sys.Fs.read_text("examples/web-gltf/main.blood") ?? return
+        assert src.contains("@export(\"cherry3d_gltf_load_fast\")")
+        let f = src.find("pub fn load_fast(") ?? return
+        let body = src[f..src.len()]
+        assert body.contains("cherry3d.loaders.gltf.decode(bytes)")
+        assert !body.contains("parse_glb(")
+        assert !body.contains("decode_json(")
+        assert body.contains("g.images[0u64].bytes")
+    }
+}

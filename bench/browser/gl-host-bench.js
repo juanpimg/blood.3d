@@ -717,6 +717,22 @@ export function installPbr(host) {
     return cnt;
   };
 
+  // Sube un ImageBitmap directamente a la textura del stash, sin ida y vuelta
+  // por canvas 2D / getImageData. Mantiene NEAREST + REPEAT y flipY=false.
+  host.gl_stash_texture_bitmap = (x, stash, img) => {
+    const s = init(S(x)), st = s && s.sts[(stash >>> 0) - 1];
+    if (!st) return 0;
+    const t = gl.createTexture();
+    if (!t) return fail(s, 'stash tex bitmap: createTexture failed');
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,img);
+    st.texture = t;
+    return 1;
+  };
   host.gl_pbr_program = x => { const s = init(S(x)); return s ? pbrProg(s) : 0 };
   host.gl_pbr_shadow_program = x => { const s = init(S(x)); return s ? shadowProg(s) : 0 };
   host.gl_pbr_post_program = x => { const s = init(S(x)); return s ? postProg(s) : 0 };

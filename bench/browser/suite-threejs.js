@@ -242,9 +242,11 @@ export async function createThreeGltf(canvas, glbBytes, vp) {
   const t0 = performance.now();
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
   const renderer = makeRenderer(canvas);
+  const t1 = performance.now();
   const ab = glbBytes.buffer.slice(glbBytes.byteOffset, glbBytes.byteOffset + glbBytes.byteLength);
   const gltf = await new Promise((resolve, reject) =>
     new GLTFLoader().parse(ab, '', resolve, reject));
+  const t2 = performance.now();
   const scene = new THREE.Scene();
   const camera = makeCamera({ eye: [18, 14, 22], target: [0, 0, 0],
                               fov: 0.9, near: 0.1, far: 400 });
@@ -292,9 +294,16 @@ export async function createThreeGltf(canvas, glbBytes, vp) {
     renderer.render(scene, camera);
     return renderer.info.render.calls;
   };
+  const t3 = performance.now();
   const draws = frame();
   syncGl(gl);
   const firstFrameMs = performance.now() - t0;
+  const phases = {
+    setup_ms: +(t1 - t0).toFixed(3),
+    gltf_parse_ms: +(t2 - t1).toFixed(3),
+    batch_and_texture_ms: +(t3 - t2).toFixed(3),
+    first_draw_ms: +(firstFrameMs - (t3 - t0)).toFixed(3),
+  };
   return { renderer, gl, frame, frameFixed: frame, sync: () => syncGl(gl),
-           draws, firstFrameMs };
+           draws, firstFrameMs, phases };
 }

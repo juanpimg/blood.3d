@@ -50,24 +50,25 @@ export async function createCherryGltf(canvas, wasmBytes, glbBytes, vp) {
   const t0 = performance.now();
   const c = await instantiateBlood(canvas, wasmBytes);
   const e = c.e;
+  const t1 = performance.now();
   const ptr = allocBytes(e, glbBytes);
+  const pngPtr = e.blood_alloc(65536, 4) >>> 0;
   const vpPtr = allocFloats(e, vp);
   const metaPtr = e.blood_alloc(16, 4) >>> 0;
-  const stash = e.cherry3d_gltf_load(ptr, glbBytes.length, c.session, W, H,
-    vpPtr, 16, metaPtr, 4) >>> 0;
-  if (!stash) throw new Error('cherry3d_gltf_load falló');
+  const t2 = performance.now();
+  const stash = e.cherry3d_gltf_load_fast(ptr, glbBytes.length, pngPtr, 65536,
+    c.session, W, H, vpPtr, 16, metaPtr, 4) >>> 0;
+  if (!stash) throw new Error('cherry3d_gltf_load_fast falló: ' + c.host.gl_last_error(c.session));
+  const t3 = performance.now();
   const meta = new Uint32Array(e.memory.buffer, metaPtr, 3);
-  const png = new Uint8Array(e.memory.buffer, ptr + meta[0], meta[1]).slice();
+  const png = new Uint8Array(e.memory.buffer, pngPtr + meta[0], meta[1]).slice();
   let textured = 0;
   if (meta[2] > 0 && meta[1] > 0) {
     const bmp = await createImageBitmap(new Blob([png], { type: 'image/png' }));
-    const cv = document.createElement('canvas');
-    cv.width = bmp.width; cv.height = bmp.height;
-    const ctx = cv.getContext('2d');
-    ctx.drawImage(bmp, 0, 0);
-    const data = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
-    textured = c.host.gl_stash_texture(c.session, stash, bmp.width, bmp.height, data) >>> 0;
+    textured = c.host.gl_stash_texture_bitmap(c.session, stash, bmp) >>> 0;
+    bmp.close();
   }
+  const t4 = performance.now();
   const frame = () => {
     const draws = e.cherry3d_gltf_draw(c.session, stash) >>> 0;
     if (!draws) throw new Error('cherry3d_gltf_draw devolvió 0');
@@ -76,5 +77,12 @@ export async function createCherryGltf(canvas, wasmBytes, glbBytes, vp) {
   const draws = frame();
   c.sync();
   const firstFrameMs = performance.now() - t0;
-  return { ...c, frame, frameFixed: frame, draws, firstFrameMs, textured };
+  const phases = {
+    instantiate_wasm_ms: +(t1 - t0).toFixed(3),
+    copy_glb_ms: +(t2 - t1).toFixed(3),
+    decode_and_upload_ms: +(t3 - t2).toFixed(3),
+    image_decode_ms: +(t4 - t3).toFixed(3),
+    first_draw_ms: +(firstFrameMs - (t4 - t0)).toFixed(3),
+  };
+  return { ...c, frame, frameFixed: frame, draws, firstFrameMs, textured, phases };
 }

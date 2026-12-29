@@ -198,6 +198,7 @@ async function measureLoad(sc, loadIdx, glbPtr) {
         cherry: +(p.cherry.firstFrameMs || 0).toFixed(3),
         three: +(p.three.firstFrameMs || 0).toFixed(3),
       } : null,
+      phases: sc.kind === 'gltf' ? { cherry: p.cherry.phases, three: p.three.phases } : null,
       toast: null,
     };
   } finally {
@@ -318,6 +319,12 @@ async function main() {
         entry.first_frame_load_ms = {
           cherry: statsSide(ok, 'first_frame_load_ms', 'cherry'),
           three: statsSide(ok, 'first_frame_load_ms', 'three'),
+        };
+        entry.phases = {
+          cherry: Object.fromEntries(Object.keys(ok[0].phases.cherry).map(
+            (k) => [k, stats(ok.map((l) => l.phases.cherry[k]))])),
+          three: Object.fromEntries(Object.keys(ok[0].phases.three).map(
+            (k) => [k, stats(ok.map((l) => l.phases.three[k]))])),
         };
       }
     }
