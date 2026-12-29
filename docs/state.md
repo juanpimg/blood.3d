@@ -1,19 +1,20 @@
 # Estado vigente · cherry3d
 
-> **Estado vigente (26 dic 2026, Ola 15 / M28 · Release 1.0).** Foto actual del
-> checkout para agentes de IA, no acta histórica: las mediciones por ola están
-> en [`bench/calibration.md`](../bench/calibration.md) y el plan (29 hitos) en
+> **Estado vigente (29 dic 2026, Ola 15 / M28 · Release 1.0 + integración
+> web-1).** Foto actual del checkout para agentes de IA, no acta histórica: las
+> mediciones por ola están en [`bench/calibration.md`](../bench/calibration.md)
+> y el plan (29 hitos) en
 > [`docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md`](superpowers/plans/2026-12-23-cherry3d-roadmap.md).
 
 ## Base verificable
 
-- **Toolchain:** Blood `0.0.23` pinneada (`workspace.blood`), en
+- **Toolchain:** Blood `0.0.26` pinneada (`workspace.blood`), en
   `~/.blood/bin/blood` (`export PATH="$HOME/.blood/bin:$PATH"`).
-- **Paquetes:** 50 paquetes en `pkg/` y `examples/` + el 51.º manifiesto de
-  aplicación `films/showcase-pt` (55 filas en `docs/packages.md`, 17 apps).
-- **Tests:** 1501/1501 (`BLOOD_NO_VERDICT_CACHE=1`), 2 goldens PNG (19 tests
-  golden) bit-exactos en `--dev`/`--release`/`--release --guard`, `blood lint`
-  0 findings; MCP de
+- **Paquetes:** 54 paquetes en `pkg/` y `examples/` (incluido
+  `examples/web-runtime`) + `films/showcase-pt` (62 filas en
+  `docs/packages.md`, 19 apps).
+- **Tests:** 1579/1579, goldens PNG (19 tests golden) bit-exactos en
+  `--dev`/`--release`/`--release --guard`, `blood lint` 0 findings; MCP de
   vídeo 53/53 tests (51 de contrato + 2 de layout modular), sin Chrome real.
 - **Puertas:** 8 subórdenes en `tools/ai-gates.sh` (`check lint test goldens
   size bench docs no-gpu`); verificación sin GPU: `tools/ai-gates.sh no-gpu`.
@@ -22,12 +23,37 @@
   `tools/check-perf-log.sh`, `tools/pictures.sh --check` (en `docs`/`goldens`).
 - **Herramientas de agente:** `tools/cherry3d` (`help`, `info`, `catalog`,
   `params`/`--set`, `verify`, `pick`, `measure`, `stills`, `proof`, `qa`,
-  `pictures-actual`), `docs/catalog.tsv` (3358 entradas),
+  `pictures-actual`), `docs/catalog.tsv` (3777 entradas),
   `bench/perf-log.jsonl`, `docs/GLOSSARY.md`, `docs/style.md`.
 - **Presupuestos y paridad:** 51 `B-*` (31 congelados, 11 calibrados, 9
   provisionales) sin cambios de techo; 330/330 familias frente a three.js r188
-  (43 huecos documentados en `docs/parity-gaps.md`); 75 códigos `C3D`;
-  34 layouts; 50 paquetes, 17 apps; `docs/llms.txt` 24 817 B (techo 26 KiB).
+  (43 huecos documentados en `docs/parity-gaps.md`); 79 códigos `C3D`;
+  34 layouts; 54 paquetes, 19 apps; `docs/llms.txt` 26 582 B (techo 26 KiB).
+
+## Integración web-1 (29 dic 2026 · `integration/web-1`)
+
+- **Ramas integradas (sin squash):** `chore/blood-0.0.26` (pin a Blood 0.0.26
+  y eliminación de clones de migración con `move`/préstamos), `bench/threejs-suite`
+  (batería reproducible cherry3d vs three.js r188, carga glTF en frío de 20
+  cargas y optimizaciones de sombras PCF, instancing y carga GLB) y
+  `feat/web-gltf-pbr` (runtime wasm genérico `examples/web-runtime`, puente
+  `js/web` sin JS de aplicación, glTF/PBR con mapas, alpha, doble cara, IBL
+  HDR, PCF, samplers/anisotropía, animación, skinning y morphs). Código nuevo
+  adaptado a 0.0.26, docs generadas (`llms*`, catálogo, packages) regeneradas
+  con `tools/gen-*.sh` y contadores actualizados (54 paquetes, 1579 tests).
+- **Verificación:** `blood check`, `blood lint` (0), `blood test` (1579/1579),
+  `tools/ai-gates.sh no-gpu` y `docs`, `tools/check-repo.sh`, builds wasm de
+  los 8 `examples/web-*`, `js/web/test/browser-test.mjs` y
+  `gltf-browser-test.mjs` en verde.
+- **Medición (máquina en reposo, loadavg < 2 al arrancar):** `bench/browser/suite.sh`
+  completa ×2, carga glTF en frío (20 cargas por motor, `grid.glb` y
+  `/tmp/opencode/large.glb`) con cifras sin/con arranque de módulos, y Fox /
+  DamagedHelmet del runtime; resultados y tabla en
+  [`bench/comparison-threejs.md`](../bench/comparison-threejs.md).
+- **Deuda abierta conocida (Blood 0.0.26):** `examples/pt-showcase/verify-determinism.sh`
+  falla; 0.0.26 cambia `sin`/`cos` en ≤ 1 ULP y a 256 spp hay 107 píxeles con
+  más de 2/255, sin causa demostrada. No se actualiza su hash; queda pendiente
+  de diagnóstico.
 
 ## Ola 16 (27–28 dic 2026 · verificación GPU + paridad + ratchet)
 
@@ -539,6 +565,10 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
 
 ## Deudas conocidas
 
+- **`verify-determinism.sh` (PT showcase) bajo Blood 0.0.26:** fallo abierto y
+  conocido; el cambio de `sin`/`cos` en ≤ 1 ULP deja 107 píxeles con más de
+  2/255 a 256 spp, sin causa demostrada. El hash esperado no se actualiza
+  mientras no se diagnostique.
 - **C9 (look v9)** (paridad perceptual CPU↔GPU del showcase): **cerrado en
   Ola 16** en WebGL2 y WebGPU con 900 frames GPU verificados (WebGL2
   `video_sha256=e8010948…`, WebGPU `519180f4…`, `gpu_error: null`,
