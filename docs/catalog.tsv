@@ -3523,6 +3523,8 @@ const	web_runtime	DU_MAT_SAMPLER_BASE	pub const DU_MAT_SAMPLER_BASE: u64	Per-mat
 const	web_runtime	DU_MAT_SAMPLER_STRIDE	pub const DU_MAT_SAMPLER_STRIDE: u64	u32 words per material sampler table entry.	docs/llms-full/web_runtime.md
 const	web_runtime	DU_MAT_TEX_BASE	pub const DU_MAT_TEX_BASE: u64	Material texture image table (image index + 1, 0 for none) in `du`.	docs/llms-full/web_runtime.md
 const	web_runtime	DU_MAT_TEX_STRIDE	pub const DU_MAT_TEX_STRIDE: u64	u32 words per material texture table entry.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_MAT_VARIANT_BASE	pub const DU_MAT_VARIANT_BASE: u64	Per-material specialized fragment shader table in `du`: offset, length, flags, spare.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_MAT_VARIANT_STRIDE	pub const DU_MAT_VARIANT_STRIDE: u64	u32 words per material specialized fragment shader entry.	docs/llms-full/web_runtime.md
 const	web_runtime	DU_NODE_MESH	pub const DU_NODE_MESH: u64	Node mesh index table (`u32.MAX` for none) in `du`.	docs/llms-full/web_runtime.md
 const	web_runtime	DU_NODE_ORDER	pub const DU_NODE_ORDER: u64	Parent-first node traversal order in `du`.	docs/llms-full/web_runtime.md
 const	web_runtime	DU_NODE_PARENT	pub const DU_NODE_PARENT: u64	Node parent table (u32, `u32.MAX` for roots) in `du`.	docs/llms-full/web_runtime.md

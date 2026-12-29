@@ -87,6 +87,18 @@ test "gltf: Fox PNG image is staged and material map slots resolve" {
         assert l.du[to] == 1u32
         assert l.du[to + 1u64] == 0u32
         assert l.du[DU_SKIN_INFO] == 24u32
+        let vo = DU_MAT_VARIANT_BASE
+        let voff = l.du[vo].to_u64()
+        let vlen = l.du[vo + 1u64].to_u64()
+        assert vlen > 0u64
+        assert (l.du[vo + 2u64] & 1u32) != 0u32
+        assert (l.du[vo + 2u64] & 1024u32) != 0u32
+        let src = std.text.from_utf8_slice(l.db[voff..voff + vlen]) ?? ""
+        assert src.starts_with("#version 300 es")
+        assert src.contains("#define MAP_BASE")
+        assert src.contains("#define ALPHA_OPAQUE")
+        assert src.contains("#define NO_UV")
+        assert !src.contains("#define MAP_NORMAL")
     }
 }
 

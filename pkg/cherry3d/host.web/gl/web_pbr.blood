@@ -156,14 +156,20 @@ float get_shadow(vec3 world_pos, vec3 n, vec3 L) {
     }
     return sum / 9.0;
 }
+#ifdef NO_UV
+vec2 slot_uv(int slot) {
+    return v_uv0;
+}
+#else
 vec2 slot_uv(int slot) {
     vec2 uv = (uvm[slot].y > 0.5) ? v_uv1 : v_uv0;
     vec4 xf = uvx[slot];
-    float c = cos(uvm[slot].x);
-    float s = sin(uvm[slot].x);
+    float c = uvm[slot].z;
+    float s = uvm[slot].w;
     return vec2(xf.z * c * uv.x + xf.z * s * uv.y + xf.x,
                 -xf.w * s * uv.x + xf.w * c * uv.y + xf.y);
 }
+#endif
 mat3 getTangentFrame(vec3 eye_pos, vec3 surf_norm, vec2 uv) {
     vec3 q0 = dFdx(eye_pos);
     vec3 q1 = dFdy(eye_pos);
@@ -180,34 +186,48 @@ mat3 getTangentFrame(vec3 eye_pos, vec3 surf_norm, vec2 uv) {
 }
 void main() {
     vec4 diffuseColor = bc;
-    if (mf.x > 0.5) diffuseColor *= texture(bmap, slot_uv(0));
+#ifdef MAP_BASE
+    diffuseColor *= texture(bmap, slot_uv(0));
+#endif
     float alpha = diffuseColor.a;
-    if (mf2.y > 0.5) alpha *= texture(pmap, slot_uv(5)).a;
-    int mode = int(ap.y + 0.5);
-    if (mode == 1 && alpha < ap.x) discard;
-    if (mode == 0) alpha = 1.0;
-    if (ap.z > 0.5) {
-        out_color = vec4(srgb(clamp(diffuseColor.rgb, 0.0, 1.0)), alpha);
-        return;
-    }
+#ifdef MAP_ALPHA
+    alpha *= texture(pmap, slot_uv(5)).a;
+#endif
+#ifdef ALPHA_MASK
+    if (alpha < ap.x) discard;
+#endif
+#ifdef ALPHA_OPAQUE
+    alpha = 1.0;
+#endif
+#ifdef UNLIT
+    out_color = vec4(srgb(clamp(diffuseColor.rgb, 0.0, 1.0)), alpha);
+    return;
+#endif
     float faceDirection = gl_FrontFacing ? 1.0 : -1.0;
     vec3 normal = normalize(v_normal);
     if (mf2.z > 0.5) {
         normal = normalize(cross(dFdx(v_world_pos), dFdy(v_world_pos)));
-    } else if (ap.w > 0.5) {
+    } else {
+#ifdef DOUBLE_SIDED
         normal *= faceDirection;
+#endif
     }
     vec3 nonPerturbedNormal = normal;
-    if (mf.y > 0.5) {
-        vec2 nuv = slot_uv(1);
-        mat3 tbn = getTangentFrame(v_world_pos, normal, nuv);
-        if (ap.w > 0.5) { tbn[0] *= faceDirection; tbn[1] *= faceDirection; }
-        vec3 mapN = texture(nmap, nuv).xyz * 2.0 - 1.0;
-        mapN.xy *= vec2(pp.z, -pp.z);
-        normal = normalize(tbn * mapN);
-    }
+#ifdef MAP_NORMAL
+    vec2 nuv = slot_uv(1);
+    mat3 tbn = getTangentFrame(v_world_pos, normal, nuv);
+#ifdef DOUBLE_SIDED
+    tbn[0] *= faceDirection;
+    tbn[1] *= faceDirection;
+#endif
+    vec3 mapN = texture(nmap, nuv).xyz * 2.0 - 1.0;
+    mapN.xy *= vec2(pp.z, -pp.z);
+    normal = normalize(tbn * mapN);
+#endif
     vec3 orm = vec3(1.0);
-    if (mf.z > 0.5) orm = texture(omap, slot_uv(2)).rgb;
+#ifdef MAP_ORM
+    orm = texture(omap, slot_uv(2)).rgb;
+#endif
     float roughnessFactor = orm.g * pp.y;
     float metalnessFactor = orm.b * pp.x;
     vec3 dxy = max(abs(dFdx(nonPerturbedNormal)), abs(dFdy(nonPerturbedNormal)));
@@ -218,7 +238,9 @@ void main() {
     vec3 specularColorBlended = mix(specularColor, diffuseColor.rgb, metalnessFactor);
     float specularF90 = 1.0;
     vec3 totalEmissiveRadiance = em.rgb;
-    if (mf.w > 0.5) totalEmissiveRadiance *= texture(emap, slot_uv(3)).rgb;
+#ifdef MAP_EMISSIVE
+    totalEmissiveRadiance *= texture(emap, slot_uv(3)).rgb;
+#endif
     vec3 geometryNormal = normal;
     vec3 geometryViewDir = normalize(cp - v_world_pos);
     float dotNV = clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0);
@@ -262,13 +284,13 @@ void main() {
     vec3 multi = mix(multiD, multiM, metalnessFactor);
     vec3 indirectDiffuse = irradiance * (diffuseContribution * RECIPROCAL_PI) * (1.0 - single - multi);
     vec3 indirectSpecular = radiance * (single + multi);
-    if (mf2.x > 0.5) {
-        float aoTex = texture(amap, slot_uv(4)).r;
-        float ambOcclusion = (aoTex - 1.0) * pp.w + 1.0;
-        indirectDiffuse *= computeMultiBounceOcclusion(ambOcclusion, diffuseContribution);
-        float specularOcclusion = computeSpecularOcclusion(dotNV, ambOcclusion, rough);
-        indirectSpecular *= computeMultiBounceOcclusion(specularOcclusion, specularColorBlended);
-    }
+#ifdef MAP_AO
+    float aoTex = texture(amap, slot_uv(4)).r;
+    float ambOcclusion = (aoTex - 1.0) * pp.w + 1.0;
+    indirectDiffuse *= computeMultiBounceOcclusion(ambOcclusion, diffuseContribution);
+    float specularOcclusion = computeSpecularOcclusion(dotNV, ambOcclusion, rough);
+    indirectSpecular *= computeMultiBounceOcclusion(specularOcclusion, specularColorBlended);
+#endif
     vec3 outgoing = directDiffuse + directSpecular + indirectDiffuse + indirectSpecular
                   + totalEmissiveRadiance;
     out_color = vec4(srgb(clamp(outgoing, 0.0, 1.0)), alpha);
