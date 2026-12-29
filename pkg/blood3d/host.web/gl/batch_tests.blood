@@ -1,0 +1,53 @@
+namespace blood3d.host.web.gl
+
+/// Instances that share up to eight textures travel in one draw.
+test "batch: eight textures fit in one run and the ninth opens another" {
+    let runs = [0u32; 22]
+    let b = Batcher.new()
+    let i = 0u32
+    while i < 8u32 {
+        assert b.push(mut runs, .Some(i + 10u32)) == .Some(i)
+        i += 1u32
+    }
+    assert b.push(mut runs, .Some(12u32)) == .Some(2u32)
+    assert b.push(mut runs, .None) == .Some(0u32)
+    assert b.used == BATCH_RUN
+    assert runs[1u64] == 10u32
+    assert runs[2u64] == 8u32
+    assert b.push(mut runs, .Some(99u32)) == .Some(0u32)
+    assert b.used == 2u64 * BATCH_RUN
+    assert runs[11u64] == 10u32
+    assert runs[12u64] == 1u32
+    assert runs[14u64] == 99u32
+    assert b.count == 11u32
+}
+
+/// A full `runs` view is reported, never overrun.
+test "batch: a full run list refuses the instance" {
+    let runs = [0u32; 4]
+    let b = Batcher.new()
+    assert b.push(mut runs, .Some(1u32)) == .None
+    assert b.count == 0u32
+}
+
+/// The standalone host implements every `GlBatch` import.
+test "batch: optional ABI matches gl-batch.js" {
+    provide { std.sys.Host } {
+        let js = std.sys.Fs.read_text("bench/browser/gl-batch.js") ?? return
+        assert js.contains("gl_batch_program(vp, vl, fp, fl, k)")
+        assert js.contains("gl_batch_draw(up, ul, dp, dl, rp, rl)")
+        assert js.contains("r += 11")
+        assert !js.contains("import ")
+    }
+}
+
+/// Uniforms on the one-to-one host take the hot path: names are decoded once
+/// and values are read from whole-memory views.
+test "gl-host: uniform uploads do not allocate per call" {
+    provide { std.sys.Host } {
+        let js = std.sys.Fs.read_text("bench/browser/gl-host.js") ?? return
+        assert js.contains("U8.buffer!==mem.buffer")
+        assert js.contains("f(loc(st,pr,nm(n,nl)),d)")
+        assert js.contains("gl.uniform4fv(l,F32,a>>>2,4)")
+    }
+}

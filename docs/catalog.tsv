@@ -811,6 +811,11 @@ enum	blood3d.host.web.dom	OffscreenMessage	pub enum OffscreenMessage	A determini
 fn	blood3d.host.web.dom	OffscreenMessage.frame_of	pub fn OffscreenMessage.frame_of(m: OffscreenMessage) -> u64	True when `m` carries a frame index.	docs/llms-full/blood3d.host.web.dom.md
 fn	blood3d.host.web.dom	ascii_render	pub fn ascii_render(rgba: [u8], width: u32, height: u32, ramp: str) -> str	Renders an RGBA8 image as ASCII art using a luminance ramp (P2-effects-ascii). `ramp` goes from darkest to brightest.	docs/llms-full/blood3d.host.web.dom.md
 fn	blood3d.host.web.dom	svg_polyline	pub fn svg_polyline(points: [[f32; 2]]) -> str	Builds an SVG `<path d="...">` string from a polyline (P3-renderer-svg).	docs/llms-full/blood3d.host.web.dom.md
+const	blood3d.host.web.gl	BATCH_RUN	pub const BATCH_RUN: u64	Words per run: first instance, instance count, texture count and 8 ids.	docs/llms-full/blood3d.host.web.gl.md
+const	blood3d.host.web.gl	BATCH_TEXTURES	pub const BATCH_TEXTURES: u32	Textures one run can sample.	docs/llms-full/blood3d.host.web.gl.md
+struct	blood3d.host.web.gl	Batcher	pub struct Batcher	Splits the instance stream into as few draws as its textures allow.	docs/llms-full/blood3d.host.web.gl.md
+fn	blood3d.host.web.gl	Batcher.new	pub fn Batcher.new() -> Batcher	An empty batch.	docs/llms-full/blood3d.host.web.gl.md
+fn	blood3d.host.web.gl	Batcher.push	pub fn Batcher.push(mut b: Batcher, mut runs: [u32], texture: Option<u32>) -> Option<u32>	Accounts for one more instance and returns the texture slot its shader must sample, or `None` when `runs` is full. `texture` is `None` for untextured instances. Order is preserved, so transparency stays correct.	docs/llms-full/blood3d.host.web.gl.md
 const	blood3d.host.web.gl	FRAG_INSTANCED	pub const FRAG_INSTANCED: str	The instanced fragment shader: one albedo for the whole batch.	docs/llms-full/blood3d.host.web.gl.md
 const	blood3d.host.web.gl	FRAG_LIT	pub const FRAG_LIT: str	El fragment de la pasada principal: textura base, Lambert y sombra con PCF de 3x3 y un sesgo constante.	docs/llms-full/blood3d.host.web.gl.md
 const	blood3d.host.web.gl	FRAG_SHADOW	pub const FRAG_SHADOW: str	El fragment de la pasada de sombra: vacío, la profundidad basta.	docs/llms-full/blood3d.host.web.gl.md

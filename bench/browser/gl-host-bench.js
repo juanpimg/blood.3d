@@ -118,6 +118,16 @@ export function attachBenchHelpers(host) {
   return host;
 }
 
+// WebGL2 has no getTexImage: read a texture back through a framebuffer.
+export function readTexture(gl, texture, w, h, out) {
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+  gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, out);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.deleteFramebuffer(fbo);
+}
+
 export function glHostAudit() {
   const c = document.createElement('canvas'), m = new ArrayBuffer(0x20000), enc = new TextEncoder();
   c.width = c.height = 64;
@@ -130,7 +140,7 @@ export function glHostAudit() {
   const S = s => put(enc.encode(s)), k = {};
   const { IV, IF } = h.bench();
   const s = h.gl_create_session(64, 64), [vp, vl] = put(enc.encode(IV)), [fp, fl] = put(enc.encode(IF));
-  const pg = (a, b, d, e) => h.gl_create_program(s, a, b, d, e);
+  const pg = (id, a, b, d, e) => h.gl_create_program(s, id, a, b, d, e);
   let p = pg(0, vp, vl, fp, fl);
   k.prog = p > 0; k.cache = pg(0, vp, vl, fp, fl) === p;
   const [bp, bl] = S('#version 999 es\nthis is not glsl');
@@ -138,12 +148,12 @@ export function glHostAudit() {
   const a = h.gl_create_depth_target(s, 1, 64), b = h.gl_create_depth_target(s, 2, 64);
   k.depth = a > 0 && b > 0 && a !== b;
   k.map = h.gl_map_resource(s, 5, 1) === a && h.gl_map_resource(s, 5, 2) === b;
-  gl.clearDepth(.4); gl.enable(gl.BLEND);
+  gl.clearDepth(.5); gl.enable(gl.BLEND);
   gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ONE, gl.ZERO);
   gl.blendEquationSeparate(gl.FUNC_ADD, gl.FUNC_SUBTRACT);
   gl.activeTexture(gl.TEXTURE2);
   h.gl_begin_depth_pass(s, a); h.gl_end_depth_pass(s, a);
-  k.state = gl.getParameter(gl.DEPTH_CLEAR_VALUE) === .4
+  k.state = gl.getParameter(gl.DEPTH_CLEAR_VALUE) === .5
     && gl.getParameter(gl.BLEND_SRC_ALPHA) === gl.ONE
     && gl.getParameter(gl.BLEND_DST_ALPHA) === gl.ZERO
     && gl.getParameter(gl.BLEND_EQUATION_ALPHA) === gl.FUNC_SUBTRACT
@@ -186,18 +196,17 @@ export function glHostAudit() {
   const green4 = new Uint8Array([255, 0, 0, 255, 255, 0, 0, 255,
     255, 0, 0, 255, 0, 255, 0, 255]);
   const [g4p, g4l] = put(green4);
-  const utx = h.gl_update_texture(s, 9, 1, 1, 1, 1, g4p, g4l);
+  // The patch is the green texel, the last of the four.
+  const utx = h.gl_update_texture(s, 9, 1, 1, 1, 1, g4p + 12, 4);
   const txAfter = h.gl_map_resource(s, 4, 9);
   const texOut = new Uint8Array(16);
-  gl.bindTexture(gl.TEXTURE_2D, B.S(s).textures[txAfter - 1]);
-  gl.getTexImage(gl.TEXTURE_2D, 0, gl.RGBA, gl.UNSIGNED_BYTE, texOut);
+  readTexture(gl, B.S(s).textures[txAfter - 1], 2, 2, texOut);
   k.update_texture = tx > 0 && utx === 1 && txAfter === tx
     && texOut[12] === 0 && texOut[13] === 255 && texOut[0] === 255;
   const [fullP, fullL] = put(green4);
   const txAgain = h.gl_create_texture(s, 9, 2, 2, fullP, fullL);
   const texOut2 = new Uint8Array(16);
-  gl.bindTexture(gl.TEXTURE_2D, B.S(s).textures[txAfter - 1]);
-  gl.getTexImage(gl.TEXTURE_2D, 0, gl.RGBA, gl.UNSIGNED_BYTE, texOut2);
+  readTexture(gl, B.S(s).textures[txAfter - 1], 2, 2, texOut2);
   k.texture_cache = txAgain === tx && texOut2[12] === 0 && texOut2[13] === 255;
   k.texture_bounds = h.gl_update_texture(s, 9, 2, 0, 1, 1, g4p, g4l) === 0
     && h.gl_update_texture(s, 77, 0, 0, 1, 1, g4p, g4l) === 0;

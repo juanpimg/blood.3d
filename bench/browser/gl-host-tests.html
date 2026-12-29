@@ -11,7 +11,7 @@
 // Regression tests for the WebGL2 host: VAO isolation of vertexAttribDivisor,
 // simultaneous distinct textures, and depth-pass state restoration.
 import { createGlHost } from './gl-host.js';
-import { glHostAudit, attachGpuTimer } from './gl-host-bench.js';
+import { glHostAudit, attachGpuTimer, readTexture } from './gl-host-bench.js';
 
 const W = 320, H = 180;
 
@@ -249,8 +249,7 @@ try {
   const texUpd = hostC.gl_update_texture(sC, 9, 1, 1, 1, 1, pp, pl) === 1;
   const texHit = hostC.gl_create_texture(sC, 9, 2, 2, up2, ul2) === tUp;
   const texRead = new Uint8Array(16);
-  glC.bindTexture(glC.TEXTURE_2D, glH.S(sC).textures[tUp - 1]);
-  glC.getTexImage(glC.TEXTURE_2D, 0, glC.RGBA, glC.UNSIGNED_BYTE, texRead);
+  readTexture(glC, glH.S(sC).textures[tUp - 1], 2, 2, texRead);
   const texOk = tUp > 0 && texUpd && texHit
     && hostC.gl_map_resource(sC, 4, 9) === tUp
     && texRead[0] === 0 && texRead[2] === 255
