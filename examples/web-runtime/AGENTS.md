@@ -8,9 +8,13 @@ Cuatro slices en memoria lineal wasm (sin globales mutables): `sf: [f32]`,
 `si: [u32]`, `ev: [u32]` y `out: [u32]`. JS solo las asigna con `blood_alloc`
 y las pasa en cada export; `abi.blood` fija los offset y `CMD_*` el protocolo.
 
-- `cherry3d_sdk_init(...)`: inicializa estado y llama a `app_setup`.
-- `cherry3d_sdk_frame(...)`: **una sola llamada JS→wasm por frame**; consume
-  eventos, anima, hace culling, ordena y emite el búfer de comandos GL.
+- `cherry3d_sdk_init(...)`: inicializa estado, copia los shaders PBR a `db` y
+  llama a `app_setup`.
+- `cherry3d_sdk_load_glb(...)`: decodifica un GLB a `df`/`du`/`db` (geometría,
+  materiales, imágenes codificadas, jerarquía, skins y clips); devuelve `0` o
+  un código C3D (`40..45`, `80`).
+- `cherry3d_sdk_frame(...)`: **una sola llamada JS→wasm por frame**; recibe el
+  reloj en segundos, consume eventos, anima, ordena y emite el búfer GL.
 - `cherry3d_sdk_set_imports(...)`: activa el camino alternativo de imports para
   medir búfer frente a imports (benchmark; el default es el búfer).
 
@@ -27,6 +31,10 @@ y las pasa en cada export; `abi.blood` fija los offset y `CMD_*` el protocolo.
   desde el estado; `I_LAST_PICK` guarda el resultado del último clic.
 - `imports.blood`: `ProbeGl` (`extern service`) para la medición comparativa.
 - `app.blood`: aplicación Blood corta (cubo girando + esfera transparente + plano).
+- `gltf_abi.blood`, `gltf_geometry.blood`, `gltf_load.blood`, `gltf_anim.blood`,
+  `gltf_frame.blood`: runtime GLB (tablas en `df`/`du`, staging en `db`,
+  muestreo de clips, paletas de skin, morphs y frame PBR).
+- `pkg/cherry3d/host.web/gl/web_pbr.blood`: shaders GLSL del PBR web.
 
 ## Pruebas
 

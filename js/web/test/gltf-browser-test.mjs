@@ -250,7 +250,10 @@ try {
   await cdp('Page.enable'); await cdp('Runtime.enable');
   const base = `http://127.0.0.1:${httpPort}`;
   await cdp('Page.navigate', { url: `${base}/js/web/test/gltf-harness.html` });
-  await sleep(350);
+  for (let i = 0; i < 40; i++) {
+    if (await evalJS(`typeof window.mountGltf === 'function'`)) break;
+    await sleep(100);
+  }
 
   const load = async (url) => evalJS(`(async()=>{ await window.mountGltf(${JSON.stringify(url)}); return true; })()`);
   const setCam = (t = 0, extra = '') => evalJS(`(()=>{ const a=window.arrays(); const sf=a.sf;
@@ -340,6 +343,18 @@ try {
   const bad = await evalJS(`(async()=>{ try { await window.mountGltf(${JSON.stringify(base + '/fx/bad.glb')}); return 'no error'; } catch(e) { return String(e.message || e); } })()`);
   if (!/C3D-0040/.test(bad)) fail(`invalid GLB error not clear: ${bad}`);
   console.log('ok: invalid GLB returns clear C3D-0040 error', bad);
+
+  // Zero-JS example page: one canvas tag with data-gltf loads and animates.
+  await cdp('Page.navigate', { url: `${base}/js/web/examples/gltf.html` });
+  await sleep(900);
+  const page = await evalJS(`(async()=>{ const c=document.querySelector('canvas'), gl=c.getContext('webgl2');
+    const grab=()=>{ const b=new Uint8Array(c.width*c.height*4); gl.readPixels(0,0,c.width,c.height,gl.RGBA,gl.UNSIGNED_BYTE,b); return b; };
+    const a=grab(); let non=0; for(let i=0;i<a.length;i+=4){ if(Math.abs(a[i]-20)+Math.abs(a[i+1]-23)+Math.abs(a[i+2]-31)>18) non++; }
+    await new Promise(r=>setTimeout(r,400)); const b=grab(); let diff=0;
+    for(let i=0;i<a.length;i+=4){ if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>16) diff++; }
+    return {non, diff, err:gl.getError()}; })()`);
+  if (page.non < 500 || page.diff < 50 || page.err) fail(`zero-JS gltf example failed: ${JSON.stringify(page)}`);
+  console.log('ok: zero-JS GLB example animates', JSON.stringify(page));
 
   if (errors.length) fail(`page errors: ${errors.slice(0, 5).join(' | ')}`);
   console.log('ALL GLTF BROWSER CHECKS PASSED');
