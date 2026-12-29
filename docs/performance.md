@@ -125,7 +125,7 @@ normaliza antes de comparar:
    acumuladas).
 
 ```sh
-blood bench --samples 20 --json > /tmp/opencode/new.json
+blood bench --samples 300 --json > /tmp/opencode/new.json
 python3 tools/bench-baseline.py /tmp/opencode/new.json -o /tmp/opencode/new.b.json
 blood run cherry3d.bench.main -- --compare bench/baselines/m0.json /tmp/opencode/new.b.json
 blood run cherry3d.bench.main -- --compare bench/baselines/base.json bench/baselines/regressed.json

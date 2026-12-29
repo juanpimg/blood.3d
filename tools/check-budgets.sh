@@ -1,7 +1,8 @@
 #!/bin/sh
-# check-budgets: compares measured values against the calibrated/frozen .Dura
-# ceilings in bench/budgets.blood. Wired into `ai-gates.sh bench` and
-# `tools/ci.sh native`.
+# check-budgets: compares measured values against the ceilings in
+# bench/budgets.blood. Calibrated and frozen rows block; provisional rows are
+# measured and published but never block (docs/performance.md). Wired into
+# `ai-gates.sh bench` and `tools/ci.sh native`.
 #
 #   tools/check-budgets.sh [--bench-json FILE]
 #
@@ -33,7 +34,7 @@ trap 'rm -rf "$tmp"' EXIT INT TERM
 if [ -n "$bench_json" ]; then
   [ -f "$bench_json" ] || { echo "check-budgets: missing $bench_json" >&2; exit 2; }
 else
-  "$BLOOD" bench --samples 20 --format=json > "$tmp/bench.json"
+  "$BLOOD" bench --samples 300 --format=json > "$tmp/bench.json"
   bench_json="$tmp/bench.json"
 fi
 
@@ -48,6 +49,8 @@ for m in re.finditer(r'Budget \{ id: "(B-[A-Z0-9-]+)"(.*?)\},', src, re.S):
     for key in ("primary", "secondary", "tertiary"):
         f = re.search(rf'{key}: (\d+)u64', m.group(2))
         fields[key] = int(f.group(1)) if f else 0
+    st = re.search(r'state: \.(\w+)', m.group(2))
+    fields["state"] = st.group(1) if st else "Provisional"
     ceil[m.group(1)] = fields
 
 d = json.load(open(bench_json, encoding="utf-8"))
@@ -63,12 +66,18 @@ else:
     } for r in d["baseline"]["rows"]}
 bad = 0
 
+def provisional(bid):
+    return ceil[bid].get("state") == "Provisional"
+
 def check(bid, got, want, unit=""):
     global bad
     suffix = " " + unit if unit else ""
     if got > want:
-        print(f"budget: {bid} exceeded ({got:.3f}{suffix} > {want}{suffix})", file=sys.stderr)
-        bad = 1
+        if provisional(bid):
+            print(f"info: {bid} {got:.3f}{suffix} > {want}{suffix} (provisional, not blocking)")
+        else:
+            print(f"budget: {bid} exceeded ({got:.3f}{suffix} > {want}{suffix})", file=sys.stderr)
+            bad = 1
     else:
         print(f"ok: {bid} {got:.3f}{suffix} <= {want}{suffix}")
 
@@ -90,8 +99,11 @@ pt_ns = stats["bench_showcase_pt_render_frame"]["median_ns_per_iter"]
 pt_kspp_s = (64.0 * 64.0) * 1e6 / pt_ns
 pt_floor = ceil["B-PT-SPP"]["primary"]
 if pt_kspp_s < pt_floor:
-    print(f"budget: B-PT-SPP below floor ({pt_kspp_s:.1f} kspp/s < {pt_floor} kspp/s)", file=sys.stderr)
-    bad = 1
+    if provisional("B-PT-SPP"):
+        print(f"info: B-PT-SPP below floor ({pt_kspp_s:.1f} kspp/s < {pt_floor} kspp/s; provisional, not blocking)")
+    else:
+        print(f"budget: B-PT-SPP below floor ({pt_kspp_s:.1f} kspp/s < {pt_floor} kspp/s)", file=sys.stderr)
+        bad = 1
 else:
     print(f"ok: B-PT-SPP {pt_kspp_s:.1f} kspp/s >= {pt_floor} kspp/s")
 
@@ -144,9 +156,13 @@ else:
 lst_cap = ceil["B-ALLOC-LIST"]
 lst = stats["bench_frame_cpu_submission"]
 if lst["heap_bytes_per_iter"] > lst_cap["primary"] or lst["allocs_per_iter"] > lst_cap["secondary"]:
-    print(f"budget: B-ALLOC-LIST exceeded ({lst['heap_bytes_per_iter']:.0f} B, "
-          f"{lst['allocs_per_iter']:.0f} allocs)", file=sys.stderr)
-    bad = 1
+    if provisional("B-ALLOC-LIST"):
+        print(f"info: B-ALLOC-LIST exceeded ({lst['heap_bytes_per_iter']:.0f} B, "
+              f"{lst['allocs_per_iter']:.0f} allocs; provisional, not blocking)")
+    else:
+        print(f"budget: B-ALLOC-LIST exceeded ({lst['heap_bytes_per_iter']:.0f} B, "
+              f"{lst['allocs_per_iter']:.0f} allocs)", file=sys.stderr)
+        bad = 1
 else:
     print(f"ok: B-ALLOC-LIST {lst['heap_bytes_per_iter']:.0f} B <= {lst_cap['primary']} B, "
           f"{lst['allocs_per_iter']:.0f} allocs <= {lst_cap['secondary']}")
@@ -163,9 +179,13 @@ if not m:
 dec_allocs, dec_copies, dec_heap = (int(m.group(i)) for i in (1, 2, 3))
 if (dec_copies > dec_cap["primary"] or dec_allocs > dec_cap["secondary"]
         or dec_heap > dec_cap["tertiary"]):
-    print(f"budget: B-ALLOC-DECODE exceeded ({dec_copies} copies, {dec_allocs} allocs, "
-          f"{dec_heap} B)", file=sys.stderr)
-    bad = 1
+    if provisional("B-ALLOC-DECODE"):
+        print(f"info: B-ALLOC-DECODE exceeded ({dec_copies} copies, {dec_allocs} allocs, "
+              f"{dec_heap} B; provisional, not blocking)")
+    else:
+        print(f"budget: B-ALLOC-DECODE exceeded ({dec_copies} copies, {dec_allocs} allocs, "
+              f"{dec_heap} B)", file=sys.stderr)
+        bad = 1
 else:
     print(f"ok: B-ALLOC-DECODE {dec_copies} copies <= {dec_cap['primary']}, "
           f"{dec_allocs} allocs <= {dec_cap['secondary']}, "

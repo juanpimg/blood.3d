@@ -65,13 +65,15 @@ EOF
     # One bench invocation feeds bench/out, the normalized baseline in
     # bench/baselines/ci.json (no accumulated NDJSON lines, ips-invariant ck)
     # and every CPU-measurable B-* ceiling via check-budgets.sh --bench-json.
+    # Use the documented protocol's 300 samples: with 20, p95 is the second
+    # highest sample and one preemption spike trips the noise band.
     # The self-compare can only fail on measurement noise (spread above
     # `noise_permille`), so a noisy shared runner gets up to three measurements;
     # the threshold itself is unchanged and three noisy runs still fail.
     "$BLOOD" run cherry3d.bench.main -- --budgets
     attempt=1
     while :; do
-        "$BLOOD" bench --samples 20 --json > bench/out/bench.json
+        "$BLOOD" bench --samples 300 --json > bench/out/bench.json
         python3 tools/bench-baseline.py bench/out/bench.json -o bench/baselines/ci.json
         if "$BLOOD" run cherry3d.bench.main -- --compare bench/baselines/ci.json bench/baselines/ci.json; then
             break
