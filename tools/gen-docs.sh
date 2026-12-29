@@ -354,21 +354,19 @@ def render_index(packages, apis):
         "",
         "## Qué es",
         "",
-        "Biblioteca de gráficos 3D en tiempo real en **Blood 0.0.26**, con "
-        "paridad funcional con three.js (o más); corre en wasm y nativo "
-        "Linux/macOS, sin GC ni asignaciones en el camino caliente. Presupuestos "
+        "Gráficos 3D en tiempo real en **Blood 0.0.26**, paridad con three.js; "
+        "wasm y nativo Linux/macOS, sin GC ni allocs en caliente. Presupuestos "
         "en `bench/budgets.blood` y `size-budget.json`.",
         "",
-        "Índice generado de los doc comments `///` del código con "
-        "`tools/gen-docs.sh`; si algo no cuadra, manda el código.",
+        "Índice generado de los doc comments `///`; manda el código.",
         "",
         "## Estado",
         "",
-        "**%s** (declarado en [`README.md`](../README.md)); estado vigente y "
-        "deudas en [`docs/state.md`](state.md); roadmap (29 hitos) en "
+        "**%s** ([`README.md`](../README.md)); estado y deudas en "
+        "[`docs/state.md`](state.md); roadmap (29 hitos) en "
         "[`docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md`]"
-        "(../docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md); mapa y "
-        "convenciones en [`AGENTS.md`](../AGENTS.md)." % milestone(),
+        "(../docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md); mapa en "
+        "[`AGENTS.md`](../AGENTS.md)." % milestone(),
         "",
         "## Paquetes",
         "",
@@ -430,18 +428,14 @@ def render_index(packages, apis):
         "tools/spikes-check.sh                 # los 12 spikes verdes o con fallback adoptado",
         "```",
         "",
-        "Las ocho subórdenes de `tools/ai-gates.sh` están cableadas.",
-        "",
         "## Verificar sin GPU",
         "",
         "```sh",
         "tools/ai-gates.sh no-gpu",
         "```",
         "",
-        "Goldens PNG software, `tools/check-docs.sh` (C3D, doc comments, "
-        "presupuestos, docs generadas), suite completa y "
-        "`tools/no-mutable-globals.sh`. Carril wasm de compilación: `blood "
-        "test` de 0.0.26 no acepta `--target` y no hay runtime wasm (Q-12).",
+        "Goldens PNG software, `tools/check-docs.sh`, suite completa y "
+        "`tools/no-mutable-globals.sh`. wasm: compilación (Q-12).",
         "",
         "## Errores",
         "",

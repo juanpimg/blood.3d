@@ -1,11 +1,11 @@
 ---
 name: cherry3d
-description: Trabajar en cherry3d (biblioteca de gráficos 3D en Blood 0.0.26, M28 · Release 1.0, 53 paquetes, wasm y nativa). Úsala para localizar paquetes y símbolos, escribir código con TDD, añadir tests/budgets/goldens, crear y verificar vídeos con el MCP v2, y verificar con las puertas de CI.
+description: Trabajar en cherry3d (biblioteca de gráficos 3D en Blood 0.0.26, M28 · Release 1.0, 54 paquetes, wasm y nativa). Úsala para localizar paquetes y símbolos, escribir código con TDD, añadir tests/budgets/goldens, crear y verificar vídeos con el MCP v2, y verificar con las puertas de CI.
 ---
 
 # cherry3d · skill de agente
 
-Estado vigente: **M28 · Release 1.0**, 53 paquetes (incluido
+Estado vigente: **M28 · Release 1.0**, 54 paquetes (incluido
 `films/showcase-pt`), 1547 tests, 51 presupuestos `B-*`, 78 códigos `C3D`,
 330/330 familias de paridad con three.js r188 (43 huecos), deudas en
 [`docs/state.md`](../../docs/state.md).

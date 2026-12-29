@@ -1,5 +1,5 @@
 #!/bin/sh
-# Batería ejecutable de un solo comando: cherry3d (Blood 0.0.23 / wasm / WebGL2)
+# Batería ejecutable de un solo comando: cherry3d (Blood 0.0.26 / wasm / WebGL2)
 # frente a three.js r188 en Chrome headless con GPU real (--use-angle=gl).
 #
 #   bench/browser/suite.sh                 # 5 cargas x 5 lotes por escenario
