@@ -10,7 +10,7 @@ sigue TDD y se cierra con evidencia medible.
 2. Sincroniza con `origin/main` y reclama el hito o tarea en
    [`docs/work-queue.md`](docs/work-queue.md): un dueño por tarea, sin dos
    agentes modificando el mismo árbol.
-3. Instala Blood 0.0.19 (`blood toolchain install 0.0.19`) y añade
+3. Instala Blood 0.0.23 (`blood toolchain install 0.0.23`) y añade
    `$HOME/.blood/bin` a `PATH`.
 
 ## Flujo de trabajo
@@ -38,7 +38,7 @@ export PATH="$HOME/.blood/bin:$PATH"
 tools/gen-packages.sh --write && tools/gen-docs.sh --write
 tools/ai-gates.sh no-gpu       # goldens dev/release/guard, docs, test completo, globales
 tools/ai-gates.sh bench        # jerarquía + techos .Dura medidos + blood bench
-tools/parity/check.sh          # 318 familias y test_id verificados
+tools/parity/check.sh          # 330 familias y test_id verificados
 examples/run.sh --all-native
 ```
 

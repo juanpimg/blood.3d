@@ -2,7 +2,7 @@
 
 [![Blood](https://img.shields.io/badge/Blood-0.0.23-6f42c1)](workspace.blood)
 [![Tests](https://img.shields.io/badge/tests-1547%20passing-brightgreen)](bench/calibration.md)
-[![Paridad](https://img.shields.io/badge/parity-328%2F328-brightgreen)](docs/parity-status.json)
+[![Paridad](https://img.shields.io/badge/parity-330%2F330-brightgreen)](docs/parity-status.json)
 [![Presupuestos](https://img.shields.io/badge/budgets-51%20total%20%2B%209%20provisional-brightgreen)](bench/budgets.blood)
 [![Licencia](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -19,9 +19,15 @@ calibrados y 9 provisionales de hot paths), 19 goldens PNG bit-exactos en
 
 ## Inicio rápido
 
+Si aún no tienes Blood, instálalo con el
+[instalador oficial](https://github.com/anomalyco/blood/blob/v0.0.23/tools/install/install.sh)
+(`sh install.sh --version 0.0.23`). Los tests de vídeo necesitan además `ffmpeg`
+y `ffprobe` en `PATH`, y los ejemplos wasm, `wasm-ld` (paquete `lld`).
+
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"   # Blood 0.0.23, no está en PATH por defecto
-blood toolchain install 0.0.23         # si no está instalada
+blood toolchain install 0.0.23         # si tienes otra versión de Blood
+blood pkg fetch                        # primera vez: dependencias de package.lock
 blood check && blood test
 tools/ai-gates.sh no-gpu               # verificación completa sin GPU
 examples/run.sh --all-native           # ejemplos nativos de punta a punta
@@ -30,6 +36,7 @@ examples/run.sh --all-native           # ejemplos nativos de punta a punta
 Renderizar la escena canónica a PNG, o construir el ejemplo wasm con WebGL2:
 
 ```sh
+mkdir -p dist
 blood run scene_render.main -- dist/scene-render.png 640 360
 blood build examples/web-gltf --emit cdylib --release \
   --target wasm32-unknown-unknown -o dist/web-gltf.wasm
