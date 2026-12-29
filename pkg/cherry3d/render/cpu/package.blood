@@ -1,0 +1,15 @@
+Package {
+    name: "cherry3d.render.cpu"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "cherry3d.render", source: .Path { path: ".." } }
+        Dep { name: "cherry3d.core", source: .Path { path: "../../core" } }
+        Dep { name: "cherry3d.geometry", source: .Path { path: "../../geometry" } }
+        Dep { name: "cherry3d.material", source: .Path { path: "../../material" } }
+        Dep { name: "cherry3d.resource", source: .Path { path: "../../resource" } }
+        Dep { name: "cherry3d.scene", source: .Path { path: "../../scene" } }
+        Dep { name: "cherry3d.render.post", source: .Path { path: "../post" } }
+        Dep { name: "math", source: .Blood }
+    ]
+    test_deps: [Dep { name: "verify", source: .Blood }]
+}

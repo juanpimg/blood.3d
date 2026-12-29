@@ -1,7 +1,7 @@
 # AGENTS · showcase-pt («Materia y luz · path tracer»)
 
 Corto de verificación del backend `cpu_pt` dentro del pipeline de película v2
-(`xerry3d.video.run_v2`, `xerry3d-mcp` `render_video`/`render_farm`/
+(`cherry3d.video.run_v2`, `cherry3d-mcp` `render_video`/`render_farm`/
 `verify_artifact`). Reutiliza la construcción de escena de `examples/pt-showcase`
 (`pt_showcase.load_showcase_assets`, `helmet_setup`, `finish_showcase_scene`,
 `render_showcase_rgba`) mediante una dependencia de paquete, sin duplicar el set.
@@ -13,13 +13,13 @@ Corto de verificación del backend `cpu_pt` dentro del pipeline de película v2
   `ssaa: 1`, semilla `20261225`, assets declarados copiados de `films/showcase/assets`.
   Cada frame traza 4 bounces con entorno estocástico MIS y denoise `tuned`.
 - `scene.blood`: `showcase_pt.main` → `provide { std.sys.Host, std.tasks.PoolTasks }`
-  → `xerry3d.video.run_v2(shoot)`. Cada frame construye la escena en la pose
+  → `cherry3d.video.run_v2(shoot)`. Cada frame construye la escena en la pose
   determinista `(time_s, seed = film.seed + frame_index * 7919)`, orbita
   suavemente alrededor del casco, deforma `Fox.glb` en `Walk` y escribe RGBA8
   en `ctx.fb`. `samples_spp` y `width`/`height` vienen de `ctx.plan`;
   `workers` usa `ctx.plan.workers` si > 1, si no 8.
 - `package.blood`: depende de `pt_showcase` (`../../examples/pt-showcase`),
-  `xerry3d.video`, `xerry3d.render.pt` y los loaders, sin FFI ni `std.sys` en
+  `cherry3d.video`, `cherry3d.render.pt` y los loaders, sin FFI ni `std.sys` en
   `render/pt`.
 
 ## Gradado y color del arnés v2
@@ -45,7 +45,7 @@ req = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
        "params": {"name": "render_video", "arguments": {
            "project": "films/showcase-pt", "format": "mp4",
            "workers": 4, "out": "/tmp/film_pt.mp4"}}}
-p = subprocess.run([sys.executable, "tools/mcp/xerry3d_mcp.py"],
+p = subprocess.run([sys.executable, "tools/mcp/cherry3d_mcp.py"],
                    input=json.dumps(req) + "\n", text=True,
                    capture_output=True, check=True)
 res = json.loads(p.stdout)["result"]["structuredContent"]
@@ -57,7 +57,7 @@ mp = "<manifest_path del paso anterior>"
 req = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
        "params": {"name": "verify_artifact", "arguments": {
            "manifest": mp, "video_path": "/tmp/film_pt.mp4"}}}
-p = subprocess.run([sys.executable, "tools/mcp/xerry3d_mcp.py"],
+p = subprocess.run([sys.executable, "tools/mcp/cherry3d_mcp.py"],
                    input=json.dumps(req) + "\n", text=True,
                    capture_output=True, check=True)
 print(json.loads(p.stdout)["result"]["structuredContent"])

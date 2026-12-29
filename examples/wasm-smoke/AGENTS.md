@@ -1,8 +1,8 @@
 # AGENTS · examples/wasm-smoke
 
-App wasm mínima de `xerry.3d`. `package.blood` declara
-`entry: "wasm_smoke.main"` y depende de `xerry3d.core` por ruta
-(`../../pkg/xerry3d/core`). No tiene `needs` de host: solo usa el núcleo.
+App wasm mínima de `cherry.3d`. `package.blood` declara
+`entry: "wasm_smoke.main"` y depende de `cherry3d.core` por ruta
+(`../../pkg/cherry3d/core`). No tiene `needs` de host: solo usa el núcleo.
 
 ## Comportamiento
 

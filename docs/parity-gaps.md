@@ -11,7 +11,7 @@
 > huecos de `examples/jsm` y `ProjectorLight`».
 
 Lista honesta de lo que three.js **0.188.0** (tag `r188`, commit
-`ef8cc6431ec0caea30aa9326dcf5d55d83f77391`) tiene y xerry.3d **no va a tener en
+`ef8cc6431ec0caea30aa9326dcf5d55d83f77391`) tiene y cherry.3d **no va a tener en
 la 1.0**. Cada entrada dice el motivo, qué tier la cubre (si alguno) y qué
 decisión la ampara. Lo que sí entra en 1.0 está en `docs/parity-inventory.md`.
 
@@ -54,37 +54,37 @@ del cierre de 17 ficheros):
 | Escena JSON de three.js (`ObjectLoader`, `MaterialLoader`…) | 6 | ninguna | serialización con `is*` y herencia; viola D-01 |
 | Loaders de nicho (VRML, JXL, KMZ, LDraw, TTF) | 5 | LD-16 (P1, un solo slot) | C1-09 admite **un** formato extra; el que se elija desplaza al resto |
 | Nubes de puntos y volúmenes científicos (PCD, PDB, XYZ, VTK, NRRD) | 5 | ninguna | formatos de dominio, fuera del corpus del plan |
-| LightWave LWO | 0 (4) | — | cubierto por `parse_lwo` (LWO2) en `xerry3d.loaders.formats` |
-| Collada | 0 (3) | — | cubierto por `parse_collada` en `xerry3d.loaders.formats` |
+| LightWave LWO | 0 (4) | — | cubierto por `parse_lwo` (LWO2) en `cherry3d.loaders.formats` |
+| Collada | 0 (3) | — | cubierto por `parse_collada` en `cherry3d.loaders.formats` |
 | Geometrías de examples (BoxLine, Loft, Teapot) | 0 (3) | 1 familia P2 cerrada | `BoxLineGeometry`/`LoftGeometry`/`TeapotGeometry` cubiertos |
 | Materiales de examples (LDraw, WoodNodeMaterial) | 3 | ninguna | acoplados a LDraw o al sistema de nodos |
 | Captura BVH y MDD | 2 | ninguna | MOCAP y vertex cache pregrabados |
 | Sondas de capacidad (`capabilities/WebGL`, `WebGPU`) | 2 | ninguna | el host consulta capacidades y las pasa como dato (R-04) |
-| `ProjectorLight` | 0 (1) | `P2-light-projector` | descriptor de proyector y matriz/UV en `xerry3d.scene` |
-| `FlakesTexture` | 0 (1) | `P2-texture-flakes` | generador determinista sembrado en `xerry3d.loaders.textures` |
+| `ProjectorLight` | 0 (1) | `P2-light-projector` | descriptor de proyector y matriz/UV en `cherry3d.scene` |
+| `FlakesTexture` | 0 (1) | `P2-texture-flakes` | generador determinista sembrado en `cherry3d.loaders.textures` |
 | `src/utils.js` | 1 | ninguna | helpers privados (heaps, typed arrays) |
-| `FrustumArray` | 0 | P2-camera-array | cubierto por `FrustumArray` en `xerry3d.scene` |
+| `FrustumArray` | 0 | P2-camera-array | cubierto por `FrustumArray` en `cherry3d.scene` |
 
 ## Los seis huecos del manifiesto: estado y alcance real
 
 Estos seis no eran decisiones de diseño sino errores de cobertura del acta de
-M0: features presentes en r188 y ya implementadas en xerry.3d sin fila que las
+M0: features presentes en r188 y ya implementadas en cherry.3d sin fila que las
 reclamara. Estado vigente, con el alcance escrito sin exagerar:
 
 | Feature de r188 | Fila | Test que la acredita | Alcance real en 1.0 |
 |---|---|---|---|
-| `MeshNormalMaterial` | `Mat-18` (P1) | `pkg/xerry3d/render/cpu/debug_materials_v2_tests.blood` · `Mat-18 v2: MaterialKind.Normal encodes camera-space normal and ignores lights` | **Integrado en v2**: `MaterialKind.Normal` → `shade_pixel_v2` (normal de vista `n*0.5+0.5`, sin luces) y `FLAG_FLAT_SHADING` en `v2_shade_piece` |
-| `MeshMatcapMaterial` | `Mat-19` (P1) | `pkg/xerry3d/render/cpu/debug_materials_v2_tests.blood` · `Mat-19 v2: MeshMatcapMaterial samples the matcap texture by view normal` | **Integrado en v2**: `MaterialKind.Matcap` → `shade_pixel_v2`, textura en `MapSlot.BaseColor` por `matcap_uv(n_view)`; sin textura, fallback `shade_matcap` |
-| `ShadowMaterial` | `Mat-20` (P1) | `pkg/xerry3d/render/cpu/debug_materials_v2_tests.blood` · `Mat-20 v2: ShadowMaterial draws only the shadowed area with its opacity` | **Integrado en v2**: `MaterialKind.Shadow` → `shade_pixel_v2`, visibilidad real de `ShadowMap`/CSM (suelo 0) con `shade_shadow_material` |
-| `MeshDistanceMaterial` | `Mat-21` (P1) | `pkg/xerry3d/render/cpu/debug_materials_v2_tests.blood` · `Mat-21 v2: MeshDistanceMaterial encodes radial distance from the light` | **Integrado en v2**: `MaterialKind.Distance` → `shade_pixel_v2` con `xerry3d.scene.DistanceMaterial.encode_depth`; ref/near/far en campos existentes de `Material` |
-| `CatmullRomCurve3` | `M-29` (P1) | `pkg/xerry3d/geometry/curves_tests.blood` · `M-29: CatmullRomCurve3 passes through every control point and honours closed/tension` | **Integrado**: `Curve.catmull_rom` (abierta/cerrada, `tension`) en `xerry3d.geometry` |
-| `TGALoader` | `LD-02` (P0) | `pkg/xerry3d/loaders/textures/load_tests.blood` · `TGALoader: detect_format and load_image decode uncompressed true-color TGA` | **Integrado en la fachada**: `detect_format` → `load_image` → `decode_tga` (24/32-bit sin comprimir, top/bottom); PNG/JPEG/EXR/KTX2/DDS siguen pasando al host |
+| `MeshNormalMaterial` | `Mat-18` (P1) | `pkg/cherry3d/render/cpu/debug_materials_v2_tests.blood` · `Mat-18 v2: MaterialKind.Normal encodes camera-space normal and ignores lights` | **Integrado en v2**: `MaterialKind.Normal` → `shade_pixel_v2` (normal de vista `n*0.5+0.5`, sin luces) y `FLAG_FLAT_SHADING` en `v2_shade_piece` |
+| `MeshMatcapMaterial` | `Mat-19` (P1) | `pkg/cherry3d/render/cpu/debug_materials_v2_tests.blood` · `Mat-19 v2: MeshMatcapMaterial samples the matcap texture by view normal` | **Integrado en v2**: `MaterialKind.Matcap` → `shade_pixel_v2`, textura en `MapSlot.BaseColor` por `matcap_uv(n_view)`; sin textura, fallback `shade_matcap` |
+| `ShadowMaterial` | `Mat-20` (P1) | `pkg/cherry3d/render/cpu/debug_materials_v2_tests.blood` · `Mat-20 v2: ShadowMaterial draws only the shadowed area with its opacity` | **Integrado en v2**: `MaterialKind.Shadow` → `shade_pixel_v2`, visibilidad real de `ShadowMap`/CSM (suelo 0) con `shade_shadow_material` |
+| `MeshDistanceMaterial` | `Mat-21` (P1) | `pkg/cherry3d/render/cpu/debug_materials_v2_tests.blood` · `Mat-21 v2: MeshDistanceMaterial encodes radial distance from the light` | **Integrado en v2**: `MaterialKind.Distance` → `shade_pixel_v2` con `cherry3d.scene.DistanceMaterial.encode_depth`; ref/near/far en campos existentes de `Material` |
+| `CatmullRomCurve3` | `M-29` (P1) | `pkg/cherry3d/geometry/curves_tests.blood` · `M-29: CatmullRomCurve3 passes through every control point and honours closed/tension` | **Integrado**: `Curve.catmull_rom` (abierta/cerrada, `tension`) en `cherry3d.geometry` |
+| `TGALoader` | `LD-02` (P0) | `pkg/cherry3d/loaders/textures/load_tests.blood` · `TGALoader: detect_format and load_image decode uncompressed true-color TGA` | **Integrado en la fachada**: `detect_format` → `load_image` → `decode_tga` (24/32-bit sin comprimir, top/bottom); PNG/JPEG/EXR/KTX2/DDS siguen pasando al host |
 
 Las cinco primeras se añadieron como filas en `358bd69` (318 familias:
 71/92/97/58); `TGALoader` se cubre dentro de `LD-02` (la familia de loaders de
-imagen, dueño `xerry3d.loaders.textures`) sin duplicar familia ni cambiar los
-conteos pinneados. `M-29` conserva `owner: xerry3d.core` de la semilla P1 aunque
-la implementación vive en `xerry3d.geometry`, igual que `M-23`/`M-24`
+imagen, dueño `cherry3d.loaders.textures`) sin duplicar familia ni cambiar los
+conteos pinneados. `M-29` conserva `owner: cherry3d.core` de la semilla P1 aunque
+la implementación vive en `cherry3d.geometry`, igual que `M-23`/`M-24`
 (`docs/parity-decisions.md`).
 
 Dos puntos del acta de M0 siguen abiertos como decisiones, no como huecos de
@@ -93,7 +93,7 @@ implementación:
 4. **`ColladaLoader`** aparece como «opcional» en M21 sin fila que lo recoja:
    sigue fuera del corpus de 1.0.
 5. **Los loaders de nicho y MaterialX** compiten por el único slot
-   `LD-16`/`C1-09`. El slot lo ocupa `3MFLoader` (`xerry3d.loaders.formats`),
+   `LD-16`/`C1-09`. El slot lo ocupa `3MFLoader` (`cherry3d.loaders.formats`),
    `TGALoader` se resuelve por `LD-02`, y el resto queda fuera por construcción.
 
 ## Cierre de 17 huecos de `examples/jsm` y `ProjectorLight` (P2)

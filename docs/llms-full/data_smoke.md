@@ -8,9 +8,9 @@
 | Ruta | `examples/data-smoke` |
 | Capa | app |
 | Target | nativo |
-| Runtime | xerry3d.core, resource, geometry, material |
+| Runtime | cherry3d.core, resource, geometry, material |
 | Entry | `data_smoke.main` |
-| Deps | xerry3d.core, xerry3d.geometry, xerry3d.material, xerry3d.resource, xerry3d.scene, math |
+| Deps | cherry3d.core, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.scene, math |
 | Test deps | — |
 
 Contexto local: [examples/data-smoke/AGENTS.md](../../examples/data-smoke/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).

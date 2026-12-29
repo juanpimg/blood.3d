@@ -1,4 +1,4 @@
-namespace xerry3d.bench
+namespace cherry3d.bench
 
 fn row(id: str, primary: u64, subset: str) -> Budget {
     Budget { id: id.clone(), unit: "u", primary, subset_of: subset.clone(), gate: .Dura, since: "M0" }

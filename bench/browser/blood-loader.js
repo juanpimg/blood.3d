@@ -33,7 +33,7 @@ export async function loadBlood(url) {
   // Rebuild a view every time: a `memory.grow` inside Blood invalidates it.
   wasm.bytes = () => new Uint8Array(e.memory.buffer);
 
-  wasm.bridgeStatus = () => e.xerry3d_boot() >>> 0;
-  wasm.add = (a, b) => e.xerry3d_add(a, b) | 0;
+  wasm.bridgeStatus = () => e.cherry3d_boot() >>> 0;
+  wasm.add = (a, b) => e.cherry3d_add(a, b) | 0;
   return wasm;
 }

@@ -13,10 +13,10 @@ namespace web_many
 // `count` cubes in a `cols` wide grid, spacing `step`, returned as a frame.
 //
 // `base_y(i)` raises alternate rows by half a cube so the grid is not flat.
-fn grid_frame(count: u32, cols: u32, step: f32, width: u32, height: u32) -> xerry3d.host.web.gl.GlFrame
+fn grid_frame(count: u32, cols: u32, step: f32, width: u32, height: u32) -> cherry3d.host.web.gl.GlFrame
     requires count >= 1u32 && cols >= 1u32 && cols <= count && step > 0.0f32 {
-    let cube = xerry3d.geometry.box(math.Vec3.new(0.8f32, 0.8f32, 0.8f32), 1u32, 1u32, 1u32)
-    let f = xerry3d.host.web.gl.GlFrame.new()
+    let cube = cherry3d.geometry.box(math.Vec3.new(0.8f32, 0.8f32, 0.8f32), 1u32, 1u32, 1u32)
+    let f = cherry3d.host.web.gl.GlFrame.new()
     // One upload: every draw reuses the same vertices and indices.
     let v = 0u64
     let n = cube.vertex_count().to_u64()
@@ -33,10 +33,10 @@ fn grid_frame(count: u32, cols: u32, step: f32, width: u32, height: u32) -> xerr
         f.indices.push(ix[k])
         k += 1u64
     }
-    let cam = xerry3d.render.cpu.SceneCamera.perspective(
+    let cam = cherry3d.render.cpu.SceneCamera.perspective(
         0.9f32, width.to_f32() / height.to_f32(), 0.1f32, 200.0f32,
         [18.0f32, 14.0f32, 22.0f32], [0.0f32, 0.0f32, 0.0f32])
-    let frustum = xerry3d.render.Frustum.from_view_proj(cam.view_proj)
+    let frustum = cherry3d.render.Frustum.from_view_proj(cam.view_proj)
     let half = 0.4f32
     let rows = (count + cols - 1u32) / cols
     let half_w = (cols - 1u32).to_f32() * 0.5f32
@@ -52,7 +52,7 @@ fn grid_frame(count: u32, cols: u32, step: f32, width: u32, height: u32) -> xerr
         // comparison without it would compare different frames.
         let mn = math.Vec3.new(x - half, y - half, z - half)
         let mx = math.Vec3.new(x + half, y + half, z + half)
-        if !xerry3d.render.Frustum.test_aabb(frustum, [mn.x, mn.y, mn.z], [mx.x, mx.y, mx.z]) {
+        if !cherry3d.render.Frustum.test_aabb(frustum, [mn.x, mn.y, mn.z], [mx.x, mx.y, mx.z]) {
             i += 1u32
             continue
         }
@@ -64,7 +64,7 @@ fn grid_frame(count: u32, cols: u32, step: f32, width: u32, height: u32) -> xerr
             1u32 => [0.20f32, 0.55f32, 0.75f32]
             _u32 => [0.35f32, 0.70f32, 0.30f32]
         }
-        f.draws.push(xerry3d.host.web.gl.GlDraw {
+        f.draws.push(cherry3d.host.web.gl.GlDraw {
             model,
             mvp: math.Mat4.mul(cam.view_proj, model),
             color,
@@ -77,13 +77,13 @@ fn grid_frame(count: u32, cols: u32, step: f32, width: u32, height: u32) -> xerr
 }
 
 /// Renders `count` cubes through the WebGL2 host and returns the draw calls.
-@export("xerry3d_gl_many")
+@export("cherry3d_gl_many")
 pub fn many(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32 {
-    provide { xerry3d.host.web.gl.Gl } {
+    provide { cherry3d.host.web.gl.Gl } {
         if count == 0u32 || cols == 0u32 || cols > count { return 0u32 }
         let f = grid_frame(count, cols, 1.6f32, width, height)
-        let stats: Result<xerry3d.host.web.gl.GlStats, xerry3d.host.web.gl.GlError> =
-            try { .Ok(xerry3d.host.web.gl.replay(session, f)?) }
+        let stats: Result<cherry3d.host.web.gl.GlStats, cherry3d.host.web.gl.GlError> =
+            try { .Ok(cherry3d.host.web.gl.replay(session, f)?) }
             catch { _ => .Err(.BadProgram { program: 0u32 }) }
         if stats is .Ok(s) {
             if !s.finished { return 0u32 }

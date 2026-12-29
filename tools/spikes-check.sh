@@ -10,7 +10,7 @@ check_rows() {
     for row in $(awk -F'|' '/^\| [0-9]+ /{gsub(/ /,"",$2); print $2}' docs/spikes.md); do
         rows=$((rows + 1))
         status=$(awk -F'|' -v n="$row" '$2 ~ (" " n " ") {gsub(/ /,"",$5); print $5}' docs/spikes.md)
-        file=$(ls pkg/xerry3d/spikes/spike_$(printf '%02d' "$row")_*_tests.blood 2>/dev/null || true)
+        file=$(ls pkg/cherry3d/spikes/spike_$(printf '%02d' "$row")_*_tests.blood 2>/dev/null || true)
         case "$status" in
           green)
             [ -n "$file" ] || { echo "spikes: $row is green but has no test file" >&2; return 1; }

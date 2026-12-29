@@ -124,74 +124,74 @@ pub fn dispatch(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     let w = 16u32
     let h = 16u32
 
-    let scene = xerry3d.scene.Scene.new(1u32)
-    let root = xerry3d.scene.Scene.root(scene)
-    let n_plane = xerry3d.scene.Scene.add_mesh(mut scene, root, "floor",
-        xerry3d.scene.NodeDesc {}) ?? return 2u8
-    let n_ball = xerry3d.scene.Scene.add_mesh(mut scene, root, "ball",
-        xerry3d.scene.NodeDesc {}) ?? return 2u8
-    let _ = xerry3d.scene.Scene.set_local(mut scene, n_ball,
-        xerry3d.scene.Trs.from_translation(math.Vec3.new(0.6f32, 0.2f32, 0.5f32)))
-    let _ = xerry3d.scene.Scene.update_world(mut scene)
+    let scene = cherry3d.scene.Scene.new(1u32)
+    let root = cherry3d.scene.Scene.root(scene)
+    let n_plane = cherry3d.scene.Scene.add_mesh(mut scene, root, "floor",
+        cherry3d.scene.NodeDesc {}) ?? return 2u8
+    let n_ball = cherry3d.scene.Scene.add_mesh(mut scene, root, "ball",
+        cherry3d.scene.NodeDesc {}) ?? return 2u8
+    let _ = cherry3d.scene.Scene.set_local(mut scene, n_ball,
+        cherry3d.scene.Trs.from_translation(math.Vec3.new(0.6f32, 0.2f32, 0.5f32)))
+    let _ = cherry3d.scene.Scene.update_world(mut scene)
 
-    let geometries = xerry3d.geometry.GeometryStore.new()
-    let g_plane = xerry3d.geometry.GeometryStore.insert(mut geometries,
-        xerry3d.geometry.plane(4.0f32, 4.0f32, 2u32, 2u32))
-    let g_ball = xerry3d.geometry.GeometryStore.insert(mut geometries,
-        xerry3d.geometry.sphere(0.8f32, 8u32, 4u32))
-    let materials = xerry3d.material.MaterialStore.new()
-    let m_plane = xerry3d.material.MaterialStore.insert(mut materials,
-        xerry3d.material.pbr_colored(
-            xerry3d.material.Color { r: 0.8f32, g: 0.4f32, b: 0.2f32 }, 0.5f32, 0.0f32))
-    let m_ball = xerry3d.material.MaterialStore.insert(mut materials,
-        xerry3d.material.pbr_colored(
-            xerry3d.material.Color { r: 0.2f32, g: 0.5f32, b: 0.8f32 }, 0.25f32, 0.8f32))
-    let draws = xerry3d.render.cpu.SceneDraws.new()
+    let geometries = cherry3d.geometry.GeometryStore.new()
+    let g_plane = cherry3d.geometry.GeometryStore.insert(mut geometries,
+        cherry3d.geometry.plane(4.0f32, 4.0f32, 2u32, 2u32))
+    let g_ball = cherry3d.geometry.GeometryStore.insert(mut geometries,
+        cherry3d.geometry.sphere(0.8f32, 8u32, 4u32))
+    let materials = cherry3d.material.MaterialStore.new()
+    let m_plane = cherry3d.material.MaterialStore.insert(mut materials,
+        cherry3d.material.pbr_colored(
+            cherry3d.material.Color { r: 0.8f32, g: 0.4f32, b: 0.2f32 }, 0.5f32, 0.0f32))
+    let m_ball = cherry3d.material.MaterialStore.insert(mut materials,
+        cherry3d.material.pbr_colored(
+            cherry3d.material.Color { r: 0.2f32, g: 0.5f32, b: 0.8f32 }, 0.25f32, 0.8f32))
+    let draws = cherry3d.render.cpu.SceneDraws.new()
     draws.bind(n_plane, g_plane, m_plane)
     draws.bind(n_ball, g_ball, m_ball)
-    let camera = xerry3d.render.cpu.SceneCamera.perspective(1.0f32,
+    let camera = cherry3d.render.cpu.SceneCamera.perspective(1.0f32,
         w.to_f32() / h.to_f32(), 0.1f32, 50.0f32,
         [0.0f32, 0.0f32, 4.0f32], [0.0f32, 0.0f32, 0.0f32])
-    let list = xerry3d.render.RenderList.new(9u64)
-    let _ = xerry3d.render.cpu.build_scene_list(mut list, scene, draws, geometries,
-        materials, camera, xerry3d.render.cpu.ListOptions {})
-    let lighting = xerry3d.render.LightingV2.new()
-    let _ = xerry3d.render.LightingV2.add(mut lighting,
-        xerry3d.render.LightV2.directional([0.0f32, 0.0f32, -1.0f32], [1.0f32; 3], 2.0f32))
+    let list = cherry3d.render.RenderList.new(9u64)
+    let _ = cherry3d.render.cpu.build_scene_list(mut list, scene, draws, geometries,
+        materials, camera, cherry3d.render.cpu.ListOptions {})
+    let lighting = cherry3d.render.LightingV2.new()
+    let _ = cherry3d.render.LightingV2.add(mut lighting,
+        cherry3d.render.LightV2.directional([0.0f32, 0.0f32, -1.0f32], [1.0f32; 3], 2.0f32))
 
-    let target = xerry3d.render.FrameTarget {
+    let target = cherry3d.render.FrameTarget {
         width: w
         height: h
-        format: xerry3d.render.TargetFormat.Rgba16Float
+        format: cherry3d.render.TargetFormat.Rgba16Float
         depth: true
         velocity: true
         object_id: true
     }
-    let input = xerry3d.render.cpu.RenderV2Input {
-        fb: xerry3d.render.cpu.Framebuffer.new(w, h) ?? return 3u8
+    let input = cherry3d.render.cpu.RenderV2Input {
+        fb: cherry3d.render.cpu.Framebuffer.new(w, h) ?? return 3u8
         list
         scene
         geometries
         materials
-        textures: xerry3d.resource.ResourceStore.new(
-            xerry3d.resource.MemoryBudget.new(1024u64))
+        textures: cherry3d.resource.ResourceStore.new(
+            cherry3d.resource.MemoryBudget.new(1024u64))
         camera
         lighting
-        options: xerry3d.render.RenderOptionsV2.new()
+        options: cherry3d.render.RenderOptionsV2.new()
         env: .None
         shadow_map: .None
         plan: .None
         csm: .None
-        deform: xerry3d.render.cpu.V2Deform.none()
-        sampler: xerry3d.render.cpu.SamplerState.linear()
-        scratch: .Some(xerry3d.render.cpu.RenderV2Scratch.new_ssaa(target, 1u32) ?? return 3u8)
-        stats0: xerry3d.render.FrameStatsV2.new()
+        deform: cherry3d.render.cpu.V2Deform.none()
+        sampler: cherry3d.render.cpu.SamplerState.linear()
+        scratch: .Some(cherry3d.render.cpu.RenderV2Scratch.new_ssaa(target, 1u32) ?? return 3u8)
+        stats0: cherry3d.render.FrameStatsV2.new()
     }
-    let cap = xerry3d.render.cpu.ExactCapture.new(w, h, w, h, false)
-    let _ = try { xerry3d.render.cpu.render_scene_v2_exact(mut input, mut cap)? }
-        catch { _ => xerry3d.render.FrameStatsV2.new() }
+    let cap = cherry3d.render.cpu.ExactCapture.new(w, h, w, h, false)
+    let _ = try { cherry3d.render.cpu.render_scene_v2_exact(mut input, mut cap)? }
+        catch { _ => cherry3d.render.FrameStatsV2.new() }
 
-    let table = xerry3d.render.exact.exact_shade_table(list, scene, geometries, materials)
+    let table = cherry3d.render.exact.exact_shade_table(list, scene, geometries, materials)
 
     let n = w.to_u64() * h.to_u64()
     let tri: Vec<i32> = Vec.with_capacity(n)
@@ -225,7 +225,7 @@ pub fn dispatch(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
         oi += 1u64
     }
 
-    let vis = xerry3d.render.exact.ExactVisibility {
+    let vis = cherry3d.render.exact.ExactVisibility {
         width: w
         height: h
         tri_id: cap.vis.tri_id.clone()
@@ -316,7 +316,7 @@ pub fn dispatch(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     }
     let ambient_v: Vec<i32> = vec3_i32(4096i32, 4096i32, 4096i32)
     let hdr: Vec<i32> = Vec.filled(n * 4u64, 0i32)
-    xerry3d.render.exact.exact_shade_pbr_mapped(vis, table.normals.view_of(),
+    cherry3d.render.exact.exact_shade_pbr_mapped(vis, table.normals.view_of(),
         table.tangents.view_of(), table.bases.view_of(),
         table.metallic.view_of(), table.roughness.view_of(), table.uvs.view_of(),
         base_tex.view_of(), normal_tex.view_of(), orm_tex.view_of(), 4u32, 4u32, 65536i32,
@@ -338,33 +338,33 @@ pub fn dispatch(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
         let h_s = hdr_at(hdr.view_of(), w, h, cx, cy + 1i32)
         let h_e = hdr_at(hdr.view_of(), w, h, cx + 1i32, cy)
         let h_w = hdr_at(hdr.view_of(), w, h, cx - 1i32, cy)
-        let fx = xerry3d.render.exact.q16_fxaa_cross(center, h_n, h_s, h_e, h_w, 4096i32)
-        let ao = xerry3d.render.exact.q16_ssao_factor(depth.view_of(), w, h, px, py, 1u32, 256i32)
-        let aoed = xerry3d.render.exact.q16_ssao_apply(fx, ao)
-        let b0 = xerry3d.render.exact.q16_bright_pass(center, 32768i32)
-        let b1 = xerry3d.render.exact.q16_bright_pass(h_n, 32768i32)
-        let b2 = xerry3d.render.exact.q16_bright_pass(h_s, 32768i32)
-        let b3 = xerry3d.render.exact.q16_bright_pass(h_e, 32768i32)
-        let b4 = xerry3d.render.exact.q16_bright_pass(h_w, 32768i32)
+        let fx = cherry3d.render.exact.q16_fxaa_cross(center, h_n, h_s, h_e, h_w, 4096i32)
+        let ao = cherry3d.render.exact.q16_ssao_factor(depth.view_of(), w, h, px, py, 1u32, 256i32)
+        let aoed = cherry3d.render.exact.q16_ssao_apply(fx, ao)
+        let b0 = cherry3d.render.exact.q16_bright_pass(center, 32768i32)
+        let b1 = cherry3d.render.exact.q16_bright_pass(h_n, 32768i32)
+        let b2 = cherry3d.render.exact.q16_bright_pass(h_s, 32768i32)
+        let b3 = cherry3d.render.exact.q16_bright_pass(h_e, 32768i32)
+        let b4 = cherry3d.render.exact.q16_bright_pass(h_w, 32768i32)
         let avg = [
             (b0[0u64] + b1[0u64] + b2[0u64] + b3[0u64] + b4[0u64]) / 5i32,
             (b0[1u64] + b1[1u64] + b2[1u64] + b3[1u64] + b4[1u64]) / 5i32,
             (b0[2u64] + b1[2u64] + b2[2u64] + b3[2u64] + b4[2u64]) / 5i32,
         ]
-        let bloomed = xerry3d.render.exact.q16_bloom_combine(aoed, avg, 16384i32)
+        let bloomed = cherry3d.render.exact.q16_bloom_combine(aoed, avg, 16384i32)
         let oa = pi * 4u64
         let ov_src = [
-            xerry3d.render.exact.q16_from_u8(overlay[oa]),
-            xerry3d.render.exact.q16_from_u8(overlay[oa + 1u64]),
-            xerry3d.render.exact.q16_from_u8(overlay[oa + 2u64]),
-            xerry3d.render.exact.q16_from_u8(overlay[oa + 3u64]),
+            cherry3d.render.exact.q16_from_u8(overlay[oa]),
+            cherry3d.render.exact.q16_from_u8(overlay[oa + 1u64]),
+            cherry3d.render.exact.q16_from_u8(overlay[oa + 2u64]),
+            cherry3d.render.exact.q16_from_u8(overlay[oa + 3u64]),
         ]
-        let ov = xerry3d.render.exact.q16_blend_over(
+        let ov = cherry3d.render.exact.q16_blend_over(
             [bloomed[0u64], bloomed[1u64], bloomed[2u64], 65536i32], ov_src, ov_src[3u64])
-        let g = xerry3d.render.exact.q16_film_grain(ov[0u64], ov[1u64], ov[2u64],
+        let g = cherry3d.render.exact.q16_film_grain(ov[0u64], ov[1u64], ov[2u64],
             px, py, 1234u32, 4096i32)
-        let v = xerry3d.render.exact.q16_vignette(g[0u64], g[1u64], g[2u64], px, py, w, h, 16384i32)
-        let a = xerry3d.render.exact.q16_agx_graded([v[0u64], v[1u64], v[2u64]],
+        let v = cherry3d.render.exact.q16_vignette(g[0u64], g[1u64], g[2u64], px, py, w, h, 16384i32)
+        let a = cherry3d.render.exact.q16_agx_graded([v[0u64], v[1u64], v[2u64]],
             73400i32, [68813i32, 65536i32, 61604i32])
         post[pi * 4u64] = a[0u64]
         post[pi * 4u64 + 1u64] = a[1u64]
@@ -372,7 +372,7 @@ pub fn dispatch(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
         post[pi * 4u64 + 3u64] = hdr[pi * 4u64 + 3u64]
         pi += 1u64
     }
-    let expected = xerry3d.render.exact.encode_rgba8_plane(post.view_of(), w, h, true)
+    let expected = cherry3d.render.exact.encode_rgba8_plane(post.view_of(), w, h, true)
 
     let fx = ExactFixtureJson {
         width: w
@@ -420,7 +420,7 @@ pub fn dispatch(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
         dither: true
         expected
     }
-    let js = "// Generated by `tools/xerry3d exact-fixture`. Do not edit by hand.\nexport const EXACT_SCENE_FIXTURE = ${std.json.encode<ExactFixtureJson>(fx)};\n"
+    let js = "// Generated by `tools/cherry3d exact-fixture`. Do not edit by hand.\nexport const EXACT_SCENE_FIXTURE = ${std.json.encode<ExactFixtureJson>(fx)};\n"
     std.sys.Fs.write(out, std.bytes.of_str(js)) ?? {
         std.sys.Stdio.write_err_bytes("exact-fixture: cannot write ${out}\n") ?? ()
         return 4u8

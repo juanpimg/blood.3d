@@ -1,0 +1,462 @@
+namespace cherry3d.render.cpu
+
+/// Supersampling...
+@derive(Copy, Eq, Show)
+pub struct Supersample {
+/// Linear multiplier...
+    pub factor: u32,
+}
+
+/// No supersampling:...
+pub fn Supersample.off() -> Supersample { Supersample { factor: 1u32 } }
+
+/// `factor`x...
+pub fn Supersample.new(factor: u32) -> Supersample {
+    let f = if factor < 1u32 { 1u32 } else if factor > 4u32 { 4u32 } else { factor }
+    Supersample { factor: f }
+}
+
+/// True when...
+pub fn Supersample.is_on(s: Supersample) -> bool { s.factor > 1u32 }
+
+/// Width and height a...
+pub fn Supersample.scaled_size(s: Supersample, width: u32, height: u32) -> (u32, u32) {
+    (width * s.factor, height * s.factor)
+}
+
+/// Averages the...
+pub fn supersample_resolve(src: Framebuffer, s: Supersample, mut dst: Framebuffer) -> bool {
+    let f = s.factor.to_u64()
+    if f <= 1u64 {
+        // A factor of one is a straight copy, byte for byte.
+        if src.width() != dst.width() || src.height() != dst.height() { return false }
+        let n = src.pixels().len()
+        let sp = src.pixels()
+        let dp = dst.color_pixels_mut()
+        let i = 0u64
+        while i < n {
+            dp[i] = sp[i]
+            i += 1u64
+        }
+        return true
+    }
+    if src.width().to_u64() != dst.width().to_u64() * f
+        || src.height().to_u64() != dst.height().to_u64() * f {
+        return false
+    }
+    let out = resolve_block(src, f, dst.width(), dst.height())
+    let dp = dst.color_pixels_mut()
+    let i = 0u64
+    let n = dp.len()
+    while i < n {
+        dp[i] = out[i]
+        i += 1u64
+    }
+    true
+}
+
+/// The averaged...
+priv fn resolve_block(src: Framebuffer, f: u64, dst_w: u32, dst_h: u32) -> Vec<u8> {
+    let src_px = src.pixels()
+    let src_w = src.width().to_u64()
+    let dw = dst_w.to_u64()
+    let samples = f * f
+    let half = samples / 2u64
+    let n = dw * dst_h.to_u64() * 4u64
+    let out = Vec.filled(n, 0u8)
+    let dy = 0u64
+    while dy < dst_h.to_u64() {
+        let dx = 0u64
+        while dx < dw {
+            let ch = 0u64
+            while ch < 4u64 {
+                let acc = 0u64
+                let sy = 0u64
+                while sy < f {
+                    let sx = 0u64
+                    while sx < f {
+                        let at = ((dy * f + sy) * src_w + (dx * f + sx)) * 4u64 + ch
+                        acc += src_px[at].to_u64()
+                        sx += 1u64
+                    }
+                    sy += 1u64
+                }
+                out[(dy * dw + dx) * 4u64 + ch] = ((acc + half) / samples).to_u8()
+                ch += 1u64
+            }
+            dx += 1u64
+        }
+        dy += 1u64
+    }
+    out
+}
+
+/// Averages an `s`-times supersampled linear HDR plane into `dst` with a
+/// deterministic box filter.
+///
+/// Sample order is fixed (`sy` outer, `sx` inner) and accumulation happens in
+/// `f64` before narrowing to `f32`, so two runs and different worker schedules
+/// produce bit-identical results. A factor of one is a straight byte-preserving
+/// copy. Returns `false` when the dimensions do not match `dst * f`.
+@budget(max_heap_allocs: 0)
+pub fn supersample_resolve_hdr(
+    src: cherry3d.render.post.HdrBuffer, s: Supersample,
+    mut dst: cherry3d.render.post.HdrBuffer) -> bool {
+    let f = s.factor.to_u64()
+    if f <= 1u64 {
+        if src.width != dst.width || src.height != dst.height { return false }
+        let n = src.data.len()
+        if dst.data.len() < n { return false }
+        let i = 0u64
+        while i < n {
+            dst.data[i] = src.data[i]
+            i += 1u64
+        }
+        return true
+    }
+    if src.width.to_u64() != dst.width.to_u64() * f
+        || src.height.to_u64() != dst.height.to_u64() * f {
+        return false
+    }
+    let sw = src.width.to_u64()
+    let dw = dst.width.to_u64()
+    let dh = dst.height.to_u64()
+    let samples = f * f
+    let dy = 0u64
+    while dy < dh {
+        let dx = 0u64
+        while dx < dw {
+            let ch = 0u64
+            while ch < 4u64 {
+                let acc = 0.0f64
+                let sy = 0u64
+                while sy < f {
+                    let sx = 0u64
+                    while sx < f {
+                        let at = ((dy * f + sy) * sw + (dx * f + sx)) * 4u64 + ch
+                        acc += src.data[at].to_f64()
+                        sx += 1u64
+                    }
+                    sy += 1u64
+                }
+                let v = acc / samples.to_f64()
+                dst.data[(dy * dw + dx) * 4u64 + ch] =
+                    if std.f64.is_finite(v) { narrow(v) } else { 0.0f32 }
+                ch += 1u64
+            }
+            dx += 1u64
+        }
+        dy += 1u64
+    }
+    true
+}
+
+/// Selects the deterministic centre sub-sample of every `s`x`s` block of a
+/// single- or multi-channel auxiliary `f32` plane (depth, velocity).
+///
+/// Nearest-sub-sample selection keeps depth discontinuities crisp for post
+/// passes instead of blending across silhouettes. Returns `false` on a
+/// dimension or destination-size mismatch.
+@budget(max_heap_allocs: 0)
+pub fn supersample_resolve_aux(
+    src: [f32], src_w: u32, src_h: u32, channels: u32,
+    s: Supersample, mut dst: [f32]) -> bool {
+    if channels == 0u32 || src_w == 0u32 || src_h == 0u32 { return false }
+    let f = s.factor.to_u64()
+    if f <= 1u64 {
+        if src.len() != dst.len() { return false }
+        let i = 0u64
+        while i < src.len() {
+            dst[i] = src[i]
+            i += 1u64
+        }
+        return true
+    }
+    let dw = src_w.to_u64() / f
+    let dh = src_h.to_u64() / f
+    if src_w.to_u64() != dw * f || src_h.to_u64() != dh * f { return false }
+    let ch = channels.to_u64()
+    if dst.len() != dw * dh * ch { return false }
+    let sy = f / 2u64
+    let sx = f / 2u64
+    let sw = src_w.to_u64()
+    let dy = 0u64
+    while dy < dh {
+        let dx = 0u64
+        while dx < dw {
+            let c = 0u64
+            while c < ch {
+                let at = ((dy * f + sy) * sw + (dx * f + sx)) * ch + c
+                dst[(dy * dw + dx) * ch + c] = src[at]
+                c += 1u64
+            }
+            dx += 1u64
+        }
+        dy += 1u64
+    }
+    true
+}
+
+// --- merged from band.blood ---
+
+/// First row of band...
+pub fn band_first_row(height: u32, count: u32, i: u32) -> u32 {
+    if count == 0u32 || i >= count { return height }
+    let base = height / count
+    let extra = height % count
+    if i < extra { i * (base + 1u32) } else { extra * (base + 1u32) + (i - extra) * base }
+}
+
+/// Number of rows of...
+pub fn band_rows(height: u32, count: u32, i: u32) -> u32 {
+    if count == 0u32 || i >= count { return 0u32 }
+    let base = height / count
+    if i < height % count { base + 1u32 } else { base }
+}
+
+/// Allocates `count`...
+pub fn band_framebuffers(width: u32, height: u32, count: u32) -> Vec<Framebuffer> fails { cherry3d.render.RenderError } {
+    if count == 0u32 {
+        fail .InvalidTarget { width, height, samples: 1u32 }
+    }
+    let out = Vec.with_capacity<Framebuffer>(count.to_u64())
+    let i = 0u32
+    while i < count {
+        out.push(Framebuffer.new(width, band_rows(height, count, i))?)
+        i += 1u32
+    }
+    out
+}
+
+/// Total pixel bytes...
+pub fn band_pixel_bytes(bands: [Framebuffer]) -> u64 {
+    let total = 0u64
+    for f in bands { total += f.pixel_bytes() }
+    total
+}
+
+/// Clears every band...
+pub fn bands_clear(mut bands: Vec<Framebuffer>, rgba: [f32; 4], depth: f32) requires depth >= 0.0f32 && depth <= 1.0f32 {
+    for f in mut bands { f.clear(rgba, depth) }
+}
+
+/// Copies every band...
+pub fn bands_resolve(bands: [Framebuffer], height: u32, count: u32, mut dst: Framebuffer) {
+    let w = dst.width().to_u64()
+    let i = 0u32
+    while i < count {
+        let band = bands[i.to_u64()]
+        let y0 = band_first_row(height, count, i).to_u64()
+        let rows = band.height().to_u64()
+        let src_color = band.pixels()
+        let src_depth = band.depth_values()
+        let r = 0u64
+        while r < rows {
+            let dst_row = (y0 + r) * w
+            let src_row = r * w
+            let _ = std.slice.copy_bytes(
+                mut dst.color.pixels[dst_row * 4u64..dst_row * 4u64 + w * 4u64],
+                src_color[src_row * 4u64..src_row * 4u64 + w * 4u64])
+            let _ = std.slice.copy_from(
+                mut dst.depth.values[dst_row..dst_row + w],
+                src_depth[src_row..src_row + w])
+            r += 1u64
+        }
+        i += 1u32
+    }
+}
+
+/// Renders `list` into...
+pub fn render_band(mut fb: Framebuffer, y0: u32, frame_height: u32, list: cherry3d.render.RenderList, scene: cherry3d.scene.Scene, geometries: cherry3d.geometry.GeometryStore, materials: cherry3d.material.MaterialStore, textures: cherry3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions) -> SceneStats {
+    let viewport = cherry3d.render.Viewport {
+        x: 0u32
+        y: 0u32
+        width: fb.width()
+        height: if frame_height > 0u32 { frame_height } else { fb.height() }
+    }
+    render_list_at(mut fb, viewport, y0, list, scene, geometries, materials, textures, camera, options, SceneStats.new())
+}
+
+/// One band of a...
+pub struct BandSlot {
+/// The band's...
+    pub fb: Framebuffer
+/// First row of the...
+    pub y0: u32
+/// Height of the whole...
+    pub frame_height: u32
+/// Counters of the...
+    pub stats: SceneStats
+}
+
+/// Splits a `width` x...
+pub fn band_slots(width: u32, height: u32, count: u32) -> Vec<BandSlot> fails { cherry3d.render.RenderError } {
+    if count == 0u32 {
+        fail .InvalidTarget { width, height, samples: 1u32 }
+    }
+    let out = Vec.with_capacity<BandSlot>(count.to_u64())
+    let i = 0u32
+    while i < count {
+        out.push(BandSlot {
+            fb: Framebuffer.new(width, band_rows(height, count, i))?
+            y0: band_first_row(height, count, i)
+            frame_height: height
+            stats: SceneStats.new()
+        })
+        i += 1u32
+    }
+    out
+}
+
+/// Clears every band.
+pub fn slots_clear(mut slots: Vec<BandSlot>, rgba: [f32; 4], depth: f32) requires depth >= 0.0f32 && depth <= 1.0f32 {
+    for s in mut slots { s.fb.clear(rgba, depth) }
+}
+
+/// Copies every band...
+pub fn slots_resolve(mut slots: Vec<BandSlot>, mut dst: Framebuffer) -> SceneStats {
+    let stats = SceneStats.new()
+    for i in 0..slots.len() {
+        let band = slots[i]
+        let y0 = band.y0.to_u64()
+        let rows = band.fb.height().to_u64()
+        let w = dst.width().to_u64()
+        let src_color = band.fb.pixels()
+        let src_depth = band.fb.depth_values()
+        let r = 0u64
+        while r < rows {
+            let dst_row = (y0 + r) * w
+            let src_row = r * w
+            let _ = std.slice.copy_bytes(
+                mut dst.color.pixels[dst_row * 4u64..dst_row * 4u64 + w * 4u64],
+                src_color[src_row * 4u64..src_row * 4u64 + w * 4u64])
+            let _ = std.slice.copy_from(
+                mut dst.depth.values[dst_row..dst_row + w],
+                src_depth[src_row..src_row + w])
+            r += 1u64
+        }
+        stats.items += band.stats.items
+        stats.draws += band.stats.draws
+        stats.primitives += band.stats.primitives
+        stats.pieces += band.stats.pieces
+        stats.fragments += band.stats.fragments
+        stats.depth_rejected += band.stats.depth_rejected
+        stats.alpha_rejected += band.stats.alpha_rejected
+        stats.skipped += band.stats.skipped
+    }
+    stats
+}
+
+/// Assigns each item...
+priv fn band_bins(count: u64, slots: [BandSlot], list: cherry3d.render.RenderList, scene: cherry3d.scene.Scene, geometries: view cherry3d.geometry.GeometryStore, materials: view cherry3d.material.MaterialStore, camera: SceneCamera, options: SceneRenderOptions) -> (Vec<cherry3d.render.RenderList>, u64, u64) {
+    let bins = Vec.with_capacity<cherry3d.render.RenderList>(count)
+    let i = 0u64
+    while i < count {
+        bins.push(cherry3d.render.RenderList.new(list.scene()))
+        i += 1u64
+    }
+    if count == 0u64 || slots.len() < count { return (bins, 0u64, 0u64) }
+    let first = slots[0u64]
+    let frame_height = if first.frame_height > 0u32 { first.frame_height } else { first.fb.height() }
+    let viewport = cherry3d.render.Viewport {
+        x: 0u32
+        y: 0u32
+        width: first.fb.width()
+        height: frame_height
+    }
+    let cache_index = std.u32.MAX
+    let cache_generation = std.u32.MAX
+    let cache_normal = math.Mat4.IDENTITY
+    let valid = 0u64
+    let skipped = 0u64
+    for k in 0..list.len() {
+        let item = match list.get(k) {
+            .Some(v) => v
+            .None => break
+        }
+        let g = match geometries.get(cherry3d.geometry.GeometryId { h: item.geometry }) {
+            .Some(v) => v
+            .None => { skipped += 1u64; continue }
+        }
+        let m = match materials.get(cherry3d.material.MaterialId { h: item.material }) {
+            .Some(v) => v
+            .None => { skipped += 1u64; continue }
+        }
+        let node = match scene.node(cherry3d.scene.NodeId { index: item.node.index, generation: item.node.generation }) {
+            .Some(n) => n
+            .None => { skipped += 1u64; continue }
+        }
+        let ok = try {
+            let _ = validate_run(g, item.index_start, item.index_count)?
+            true
+        } catch {
+            CpuDrawError.RunOutOfRange { .. } => false
+            CpuDrawError.IndexOutOfRange { .. } => false
+            CpuDrawError.ShortVertexStream { .. } => false
+        }
+        if !ok { skipped += 1u64; continue }
+        valid += 1u64
+        let world = node.world()
+        let mvp = math.Mat4.mul(camera.view_proj, world)
+        let normal = if item.node.index == cache_index && item.node.generation == cache_generation {
+            cache_normal
+        } else {
+            let computed = normal_matrix(world)
+            cache_index = item.node.index
+            cache_generation = item.node.generation
+            cache_normal = computed
+            computed
+        }
+        let stage = VertexStage { model_view_proj: mvp, normal_matrix: normal, viewport }
+        let pad = if g.topology() == cherry3d.geometry.Topology.Points {
+            std.f64.ceil(m.point_size.to_f64()) + 2.0f64
+        } else {
+            2.0f64
+        }
+        let range = projected_y_range(g, stage, item.index_start, item.index_count, pad)
+        let y_lo = range[0u64]
+        let y_hi = range[1u64]
+        let b = 0u64
+        while b < count {
+            let slot = slots[b]
+            let band_lo = slot.y0.to_f64() - 1.0f64
+            let band_hi = (slot.y0 + slot.fb.height()).to_f64() + 1.0f64
+            if y_lo <= band_hi && y_hi >= band_lo {
+                bins[b].push(item)
+            }
+            b += 1u64
+        }
+    }
+    (bins, valid, skipped)
+}
+
+/// Renders bands in...
+pub fn render_bands(mut slots: Vec<BandSlot>, list: cherry3d.render.RenderList, scene: cherry3d.scene.Scene, geometries: view cherry3d.geometry.GeometryStore, materials: view cherry3d.material.MaterialStore, textures: view cherry3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions) needs { std.tasks.Tasks } {
+    let count = slots.len()
+    if count <= 1u64 {
+        std.tasks.par_for_chunks_mut(mut slots.items.slice_mut(0u64, count), 1u64, { _index, mut chunk =>
+            for slot in mut chunk {
+                slot.stats = render_band(mut slot.fb, slot.y0, slot.frame_height, list, scene, geometries, materials, textures, camera, options)
+            }
+        })
+        return
+    }
+    let (bins, valid, skipped) = band_bins(count, slots.view_of(), list, scene, geometries, materials, camera, options)
+    std.tasks.par_for_chunks_mut(mut slots.items.slice_mut(0u64, count), 1u64, { index, mut chunk =>
+        for slot in mut chunk {
+            let band_list = bins[index]
+            let height = if slot.frame_height > 0u32 { slot.frame_height } else { slot.fb.height() }
+            let viewport = cherry3d.render.Viewport {
+                x: 0u32
+                y: 0u32
+                width: slot.fb.width()
+                height
+            }
+            let stats = render_list_at(mut slot.fb, viewport, slot.y0, band_list, scene, geometries, materials, textures, camera, options, SceneStats.new())
+            stats.items = list.len()
+            stats.draws = valid
+            stats.skipped = skipped
+            slot.stats = stats
+        }
+    })
+}

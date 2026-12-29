@@ -518,7 +518,7 @@ const faceDir = (face, u, v) => {
     : face === 4 ? [u, -v, 1] : [-u, -v, -1];
   return norm3(d);
 };
-// Mirrors xerry3d.render.cpu.equirect_to_cube(..., 32) + prefilter_ggx_cube(3,16)
+// Mirrors cherry3d.render.cpu.equirect_to_cube(..., 32) + prefilter_ggx_cube(3,16)
 // + SH9 cosine diffuse; mip chain 128..4 for GLSL/WGSL split-sum IBL.
 const Y_SH = [0.282095, 0.488603, 0.488603, 0.488603,
               1.092548, 1.092548, 0.315392, 1.092548, 0.546274];
@@ -554,7 +554,7 @@ function cubeFaceUv(dir) {
   const inv = ma > 0 ? 0.5 / ma : 0;
   return [face, clamp(uc * inv + 0.5, 0, 1), clamp(vc * inv + 0.5, 0, 1)];
 }
-// Exact port of xerry3d.render.cpu.CubeTexture.sample (bilinear, repeat-clamp).
+// Exact port of cherry3d.render.cpu.CubeTexture.sample (bilinear, repeat-clamp).
 function cubeSampleBilinear(faces, size, dir) {
   const [face, u, v] = cubeFaceUv(dir);
   const f = faces[face], sm = size - 1;
@@ -674,7 +674,7 @@ function sh9FromCube(face, size) {
   for (let k = 0; k < 27; k++) sh[k] *= 4 * Math.PI / wsum;
   return sh;
 }
-// Exact port of xerry3d.render.cpu.ggx_brdf_lut(16,16), transposed so the GPU
+// Exact port of cherry3d.render.cpu.ggx_brdf_lut(16,16), transposed so the GPU
 // shaders' textureLod(lut, vec2(rough, ndv)) reads lut[rough, ndv].
 function brdfLutData(n = 16, samples = 16) {
   const d = new Float32Array(n * n * 4);
@@ -756,7 +756,7 @@ const srgbToLinearRgba = (data) => {
   }
   return out;
 };
-// Exact port of pkg/xerry3d/loaders/textures/procedural.blood (64-bit SplitMix64 hash).
+// Exact port of pkg/cherry3d/loaders/textures/procedural.blood (64-bit SplitMix64 hash).
 const M64 = (1n << 64n) - 1n;
 const C1 = 0x9E3779B97F4A7C15n, C2 = 0xBF58476D1CE4E5B9n, C3 = 0x94D049BB133111EBn;
 function hash2d(ix, iy, seed) {
@@ -1086,7 +1086,7 @@ function computeNormals(g) {
   }
   return n;
 }
-// Exact port of xerry3d.loaders.gltf.scene_import_geometry.derive_smooth_normals
+// Exact port of cherry3d.loaders.gltf.scene_import_geometry.derive_smooth_normals
 // (weld 1e-4, crease angle 60 deg, f32 accumulation, unit face normals).
 function computeSmoothNormals(g, angleDeg) {
   const pos = g.pos, idx = g.idx, nverts = g.count, ntri = Math.floor(idx.length / 3);

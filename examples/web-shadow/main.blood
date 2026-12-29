@@ -37,10 +37,10 @@ fn cols16(m: math.Mat4) -> [f32; 16] {
 }
 
 /// Construye la escena: malla con UV, instancias culled, textura y matrices.
-fn build(count: u32, cols: u32, step: f32, width: u32, height: u32) -> xerry3d.host.web.gl.LitScene
+fn build(count: u32, cols: u32, step: f32, width: u32, height: u32) -> cherry3d.host.web.gl.LitScene
     requires count >= 1u32 && cols >= 1u32 && cols <= count && step > 0.0f32 {
-    let cube = xerry3d.geometry.box(math.Vec3.new(0.8f32, 0.8f32, 0.8f32), 1u32, 1u32, 1u32)
-    let s = xerry3d.host.web.gl.LitScene.new()
+    let cube = cherry3d.geometry.box(math.Vec3.new(0.8f32, 0.8f32, 0.8f32), 1u32, 1u32, 1u32)
+    let s = cherry3d.host.web.gl.LitScene.new()
     let v = 0u64
     let n = cube.vertex_count().to_u64()
     while v < n {
@@ -67,7 +67,7 @@ fn build(count: u32, cols: u32, step: f32, width: u32, height: u32) -> xerry3d.h
         s.indices.push(ix[k])
         k += 1u64
     }
-    let cam = xerry3d.render.cpu.SceneCamera.perspective(
+    let cam = cherry3d.render.cpu.SceneCamera.perspective(
         0.9f32, width.to_f32() / height.to_f32(), 0.1f32, 200.0f32,
         [18.0f32, 14.0f32, 22.0f32], [0.0f32, 0.0f32, 0.0f32])
     // The light looks down its own direction from far away, with an
@@ -78,7 +78,7 @@ fn build(count: u32, cols: u32, step: f32, width: u32, height: u32) -> xerry3d.h
     let span = (cols - 1u32).to_f32() * 1.6f32 * 0.5f32 + 4.0f32
     let light_proj = math.Mat4.orthographic_rh_zo(-span, span, -span, span, 1.0f32, 160.0f32)
     let light_view_proj = math.Mat4.mul(light_proj, light_view)
-    let frustum = xerry3d.render.Frustum.from_view_proj(cam.view_proj)
+    let frustum = cherry3d.render.Frustum.from_view_proj(cam.view_proj)
     let half = 0.4f32
     let rows = (count + cols - 1u32) / cols
     let half_w = (cols - 1u32).to_f32() * 0.5f32
@@ -93,7 +93,7 @@ fn build(count: u32, cols: u32, step: f32, width: u32, height: u32) -> xerry3d.h
         let y = if (cz.to_u32() % 2u32) == 0u32 { 0.4f32 } else { 1.0f32 }
         let mn = math.Vec3.new(x - half, y - half, z - half)
         let mx = math.Vec3.new(x + half, y + half, z + half)
-        if xerry3d.render.Frustum.test_aabb(frustum, [mn.x, mn.y, mn.z], [mx.x, mx.y, mx.z]) {
+        if cherry3d.render.Frustum.test_aabb(frustum, [mn.x, mn.y, mn.z], [mx.x, mx.y, mx.z]) {
             s.instances.push(1.0f32); s.instances.push(0.0f32)
             s.instances.push(0.0f32); s.instances.push(0.0f32)
             s.instances.push(0.0f32); s.instances.push(1.0f32)
@@ -115,19 +115,19 @@ fn build(count: u32, cols: u32, step: f32, width: u32, height: u32) -> xerry3d.h
 }
 
 /// Renderiza la escena con textura y sombra; devuelve los draw calls.
-@export("xerry3d_gl_shadow")
+@export("cherry3d_gl_shadow")
 pub fn shadowed(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32 {
-    provide { xerry3d.host.web.gl.Gl } {
+    provide { cherry3d.host.web.gl.Gl } {
         if count == 0u32 || cols == 0u32 || cols > count { return 90u32 }
         let s = build(count, cols, 1.6f32, width, height)
         if s.count == 0u32 { return 91u32 }
         if s.texels.len() == 0u64 { return 92u32 }
-        let stats: Result<xerry3d.host.web.gl.GlStats, xerry3d.host.web.gl.GlError> =
-            try { .Ok(xerry3d.host.web.gl.replay_lit(session, s)?) }
+        let stats: Result<cherry3d.host.web.gl.GlStats, cherry3d.host.web.gl.GlError> =
+            try { .Ok(cherry3d.host.web.gl.replay_lit(session, s)?) }
             catch {
-                xerry3d.host.web.gl.GlError.NoContext => .Err(.NoContext)
-                xerry3d.host.web.gl.GlError.BadProgram { program } => .Err(.BadProgram { program })
-                xerry3d.host.web.gl.GlError.BadBuffer => .Err(.BadBuffer)
+                cherry3d.host.web.gl.GlError.NoContext => .Err(.NoContext)
+                cherry3d.host.web.gl.GlError.BadProgram { program } => .Err(.BadProgram { program })
+                cherry3d.host.web.gl.GlError.BadBuffer => .Err(.BadBuffer)
             }
         if stats is .Err(e) {
             match e {

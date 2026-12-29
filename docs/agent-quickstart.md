@@ -1,9 +1,9 @@
-# Quickstart de agente · xerry.3d (5 minutos)
+# Quickstart de agente · cherry.3d (5 minutos)
 
 Guía operativa para una sesión de IA sin contexto previo. Todo comando aquí
 está verificado contra el estado **M28 · Release 1.0**.
 
-## Qué es xerry.3d, en 5 líneas
+## Qué es cherry.3d, en 5 líneas
 
 1. Biblioteca de gráficos 3D en tiempo real escrita en **Blood 0.0.23**, con
    paridad funcional con three.js r188 (330/330 familias cubiertas, 43 huecos).
@@ -15,7 +15,7 @@ está verificado contra el estado **M28 · Release 1.0**.
    vigente (Ola 15) y deudas en [`state.md`](state.md).
 4. Render CPU (`cpu_raster`, `cpu_pt`) y GPU real (`webgl2`, `webgpu`), con
    showcase PBR (`films/showcase`) y comparativa por píxeles frente a three.js.
-5. Incluye un servidor MCP de vídeo v2 (`python3 tools/mcp/xerry3d_mcp.py`)
+5. Incluye un servidor MCP de vídeo v2 (`python3 tools/mcp/cherry3d_mcp.py`)
    para crear, previsualizar, renderizar y verificar vídeos por tu cuenta.
 
 ## Contexto mínimo (presupuesto de lectura)
@@ -24,7 +24,7 @@ está verificado contra el estado **M28 · Release 1.0**.
 |---|---|---|---|
 | 1 | [`state.md`](state.md) | 485 líneas / 32,0 KiB | estado vigente (Ola 15) y deudas abiertas |
 | 2 | [`../AGENTS.md`](../AGENTS.md) | 268 líneas / 13,2 KiB | mapa, convenciones duras, comandos exactos |
-| 3 | [`../skills/xerry3d/SKILL.md`](../skills/xerry3d/SKILL.md) | 242 líneas / 13,0 KiB | skill operativa: paquetes, CLI `tools/xerry3d`, flujo JSON-RPC del MCP, pitfalls |
+| 3 | [`../skills/cherry3d/SKILL.md`](../skills/cherry3d/SKILL.md) | 242 líneas / 13,0 KiB | skill operativa: paquetes, CLI `tools/cherry3d`, flujo JSON-RPC del MCP, pitfalls |
 | 4 | [`llms.txt`](llms.txt) | 221 líneas / 24,2 KiB (techo 26 KiB) | índice generado de 60 paquetes y comandos |
 | 5 | `AGENTS.md` del paquete/proyecto que toques | ≤ 200 líneas | API, invariantes y cómo probar |
 | 6 | [`ai-recipes.md`](ai-recipes.md), [`mcp.md`](mcp.md) | bajo demanda | recetas verificadas y contrato del MCP |
@@ -40,7 +40,7 @@ generados: no los edites a mano.**
 ├─ Tocar el motor (feature / bug / test / budget / golden)
 │   → § "Tocar código" + recetas 1–7 de docs/ai-recipes.md
 ├─ Descubrir una API o inspeccionar PNG/vídeo sin renders
-│   → § "CLI de agente" (`tools/xerry3d`) + receta 12 de docs/ai-recipes.md
+│   → § "CLI de agente" (`tools/cherry3d`) + receta 12 de docs/ai-recipes.md
 ├─ Hacer o verificar un vídeo
 │   → § "Vídeo por MCP" + recetas 8–11 de docs/ai-recipes.md
 └─ Medir paridad / rendimiento
@@ -55,7 +55,7 @@ blood --version                        # blood 0.0.23 (#304e45c1, store vintage 
 blood pkg fetch                        # primera vez: dependencias de package.lock
 blood check                            # typecheck y ownership
 blood test                             # toda la suite
-blood test pkg/xerry3d/core -k arena   # un paquete, un filtro
+blood test pkg/cherry3d/core -k arena   # un paquete, un filtro
 blood lint                             # 0 findings en código propio
 blood run data_smoke.main              # 0 si recursos/geometría/cámara/luz OK
 blood run geometry_gallery.main        # 0 si todos los builders OK
@@ -67,7 +67,7 @@ Puertas (las mismas que la CI):
 tools/ai-gates.sh no-gpu        # goldens --dev/--release/--guard + check-docs + test + no-mutable-globals
 tools/check-docs.sh             # B3D, ///, contexto, docs generadas, cifras y comandos
 tools/check-context.sh          # presupuestos de líneas/bytes de contexto
-tools/check-doc-commands.sh AGENTS.md skills/xerry3d/SKILL.md docs/llms.txt docs/ai-recipes.md docs/agent-quickstart.md
+tools/check-doc-commands.sh AGENTS.md skills/cherry3d/SKILL.md docs/llms.txt docs/ai-recipes.md docs/agent-quickstart.md
 tools/parity/check.sh           # 330 familias (71/92/109/58), 43 huecos
 tools/check-structure.sh        # ≤750 LOC, ≤25 .blood/directorio, tests sin pub
 tools/check-lexicon.sh          # canon de docs/GLOSSARY.md y docs/style.md
@@ -79,16 +79,16 @@ tools/ci.sh native              # carril completo nativo
 tools/ci.sh wasm                # builds wasm + size-check.sh
 ```
 
-CLI de agente (`tools/xerry3d`, ver `examples/native-cli/AGENTS.md`):
+CLI de agente (`tools/cherry3d`, ver `examples/native-cli/AGENTS.md`):
 `catalog` busca en `docs/catalog.tsv` (3486 entradas), `params`/`verify`
 inspeccionan y precomprueban una película sin renderizar, `pick`/`measure`
 operan sobre PNG, `stills`/`proof`/`qa` cubren frames y vídeo decodificado:
 
 ```sh
-tools/xerry3d catalog "shadow" --json --limit 3
-tools/xerry3d params films/showcase --json --set ssaa=1
-tools/xerry3d verify films/showcase --json
-tools/xerry3d pick examples/native-cli/fixtures/pick_2x2.png 0,0 --json
+tools/cherry3d catalog "shadow" --json --limit 3
+tools/cherry3d params films/showcase --json --set ssaa=1
+tools/cherry3d verify films/showcase --json
+tools/cherry3d pick examples/native-cli/fixtures/pick_2x2.png 0,0 --json
 ```
 
 Las 8 subórdenes de `tools/ai-gates.sh` (`check lint test goldens size bench
@@ -97,10 +97,10 @@ docs no-gpu`) están cableadas. El carril wasm es **solo compilación**:
 
 ## Tocar código: flujo mínimo
 
-1. `blood map --sig pkg/xerry3d/<paquete>`, `blood show --sig <sym>`,
+1. `blood map --sig pkg/cherry3d/<paquete>`, `blood show --sig <sym>`,
    `blood show --docs <sym>`, `blood guide std`: **no inventes APIs de `std`**.
 2. Escribe el test que falla (RED) en `*_tests.blood` del paquete dueño;
-   `blood test pkg/xerry3d/<paquete> -k <filtro>` y comprueba que falla por la
+   `blood test pkg/cherry3d/<paquete> -k <filtro>` y comprueba que falla por la
    razón correcta.
 3. Cambio mínimo (GREEN). Todo item `pub` lleva `///`; layout congelado lleva
    `std.mem.size_of`; error nuevo lleva código `B3D` registrado en
@@ -108,15 +108,15 @@ docs no-gpu`) están cableadas. El carril wasm es **solo compilación**:
 4. `tools/ai-gates.sh no-gpu` en verde y un commit por tarea.
 
 Reglas duras: sin globales mutables en el núcleo (`tools/no-mutable-globals.sh`),
-`xerry3d.core` solo nombra `std`, FFI/`std.sys`/`ui` solo en `host/*`,
-`bindings/*`, `loaders.io`, `xerry3d.video` (excepción acotada) y apps;
+`cherry3d.core` solo nombra `std`, FFI/`std.sys`/`ui` solo en `host/*`,
+`bindings/*`, `loaders.io`, `cherry3d.video` (excepción acotada) y apps;
 `spikes` y `testing` son test-only. Código en inglés, prosa en español.
 
 ## Vídeo por MCP
 
-Servidor: `python3 tools/mcp/xerry3d_mcp.py` (Python 3 stdlib, **stdio JSON-RPC
+Servidor: `python3 tools/mcp/cherry3d_mcp.py` (Python 3 stdlib, **stdio JSON-RPC
 2.0 en líneas**; ver [`mcp.md`](mcp.md) y el README en tools/mcp). Config de
-cliente: `{"mcpServers": {"xerry3d": {"command": "python3", "args": ["tools/mcp/xerry3d_mcp.py"], "env": {"XERRY3D_MCP_WORKSPACE": "/ruta/a/xerry.3d"}}}}`.
+cliente: `{"mcpServers": {"cherry3d": {"command": "python3", "args": ["tools/mcp/cherry3d_mcp.py"], "env": {"CHERRY3D_MCP_WORKSPACE": "/ruta/a/cherry.3d"}}}}`.
 
 Herramientas: `engine_info`, `project_create`, `project_validate`,
 `project_assets`, `preview_frame`, `preview_storyboard`, `render_video`,
@@ -126,7 +126,7 @@ Ejemplo mínimo de `film.json` (el de `tools/mcp/sample-film`, verificado):
 
 ```json
 {
-  "title": "xerry.3d MCP minimal sample film (320x180, 24 fps, 1.0 s)",
+  "title": "cherry.3d MCP minimal sample film (320x180, 24 fps, 1.0 s)",
   "width": 320,
   "height": 180,
   "fps": 24,
@@ -145,7 +145,7 @@ Claves v2 opcionales: `quality` (`draft|preview|final|film`), `backend`
 (`cpu_raster|cpu_pt|webgl2|webgpu`), `post` (`neutral|cinematic|neon|night`),
 `samples_spp`, `environment`, `assets`, `overlays`, `audio`, `exr`, `audio_out`.
 `scene.blood` solo puede `provide { std.sys.Host }` y llamar a
-`xerry3d.video.run` / `run_v2`: sin reloj, azar, red ni E/S directa.
+`cherry3d.video.run` / `run_v2`: sin reloj, azar, red ni E/S directa.
 
 **Petición/respuesta real por stdio** (`project_validate` sobre el proyecto de
 muestra; una línea JSON por entrada, una por salida):
@@ -156,7 +156,7 @@ import json, subprocess, sys
 req = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
        "params": {"name": "project_validate",
                   "arguments": {"project": "tools/mcp/sample-film"}}}
-p = subprocess.run([sys.executable, "tools/mcp/xerry3d_mcp.py"],
+p = subprocess.run([sys.executable, "tools/mcp/cherry3d_mcp.py"],
                    input=json.dumps(req) + "\n", text=True, capture_output=True, check=True)
 res = json.loads(p.stdout)["result"]["structuredContent"]
 print(res["ok"], res["recipe_hash"], res["settings_v2"]["policy"])
@@ -176,7 +176,7 @@ import json, subprocess, sys
 def mcp(name, arguments=None):
     req = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
            "params": {"name": name, "arguments": arguments or {}}}
-    p = subprocess.run([sys.executable, "tools/mcp/xerry3d_mcp.py"],
+    p = subprocess.run([sys.executable, "tools/mcp/cherry3d_mcp.py"],
                        input=json.dumps(req) + "\n", text=True,
                        capture_output=True, check=True)
     return json.loads(p.stdout)["result"]["structuredContent"]
@@ -214,14 +214,14 @@ y `render_farm` renderiza por lotes en streaming. Codecs C++ opcionales:
 | `unbound_name` / API inventada de `std` | `blood guide std`, `blood map --sig <path>` antes de escribir |
 | `tools/gen-docs.sh --check` falla | Docs generadas desactualizadas: `tools/gen-docs.sh --write`; nunca las edites a mano |
 | Golden o presupuesto rojo | Mira el diff/medición; regresión → código, cambio correcto → regenerar con acta en `bench/calibration.md`; jamás subas tolerancia |
-| `ENOSPC` o timeout de 60 s/frame en GPU | `/tmp` es tmpfs (~7,7 GiB): `TMPDIR=/tmp/opencode`, `XERRY3D_CODEC_DIR=/tmp/opencode/codecs`, `XERRY3D_MCP_WORKSPACE` fuera de `/tmp` |
-| Chrome sin adaptador WebGPU | Ajusta `XERRY3D_MCP_GPU_FLAGS` según `docs/mcp.md` (SwiftShader/Vulkan o ANGLE GL real); sin adaptador el MCP reporta `gpu_error` |
+| `ENOSPC` o timeout de 60 s/frame en GPU | `/tmp` es tmpfs (~7,7 GiB): `TMPDIR=/tmp/opencode`, `CHERRY3D_CODEC_DIR=/tmp/opencode/codecs`, `CHERRY3D_MCP_WORKSPACE` fuera de `/tmp` |
+| Chrome sin adaptador WebGPU | Ajusta `CHERRY3D_MCP_GPU_FLAGS` según `docs/mcp.md` (SwiftShader/Vulkan o ANGLE GL real); sin adaptador el MCP reporta `gpu_error` |
 | `verify_artifact`: `pass project or a manifest under…` | Pasa `project` junto a `manifest_path` (relativo al workspace) |
 | `preview_frame` no coincide con el vídeo | `comparable: false` por `scale ≠ 1`, backend GPU o overrides |
 
 ## Siguiente lectura
 
-[`AGENTS.md`](../AGENTS.md) · [`SKILL.md`](../skills/xerry3d/SKILL.md) ·
+[`AGENTS.md`](../AGENTS.md) · [`SKILL.md`](../skills/cherry3d/SKILL.md) ·
 [`ai-recipes.md`](ai-recipes.md) · [`mcp.md`](mcp.md) ·
 [`../tools/mcp/README.md`](../tools/mcp/README.md) ·
 [`../README.md`](../README.md)

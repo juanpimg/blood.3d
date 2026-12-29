@@ -10,7 +10,7 @@
 | Target | wasm32 |
 | Runtime | host.web.gl, geometry, render.cpu |
 | Entry | `web_scene.main` |
-| Deps | xerry3d.host.web.gl, xerry3d.render, xerry3d.render.cpu, xerry3d.render.gpu, xerry3d.geometry, xerry3d.core, math |
+| Deps | cherry3d.host.web.gl, cherry3d.render, cherry3d.render.cpu, cherry3d.render.gpu, cherry3d.geometry, cherry3d.core, math |
 | Test deps | — |
 
 Contexto local: [examples/web-scene/AGENTS.md](../../examples/web-scene/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).

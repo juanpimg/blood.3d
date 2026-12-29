@@ -1,5 +1,5 @@
 {
-  "title": "Materia y luz · escaparate PBR de xerry.3d",
+  "title": "Materia y luz · escaparate PBR de cherry.3d",
   "width": 1080,
   "height": 1920,
   "fps": 30,
@@ -37,7 +37,7 @@
     },
     {
       "kind": "text",
-      "text": "xerry.3d - glTF 2.0 PBR + HDRI",
+      "text": "cherry.3d - glTF 2.0 PBR + HDRI",
       "start_s": 1.2,
       "end_s": 4.6,
       "x": 248,
@@ -57,7 +57,7 @@
     },
     {
       "kind": "text",
-      "text": "xerry.3d - 30 s · 900 frames · CPU bit-exacto",
+      "text": "cherry.3d - 30 s · 900 frames · CPU bit-exacto",
       "start_s": 25.8,
       "end_s": 29.6,
       "x": 205,

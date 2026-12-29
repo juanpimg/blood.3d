@@ -73,7 +73,7 @@ mueven la secuencia fallible a una función privada que declara
 en un `Vec` y los drena al final). El test público solo llama al helper y
 afirma los contadores.
 
-## `CompatRecorder` (`xerry3d.testing.gpu_compat`)
+## `CompatRecorder` (`cherry3d.testing.gpu_compat`)
 
 Modelo de los metadatos que `pkg/gpu` 0.0.19 no tiene. **Nunca posee recursos
 de GPU**: no crea buffers, texturas ni fences, así que no necesita un provider

@@ -1,7 +1,7 @@
 # M4 · Pipeline CPU completo, `RenderList` y escena canónica — informe
 
-Rama `m4-cpu-pipeline`, worktree `/home/jp/Escritorio/Proyectos/xerry.3d-m4`.
-Spec: `docs/superpowers/plans/2026-12-23-xerry-3d-roadmap.md` §2.4, §2.5, §4,
+Rama `m4-cpu-pipeline`, worktree `/home/jp/Escritorio/Proyectos/cherry.3d-m4`.
+Spec: `docs/superpowers/plans/2026-12-23-cherry-3d-roadmap.md` §2.4, §2.5, §4,
 §5.2 y §6 M4.
 
 ## Estado
@@ -26,12 +26,12 @@ Conflictos y cómo se resolvieron:
 
 - **`docs/errors.md`**: M1 reclamó `B3D-0005`..`0009` para `SceneError` y M2 los
   reutilizó para `GeometryError`. Se **renumeró `GeometryError` a
-  `B3D-0024`..`0028`** (`pkg/xerry3d/geometry/error.blood` y su `AGENTS.md`),
+  `B3D-0024`..`0028`** (`pkg/cherry3d/geometry/error.blood` y su `AGENTS.md`),
   porque M1 es el dueño anterior y el registro prohíbe reutilizar un código.
 - **`docs/layouts.md`, `docs/packages.md`, `docs/package-meta.tsv`**: se
   fusionaron a mano conservando las filas de ambos hitos; `gen-packages --write`
   regeneró la tabla.
-- **`pkg/xerry3d/core/{arena,AGENTS}`**: se conservó la documentación de M3 y se
+- **`pkg/cherry3d/core/{arena,AGENTS}`**: se conservó la documentación de M3 y se
   añadieron `with_mut`, `MathUtils`, `Clock` y `Timer`.
 
 `m2-render-data` **no** trae la mitad de cámara/luz de `scene` (el payload de
@@ -43,7 +43,7 @@ marcado `TODO(M2)`: `render.cpu.SceneCamera` y `render.cpu.MeshBinding` /
 
 ### Bloque 1 · `RenderList` y `DrawItem` (commit `16b9726`)
 
-`pkg/xerry3d/render/list.blood` + `list_tests.blood` (17 tests).
+`pkg/cherry3d/render/list.blood` + `list_tests.blood` (17 tests).
 
 - `DrawItem` de **56 B medidos** (`std.mem.size_of`), con la disposición exacta
   de §2.4: `node`/`geometry`/`material` (8+8+8), cuatro `u32` (16), `key` (8),
@@ -83,7 +83,7 @@ sus tests (11 + 7 + 13).
 
 `render/cpu/{pipeline,draw,blend,shading,vertex,scene,scene_render}.blood` +
 `draw_tests.blood`, `scene_tests.blood` (21 + 12) y el paquete nuevo
-`pkg/xerry3d/debug` (10 tests).
+`pkg/cherry3d/debug` (10 tests).
 
 - **Culling por área firmada** con `Winding` declarado en NDC (Y arriba; el
   transform a ventana invierte el signo, y el test lo fija).
@@ -104,12 +104,12 @@ sus tests (11 + 7 + 13).
 - **Frustum culling** en `build_scene_list` con `SceneDraws` (tabla explícita
   nodo→geometría/material), `override_material` y el `render_order` del nodo
   llevado al item.
-- **`GridHelper`/`AxesHelper`** (más `box_edges` y `arrow`) en `xerry3d.debug`
+- **`GridHelper`/`AxesHelper`** (más `box_edges` y `arrow`) en `cherry3d.debug`
   como geometría de líneas pura.
 
 ### Bloque 4 · Escena canónica y camino paralelo (commit `2092353`)
 
-`pkg/xerry3d/testing/canonical.blood` + `canonical_tests.blood`,
+`pkg/cherry3d/testing/canonical.blood` + `canonical_tests.blood`,
 `render/cpu/band.blood`, bench.
 
 - Escena canónica: **170 cubos de 588 triángulos = 99 960 triángulos**, una
@@ -122,7 +122,7 @@ sus tests (11 + 7 + 13).
 
 ### Bloque 5 · Goldens y documentación (commits `324ece1`, `de003d8`, `7f0daf3`)
 
-`pkg/xerry3d/testing/frame.blood`, `cpu_golden_tests.blood`; `AGENTS.md` de
+`pkg/cherry3d/testing/frame.blood`, `cpu_golden_tests.blood`; `AGENTS.md` de
 `render/cpu` y `debug`; `render/AGENTS.md`; `layouts.md`; `errors.md`;
 `AGENTS.md` raíz; `docs/llms*` regenerados.
 
@@ -196,7 +196,7 @@ rechaza `provide` fuera de `main`/`test` y `needs { std.tasks.Tasks }` en un
 ## Desviaciones
 
 1. **`RenderList` vive en `render/list.blood`, no en `render/cpu`.** El contrato
-   de §2.4 lo describe como parte de `xerry3d.render`; el trabajo de M3 ya
+   de §2.4 lo describe como parte de `cherry3d.render`; el trabajo de M3 ya
    existía en el worktree y la clave del `DrawItem` no necesita CPU. Coincide con
    el mapa de paquetes del roadmap.
 2. **`Winding` se declara en NDC (Y arriba)**, no en window space. Es lo que un
@@ -228,7 +228,7 @@ rechaza `provide` fuera de `main`/`test` y `needs { std.tasks.Tasks }` en un
   contrato del arnés para escopos de servicios (M0/M25) o un bench nativo propio.
   Mientras tanto la cifra de 14 ms sale de un test de release medido, no del
   JSON de bench.
-- **D-2 · `xerry3d.render.Renderer` sigue sin implementación `Cpu`.** M3 dejó el
+- **D-2 · `cherry3d.render.Renderer` sigue sin implementación `Cpu`.** M3 dejó el
   `service Renderer` y esta rama añade el pipeline, pero el token lineal sobre un
   `Framebuffer` con `draw` no está cableado: `render_list` es la entrada real.
   El `Renderer.Cpu` que describe el roadmap es trabajo de M8 (contrato final).
@@ -249,23 +249,23 @@ rechaza `provide` fuera de `main`/`test` y `needs { std.tasks.Tasks }` en un
 ## Ficheros nuevos
 
 ```text
-pkg/xerry3d/render/list.blood             pkg/xerry3d/render/list_tests.blood
-pkg/xerry3d/render/frustum.blood          pkg/xerry3d/render/frustum_tests.blood
-pkg/xerry3d/render/cpu/clip.blood         pkg/xerry3d/render/cpu/clip_tests.blood
-pkg/xerry3d/render/cpu/pipeline.blood
-pkg/xerry3d/render/cpu/texture.blood      pkg/xerry3d/render/cpu/texture_tests.blood
-pkg/xerry3d/render/cpu/blend.blood
-pkg/xerry3d/render/cpu/shading.blood
-pkg/xerry3d/render/cpu/draw.blood         pkg/xerry3d/render/cpu/draw_tests.blood
-pkg/xerry3d/render/cpu/vertex.blood
-pkg/xerry3d/render/cpu/scene.blood        pkg/xerry3d/render/cpu/scene_tests.blood
-pkg/xerry3d/render/cpu/scene_render.blood
-pkg/xerry3d/render/cpu/band.blood
-pkg/xerry3d/render/cpu/AGENTS.md
-pkg/xerry3d/debug/package.blood           pkg/xerry3d/debug/helpers.blood
-pkg/xerry3d/debug/helpers_tests.blood     pkg/xerry3d/debug/AGENTS.md
-pkg/xerry3d/testing/frame.blood           pkg/xerry3d/testing/canonical.blood
-pkg/xerry3d/testing/canonical_tests.blood pkg/xerry3d/testing/cpu_golden_tests.blood
+pkg/cherry3d/render/list.blood             pkg/cherry3d/render/list_tests.blood
+pkg/cherry3d/render/frustum.blood          pkg/cherry3d/render/frustum_tests.blood
+pkg/cherry3d/render/cpu/clip.blood         pkg/cherry3d/render/cpu/clip_tests.blood
+pkg/cherry3d/render/cpu/pipeline.blood
+pkg/cherry3d/render/cpu/texture.blood      pkg/cherry3d/render/cpu/texture_tests.blood
+pkg/cherry3d/render/cpu/blend.blood
+pkg/cherry3d/render/cpu/shading.blood
+pkg/cherry3d/render/cpu/draw.blood         pkg/cherry3d/render/cpu/draw_tests.blood
+pkg/cherry3d/render/cpu/vertex.blood
+pkg/cherry3d/render/cpu/scene.blood        pkg/cherry3d/render/cpu/scene_tests.blood
+pkg/cherry3d/render/cpu/scene_render.blood
+pkg/cherry3d/render/cpu/band.blood
+pkg/cherry3d/render/cpu/AGENTS.md
+pkg/cherry3d/debug/package.blood           pkg/cherry3d/debug/helpers.blood
+pkg/cherry3d/debug/helpers_tests.blood     pkg/cherry3d/debug/AGENTS.md
+pkg/cherry3d/testing/frame.blood           pkg/cherry3d/testing/canonical.blood
+pkg/cherry3d/testing/canonical_tests.blood pkg/cherry3d/testing/cpu_golden_tests.blood
 ```
 
 ## Verificación final

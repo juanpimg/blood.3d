@@ -1,12 +1,12 @@
-# MCP de vídeo · xerry3d-mcp v2
+# MCP de vídeo · cherry3d-mcp v2
 
-Puerta determinista para que **agentes de IA** usen xerry.3d y creen vídeos por
-su cuenta. xerry.3d sigue siendo solo el motor: el agente escribe el vídeo en
+Puerta determinista para que **agentes de IA** usen cherry.3d y creen vídeos por
+su cuenta. cherry.3d sigue siendo solo el motor: el agente escribe el vídeo en
 código Blood, pide fotos de prueba, mira el resultado y obtiene un vídeo cuya
 fidelidad se puede comprobar.
 
 El diseño completo está en
-`docs/superpowers/specs/2026-12-24-xerry3d-mcp-video-design.md` y el contrato
+`docs/superpowers/specs/2026-12-24-cherry3d-mcp-video-design.md` y el contrato
 v2 en `docs/superpowers/plans/2026-12-25-realistic-render-engine-plan.md`
 (L12/C7/C8).
 
@@ -19,17 +19,17 @@ Configuración del cliente MCP (stdio, protocolo `2025-03-26`):
 ```json
 {
   "mcpServers": {
-    "xerry3d": {
+    "cherry3d": {
       "command": "python3",
-      "args": ["tools/mcp/xerry3d_mcp.py"],
-      "env": { "XERRY3D_MCP_WORKSPACE": "/ruta/a/xerry.3d" }
+      "args": ["tools/mcp/cherry3d_mcp.py"],
+      "env": { "CHERRY3D_MCP_WORKSPACE": "/ruta/a/cherry.3d" }
     }
   }
 }
 ```
 
-Variables opcionales: `BLOOD` (binario del toolchain), `XERRY3D_MCP_FFMPEG`,
-`XERRY3D_MCP_MAX_WORKERS`, `XERRY3D_MCP_MAX_FRAMES`, `XERRY3D_MCP_ENGINE_VERSION`.
+Variables opcionales: `BLOOD` (binario del toolchain), `CHERRY3D_MCP_FFMPEG`,
+`CHERRY3D_MCP_MAX_WORKERS`, `CHERRY3D_MCP_MAX_FRAMES`, `CHERRY3D_MCP_ENGINE_VERSION`.
 
 ## Flujo de un agente
 
@@ -67,7 +67,7 @@ Variables opcionales: `BLOOD` (binario del toolchain), `XERRY3D_MCP_FFMPEG`,
   "post": "cinematic",
   "samples_spp": 64,
   "environment": "studio",
-  "overlays": [{"kind": "text", "text": "XERRY 3D", "x": 12, "y": 14, "scale": 1.5,
+  "overlays": [{"kind": "text", "text": "CHERRY 3D", "x": 12, "y": 14, "scale": 1.5,
                 "color": [1.0, 0.95, 0.85, 1.0]}],
   "audio": "assets/score.wav",
   "audio_out": "out/score.wav",
@@ -92,15 +92,15 @@ Claves v1 obligatorias: `title`, `width`, `height`, `fps`, `duration_s`, `shots`
 | `audio_out` | ruta relativa | destino WAV vía `--audio-out` |
 | `render_steps` | lista de pasos | extensión opcional de composición |
 
-`scene.blood` v1 (`xerry3d.video.run(shoot)`) y v2 (`xerry3d.video.run_v2(shoot)`):
+`scene.blood` v1 (`cherry3d.video.run(shoot)`) y v2 (`cherry3d.video.run_v2(shoot)`):
 
 ```blood
 pub fn main() -> u8 {
-    provide { std.sys.Host } { return xerry3d.video.run_v2(shoot) }
+    provide { std.sys.Host } { return cherry3d.video.run_v2(shoot) }
 }
-fn shoot(t: f32, mut ctx: xerry3d.video.VideoFrameCtxV2) -> u8 {
+fn shoot(t: f32, mut ctx: cherry3d.video.VideoFrameCtxV2) -> u8 {
     // ctx.v2.settings (quality/backend/post/samples_spp), ctx.fb, ctx.hdr,
-    // xerry3d.video.VideoFrameCtxV2.asset(ctx, name) / .load_gltf(...)
+    // cherry3d.video.VideoFrameCtxV2.asset(ctx, name) / .load_gltf(...)
     return 0u8
 }
 ```
@@ -127,8 +127,8 @@ Orden único de resolución (de menor a mayor prioridad) para `quality`, `post`,
 `color`/`exposure`, `samples_spp`, `ssaa` y `backend`: defaults de calidad
 (`QualityPreset.spp` = 1/4/16/64, `ssaa` = 1) → preset de post/color (exposición
 1.0/1.0/1.15/0.85 para neutral/cinematic/neon/night) → claves explícitas de
-`film.json` → overrides de CLI/MCP. Lo aplican `xerry3d.video.resolve_plan_v2` y
-`tools/mcp/xerry3d_mcp.py:resolve_effective_settings` con la misma tabla.
+`film.json` → overrides de CLI/MCP. Lo aplican `cherry3d.video.resolve_plan_v2` y
+`tools/mcp/cherry3d_mcp.py:resolve_effective_settings` con la misma tabla.
 
 `preview_frame` y `preview_storyboard` aceptan `quality`, `backend`, `spp`,
 `post`, `ssaa` y `exposure`; por defecto toman los valores de `film.json`. Un override se aplica a
@@ -183,9 +183,9 @@ en `recipe_hash` y en `manifest_v2.asset_hashes`.
 
 `render_farm` renderiza un rango inclusive `[start_frame, end_frame]` con
 `ThreadPoolExecutor` sobre procesos compilados independientes (`workers` en
-`1..XERRY3D_MCP_MAX_WORKERS`), ordena los resultados canónicamente por índice
+`1..CHERRY3D_MCP_MAX_WORKERS`), ordena los resultados canónicamente por índice
 y reutiliza `encode_video` de `render_video`. Con `resume: true` (por defecto)
-recupera frames válidos de `<project>/.xerry3d/cache/<recipe_hash>/farm/` tras
+recupera frames válidos de `<project>/.cherry3d/cache/<recipe_hash>/farm/` tras
 comprobar su `raw_sha256` y la receta; devuelve `farm` con `workers`,
 `rendered_frames`, `reused_frames` y el mismo `video_sha256` que un render de un
 solo worker.
@@ -215,11 +215,11 @@ El arnés (`bench/browser/showcase-gpu.js`) usa los **hosts PBR reales**:
 - **WebGL2**: `createGlHost` + `installPbr` + `attachGpuTimer` de
   `bench/browser/gl-host-bench.js`, con `GLSL_PBR_VS`/`GLSL_PBR_FS` y
   `GLSL_POST_VS`/`GLSL_POST_FS` extraídos literalmente de
-  `pkg/xerry3d/host.web/gl/pbr.blood` (L8a), UBO `LightBlock` de 1040 B,
+  `pkg/cherry3d/host.web/gl/pbr.blood` (L8a), UBO `LightBlock` de 1040 B,
   shadow map de profundidad 1024², IBL `room` con cadena de mips y post AgX.
 - **WebGPU**: `createWgpuHost` de `bench/browser/wgpu-host.js`, con
   `WGSL_PBR_VS`/`WGSL_PBR_FS`/`WGSL_SHADOW_VS` extraídos literalmente de
-  `pkg/xerry3d/host.web.wgpu/pbr_wgsl.blood` (L8b), UBOs `frame`/`lights`/`env`/
+  `pkg/cherry3d/host.web.wgpu/pbr_wgsl.blood` (L8b), UBOs `frame`/`lights`/`env`/
   `shadow`/`skin`/`morph`, shadow CSM de 4 capas y cadena de post HDR.
 
 Lee `film.json`, `assets/DamagedHelmet.glb` (5 mapas JPEG 2048²
@@ -243,7 +243,7 @@ Flags de Chrome por defecto (SwiftShader/Vulkan, verificados en esta máquina
 con Chrome 159): `--headless=new --no-sandbox --disable-dev-shm-usage
 --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader
 --enable-unsafe-webgpu --enable-features=Vulkan`. Se pueden sustituir con
-`XERRY3D_MCP_CHROME` y `XERRY3D_MCP_GPU_FLAGS`. Sin esos flags, Chrome devuelve
+`CHERRY3D_MCP_CHROME` y `CHERRY3D_MCP_GPU_FLAGS`. Sin esos flags, Chrome devuelve
 `--ozone-platform=wayland is not compatible with Vulkan` y no expone adaptador
 WebGPU; el MCP registra `gpu_error` en lugar de inventar píxeles. Con
 `--use-gl=angle --use-angle=gl --ignore-gpu-blocklist --enable-unsafe-webgpu
@@ -276,7 +276,7 @@ reales y devuelve `ok: false` con la causa, nunca un `ok` inventado.
 | Nivel | Backends | Comprobación |
 |---|---|---|
 | `bit-exact` | `cpu_raster`, `cpu_pt` (y `native-software` v1) | re-renderiza muestra o todos (`full`) y compara `pixel_blake3` + `raw_sha256`; además frames cacheados, EXR, vídeo, audio, póster, hoja de contactos y coherencia del manifiesto |
-| `gpu-perceptual` | `webgl2`, `webgpu` | sin comparación byte a byte contra CPU: exige `lit_pixels > 0`, `gpu_error == null`, `adapter` declarado y PSNR ≥ 30 dB / SSIM ≥ 0,95 frente a `golden` o, si no se pasa, frente a frames CPU de referencia autodescubiertos con la **misma `recipe_hash` de escena** bajo `<project>/.xerry3d/cache/<hash>/` (solo lectura); sigue detectando manipulación de frames/vídeo/audio/manifiesto |
+| `gpu-perceptual` | `webgl2`, `webgpu` | sin comparación byte a byte contra CPU: exige `lit_pixels > 0`, `gpu_error == null`, `adapter` declarado y PSNR ≥ 30 dB / SSIM ≥ 0,95 frente a `golden` o, si no se pasa, frente a frames CPU de referencia autodescubiertos con la **misma `recipe_hash` de escena** bajo `<project>/.cherry3d/cache/<hash>/` (solo lectura); sigue detectando manipulación de frames/vídeo/audio/manifiesto |
 
 Ejemplos:
 
@@ -285,7 +285,7 @@ Ejemplos:
 {"name": "project_assets", "arguments": {"project": "films/demo_pbr"}}
 {"name": "preview_frame", "arguments": {"project": "films/demo_pbr", "frame": 12, "backend": "cpu_pt", "spp": 32}}
 {"name": "render_video", "arguments": {"project": "films/demo_pbr", "format": "exr_sequence", "audio_codec": "aac"}}
-{"name": "verify_artifact", "arguments": {"manifest": "films/demo_pbr/.xerry3d/cache/<hash>/manifest.json", "golden": "bench/goldens/pbr"}}
+{"name": "verify_artifact", "arguments": {"manifest": "films/demo_pbr/.cherry3d/cache/<hash>/manifest.json", "golden": "bench/goldens/pbr"}}
 ```
 
 ## Garantías
@@ -300,12 +300,12 @@ Ejemplos:
   resuelven dentro del proyecto y se hashean en la receta.
 - **Política de determinismo:** la escena solo puede `provide { std.sys.Host }`;
   se rechazan `std.sys.*` restantes, `std.os`, `std.time`, `std.perf`, reloj,
-  azar y red. `xerry3d.video` es la única excepción acotada de E/S en
-  `pkg/xerry3d/*`.
+  azar y red. `cherry3d.video` es la única excepción acotada de E/S en
+  `pkg/cherry3d/*`.
 - **Receta y caché:** `recipe_hash = sha256(JSON canónico)` de versiones,
   fuentes, assets, `film.json`, `backend`, `quality`, `samples_spp`, `post`,
   resolución y codificación; misma receta → mismo artefacto cacheado en
-  `<project>/.xerry3d/cache/<recipe_hash>/`.
+  `<project>/.cherry3d/cache/<recipe_hash>/`.
 - **Límites duros del MCP:** 1920×1080, ≤900 fotogramas, timeouts de
   compilación/frame; `film.json` solo puede reducirlos. Los proyectos se crean
   bajo `<workspace>/films/<name>` para mantener las rutas y el confinamiento.
@@ -318,12 +318,12 @@ Herramientas v1 (conservadas): `engine_info`, `project_create`,
 
 Herramientas v2: `project_assets`, `render_farm`.
 
-Recursos v1 (conservados): `xerry3d://docs/llms.txt`,
-`xerry3d://docs/llms-full/<paquete>.md`, `xerry3d://mcp/film-schema`,
-`xerry3d://mcp/examples/sample`.
+Recursos v1 (conservados): `cherry3d://docs/llms.txt`,
+`cherry3d://docs/llms-full/<paquete>.md`, `cherry3d://mcp/film-schema`,
+`cherry3d://mcp/examples/sample`.
 
-Recursos v2: `xerry3d://mcp/capabilities` (backends, calidades, presets,
-formatos y política de verificación) y `xerry3d://mcp/templates` (inventario de
+Recursos v2: `cherry3d://mcp/capabilities` (backends, calidades, presets,
+formatos y política de verificación) y `cherry3d://mcp/templates` (inventario de
 plantillas con su `film.json`).
 
 Errores estructurados (`isError: true`, `structuredContent`):
@@ -337,8 +337,8 @@ Además del servidor stdio persistente, el entrypoint admite una llamada única
 sin abrir Chrome salvo que la herramienta lo pida:
 
 ```sh
-python3 tools/mcp/xerry3d_mcp.py --call engine_info
-python3 tools/mcp/xerry3d_mcp.py --call preview_frame '{"project":"films/showcase","frame":0}' \
+python3 tools/mcp/cherry3d_mcp.py --call engine_info
+python3 tools/mcp/cherry3d_mcp.py --call preview_frame '{"project":"films/showcase","frame":0}' \
     --out-dir /tmp/opencode/stills
 ```
 
@@ -351,7 +351,7 @@ los blobs PNG (`image_0.png`, …); `--json-only` devuelve solo los metadatos si
 escribir ficheros. Un fallo de herramienta devuelve `{ok:false, error}` y
 exit != 0.
 
-`tools/xerry3d stills <project> --at f0,f180 [--out DIR] [--set k=v]...
+`tools/cherry3d stills <project> --at f0,f180 [--out DIR] [--set k=v]...
 [--width W --height H] [--json]` delega en ese puente invocando
 `preview_frame` por cada entrada de `--at` (índices `f<N>` o segundos), calcula
 `scale` a partir de `film.json` si se piden `--width`/`--height`, guarda
@@ -361,16 +361,16 @@ y `--help` muestra las opciones; los errores del MCP se propagan con exit != 0.
 
 ## Código y pruebas
 
-`tools/mcp/xerry3d_mcp.py` es un entrypoint fino que reexporta la superficie
-pública de `tools/mcp/xerry3d_mcp_lib/`: constantes y configuración
+`tools/mcp/cherry3d_mcp.py` es un entrypoint fino que reexporta la superficie
+pública de `tools/mcp/cherry3d_mcp_lib/`: constantes y configuración
 (`constants.py`, `config.py`), helpers de imagen (`image.py`), política y
 validación (`policy.py`, `film.py`), shaders de fuente única (`shaders.py`),
 puente Chrome (`gpu_harness.py`), `Server` compuesto de mixins
 (`server_core.py`, `server_{projects,video,encode,farm,verify,rpc}.py`),
 transporte, CLI y `--call` (`cli.py`) y la fachada `stills`
-(`xerry3d_stills.py`). Ni el protocolo ni las recetas cambian; para un
+(`cherry3d_stills.py`). Ni el protocolo ni las recetas cambian; para un
 flujo JSON-RPC copiable de extremo a extremo, ver
-[`skills/xerry3d/SKILL.md`](../skills/xerry3d/SKILL.md).
+[`skills/cherry3d/SKILL.md`](../skills/cherry3d/SKILL.md).
 
 ```sh
 python3 -m unittest discover -s tools/mcp -p 'test_*.py' -v

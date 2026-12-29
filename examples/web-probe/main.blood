@@ -7,19 +7,19 @@ namespace web_probe
 pub fn main() -> u8 { boot() }
 
 /// Exported so the page drives the run and can read the status.
-@export("xerry3d_boot")
+@export("cherry3d_boot")
 pub fn boot() -> u8 {
-    provide { xerry3d.host.web.Js } {
-        xerry3d.host.web.Js.log(b"xerry3d: bridge up")
-        let t0 = xerry3d.host.web.Js.now_ms()
-        let t1 = xerry3d.host.web.Js.now_ms()
+    provide { cherry3d.host.web.Js } {
+        cherry3d.host.web.Js.log(b"cherry3d: bridge up")
+        let t0 = cherry3d.host.web.Js.now_ms()
+        let t1 = cherry3d.host.web.Js.now_ms()
         if t1 < t0 { return 1u8 }
         if t1 == 0.0f64 { return 2u8 }
-        xerry3d.host.web.Js.log(b"xerry3d: clock ok")
+        cherry3d.host.web.Js.log(b"cherry3d: clock ok")
         0u8
     }
 }
 
 /// Adds two numbers: JavaScript calls in, reads the result back.
-@export("xerry3d_add")
+@export("cherry3d_add")
 pub fn add(a: i32, b: i32) -> i32 { a + b }

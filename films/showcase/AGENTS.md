@@ -1,6 +1,6 @@
 # AGENTS · showcase («Materia y luz»)
 
-Corto de escaparate PBR del motor realista xerry.3d: **1080×1920 vertical**,
+Corto de escaparate PBR del motor realista cherry.3d: **1080×1920 vertical**,
 **30 s a 30 fps (900 frames)**, `quality: final`, `backend: cpu_raster`,
 `post: neutral` (todo el gradado se hace una sola vez en `scene.blood`, sin
 doble ACES), semilla `20261225`. Cinco planos encadenados (`umbral`,
@@ -14,14 +14,14 @@ atmósfera.
 - `film.json` — manifiesto v2: 1080×1920, 30 fps, 30 s, shots, assets PBR
   declarados, overlays SDF con ventanas `start_s`/`end_s` (título al inicio,
   crédito al final) y banda sonora WAV determinista de 30 s.
-- `scene.blood` — `showcase.main` → `xerry3d.video.run_v2(shoot)`:
+- `scene.blood` — `showcase.main` → `cherry3d.video.run_v2(shoot)`:
   - **L5** `ctx.asset` + `import_gltf` sobre `DamagedHelmet.glb` (5 mapas
     JPEG PBR 2048²: albedo/normal/ORM/emisivo/oclusión) y `Fox.glb` (PNG
     1024², 24 huesos, clip `Walk`, sin `NORMAL` y 3 vértices por triángulo:
     `ImportOptions.smooth_normal_angle_deg = 60.0` suelda por posición y
     promedia normales dentro del pliegue sin alterar la silueta);
     `attach_gltf` copia los RGBA8 reales que
-    ya decodificó `xerry3d.loaders.gltf.texture_for` con `image.decode_into`,
+    ya decodificó `cherry3d.loaders.gltf.texture_for` con `image.decode_into`,
     remapea los 6 slots de `Maps` y anula `mat.emissive` cuando hay mapa
     emisivo (glTF multiplica factor × textura; el rasterizador suma).
   - **L2** materiales PBR de set (suelo de mármol oscuro 512², pedestal de
@@ -52,7 +52,7 @@ atmósfera.
   - **L11** títulos/créditos declarados en `film.json` y WAV sintetizado.
 - `generate_assets.py` — fija URLs + SHA-256 de los assets externos, verifica
   o descarga exactamente esos bytes y sintetiza `workshop_theme.wav`.
-- `out/` — MP4, audio y manifiesto producidos por `xerry3d-mcp`.
+- `out/` — MP4, audio y manifiesto producidos por `cherry3d-mcp`.
 
 ## Assets, licencias y atribución
 
@@ -79,9 +79,9 @@ zócalo; el pin y la licencia quedan registrados en `generate_assets.py`.
 
 ## Caché estática y estado del look (v9)
 
-`scene.blood` usa `xerry3d.video.RecipeAssetCache` vía `RecipeCacheIo` con
+`scene.blood` usa `cherry3d.video.RecipeAssetCache` vía `RecipeCacheIo` con
 `CACHE_TAG = "showcase-v9-02"` para persistir, bajo
-`.xerry3d/asset-cache/<recipe_key>/`, los 6 mapas RGBA8 decodificados de los
+`.cherry3d/asset-cache/<recipe_key>/`, los 6 mapas RGBA8 decodificados de los
 GLB, el mármol 512², el fondo sRGB 64×128, la textura radial de contacto
 sobre mármol y el IBL (SH9 + mips GGX + LUT). En acierto de caché el GLB se
 importa con `decode_textures: false` y los mapas se remapean desde el blob.
@@ -146,7 +146,7 @@ python3 films/showcase/generate_assets.py --no-net   # verifica hashes locales
 blood check
 ```
 
-Previsualización y render completo a través de `xerry3d-mcp` (streaming: sin
+Previsualización y render completo a través de `cherry3d-mcp` (streaming: sin
 acumular los 7,5 GB de `.rgba` crudos; `render_farm` codifica por lotes a
 ffmpeg y guarda `pixel_blake3`/`raw_sha256` en el manifiesto):
 
@@ -157,7 +157,7 @@ req = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
        "params": {"name": "render_farm", "arguments": {
            "project": "films/showcase", "start_frame": 0, "end_frame": 899,
            "workers": 4, "format": "mp4", "out": "films/showcase/out/showcase30.mp4"}}}
-p = subprocess.run([sys.executable, "tools/mcp/xerry3d_mcp.py"],
+p = subprocess.run([sys.executable, "tools/mcp/cherry3d_mcp.py"],
                    input=json.dumps(req) + "\n", text=True, capture_output=True, check=True)
 res = json.loads(p.stdout)["result"]["structuredContent"]
 print("video_sha256", res["video_sha256"], "audio_sha256", res["audio_sha256"])

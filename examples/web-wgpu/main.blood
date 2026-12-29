@@ -1,6 +1,6 @@
 namespace web_wgpu
 
-// Drives the `xerry3d.host.web.wgpu.Wgpu` extern service from wasm32 against
+// Drives the `cherry3d.host.web.wgpu.Wgpu` extern service from wasm32 against
 // the real WebGPU adapter supplied by `bench/browser/wgpu-host.js`.
 //
 // The app uploads a lit quad (4 vertices, 6 indices, identity view-projection
@@ -55,17 +55,17 @@ fn quad_indices() -> Vec<u32> {
 }
 
 /// A one-draw command tape describing the frame, without touching the device.
-fn frame_tape() -> xerry3d.host.web.wgpu.WgpuFrame {
-    let commands: Vec<xerry3d.render.gpu.GpuCommand> = Vec.new()
-    commands.push(xerry3d.render.gpu.GpuCommand.BindPipeline { id: 0u32 })
-    commands.push(xerry3d.render.gpu.GpuCommand.BindGeometry {
+fn frame_tape() -> cherry3d.host.web.wgpu.WgpuFrame {
+    let commands: Vec<cherry3d.render.gpu.GpuCommand> = Vec.new()
+    commands.push(cherry3d.render.gpu.GpuCommand.BindPipeline { id: 0u32 })
+    commands.push(cherry3d.render.gpu.GpuCommand.BindGeometry {
         vertex_buffer: 0u32, index_buffer: 0u32,
     })
-    commands.push(xerry3d.render.gpu.GpuCommand.BindInstances { buffer: 0u32 })
-    commands.push(xerry3d.render.gpu.GpuCommand.DrawIndexed {
+    commands.push(cherry3d.render.gpu.GpuCommand.BindInstances { buffer: 0u32 })
+    commands.push(cherry3d.render.gpu.GpuCommand.DrawIndexed {
         index_start: 0u32, index_count: 6u32, instances: 1u32,
     })
-    xerry3d.host.web.wgpu.WgpuFrame {
+    cherry3d.host.web.wgpu.WgpuFrame {
         clear: CLEAR,
         commands,
     }
@@ -78,45 +78,45 @@ fn frame_tape() -> xerry3d.host.web.wgpu.WgpuFrame {
 /// instance, bind_group, device_info_bytes]`. Returns the session id (`0` on
 /// failure). All exceptions come from the host, never from Blood: a missing
 /// adapter makes `create_session` return `0`.
-@export("xerry3d_wgpu_init")
+@export("cherry3d_wgpu_init")
 pub fn init(width: u32, height: u32, info: [u8], mut handles: [u32]) -> u32 {
-    provide { xerry3d.host.web.wgpu.Wgpu } {
+    provide { cherry3d.host.web.wgpu.Wgpu } {
         if handles.len() < HANDLES_LEN { return 0u32 }
-        let session = xerry3d.host.web.wgpu.Wgpu.create_session(width, height)
+        let session = cherry3d.host.web.wgpu.Wgpu.create_session(width, height)
         if session == 0u32 { return 0u32 }
-        let info_bytes = xerry3d.host.web.wgpu.Wgpu.device_info(info)
-        let src = xerry3d.host.web.wgpu.WGSL_LIT_INSTANCED
-        let wgsl = xerry3d.host.web.wgpu.str_bytes(src)
-        let shader = xerry3d.host.web.wgpu.Wgpu.create_shader(session, 0u32, wgsl.view_of())
+        let info_bytes = cherry3d.host.web.wgpu.Wgpu.device_info(info)
+        let src = cherry3d.host.web.wgpu.WGSL_LIT_INSTANCED
+        let wgsl = cherry3d.host.web.wgpu.str_bytes(src)
+        let shader = cherry3d.host.web.wgpu.Wgpu.create_shader(session, 0u32, wgsl.view_of())
         let instanced = 1u32
-        let pipeline = xerry3d.host.web.wgpu.Wgpu.create_pipeline(
+        let pipeline = cherry3d.host.web.wgpu.Wgpu.create_pipeline(
             session, 0u32, shader, 32u32, instanced)
         if pipeline == 0u32 {
             // Fall back to the non-instanced shader if the device rejects slot 1.
-            let plain = xerry3d.host.web.wgpu.str_bytes(xerry3d.host.web.wgpu.WGSL_LIT)
-            let plain_shader = xerry3d.host.web.wgpu.Wgpu.create_shader(session, 1u32, plain.view_of())
-            pipeline = xerry3d.host.web.wgpu.Wgpu.create_pipeline(
+            let plain = cherry3d.host.web.wgpu.str_bytes(cherry3d.host.web.wgpu.WGSL_LIT)
+            let plain_shader = cherry3d.host.web.wgpu.Wgpu.create_shader(session, 1u32, plain.view_of())
+            pipeline = cherry3d.host.web.wgpu.Wgpu.create_pipeline(
                 session, 1u32, plain_shader, 32u32, 0u32)
             instanced = 0u32
         }
         if shader == 0u32 || pipeline == 0u32 || info_bytes == 0u32 { return 0u32 }
 
-        let verts = xerry3d.host.web.wgpu.floats_bytes(quad_vertices().view_of())
-        let indices = xerry3d.host.web.wgpu.u32_bytes(quad_indices().view_of())
-        let vp = xerry3d.host.web.wgpu.floats_bytes(identity_floats().view_of())
-        let inst = xerry3d.host.web.wgpu.floats_bytes(identity_floats().view_of())
-        let vertex = xerry3d.host.web.wgpu.Wgpu.create_buffer(
-            session, 0u32, xerry3d.host.web.wgpu.WGPU_USAGE_VERTEX, verts.view_of())
-        let index = xerry3d.host.web.wgpu.Wgpu.create_buffer(
-            session, 0u32, xerry3d.host.web.wgpu.WGPU_USAGE_INDEX, indices.view_of())
-        let uniform = xerry3d.host.web.wgpu.Wgpu.create_buffer(
-            session, 0u32, xerry3d.host.web.wgpu.WGPU_USAGE_UNIFORM, vp.view_of())
-        let instance = xerry3d.host.web.wgpu.Wgpu.create_buffer(
-            session, 0u32, xerry3d.host.web.wgpu.WGPU_USAGE_INSTANCE, inst.view_of())
+        let verts = cherry3d.host.web.wgpu.floats_bytes(quad_vertices().view_of())
+        let indices = cherry3d.host.web.wgpu.u32_bytes(quad_indices().view_of())
+        let vp = cherry3d.host.web.wgpu.floats_bytes(identity_floats().view_of())
+        let inst = cherry3d.host.web.wgpu.floats_bytes(identity_floats().view_of())
+        let vertex = cherry3d.host.web.wgpu.Wgpu.create_buffer(
+            session, 0u32, cherry3d.host.web.wgpu.WGPU_USAGE_VERTEX, verts.view_of())
+        let index = cherry3d.host.web.wgpu.Wgpu.create_buffer(
+            session, 0u32, cherry3d.host.web.wgpu.WGPU_USAGE_INDEX, indices.view_of())
+        let uniform = cherry3d.host.web.wgpu.Wgpu.create_buffer(
+            session, 0u32, cherry3d.host.web.wgpu.WGPU_USAGE_UNIFORM, vp.view_of())
+        let instance = cherry3d.host.web.wgpu.Wgpu.create_buffer(
+            session, 0u32, cherry3d.host.web.wgpu.WGPU_USAGE_INSTANCE, inst.view_of())
         if vertex == 0u32 || index == 0u32 || uniform == 0u32 || instance == 0u32 {
             return 0u32
         }
-        let bind_group = xerry3d.host.web.wgpu.Wgpu.bind_uniform(session, pipeline, uniform)
+        let bind_group = cherry3d.host.web.wgpu.Wgpu.bind_uniform(session, pipeline, uniform)
         if bind_group == 0u32 { return 0u32 }
 
         handles[0u64] = session
@@ -134,75 +134,75 @@ pub fn init(width: u32, height: u32, info: [u8], mut handles: [u32]) -> u32 {
 
 /// Replays one frame of the quad through `Wgpu`; returns draws issued (`0` on
 /// failure).
-@export("xerry3d_wgpu_frame")
+@export("cherry3d_wgpu_frame")
 pub fn frame(session: u32, handles: [u32]) -> u32 {
-    provide { xerry3d.host.web.wgpu.Wgpu } {
+    provide { cherry3d.host.web.wgpu.Wgpu } {
         if handles.len() < HANDLES_LEN || session == 0u32 { return 0u32 }
-        let bindings = xerry3d.host.web.wgpu.WgpuBindings {
+        let bindings = cherry3d.host.web.wgpu.WgpuBindings {
             pipeline: handles[2u64],
             vertex: handles[3u64],
             index: handles[4u64],
             instance: handles[6u64],
             bind_group: handles[7u64],
         }
-        let stats = xerry3d.host.web.wgpu.replay(session, frame_tape(), bindings)
+        let stats = cherry3d.host.web.wgpu.replay(session, frame_tape(), bindings)
         stats.draws
     }
 }
 
 /// Requests an asynchronous readback of the next submitted frame.
-@export("xerry3d_wgpu_begin_readback")
+@export("cherry3d_wgpu_begin_readback")
 pub fn begin_readback(session: u32) -> u32 {
-    provide { xerry3d.host.web.wgpu.Wgpu } {
-        xerry3d.host.web.wgpu.Wgpu.begin_readback(session)
+    provide { cherry3d.host.web.wgpu.Wgpu } {
+        cherry3d.host.web.wgpu.Wgpu.begin_readback(session)
     }
 }
 
 /// Copies the completed readback into `out`; returns bytes written.
-@export("xerry3d_wgpu_read_pixels")
+@export("cherry3d_wgpu_read_pixels")
 pub fn read_pixels(session: u32, out: [u8]) -> u32 {
-    provide { xerry3d.host.web.wgpu.Wgpu } {
-        xerry3d.host.web.wgpu.Wgpu.read_pixels(session, out)
+    provide { cherry3d.host.web.wgpu.Wgpu } {
+        cherry3d.host.web.wgpu.Wgpu.read_pixels(session, out)
     }
 }
 
 /// Copies the last host/validation error into `out`; returns bytes written.
-@export("xerry3d_wgpu_last_error")
+@export("cherry3d_wgpu_last_error")
 pub fn last_error(out: [u8]) -> u32 {
-    provide { xerry3d.host.web.wgpu.Wgpu } {
-        xerry3d.host.web.wgpu.Wgpu.last_error(out)
+    provide { cherry3d.host.web.wgpu.Wgpu } {
+        cherry3d.host.web.wgpu.Wgpu.last_error(out)
     }
 }
 
 /// Last completed frame duration in nanoseconds.
-@export("xerry3d_wgpu_time_ns")
+@export("cherry3d_wgpu_time_ns")
 pub fn time_ns(session: u32) -> u64 {
-    provide { xerry3d.host.web.wgpu.Wgpu } {
-        xerry3d.host.web.wgpu.Wgpu.frame_time_ns(session)
+    provide { cherry3d.host.web.wgpu.Wgpu } {
+        cherry3d.host.web.wgpu.Wgpu.frame_time_ns(session)
     }
 }
 
 /// Source of the frame duration: `1` = timestamp-query, `2` = CPU wall clock.
-@export("xerry3d_wgpu_timer_source")
+@export("cherry3d_wgpu_timer_source")
 pub fn timer_source(session: u32) -> u32 {
-    provide { xerry3d.host.web.wgpu.Wgpu } {
-        xerry3d.host.web.wgpu.Wgpu.timer_source(session)
+    provide { cherry3d.host.web.wgpu.Wgpu } {
+        cherry3d.host.web.wgpu.Wgpu.timer_source(session)
     }
 }
 
 /// Draws issued by the last frame.
-@export("xerry3d_wgpu_draw_calls")
+@export("cherry3d_wgpu_draw_calls")
 pub fn draw_calls(session: u32) -> u32 {
-    provide { xerry3d.host.web.wgpu.Wgpu } {
-        xerry3d.host.web.wgpu.Wgpu.draw_calls(session)
+    provide { cherry3d.host.web.wgpu.Wgpu } {
+        cherry3d.host.web.wgpu.Wgpu.draw_calls(session)
     }
 }
 
 /// Releases every GPU resource of `session`.
-@export("xerry3d_wgpu_destroy")
+@export("cherry3d_wgpu_destroy")
 pub fn destroy(session: u32) {
-    provide { xerry3d.host.web.wgpu.Wgpu } {
-        xerry3d.host.web.wgpu.Wgpu.destroy_session(session)
+    provide { cherry3d.host.web.wgpu.Wgpu } {
+        cherry3d.host.web.wgpu.Wgpu.destroy_session(session)
     }
 }
 

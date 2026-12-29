@@ -10,7 +10,7 @@
 | Target | nativo + wasm |
 | Runtime | video, render.cpu, render.post, loaders.gltf |
 | Entry | `showcase.main` |
-| Deps | xerry3d.video, xerry3d.render, xerry3d.render.cpu, xerry3d.render.post, xerry3d.scene, xerry3d.geometry, xerry3d.material, xerry3d.resource, xerry3d.loaders.gltf, xerry3d.loaders.textures, xerry3d.animation, math |
+| Deps | cherry3d.video, cherry3d.render, cherry3d.render.cpu, cherry3d.render.post, cherry3d.scene, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.animation, math |
 | Test deps | — |
 
 Contexto local: [films/showcase/AGENTS.md](../../films/showcase/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).

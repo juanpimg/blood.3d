@@ -8,14 +8,14 @@ namespace web_gltf
 // trabajo que hace `GLTFLoader` + `InstancedMesh` en three.js.
 
 /// Componente `c` de la normal `i`, con el mismo fallback que `interleaved`.
-fn normal_at(p: xerry3d.loaders.gltf.Primitive, i: u64, c: u64) -> f32 {
+fn normal_at(p: cherry3d.loaders.gltf.Primitive, i: u64, c: u64) -> f32 {
     let b = i * 3u64
     if b + 2u64 < p.normals.len() { p.normals[b + c] }
     else if c == 2u64 { 1.0f32 } else { 0.0f32 }
 }
 
 /// Componente `c` del UV `i`, con el mismo fallback que `interleaved`.
-fn uv_at(p: xerry3d.loaders.gltf.Primitive, i: u64, c: u64) -> f32 {
+fn uv_at(p: cherry3d.loaders.gltf.Primitive, i: u64, c: u64) -> f32 {
     let b = i * 2u64
     if b + 1u64 < p.uvs.len() { p.uvs[b + c] } else { 0.0f32 }
 }
@@ -24,8 +24,8 @@ fn uv_at(p: xerry3d.loaders.gltf.Primitive, i: u64, c: u64) -> f32 {
 ///
 /// Todos los draws de un GLB de una sola primitiva comparten la malla, así que
 /// las matrices de los nodos caben en el stream de instancias.
-fn frame_of(g: xerry3d.loaders.gltf.Gltf, vp: [f32]) -> xerry3d.host.web.gl.GlInstancedFrame {
-    let f = xerry3d.host.web.gl.GlInstancedFrame.new()
+fn frame_of(g: cherry3d.loaders.gltf.Gltf, vp: [f32]) -> cherry3d.host.web.gl.GlInstancedFrame {
+    let f = cherry3d.host.web.gl.GlInstancedFrame.new()
     if g.primitives.len() == 0u64 { return f }
     let p = g.primitives[0u64]
     // El shader lee posición y normal a stride 24 y el UV en el offset 24;
@@ -97,14 +97,14 @@ fn vp_of(vp: [f32]) -> [f32; 16] {
 /// the GLB chunk headers and JSON (already linked by `decode`), so the page can
 /// hand the encoded PNG to the browser without a second decode.
 fn first_image_range(bytes: [u8]) -> (u32, u32, u32) {
-    let chunks: Result<xerry3d.loaders.gltf.GlbChunks, xerry3d.loaders.gltf.GltfError> =
-        try { .Ok(xerry3d.loaders.gltf.parse_glb(bytes)?) }
+    let chunks: Result<cherry3d.loaders.gltf.GlbChunks, cherry3d.loaders.gltf.GltfError> =
+        try { .Ok(cherry3d.loaders.gltf.parse_glb(bytes)?) }
         catch { _ => .Err(.NotGltf { offset: 0u64 }) }
     match chunks {
         .Err(_) => (0u32, 0u32, 0u32)
         .Ok(ch) => {
-            let raw: Result<xerry3d.loaders.gltf.RawDoc, xerry3d.loaders.gltf.GltfError> =
-                try { .Ok(xerry3d.loaders.gltf.decode_json(bytes, ch.json)?) }
+            let raw: Result<cherry3d.loaders.gltf.RawDoc, cherry3d.loaders.gltf.GltfError> =
+                try { .Ok(cherry3d.loaders.gltf.decode_json(bytes, ch.json)?) }
                 catch { _ => .Err(.NotGltf { offset: 0u64 }) }
             match raw {
                 .Err(_) => (0u32, 0u32, 0u32)
@@ -131,12 +131,12 @@ fn first_image_range(bytes: [u8]) -> (u32, u32, u32) {
 /// the encoded PNG straight to the browser without decoding the GLB again.
 ///
 /// Returns the stash id (`0` on failure).
-@export("xerry3d_gltf_load")
+@export("cherry3d_gltf_load")
 pub fn load(bytes: [u8], session: u32, width: u32, height: u32, vp: [f32], mut meta: [u32]) -> u32 {
-    provide { xerry3d.host.web.gl.Gl } {
+    provide { cherry3d.host.web.gl.Gl } {
         if bytes.len() == 0u64 || meta.len() < 3u64 { return 0u32 }
-        let decoded: Result<xerry3d.loaders.gltf.Gltf, xerry3d.loaders.gltf.GltfError> =
-            try { .Ok(xerry3d.loaders.gltf.decode(bytes)?) }
+        let decoded: Result<cherry3d.loaders.gltf.Gltf, cherry3d.loaders.gltf.GltfError> =
+            try { .Ok(cherry3d.loaders.gltf.decode(bytes)?) }
             catch { _ => .Err(.NotGltf { offset: 0u64 }) }
         if decoded is .Err(_) { return 0u32 }
         let g = match decoded { .Ok(v) => v, .Err(_) => return 0u32 }
@@ -144,18 +144,18 @@ pub fn load(bytes: [u8], session: u32, width: u32, height: u32, vp: [f32], mut m
         let f = frame_of(g, vp)
         if f.count == 0u32 { return 0u32 }
         // Upload once; the host caches by the ids Blood assigns.
-        let vbytes = xerry3d.host.web.gl.floats_bytes(f.vertices.view_of())
-        let ibytes = xerry3d.host.web.gl.u32_bytes(f.indices.view_of())
-        let nbytes = xerry3d.host.web.gl.floats_bytes(f.instances.view_of())
-        let vbuf = xerry3d.host.web.gl.Gl.create_array_buffer(session, f.vertex_id, vbytes.view_of())
-        let ibuf = xerry3d.host.web.gl.Gl.create_index_buffer(session, f.index_id, ibytes.view_of())
-        let instbuf = xerry3d.host.web.gl.Gl.create_instance_buffer(session, f.instance_id, nbytes.view_of())
+        let vbytes = cherry3d.host.web.gl.floats_bytes(f.vertices.view_of())
+        let ibytes = cherry3d.host.web.gl.u32_bytes(f.indices.view_of())
+        let nbytes = cherry3d.host.web.gl.floats_bytes(f.instances.view_of())
+        let vbuf = cherry3d.host.web.gl.Gl.create_array_buffer(session, f.vertex_id, vbytes.view_of())
+        let ibuf = cherry3d.host.web.gl.Gl.create_index_buffer(session, f.index_id, ibytes.view_of())
+        let instbuf = cherry3d.host.web.gl.Gl.create_instance_buffer(session, f.instance_id, nbytes.view_of())
         if vbuf == 0u32 || ibuf == 0u32 || instbuf == 0u32 { return 0u32 }
         let range = first_image_range(bytes)
         meta[0u64] = range.0
         meta[1u64] = range.1
         meta[2u64] = range.2
-        let stash = xerry3d.host.web.gl.Gl.stash_instanced(
+        let stash = cherry3d.host.web.gl.Gl.stash_instanced(
             session, f.count, f.view_proj, f.color, vbuf, ibuf, instbuf,
             f.instances.view_of(), f.indices.len().to_u32())
         stash
@@ -163,13 +163,13 @@ pub fn load(bytes: [u8], session: u32, width: u32, height: u32, vp: [f32], mut m
 }
 
 /// Draws the stashed batch: one call, no decode, no upload.
-@export("xerry3d_gltf_draw")
+@export("cherry3d_gltf_draw")
 pub fn draw(session: u32, stash: u32) -> u32 {
-    provide { xerry3d.host.web.gl.Gl } {
+    provide { cherry3d.host.web.gl.Gl } {
         if stash == 0u32 { return 0u32 }
-        xerry3d.host.web.gl.Gl.begin_frame(session, 0.05f32, 0.06f32, 0.09f32, 1.0f32)
-        let draws = xerry3d.host.web.gl.Gl.draw_stashed(session, stash)
-        xerry3d.host.web.gl.Gl.end_frame(session)
+        cherry3d.host.web.gl.Gl.begin_frame(session, 0.05f32, 0.06f32, 0.09f32, 1.0f32)
+        let draws = cherry3d.host.web.gl.Gl.draw_stashed(session, stash)
+        cherry3d.host.web.gl.Gl.end_frame(session)
         draws
     }
 }

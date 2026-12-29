@@ -17,7 +17,7 @@ pictures="$root/tools/pictures.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-mkdir -p "$tmp/pkg/xerry3d/testing/goldens" "$tmp/target/pictures/actual"
+mkdir -p "$tmp/pkg/cherry3d/testing/goldens" "$tmp/target/pictures/actual"
 
 # Writes a 2x2 RGBA8 PNG; `bump` adds delta to the red channel of pixel (1,1).
 python3 - "$tmp" <<'PY'
@@ -37,7 +37,7 @@ def write_png(path, bump):
            + chunk(b"IEND", b""))
     path.write_bytes(png)
 
-goldens = base / "pkg/xerry3d/testing/goldens"
+goldens = base / "pkg/cherry3d/testing/goldens"
 actual = base / "target/pictures/actual"
 for name in ("alpha", "beta"):
     write_png(goldens / (name + ".png"), 0)
@@ -81,7 +81,7 @@ assert pixels == [0, 0, 0, 0, 0, 0, 0, 0,
 PY
 
 # Goldens were not touched by --check.
-cmp -s "$tmp/pkg/xerry3d/testing/goldens/alpha.png" "$tmp/target/pictures/actual/alpha.png" && {
+cmp -s "$tmp/pkg/cherry3d/testing/goldens/alpha.png" "$tmp/target/pictures/actual/alpha.png" && {
     echo "FAIL: --check overwrote the golden" >&2
     exit 1
 }
@@ -99,7 +99,7 @@ grep -Fq 'reason' "$tmp/out" || {
     cat "$tmp/out" >&2
     exit 1
 }
-cmp -s "$tmp/pkg/xerry3d/testing/goldens/alpha.png" "$tmp/target/pictures/actual/alpha.png" && {
+cmp -s "$tmp/pkg/cherry3d/testing/goldens/alpha.png" "$tmp/target/pictures/actual/alpha.png" && {
     echo "FAIL: --approve without --reason overwrote the golden" >&2
     exit 1
 }
@@ -114,11 +114,11 @@ cmp -s "$tmp/pkg/xerry3d/testing/goldens/alpha.png" "$tmp/target/pictures/actual
     cat "$tmp/out" >&2
     exit 1
 }
-cmp -s "$tmp/pkg/xerry3d/testing/goldens/alpha.png" "$tmp/target/pictures/actual/alpha.png" || {
+cmp -s "$tmp/pkg/cherry3d/testing/goldens/alpha.png" "$tmp/target/pictures/actual/alpha.png" || {
     echo "FAIL: --approve did not update the selected golden" >&2
     exit 1
 }
-cmp -s "$tmp/pkg/xerry3d/testing/goldens/beta.png" "$tmp/target/pictures/actual/beta.png" || {
+cmp -s "$tmp/pkg/cherry3d/testing/goldens/beta.png" "$tmp/target/pictures/actual/beta.png" || {
     echo "FAIL: --approve touched an unselected golden" >&2
     exit 1
 }
@@ -184,7 +184,7 @@ fi
 
 # 7. Integration with the real golden test (no Chrome): approving a fixture
 #    visual change must also refresh the frozen BLAKE3 constants so that
-#    `blood test pkg/xerry3d/testing -k golden` is green again.
+#    `blood test pkg/cherry3d/testing -k golden` is green again.
 work="$tmp/workspace"
 mkdir -p "$work/tools/mcp"
 cat > "$work/workspace.blood" <<'EOF'
@@ -194,15 +194,15 @@ Workspace {
 }
 EOF
 cp "$root/package.lock" "$work/package.lock"
-cp "$root/tools/xerry3d" "$work/tools/xerry3d"
+cp "$root/tools/cherry3d" "$work/tools/cherry3d"
 cp -R "$root/tools/mcp/sample-film" "$work/tools/mcp/sample-film"
 for d in pkg examples bench; do
     cp -R "$root/$d" "$work/$d"
 done
 find "$work" -type d -name .blood -prune -exec rm -rf {} +
-old_tri=$(cd "$work" && "$work/tools/xerry3d" pictures-hashes \
+old_tri=$(cd "$work" && "$work/tools/cherry3d" pictures-hashes \
     | awk '$1 == "m3_triangle" { print $2 }')
-python3 - "$work/pkg/xerry3d/testing/frame_golden.blood" <<'PY'
+python3 - "$work/pkg/cherry3d/testing/frame_golden.blood" <<'PY'
 import pathlib, sys
 p = pathlib.Path(sys.argv[1])
 t = p.read_text(encoding="utf-8")
@@ -211,7 +211,7 @@ assert old in t
 p.write_text(t.replace(old, "color: [0.8f32, 0.15f32, 0.1f32, 1.0f32],", 1),
              encoding="utf-8")
 PY
-if ! (cd "$work" && "$work/tools/xerry3d" pictures-actual "$work/target/pictures/actual") \
+if ! (cd "$work" && "$work/tools/cherry3d" pictures-actual "$work/target/pictures/actual") \
     >"$tmp/out" 2>&1; then
     echo "FAIL: cannot build actual fixture PNGs in integration workspace" >&2
     cat "$tmp/out" >&2
@@ -243,7 +243,7 @@ grep -Fq 'new_hash=' "$work/target/pictures/approvals.log" || {
 python3 - "$work" "$old_tri" <<'PY'
 import pathlib, re, subprocess, sys
 work, old_tri = pathlib.Path(sys.argv[1]), sys.argv[2]
-src = (work / "pkg/xerry3d/testing/frame_golden.blood").read_text(encoding="utf-8")
+src = (work / "pkg/cherry3d/testing/frame_golden.blood").read_text(encoding="utf-8")
 def constant(name):
     m = re.search(r"pub const %s: \[u8; 32\] = \[(.*?)\]" % name, src, re.S)
     assert m, name
@@ -251,7 +251,7 @@ def constant(name):
 tri = constant("M3_TRIANGLE_HASH")
 assert tri != old_tri, "frozen triangle hash was not updated"
 hashes = dict(line.split() for line in subprocess.check_output(
-    [str(work / "tools/xerry3d"), "pictures-hashes"], cwd=str(work),
+    [str(work / "tools/cherry3d"), "pictures-hashes"], cwd=str(work),
     text=True).splitlines())
 assert tri == hashes["m3_triangle"], (tri, hashes["m3_triangle"])
 assert constant("M3_CUBE_HASH") == hashes["m3_cube"]
@@ -259,7 +259,7 @@ PY
 blood_bin=${BLOOD:-$HOME/.blood/bin/blood}
 for flags in "--dev" "--release" "--release --guard"; do
     # shellcheck disable=SC2086
-    if ! (cd "$work" && "$blood_bin" test pkg/xerry3d/testing -k golden $flags) >"$tmp/out" 2>&1; then
+    if ! (cd "$work" && "$blood_bin" test pkg/cherry3d/testing -k golden $flags) >"$tmp/out" 2>&1; then
         echo "FAIL: real golden gate failed after approval ($flags)" >&2
         cat "$tmp/out" >&2
         exit 1

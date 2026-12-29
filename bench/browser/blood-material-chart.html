@@ -6,8 +6,8 @@
 <body>
 <canvas id="c" width="640" height="360"></canvas>
 <script type="module">
-// Canonical 12-material PBR chart rendered by the production xerry.3d
-// WebGL2 L8a pipeline (pkg/xerry3d/host.web.gl/pbr.blood GLSL descriptors)
+// Canonical 12-material PBR chart rendered by the production cherry.3d
+// WebGL2 L8a pipeline (pkg/cherry3d/host.web.gl/pbr.blood GLSL descriptors)
 // imported from bench/browser/gl-host.js + gl-host-bench.js.
 //
 // Chart id b3d-mat-v1: constants mirrored verbatim in material-chart.html
@@ -545,12 +545,12 @@ try {
   const resp = await fetch('/upload/blood.png', {
     method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: png,
   });
-  report({ engine: 'xerry.3d WebGL2 L8a', chart: 'b3d-mat-v1', width: W, height: H,
+  report({ engine: 'cherry.3d WebGL2 L8a', chart: 'b3d-mat-v1', width: W, height: H,
     adapter, upload_status: resp.status, draw_calls: drawCalls, gl_error: glErr,
-    backend: 'pkg/xerry3d/host.web.gl/pbr.blood GLSL_PBR_VS/FS + r188 PMREM/DFG/ACES/sRGB' });
+    backend: 'pkg/cherry3d/host.web.gl/pbr.blood GLSL_PBR_VS/FS + r188 PMREM/DFG/ACES/sRGB' });
   host.gl_destroy_session();
 } catch (err) {
-  report({ engine: 'xerry.3d WebGL2 L8a', error: String(err && err.stack || err) });
+  report({ engine: 'cherry.3d WebGL2 L8a', error: String(err && err.stack || err) });
 }
 </script>
 </body>

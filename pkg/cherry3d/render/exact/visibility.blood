@@ -1,0 +1,129 @@
+namespace cherry3d.render.exact
+
+/// Per-pixel exact visibility G-buffer in Q16.16 fixed point.
+/// `tri_id == 0xFFFF_FFFF` marks background; `bary` holds 3 Q16.16 screen
+/// barycentrics per pixel summing to exactly 65536; `depth` is Q16.16 NDC z.
+pub struct ExactVisibility {
+    /// Width in pixels.
+    pub width: u32
+    /// Height in pixels.
+    pub height: u32
+    /// Triangle id per pixel (`0xFFFF_FFFF` = background).
+    pub tri_id: Vec<u32>
+    /// Three Q16.16 barycentrics per pixel.
+    pub bary: Vec<u32>
+    /// Q16.16 depth per pixel.
+    pub depth: Vec<u32>
+}
+
+/// Allocates an empty visibility buffer with every pixel marked as background.
+pub fn ExactVisibility.new(width: u32, height: u32) -> ExactVisibility {
+    let n = width.to_u64() * height.to_u64()
+    let tri_id = Vec.with_capacity(n)
+    let bary = Vec.with_capacity(n * 3u64)
+    let depth = Vec.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        tri_id.push(0xFFFF_FFFFu32)
+        bary.push(0u32)
+        bary.push(0u32)
+        bary.push(0u32)
+        depth.push(0u32)
+        i += 1u64
+    }
+    ExactVisibility { width, height, tri_id, bary, depth }
+}
+
+/// Writes one visible pixel with barycentrics normalised to exactly 65536.
+pub fn ExactVisibility.write_pixel(mut v: ExactVisibility, x: u32, y: u32,
+                                   tri_id: u32, l0: f64, l1: f64, l2: f64,
+                                   depth: f32) {
+    let at = y.to_u64() * v.width.to_u64() + x.to_u64()
+    if at >= v.tri_id.len() { return }
+    let b0 = q16_from_f64(l0)
+    let b1 = q16_from_f64(l1)
+    let b2 = q16_from_f64(l2)
+    let total = b0 + b1 + b2
+    let fix = 65536i32 - total
+    let q0 = b0
+    let q1 = b1
+    let q2 = b2
+    if b0 >= b1 && b0 >= b2 { q0 += fix }
+    else if b1 >= b2 { q1 += fix }
+    else { q2 += fix }
+    v.tri_id[at] = tri_id
+    v.bary[at * 3u64] = clamp_u32(q0)
+    v.bary[at * 3u64 + 1u64] = clamp_u32(q1)
+    v.bary[at * 3u64 + 2u64] = clamp_u32(q2)
+    v.depth[at] = clamp_u32(q16_from_f32(depth))
+}
+
+/// Encodes `ExactVisibility` into an unpadded `B3DX` v1 byte slice.
+pub fn encode_visibility(v: view ExactVisibility) -> Vec<u8> {
+    let out = Vec.new<u8>()
+    put_u8(mut out, 0x42u8)
+    put_u8(mut out, 0x33u8)
+    put_u8(mut out, 0x44u8)
+    put_u8(mut out, 0x58u8)
+    put_u16(mut out, 1u16)
+    put_u32(mut out, v.width)
+    put_u32(mut out, v.height)
+    let n = v.tri_id.len()
+    put_u64(mut out, n)
+    let i = 0u64
+    while i < n { put_u32(mut out, v.tri_id[i]); i += 1u64 }
+    let nb = v.bary.len()
+    put_u64(mut out, nb)
+    let i = 0u64
+    while i < nb { put_u32(mut out, v.bary[i]); i += 1u64 }
+    let nd = v.depth.len()
+    put_u64(mut out, nd)
+    let i = 0u64
+    while i < nd { put_u32(mut out, v.depth[i]); i += 1u64 }
+    out
+}
+
+/// Decodes a `B3DX` v1 visibility byte slice.
+pub fn decode_visibility(bytes: [u8]) -> ExactVisibility fails { ExactError } {
+    let r = reader_new(bytes)
+    let _ = check_header(mut r)?
+    let width = read_u32(mut r)?
+    let height = read_u32(mut r)?
+    let n = read_u64(mut r)?
+    let tri_id = Vec.with_capacity(n)
+    let i = 0u64
+    while i < n { tri_id.push(read_u32(mut r)?); i += 1u64 }
+    let nb = read_u64(mut r)?
+    let bary = Vec.with_capacity(nb)
+    let i = 0u64
+    while i < nb { bary.push(read_u32(mut r)?); i += 1u64 }
+    let nd = read_u64(mut r)?
+    let depth = Vec.with_capacity(nd)
+    let i = 0u64
+    while i < nd { depth.push(read_u32(mut r)?); i += 1u64 }
+    ExactVisibility { width, height, tri_id, bary, depth }
+}
+
+/// BLAKE3 hash of the canonical `B3DX` encoding of `v`.
+pub fn visibility_hash(v: view ExactVisibility) -> [u8; 32] {
+    std.hash.blake3(encode_visibility(v))
+}
+
+/// Copies the visibility planes captured by the CPU raster into `ExactVisibility`.
+pub fn capture_visibility_from_render(c: view cherry3d.render.cpu.ExactCapture)
+    -> ExactVisibility {
+    let tri_id = Vec.with_capacity(c.vis.tri_id.len())
+    let i = 0u64
+    while i < c.vis.tri_id.len() { tri_id.push(c.vis.tri_id[i]); i += 1u64 }
+    let bary = Vec.with_capacity(c.vis.bary.len())
+    let i = 0u64
+    while i < c.vis.bary.len() { bary.push(c.vis.bary[i]); i += 1u64 }
+    let depth = Vec.with_capacity(c.vis.depth.len())
+    let i = 0u64
+    while i < c.vis.depth.len() { depth.push(c.vis.depth[i]); i += 1u64 }
+    ExactVisibility { width: c.width, height: c.height, tri_id, bary, depth }
+}
+
+fn clamp_u32(v: i32) -> u32 {
+    if v < 0i32 { 0u32 } else if v > 65536i32 { 65536u32 } else { v.to_u32() }
+}

@@ -1,14 +1,14 @@
-namespace xerry3d.bench
+namespace cherry3d.bench
 
 /// CPU-side frame submission: builds the canonical `RenderList` and emits the
 /// filtered command tape, without rasterizing. Backs `B-FRAME-CPU`.
 pub fn bench_frame_cpu_submission(mut b: std.perf.Bencher) -> u64 {
-    let s = xerry3d.testing.canonical_scene(640u32, 360u32) ?? return 0u64
-    let opts = xerry3d.render.cpu.ListOptions {}
+    let s = cherry3d.testing.canonical_scene(640u32, 360u32) ?? return 0u64
+    let opts = cherry3d.render.cpu.ListOptions {}
     let total = 0u64
     while b.step() {
-        let list = xerry3d.render.RenderList.new(512u64)
-        let stats = xerry3d.render.cpu.build_scene_list(mut list, s.scene, s.draws,
+        let list = cherry3d.render.RenderList.new(512u64)
+        let stats = cherry3d.render.cpu.build_scene_list(mut list, s.scene, s.draws,
             s.geometries, s.materials, s.camera, opts)
         total += stats.kept
     }
@@ -18,7 +18,7 @@ pub fn bench_frame_cpu_submission(mut b: std.perf.Bencher) -> u64 {
 /// Depth-only shadow map pass at 1024x1024 over a grid of triangles.
 /// Backs `B-SW-SHADOW`.
 pub fn bench_shadow_1024(mut b: std.perf.Bencher) -> u64 {
-    let sm = xerry3d.render.cpu.ShadowMap.new(1024u32, 1024u32, [1.0f32; 16])
+    let sm = cherry3d.render.cpu.ShadowMap.new(1024u32, 1024u32, [1.0f32; 16])
     let written = 0u64
     while b.step() {
         sm.clear()
@@ -51,10 +51,10 @@ pub fn bench_bvh_build(mut b: std.perf.Bencher) -> u64 {
         idx.push(o); idx.push(o + 1u32); idx.push(o + 2u32)
         i += 1u32
     }
-    let soup = xerry3d.pick.TriangleSoup.new(move pos, move idx)
+    let soup = cherry3d.pick.TriangleSoup.new(move pos, move idx)
     let nodes = 0u64
     while b.step() {
-        let tree = xerry3d.pick.Bvh.build(soup)
+        let tree = cherry3d.pick.Bvh.build(soup)
         nodes += tree.nodes.len()
     }
     nodes

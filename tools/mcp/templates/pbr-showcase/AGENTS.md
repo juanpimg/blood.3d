@@ -1,6 +1,6 @@
 # AGENTS · plantilla `pbr-showcase`
 
-Plantilla v2 de escaparate PBR para `project_create` del MCP `xerry3d-mcp`.
+Plantilla v2 de escaparate PBR para `project_create` del MCP `cherry3d-mcp`.
 `__WORKSPACE_ROOT__` se sustituye por la ruta relativa al workspace al crear
 `films/<nombre>`.
 
@@ -8,7 +8,7 @@ Plantilla v2 de escaparate PBR para `project_create` del MCP `xerry3d-mcp`.
 
 - `film.json`: `quality: final`, `backend: cpu_raster`, `post: cinematic`,
   `samples_spp: 64`, entorno procedural `studio`, overlay de título y semilla fija.
-- `scene.blood`: `xerry3d.video.run_v2(shoot)` con `VideoFrameCtxV2` (`ctx.v2`,
+- `scene.blood`: `cherry3d.video.run_v2(shoot)` con `VideoFrameCtxV2` (`ctx.v2`,
   `ctx.fb`), entorno `studio`, dos luces analíticas (key cálida + fill fría),
   dos esferas metal/dieléctrico con BRDF GGX y tonemap ACES + sRGB determinista.
 - `package.blood`: dependencias `.Path` al workspace.

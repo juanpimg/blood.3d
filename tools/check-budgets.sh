@@ -98,11 +98,11 @@ else:
 # B-MATERIAL-CHART (provisional, published): the L2 12-swatch chart plus
 # controlled +/-1 noise must satisfy mean ΔE < primary/1000 and SSIM > 0.97.
 # Perceptual metrics and the six frozen corpus BLAKE3 digests are enforced by
-# pkg/xerry3d/testing/perceptual_tests.blood; re-run them here so the ceiling
+# pkg/cherry3d/testing/perceptual_tests.blood; re-run them here so the ceiling
 # in bench/budgets.blood is checked against the real metric implementation.
 chart_limit = ceil["B-MATERIAL-CHART"]["primary"] / 1000.0
 chart_out = subprocess.check_output(
-    [blood, "test", "pkg/xerry3d/testing", "-k", "perceptual"],
+    [blood, "test", "pkg/cherry3d/testing", "-k", "perceptual"],
     stderr=subprocess.STDOUT, text=True)
 if "failed=0" not in chart_out or "picked=5" not in chart_out:
     print("budget: B-MATERIAL-CHART perceptual suite failed", file=sys.stderr)
@@ -114,14 +114,14 @@ else:
 # Corpus integrity: the six frozen BLAKE3 references of L2/L6/L7/L10/L11 must
 # remain byte-identical to the goldens in their owning packages.
 corpus = {
-    "HASH_L2_MATERIAL_CHART": ("pkg/xerry3d/render/cpu/pbr_tests.blood", "183u8, 104u8, 187u8, 227u8"),
-    "HASH_L10_PROCEDURAL_CHART": ("pkg/xerry3d/loaders/textures/procedural_tests.blood", "5c671c08"),
-    "HASH_L7_CORNELL_BOX": ("pkg/xerry3d/render/pt/denoise_tests.blood", "d629e8d9"),
-    "HASH_L6_PBR_SCENE": ("pkg/xerry3d/render/cpu/scene_render_v2_tests.blood", "5a562a75"),
-    "HASH_L11_TITLE": ("pkg/xerry3d/video/compose_tests.blood", "53652cfc"),
-    "HASH_L11_WAV": ("pkg/xerry3d/video/audio_tests.blood", "3a02849f"),
+    "HASH_L2_MATERIAL_CHART": ("pkg/cherry3d/render/cpu/pbr_tests.blood", "183u8, 104u8, 187u8, 227u8"),
+    "HASH_L10_PROCEDURAL_CHART": ("pkg/cherry3d/loaders/textures/procedural_tests.blood", "5c671c08"),
+    "HASH_L7_CORNELL_BOX": ("pkg/cherry3d/render/pt/denoise_tests.blood", "d629e8d9"),
+    "HASH_L6_PBR_SCENE": ("pkg/cherry3d/render/cpu/scene_render_v2_tests.blood", "5a562a75"),
+    "HASH_L11_TITLE": ("pkg/cherry3d/video/compose_tests.blood", "f8e9ee54"),
+    "HASH_L11_WAV": ("pkg/cherry3d/video/audio_tests.blood", "3a02849f"),
 }
-perceptual_src = open("pkg/xerry3d/testing/perceptual_tests.blood", encoding="utf-8").read()
+perceptual_src = open("pkg/cherry3d/testing/perceptual_tests.blood", encoding="utf-8").read()
 for const, (owner, needle) in corpus.items():
     m = re.search(rf'(?:pub )?const {const}: str =\s*"([0-9a-f]{{64}})"', perceptual_src, re.S)
     if not m or needle not in open(owner, encoding="utf-8").read():
@@ -154,7 +154,7 @@ else:
 # B-ALLOC-DECODE (provisional, published): streaming-window decode of grid.glb
 # through 1 MiB windows. primary = copies, secondary = allocs, tertiary = heap B.
 dec_cap = ceil["B-ALLOC-DECODE"]
-dec_out = subprocess.check_output([blood, "run", "xerry3d.bench.main", "--", "--measure-decode"],
+dec_out = subprocess.check_output([blood, "run", "cherry3d.bench.main", "--", "--measure-decode"],
                                   stderr=subprocess.STDOUT, text=True)
 m = re.search(r"decode_allocs=(\d+)\s+decode_copies=(\d+)\s+decode_heap=(\d+)", dec_out)
 if not m:

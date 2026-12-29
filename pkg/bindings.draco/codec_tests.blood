@@ -26,7 +26,7 @@ fn hex_val(c: u8) -> u8 {
 test "codec: real Draco bitstream header parses without invoking the codec" {
     let data = from_hex(CUBE_DRC_HEX)
     assert data.len() == 208u64
-    let hdr = xerry3d.loaders.gltf.parse_draco_bitstream_header(data.view_of())?
+    let hdr = cherry3d.loaders.gltf.parse_draco_bitstream_header(data.view_of())?
     assert hdr.major == 2u8
     assert hdr.minor == 2u8
     assert hdr.encoder_type == 1u8
@@ -39,7 +39,7 @@ test "codec: draco_decoder decodes the cube fixture into real attributes" {
     provide { std.sys.Host } {
         if !is_available() {
             std.sys.Stdio.eprintln(
-                "SKIP bindings.draco: draco_decoder unavailable; run tools/fetch-codecs.sh or set XERRY3D_DRACO_CODEC")
+                "SKIP bindings.draco: draco_decoder unavailable; run tools/fetch-codecs.sh or set CHERRY3D_DRACO_CODEC")
             return ()
         }
         let data = from_hex(CUBE_DRC_HEX)
@@ -62,7 +62,7 @@ test "codec: draco_decoder decodes the cube fixture into real attributes" {
 
 test "codec: truncated or invalid Draco bitstream fails with a typed error" {
     let bad = [68u8, 82u8, 65u8, 67u8, 79u8, 2u8, 2u8, 1u8, 1u8, 0u8, 0u8]
-    let r = try { let _ = xerry3d.loaders.gltf.parse_draco_bitstream_header(bad)?; "" }
+    let r = try { let _ = cherry3d.loaders.gltf.parse_draco_bitstream_header(bad)?; "" }
         catch { e => e.b3d_id() }
     assert r == "B3D-0064"
 }
@@ -162,14 +162,14 @@ test "codec: Draco GLB import builds the same geometry as the plain GLB" {
         }
         let draco_glb = build_glb(DRACO_GLB_JSON, from_hex(CUBE_DRC_HEX).view_of())
         let plain_glb = build_glb(PLAIN_GLB_JSON, plain_cube_bin().view_of())
-        let opts = xerry3d.loaders.gltf.ImportOptions.default()
+        let opts = cherry3d.loaders.gltf.ImportOptions.default()
         let decoded = decode_glb(draco_glb.view_of())?
         assert decoded.len() == 1u64
-        let plain = xerry3d.loaders.gltf.import_gltf(
-            plain_glb.view_of(), opts, move xerry3d.loaders.gltf.ImportedScene.new(opts))?
-        let comp = xerry3d.loaders.gltf.import_gltf_with_draco(
+        let plain = cherry3d.loaders.gltf.import_gltf(
+            plain_glb.view_of(), opts, move cherry3d.loaders.gltf.ImportedScene.new(opts))?
+        let comp = cherry3d.loaders.gltf.import_gltf_with_draco(
             draco_glb.view_of(), decoded.view_of(), opts,
-            move xerry3d.loaders.gltf.ImportedScene.new(opts))?
+            move cherry3d.loaders.gltf.ImportedScene.new(opts))?
         assert comp.diagnostics.len() == 0u64
         assert plain.primitives.len() == 1u64
         assert comp.primitives.len() == 1u64

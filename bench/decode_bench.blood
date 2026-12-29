@@ -1,4 +1,4 @@
-namespace xerry3d.bench
+namespace cherry3d.bench
 
 /// Deterministic streaming-window decode measurement for `B-ALLOC-DECODE`.
 ///
@@ -9,21 +9,21 @@ namespace xerry3d.bench
 /// value so the work cannot be optimized away.
 pub fn measure_stream_decode() -> Result<(u64, u64, u64), std.sys.IoError>
 needs { std.sys.Env, std.sys.Fs } {
-    let bytes = try { std.sys.Fs.read("pkg/xerry3d/loaders/gltf/corpus/grid.glb")? }
+    let bytes = try { std.sys.Fs.read("pkg/cherry3d/loaders/gltf/corpus/grid.glb")? }
                 catch { e => return .Err(e) }
     let td = try { std.r#test.TempDir.with_prefix("b3d_decode_bench")? }
              catch { e => return .Err(e) }
     let res = try {
         let path = std.r#test.TempDir.join(td, "grid.glb")?
         std.sys.Fs.write(path, bytes)?
-        let warm: xerry3d.loaders.gltf.Gltf = try {
-            xerry3d.loaders.io.decode_file(path)?
+        let warm: cherry3d.loaders.gltf.Gltf = try {
+            cherry3d.loaders.io.decode_file(path)?
         } catch { _ => fail std.sys.io(std.sys.IoKind.UnexpectedEof, path) }
         let allocs0 = std.perf.heap_allocs()
         let copies0 = std.perf.buffer_copies()
         let heap0 = std.perf.heap_bytes()
-        let decoded: xerry3d.loaders.gltf.Gltf = try {
-            xerry3d.loaders.io.decode_file(path)?
+        let decoded: cherry3d.loaders.gltf.Gltf = try {
+            cherry3d.loaders.io.decode_file(path)?
         } catch { _ => fail std.sys.io(std.sys.IoKind.UnexpectedEof, path) }
         let allocs = std.perf.heap_allocs() - allocs0
         let copies = std.perf.buffer_copies() - copies0

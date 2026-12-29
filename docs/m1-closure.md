@@ -9,22 +9,22 @@ desviación lleva `Note` no vacía.
 |---|---|---|---|---|
 | check | `blood check` | verde en el workspace | pass | |
 | tests | `blood test` | verde (105 tests) | pass | 105 tests, 2,6 s |
-| scene-tests | `blood test pkg/xerry3d/scene` | §6 de 0.1 a 6.8 verde | pass | 55 tests entre node, graph, transform, stores, scene, borrow y error |
-| core-arena | `blood test pkg/xerry3d/core -k arena` | `with_mut` verde | pass | |
+| scene-tests | `blood test pkg/cherry3d/scene` | §6 de 0.1 a 6.8 verde | pass | 55 tests entre node, graph, transform, stores, scene, borrow y error |
+| core-arena | `blood test pkg/cherry3d/core -k arena` | `with_mut` verde | pass | |
 | bench-tests | `blood test bench` | tabla de presupuestos sin cambios | pass | |
 | lint | `blood lint pkg examples` | 0 findings en código propio | pass | solo `advice` de stutter en `SceneGraph`/`SceneShape` (nombres fijados por el brief) |
 | no-gpu | `tools/ai-gates.sh no-gpu` | verde | pass | goldens, docs, suite y no-mutable-globals |
 | gates | `tools/ai-gates.sh check`, `lint`, `test`, `docs` | una suborden por invocación, verde | pass | |
 | context | `tools/check-context.sh` | `scene/AGENTS.md` ≤ 200 | pass | 129 líneas |
 | b3d | `tools/check-b3d.sh` | B3D-0005..0009 registrados y testeados | pass | 9 códigos |
-| packages | `tools/gen-packages.sh --check` | sin diff | pass | fila `xerry3d.scene` en `package-meta.tsv` |
+| packages | `tools/gen-packages.sh --check` | sin diff | pass | fila `cherry3d.scene` en `package-meta.tsv` |
 | parity | `tools/parity/check.sh` | partición exacta, filas `pending` | pass | `test_id` en M-17, O-01, O-02, O-03, O-13, O-15; `example_id` vacío |
 | wasm | `tools/ci.sh wasm` | incluye `dist/wasm-scene-probe.wasm` | pass | 13 330 B |
 | layouts | `docs/layouts.md` | `Node` 180 B ≤ 192 y `Trs` 40 B congelados | pass | tabla campo a campo |
 | errors | `docs/errors.md` | los cinco códigos nuevos | pass | |
 | update-world | `blood bench -k update_world` | p50 < 0,5 ms | pass | p50 de 3 ejecuciones: 0,091 ms |
 | allocs | `transform: update_world performs zero heap allocations after warmup` | `@budget(max_heap_allocs: 0)` | pass | |
-| no-m2 | grep de `Projection`, `Perspective`, `Orthographic`, `Frustum`, `Material`, `Geometry`, `RenderList`, `PickIndex`, `Mixer`, `std.sys`, `ui` en `pkg/xerry3d/scene` | sin resultados (salvo nombres documentados de stores de M2 en comentarios) | pass | los nombres de `Material`/`Geometry` solo aparecen en docs/comentarios de I-2 |
+| no-m2 | grep de `Projection`, `Perspective`, `Orthographic`, `Frustum`, `Material`, `Geometry`, `RenderList`, `PickIndex`, `Mixer`, `std.sys`, `ui` en `pkg/cherry3d/scene` | sin resultados (salvo nombres documentados de stores de M2 en comentarios) | pass | los nombres de `Material`/`Geometry` solo aparecen en docs/comentarios de I-2 |
 
 ## Mediciones
 
@@ -37,7 +37,7 @@ desviación lleva `Note` no vacía.
 | Allocs tras warmup de `update_world` | 0 | heap allocs | dura (`B-ALLOC-HOT`, gate desde M3/M4) |
 | Suite completa | 2,6 | s nativo | `B-TEST-TIME` provisional (< 10 min) |
 | `dist/wasm-scene-probe.wasm` | 13 330 | B | compilación wasm |
-| `pkg/xerry3d/scene/AGENTS.md` | 129 | líneas | dura (contexto) |
+| `pkg/cherry3d/scene/AGENTS.md` | 129 | líneas | dura (contexto) |
 
 No se recalibra ningún `B-*` en M1: `B-FRAME-CPU` sigue `provisional` hasta
 M10, `B-ALLOC-HOT` es evidencia temprana y `B-TEST-TIME` sigue `provisional`.
@@ -50,14 +50,14 @@ M10, `B-ALLOC-HOT` es evidencia temprana y `B-TEST-TIME` sigue `provisional`.
   Store<Y>` está rechazado por 0.0.19 (`unsupported_type: needs a rule after
   where`).
 - **I-2.** `MaterialStore`/`GeometryStore` llegan con sus paquetes dueños
-  (`xerry3d.material`, `xerry3d.geometry`) en M2. M1 registra su dueño y su
+  (`cherry3d.material`, `cherry3d.geometry`) en M2. M1 registra su dueño y su
   regla de cierre en documentación y no los finge con tipos locales.
 - **I-3.** `UserDataStore` es `Scene.user_data: Map<NodeId, UserData>`: O(1)
   por identidad y `Node` no paga un handle más.
 - **I-4.** `SceneGraph.destroy` y `SceneGraph.clear` son privados; el único
   cierre público es `Scene.destroy_node` / `Scene.close`.
 - **I-5.** `Trs` usa `math.Vec3`/`math.Quat` directamente; los adaptadores
-  `xerry3d.math` de M2 no cambian su layout v1.
+  `cherry3d.math` de M2 no cambian su layout v1.
 - **I-6.** `update_world` recorre desde la raíz; un subárbol detached conserva
   su último mundo y se actualiza al reattachearse (semántica de `three`).
 

@@ -65,169 +65,169 @@ trap 'rm -rf "$tmp"' EXIT INT TERM
 
 
 cat > "$tmp/p01.tsv" <<'SEEDS'
-M-01|P0|Vector2/3/4|M2|xerry3d.core
-M-02|P0|Matrix2/3/4|M2|xerry3d.core
-M-03|P0|Quaternion|M2|xerry3d.core
-M-04|P0|Euler|M2|xerry3d.core
-M-05|P0|Color, ColorManagement|M2|xerry3d.core
-M-06|P0|Box3, Sphere, Plane, Ray, Frustum|M2|xerry3d.core
-M-10|P0|MathUtils|M2|xerry3d.core
-M-12|P0|BufferAttribute|M2|xerry3d.geometry
-M-14|P0|InstancedBufferAttribute, InstancedInterleavedBuffer|M2|xerry3d.geometry
-M-16|P0|BufferGeometry|M2|xerry3d.geometry
-M-17|P0|Object3D, EventDispatcher, Layers|M1|xerry3d.scene
-M-18|P0|Raycaster|M6|xerry3d.scene
-M-19|P0|RenderTarget, RenderTarget3D|M8|xerry3d.resource
-M-20|P0|Uniform, UniformsGroup|M2|xerry3d.render
-M-21|P0|Clock|M2|xerry3d.core
-M-26|P0|PMREMGenerator|M9|xerry3d.render
-O-01|P0|Object3D|M1|xerry3d.scene
-O-02|P0|Group|M1|xerry3d.scene
-O-03|P0|Mesh|M1|xerry3d.scene
-O-04|P0|InstancedMesh|M10|xerry3d.scene
-O-06|P0|Line, LineSegments|M4|xerry3d.scene
-O-08|P0|Points|M4|xerry3d.scene
-O-13|P0|Scene|M1|xerry3d.scene
-O-15|P0|Matrices, frustum culling, render order|M1|xerry3d.scene
-C-01|P0|Camera|M2|xerry3d.scene
-C-02|P0|PerspectiveCamera|M2|xerry3d.scene
-C-03|P0|OrthographicCamera|M2|xerry3d.scene
-G-01|P0|BufferGeometry utilities|M2|xerry3d.geometry
-G-02|P0|BoxGeometry|M2|xerry3d.geometry
-G-03|P0|PlaneGeometry|M2|xerry3d.geometry
-G-04|P0|SphereGeometry|M2|xerry3d.geometry
-G-05|P0|CylinderGeometry|M2|xerry3d.geometry
-G-16|P0|InstancedBufferGeometry|M2|xerry3d.geometry
-Mat-01|P0|Material|M2|xerry3d.material
-Mat-02|P0|MeshBasicMaterial|M4|xerry3d.material
-Mat-03|P0|MeshStandardMaterial|M9|xerry3d.material
-Mat-08|P0|MeshDepthMaterial|M2|xerry3d.material
-Mat-12|P0|LineBasicMaterial|M4|xerry3d.material
-Mat-14|P0|PointsMaterial|M4|xerry3d.material
-Mat-16|P0|ShaderMaterial|M4|xerry3d.material
-T-01|P0|Texture|M2|xerry3d.resource
-T-03|P0|DataTexture|M16|xerry3d.resource
-T-05|P0|CubeTexture|M9|xerry3d.resource
-L-01|P0|Light|M2|xerry3d.scene
-L-02|P0|AmbientLight|M2|xerry3d.scene
-L-03|P0|DirectionalLight|M2|xerry3d.scene
-L-04|P0|PointLight|M2|xerry3d.scene
-L-05|P0|SpotLight|M2|xerry3d.scene
-L-09|P0|LightShadow|M5|xerry3d.render
-L-10|P0|Shadow maps: Basic, PCF, PCFSoft|M5|xerry3d.render
-R-01|P0|Renderer core: context, size, clear, render, sort, cull|M3|xerry3d.render
-R-02|P0|WebGL2 backend|M7|xerry3d.host.web.gl
-R-04|P0|Capabilities and extensions|M7|xerry3d.render.gpu
-R-05|P0|Program cache and defines|M7|xerry3d.render.gpu
-R-06|P0|Attributes, VAO and binding states|M7|xerry3d.render.gpu
-R-07|P0|Texture management|M7|xerry3d.render.gpu
-R-08|P0|Uniforms and uniform buffers|M7|xerry3d.render.gpu
-R-09|P0|Render lists and render objects|M4|xerry3d.render
-R-10|P0|Color management and output color space|M7|xerry3d.render
-R-12|P0|Shadow map pass|M5|xerry3d.render
-R-13|P0|Transparency order and alpha modes|M4|xerry3d.render
-R-14|P0|Render targets: 2D, MSAA, mips, cube, array, 3D|M8|xerry3d.render.gpu
-R-15|P0|setAnimationLoop / animation loop|M7|xerry3d.host
-S-01|P0|ShaderMaterial|M4|xerry3d.shader
-S-02|P0|ShaderLib|M7|xerry3d.shader
-S-03|P0|UniformsLib|M7|xerry3d.shader
-LD-01|P0|FileLoader, Loader, LoadingManager, Cache|M15|xerry3d.loaders
-LD-02|P0|Image and texture loaders|M16|xerry3d.loaders.textures
-LD-03|P0|GLTFLoader|M17|xerry3d.loaders.gltf
-Ct-01|P0|OrbitControls|M12|xerry3d.controls
-H-01|P0|GridHelper, AxesHelper|M4|xerry3d.debug
-M-07|P1|InterleavedBuffer, InterleavedBufferAttribute|M2|xerry3d.geometry
-M-13|P1|GLBufferAttribute|M2|xerry3d.geometry
-M-22|P1|Timer|M2|xerry3d.core
-M-23|P1|Curve, CurvePath|M2|xerry3d.core
-M-24|P1|Shape, ShapePath, Path|M2|xerry3d.core
-M-29|P1|CatmullRomCurve3|M2|xerry3d.core
-G-06|P1|TorusGeometry|M2|xerry3d.geometry
-G-07|P1|TorusKnotGeometry|M2|xerry3d.geometry
-G-08|P1|CapsuleGeometry|M2|xerry3d.geometry
-G-09|P1|CircleGeometry|M2|xerry3d.geometry
-G-10|P1|ConeGeometry|M2|xerry3d.geometry
-G-11|P1|RingGeometry|M2|xerry3d.geometry
-U-03|P1|BufferGeometryUtils|M2|xerry3d.geometry
-U-14|P1|ShapeUtils|M2|xerry3d.geometry
-Mat-17|P1|RawShaderMaterial|M7|xerry3d.material
-R-03|P1|WebGPU backend|M7|xerry3d.render.gpu
-R-11|P1|EffectComposer|M8|xerry3d.render.post
-R-23|P1|Pass and ShaderPass plumbing|M8|xerry3d.render.post
-P-01|P1|RenderPass|M8|xerry3d.render.post
-P-02|P1|ShaderPass|M8|xerry3d.render.post
-P-04|P1|CopyPass|M8|xerry3d.render.post
-P-06|P1|FXAAPass|M8|xerry3d.render.post
-P-16|P1|BloomPass|M8|xerry3d.render.post
-P-19|P1|OutputPass|M8|xerry3d.render.post
-Mat-18|P1|MeshNormalMaterial|M9|xerry3d.material
-Mat-19|P1|MeshMatcapMaterial|M9|xerry3d.material
-Mat-20|P1|ShadowMaterial|M9|xerry3d.material
-Mat-21|P1|MeshDistanceMaterial|M10|xerry3d.material
-Mat-05|P1|MeshPhongMaterial|M9|xerry3d.material
-Mat-06|P1|MeshLambertMaterial|M9|xerry3d.material
-Mat-07|P1|MeshToonMaterial|M9|xerry3d.material
-AO-14|P1|Ambient occlusion map (aoMap)|M9|xerry3d.material
-U-06|P1|ColorUtils|M9|xerry3d.core
-O-07|P1|SkinnedMesh|M10|xerry3d.scene
-O-09|P1|Skeleton|M10|xerry3d.scene
-O-10|P1|Bone|M10|xerry3d.scene
-O-11|P1|LOD|M10|xerry3d.scene
-O-14|P1|Sprite|M10|xerry3d.scene
-L-06|P1|HemisphereLight|M10|xerry3d.scene
-Mat-15|P1|SpriteMaterial|M10|xerry3d.material
-Ct-02|P1|MapControls|M12|xerry3d.controls
-Ct-03|P1|TrackballControls|M12|xerry3d.controls
-Ct-04|P1|DragControls|M12|xerry3d.controls
-Ct-06|P1|PointerLockControls|M12|xerry3d.controls
-Ct-07|P1|FirstPersonControls|M12|xerry3d.controls
-Ct-08|P1|FlyControls|M12|xerry3d.controls
-H-02|P1|ArrowHelper|M14|xerry3d.debug
-H-03|P1|BoxHelper|M14|xerry3d.debug
-H-05|P1|CameraHelper|M14|xerry3d.debug
-M-28|P1|DataUtils, ImageUtils|M16|xerry3d.core
-T-02|P1|CanvasTexture|M16|xerry3d.resource
-T-06|P1|VideoTexture|M16|xerry3d.resource
-T-07|P1|CompressedTexture|M16|xerry3d.resource
-LD-05|P1|EXRLoader|M16|xerry3d.loaders.textures
-LD-10|P1|RGBELoader|M16|xerry3d.loaders.textures
-M-11|P1|AnimationUtils|M18|xerry3d.animation
-A-01|P1|AnimationMixer|M18|xerry3d.animation
-A-02|P1|AnimationClip|M18|xerry3d.animation
-A-03|P1|AnimationAction|M18|xerry3d.animation
-A-04|P1|KeyframeTrack|M18|xerry3d.animation
-A-05|P1|PropertyBinding|M18|xerry3d.animation
-A-07|P1|AnimationObjectGroup|M18|xerry3d.animation
-A-10|P1|SkeletonUtils|M18|xerry3d.animation
-A-11|P1|AnimationClipCreator|M18|xerry3d.animation
-LD-04|P1|DRACOLoader|M19|xerry3d.loaders.formats
-E-01|P1|GLTFExporter|M20|xerry3d.loaders.formats
-E-02|P1|OBJExporter|M20|xerry3d.loaders.formats
-E-03|P1|USDZExporter|M20|xerry3d.loaders.formats
-LD-06|P1|PLYLoader|M21|xerry3d.loaders.formats
-LD-07|P1|STLLoader|M21|xerry3d.loaders.formats
-LD-08|P1|OBJLoader, MTLLoader|M21|xerry3d.loaders.obj
-LD-09|P1|FBXLoader|M21|xerry3d.loaders.formats
-M-25|P1|Earcut|C1-07|xerry3d.geometry
-O-05|P1|BatchedMesh|C1-11|xerry3d.scene
-C-05|P1|CubeCamera|C1-08|xerry3d.scene
-G-12|P1|ShapeGeometry|C1-07|xerry3d.geometry
-G-14|P1|ExtrudeGeometry|C1-07|xerry3d.geometry
-G-17|P1|EdgesGeometry|C1-07|xerry3d.geometry
-Mat-04|P1|MeshPhysicalMaterial|C1-01|xerry3d.material
-Mat-13|P1|LineDashedMaterial|C1-02|xerry3d.material
-T-04|P1|Data3DTexture, DataArrayTexture|C1-03|xerry3d.resource
-R-16|P1|Clipping planes|C1-03|xerry3d.render
-R-17|P1|Compute and GPGPU|C1-04|xerry3d.render.gpu
-S-04|P1|Shader chunks|C1-05|xerry3d.shader
-S-05|P1|Node system and TSL|C1-05|xerry3d.shader
-S-06|P1|TSL to WGSL escape|C1-05|xerry3d.shader
-P-07|P1|UnrealBloomPass|C1-06|xerry3d.render.post
-P-09|P1|SSAOPass|C1-06|xerry3d.render.post
-P-15|P1|OutlinePass|C1-06|xerry3d.render.post
-LD-16|P1|Additional loader format|C1-09|xerry3d.loaders.formats
-U-05|P1|TextureUtils|C1-03|xerry3d.resource
-AO-21|P1|AO and environment extras|C1-10|xerry3d.material.procedural
+M-01|P0|Vector2/3/4|M2|cherry3d.core
+M-02|P0|Matrix2/3/4|M2|cherry3d.core
+M-03|P0|Quaternion|M2|cherry3d.core
+M-04|P0|Euler|M2|cherry3d.core
+M-05|P0|Color, ColorManagement|M2|cherry3d.core
+M-06|P0|Box3, Sphere, Plane, Ray, Frustum|M2|cherry3d.core
+M-10|P0|MathUtils|M2|cherry3d.core
+M-12|P0|BufferAttribute|M2|cherry3d.geometry
+M-14|P0|InstancedBufferAttribute, InstancedInterleavedBuffer|M2|cherry3d.geometry
+M-16|P0|BufferGeometry|M2|cherry3d.geometry
+M-17|P0|Object3D, EventDispatcher, Layers|M1|cherry3d.scene
+M-18|P0|Raycaster|M6|cherry3d.scene
+M-19|P0|RenderTarget, RenderTarget3D|M8|cherry3d.resource
+M-20|P0|Uniform, UniformsGroup|M2|cherry3d.render
+M-21|P0|Clock|M2|cherry3d.core
+M-26|P0|PMREMGenerator|M9|cherry3d.render
+O-01|P0|Object3D|M1|cherry3d.scene
+O-02|P0|Group|M1|cherry3d.scene
+O-03|P0|Mesh|M1|cherry3d.scene
+O-04|P0|InstancedMesh|M10|cherry3d.scene
+O-06|P0|Line, LineSegments|M4|cherry3d.scene
+O-08|P0|Points|M4|cherry3d.scene
+O-13|P0|Scene|M1|cherry3d.scene
+O-15|P0|Matrices, frustum culling, render order|M1|cherry3d.scene
+C-01|P0|Camera|M2|cherry3d.scene
+C-02|P0|PerspectiveCamera|M2|cherry3d.scene
+C-03|P0|OrthographicCamera|M2|cherry3d.scene
+G-01|P0|BufferGeometry utilities|M2|cherry3d.geometry
+G-02|P0|BoxGeometry|M2|cherry3d.geometry
+G-03|P0|PlaneGeometry|M2|cherry3d.geometry
+G-04|P0|SphereGeometry|M2|cherry3d.geometry
+G-05|P0|CylinderGeometry|M2|cherry3d.geometry
+G-16|P0|InstancedBufferGeometry|M2|cherry3d.geometry
+Mat-01|P0|Material|M2|cherry3d.material
+Mat-02|P0|MeshBasicMaterial|M4|cherry3d.material
+Mat-03|P0|MeshStandardMaterial|M9|cherry3d.material
+Mat-08|P0|MeshDepthMaterial|M2|cherry3d.material
+Mat-12|P0|LineBasicMaterial|M4|cherry3d.material
+Mat-14|P0|PointsMaterial|M4|cherry3d.material
+Mat-16|P0|ShaderMaterial|M4|cherry3d.material
+T-01|P0|Texture|M2|cherry3d.resource
+T-03|P0|DataTexture|M16|cherry3d.resource
+T-05|P0|CubeTexture|M9|cherry3d.resource
+L-01|P0|Light|M2|cherry3d.scene
+L-02|P0|AmbientLight|M2|cherry3d.scene
+L-03|P0|DirectionalLight|M2|cherry3d.scene
+L-04|P0|PointLight|M2|cherry3d.scene
+L-05|P0|SpotLight|M2|cherry3d.scene
+L-09|P0|LightShadow|M5|cherry3d.render
+L-10|P0|Shadow maps: Basic, PCF, PCFSoft|M5|cherry3d.render
+R-01|P0|Renderer core: context, size, clear, render, sort, cull|M3|cherry3d.render
+R-02|P0|WebGL2 backend|M7|cherry3d.host.web.gl
+R-04|P0|Capabilities and extensions|M7|cherry3d.render.gpu
+R-05|P0|Program cache and defines|M7|cherry3d.render.gpu
+R-06|P0|Attributes, VAO and binding states|M7|cherry3d.render.gpu
+R-07|P0|Texture management|M7|cherry3d.render.gpu
+R-08|P0|Uniforms and uniform buffers|M7|cherry3d.render.gpu
+R-09|P0|Render lists and render objects|M4|cherry3d.render
+R-10|P0|Color management and output color space|M7|cherry3d.render
+R-12|P0|Shadow map pass|M5|cherry3d.render
+R-13|P0|Transparency order and alpha modes|M4|cherry3d.render
+R-14|P0|Render targets: 2D, MSAA, mips, cube, array, 3D|M8|cherry3d.render.gpu
+R-15|P0|setAnimationLoop / animation loop|M7|cherry3d.host
+S-01|P0|ShaderMaterial|M4|cherry3d.shader
+S-02|P0|ShaderLib|M7|cherry3d.shader
+S-03|P0|UniformsLib|M7|cherry3d.shader
+LD-01|P0|FileLoader, Loader, LoadingManager, Cache|M15|cherry3d.loaders
+LD-02|P0|Image and texture loaders|M16|cherry3d.loaders.textures
+LD-03|P0|GLTFLoader|M17|cherry3d.loaders.gltf
+Ct-01|P0|OrbitControls|M12|cherry3d.controls
+H-01|P0|GridHelper, AxesHelper|M4|cherry3d.debug
+M-07|P1|InterleavedBuffer, InterleavedBufferAttribute|M2|cherry3d.geometry
+M-13|P1|GLBufferAttribute|M2|cherry3d.geometry
+M-22|P1|Timer|M2|cherry3d.core
+M-23|P1|Curve, CurvePath|M2|cherry3d.core
+M-24|P1|Shape, ShapePath, Path|M2|cherry3d.core
+M-29|P1|CatmullRomCurve3|M2|cherry3d.core
+G-06|P1|TorusGeometry|M2|cherry3d.geometry
+G-07|P1|TorusKnotGeometry|M2|cherry3d.geometry
+G-08|P1|CapsuleGeometry|M2|cherry3d.geometry
+G-09|P1|CircleGeometry|M2|cherry3d.geometry
+G-10|P1|ConeGeometry|M2|cherry3d.geometry
+G-11|P1|RingGeometry|M2|cherry3d.geometry
+U-03|P1|BufferGeometryUtils|M2|cherry3d.geometry
+U-14|P1|ShapeUtils|M2|cherry3d.geometry
+Mat-17|P1|RawShaderMaterial|M7|cherry3d.material
+R-03|P1|WebGPU backend|M7|cherry3d.render.gpu
+R-11|P1|EffectComposer|M8|cherry3d.render.post
+R-23|P1|Pass and ShaderPass plumbing|M8|cherry3d.render.post
+P-01|P1|RenderPass|M8|cherry3d.render.post
+P-02|P1|ShaderPass|M8|cherry3d.render.post
+P-04|P1|CopyPass|M8|cherry3d.render.post
+P-06|P1|FXAAPass|M8|cherry3d.render.post
+P-16|P1|BloomPass|M8|cherry3d.render.post
+P-19|P1|OutputPass|M8|cherry3d.render.post
+Mat-18|P1|MeshNormalMaterial|M9|cherry3d.material
+Mat-19|P1|MeshMatcapMaterial|M9|cherry3d.material
+Mat-20|P1|ShadowMaterial|M9|cherry3d.material
+Mat-21|P1|MeshDistanceMaterial|M10|cherry3d.material
+Mat-05|P1|MeshPhongMaterial|M9|cherry3d.material
+Mat-06|P1|MeshLambertMaterial|M9|cherry3d.material
+Mat-07|P1|MeshToonMaterial|M9|cherry3d.material
+AO-14|P1|Ambient occlusion map (aoMap)|M9|cherry3d.material
+U-06|P1|ColorUtils|M9|cherry3d.core
+O-07|P1|SkinnedMesh|M10|cherry3d.scene
+O-09|P1|Skeleton|M10|cherry3d.scene
+O-10|P1|Bone|M10|cherry3d.scene
+O-11|P1|LOD|M10|cherry3d.scene
+O-14|P1|Sprite|M10|cherry3d.scene
+L-06|P1|HemisphereLight|M10|cherry3d.scene
+Mat-15|P1|SpriteMaterial|M10|cherry3d.material
+Ct-02|P1|MapControls|M12|cherry3d.controls
+Ct-03|P1|TrackballControls|M12|cherry3d.controls
+Ct-04|P1|DragControls|M12|cherry3d.controls
+Ct-06|P1|PointerLockControls|M12|cherry3d.controls
+Ct-07|P1|FirstPersonControls|M12|cherry3d.controls
+Ct-08|P1|FlyControls|M12|cherry3d.controls
+H-02|P1|ArrowHelper|M14|cherry3d.debug
+H-03|P1|BoxHelper|M14|cherry3d.debug
+H-05|P1|CameraHelper|M14|cherry3d.debug
+M-28|P1|DataUtils, ImageUtils|M16|cherry3d.core
+T-02|P1|CanvasTexture|M16|cherry3d.resource
+T-06|P1|VideoTexture|M16|cherry3d.resource
+T-07|P1|CompressedTexture|M16|cherry3d.resource
+LD-05|P1|EXRLoader|M16|cherry3d.loaders.textures
+LD-10|P1|RGBELoader|M16|cherry3d.loaders.textures
+M-11|P1|AnimationUtils|M18|cherry3d.animation
+A-01|P1|AnimationMixer|M18|cherry3d.animation
+A-02|P1|AnimationClip|M18|cherry3d.animation
+A-03|P1|AnimationAction|M18|cherry3d.animation
+A-04|P1|KeyframeTrack|M18|cherry3d.animation
+A-05|P1|PropertyBinding|M18|cherry3d.animation
+A-07|P1|AnimationObjectGroup|M18|cherry3d.animation
+A-10|P1|SkeletonUtils|M18|cherry3d.animation
+A-11|P1|AnimationClipCreator|M18|cherry3d.animation
+LD-04|P1|DRACOLoader|M19|cherry3d.loaders.formats
+E-01|P1|GLTFExporter|M20|cherry3d.loaders.formats
+E-02|P1|OBJExporter|M20|cherry3d.loaders.formats
+E-03|P1|USDZExporter|M20|cherry3d.loaders.formats
+LD-06|P1|PLYLoader|M21|cherry3d.loaders.formats
+LD-07|P1|STLLoader|M21|cherry3d.loaders.formats
+LD-08|P1|OBJLoader, MTLLoader|M21|cherry3d.loaders.obj
+LD-09|P1|FBXLoader|M21|cherry3d.loaders.formats
+M-25|P1|Earcut|C1-07|cherry3d.geometry
+O-05|P1|BatchedMesh|C1-11|cherry3d.scene
+C-05|P1|CubeCamera|C1-08|cherry3d.scene
+G-12|P1|ShapeGeometry|C1-07|cherry3d.geometry
+G-14|P1|ExtrudeGeometry|C1-07|cherry3d.geometry
+G-17|P1|EdgesGeometry|C1-07|cherry3d.geometry
+Mat-04|P1|MeshPhysicalMaterial|C1-01|cherry3d.material
+Mat-13|P1|LineDashedMaterial|C1-02|cherry3d.material
+T-04|P1|Data3DTexture, DataArrayTexture|C1-03|cherry3d.resource
+R-16|P1|Clipping planes|C1-03|cherry3d.render
+R-17|P1|Compute and GPGPU|C1-04|cherry3d.render.gpu
+S-04|P1|Shader chunks|C1-05|cherry3d.shader
+S-05|P1|Node system and TSL|C1-05|cherry3d.shader
+S-06|P1|TSL to WGSL escape|C1-05|cherry3d.shader
+P-07|P1|UnrealBloomPass|C1-06|cherry3d.render.post
+P-09|P1|SSAOPass|C1-06|cherry3d.render.post
+P-15|P1|OutlinePass|C1-06|cherry3d.render.post
+LD-16|P1|Additional loader format|C1-09|cherry3d.loaders.formats
+U-05|P1|TextureUtils|C1-03|cherry3d.resource
+AO-21|P1|AO and environment extras|C1-10|cherry3d.material.procedural
 SEEDS
 
 python3 - "$MANIFEST" "$STATUS" "$P23" "$tmp/p01.tsv" "$PHASE" "$mode" "$INVENTORY" <<'PY'

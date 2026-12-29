@@ -10,7 +10,7 @@
 | Target | wasm32 |
 | Runtime | loaders.gltf, host.web.gl, render, math |
 | Entry | `web_gltf.main` |
-| Deps | xerry3d.host.web.gl, xerry3d.render, xerry3d.render.cpu, xerry3d.geometry, xerry3d.loaders.gltf, xerry3d.core, math |
+| Deps | cherry3d.host.web.gl, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.loaders.gltf, cherry3d.core, math |
 | Test deps | — |
 
 Contexto local: [examples/web-gltf/AGENTS.md](../../examples/web-gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).

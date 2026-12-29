@@ -1,9 +1,9 @@
 # Determinismo y goldens
 
 Política de §5.2 del
-[roadmap](superpowers/plans/2026-12-23-xerry-3d-roadmap.md), completa.
+[roadmap](superpowers/plans/2026-12-23-cherry-3d-roadmap.md), completa.
 
-**Aritmética fijada.** `xerry3d.core.mathdet` implementa `exp`, `log`, `pow`,
+**Aritmética fijada.** `cherry3d.core.mathdet` implementa `exp`, `log`, `pow`,
 `sin` y `cos` con tabla de ULP y las usan el rasterizador y el intérprete de
 shaders. Se prohíbe la contracción FMA, la reasociación por autovectorización y
 el fast-math; los flags de compilación están pinneados y verificados en CI. Si
@@ -16,7 +16,7 @@ cámara fija.
 
 ## `mathdet`: tabla ULP (M3)
 
-`xerry3d.core.mathdet` es la **única** fuente de `exp`, `log`, `pow`, `sin` y
+`cherry3d.core.mathdet` es la **única** fuente de `exp`, `log`, `pow`, `sin` y
 `cos` en el núcleo. La implementación no llama a las trascendentes de `std`
 (solo los tests usan las versiones f64 como oráculo), reduce el rango con
 constantes f64 y evalúa polinomios de coeficientes fijos con el orden de
@@ -33,7 +33,7 @@ operaciones explícito; el resultado se estrecha a f32 **una vez**. Sin FMA, sin
 
 - **Oráculo:** `std.f64.{exp,ln,pow,sin,cos}` sobre el argumento estrechado a
   f64, y el resultado estrechado a f32 una vez.
-- **Medición:** `pkg/xerry3d/core/mathdet_tests.blood` · `mathdet: a dense scan
+- **Medición:** `pkg/cherry3d/core/mathdet_tests.blood` · `mathdet: a dense scan
   stays inside the documented ULP ceilings` (linux-x64, Blood 0.0.23,
   2026-12-23). El test tiene señal propia: afirma que `ulp_distance` ve una
   perturbación de tres bits, así que un barrido vacío no puede pasar.
@@ -62,7 +62,7 @@ operaciones explícito; el resultado se estrecha a f32 **una vez**. Sin FMA, sin
   | `-1` | `narrow(1/ax)` con signo | ≤ 1 | ≤ 1 | ≤ 2 |
   | `-2` | `narrow((1/ax)²)` | ≤ 1 | ≤ 1 | ≤ 2 |
 
-  Medición: `pkg/xerry3d/core/mathdet_tests.blood` · `mathdet: pow fast paths
+  Medición: `pkg/cherry3d/core/mathdet_tests.blood` · `mathdet: pow fast paths
   keep exact special-case bits` y `mathdet: specialized pow exponents sweep
   within 1 ULP of the oracle` (82 198 pares: barrido geométrico de
   `2^-126..3.4e38` con cuatro mantisas y ambos signos, barrido lineal en

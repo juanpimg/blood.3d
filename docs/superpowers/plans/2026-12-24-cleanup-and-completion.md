@@ -10,7 +10,7 @@ Quedan tres clases de referencias:
 
 1. **Especificación**: `docs/parity-*`, `tools/parity/p23.tsv`, `docs/migration-threejs.md`.
 2. **Mediciones históricas**: `bench/comparison-threejs.md`, `bench/browser/result.json`, `bench/browser/*.wasm`.
-3. **Menciones en `///`** de `pkg/xerry3d/*` y `docs/llms-full/` (generado).
+3. **Menciones en `///`** de `pkg/cherry3d/*` y `docs/llms-full/` (generado).
 
 Alcance **A**: cero código, cero binarios, cero descargas y cero menciones a
 three.js como API a imitar en los `///`; conservar `docs/parity-*` y
@@ -27,7 +27,7 @@ descartado porque destruye la vara con la que se demuestra superioridad.
 
 - Borrar de `bench/browser/` los artefactos trackeados: `*.wasm`, `result.json`.
 - Eliminar `--three-src` y cualquier descarga de `tools/parity/gen.sh`.
-- Sustituir las menciones a three.js en `///` de `pkg/xerry3d/*` por
+- Sustituir las menciones a three.js en `///` de `pkg/cherry3d/*` por
   descripciones funcionales propias.
 - Regenerar `docs/llms-full/` una sola vez al cerrar la fase.
 

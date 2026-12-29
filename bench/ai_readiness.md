@@ -23,7 +23,7 @@ hoy son las puertas del checkout, registradas abajo.
 | Magnitud | Comando | Resultado |
 |---|---|---|
 | Tests declarados y ejecutados | `BLOOD_NO_VERDICT_CACHE=1 blood test` | `picked=1501 executed=1501 passed=1501 failed=0` |
-| Goldens software | `blood test pkg/xerry3d/testing -k golden` (`--dev`, `--release`, `--release --guard`) | 19/19 en las tres variantes |
+| Goldens software | `blood test pkg/cherry3d/testing -k golden` (`--dev`, `--release`, `--release --guard`) | 19/19 en las tres variantes |
 | MCP de vídeo | `python3 -m unittest discover -s tools/mcp -p 'test_*.py'` | 53 tests OK (51 de contrato + 2 de layout modular) |
 | Paquetes y presupuestos | `tools/check-budgets.sh` y `tools/check-docs.sh` | 50 paquetes (+ 51.º manifiesto `films/showcase-pt`), 51 `B-*` válidos |
 | Paridad three.js r188 | `tools/parity/check.sh` | 330/330 familias (71 P0 / 92 P1 / 109 P2 / 58 P3), 43 huecos documentados |
@@ -37,7 +37,7 @@ hoy son las puertas del checkout, registradas abajo.
 Las ocho subórdenes de `tools/ai-gates.sh` siguen cableados (`check`, `lint`,
 `test`, `goldens`, `size`, `bench`, `docs`, `no-gpu`), con las puertas de
 estructura, léxico, DAG, avisos, bitácora y goldens visuales integradas en
-`docs`/`goldens`; la CLI de agente está en `tools/xerry3d`. El estado vigente
+`docs`/`goldens`; la CLI de agente está en `tools/cherry3d`. El estado vigente
 de cifras, Ola 15 y deudas abiertas (C9 v9 validado en 5 anclas GL/WGPU; sin
 render GPU 900 frames; D1/D2 pendientes y ratchet A8) está en
 [`docs/state.md`](../docs/state.md).

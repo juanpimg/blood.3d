@@ -29,7 +29,7 @@ try {
   const host = await createWgpuHost(canvas);
   if (!host.ready) {
     report({
-      engine: 'xerry.3d wasm WebGPU', api: 'WebGPU',
+      engine: 'cherry.3d wasm WebGPU', api: 'WebGPU',
       adapter: null, adapter_info: null, gpu_adapter: null,
       reason: host.error || 'WebGPU adapter unavailable',
       gpu_error: host.error || 'WebGPU adapter unavailable',
@@ -49,9 +49,9 @@ try {
     const errPtr = e.blood_alloc(256, 4) >>> 0;
     if (!infoPtr || !handlePtr || !pxPtr || !errPtr) throw new Error('blood_alloc failed');
 
-    const session = e.xerry3d_wgpu_init(W, H, infoPtr, 256, handlePtr, 9) >>> 0;
+    const session = e.cherry3d_wgpu_init(W, H, infoPtr, 256, handlePtr, 9) >>> 0;
     if (!session) {
-      const n = e.xerry3d_wgpu_last_error(errPtr, 256) >>> 0;
+      const n = e.cherry3d_wgpu_last_error(errPtr, 256) >>> 0;
       const msg = n ? new TextDecoder().decode(new Uint8Array(e.memory.buffer, errPtr, n)) : 'init failed';
       throw new Error(msg);
     }
@@ -71,7 +71,7 @@ try {
     };
     const adapterName = adapterInfo.description || adapterInfo.vendor || 'present';
 
-    const frame = () => e.xerry3d_wgpu_frame(session, handlePtr, 9) >>> 0;
+    const frame = () => e.cherry3d_wgpu_frame(session, handlePtr, 9) >>> 0;
     for (let i = 0; i < WARMUP; i++) {
       if (!frame()) throw new Error('warmup frame failed');
       await host.wgpu_sync(session);
@@ -84,17 +84,17 @@ try {
       draws = frame();
       await host.wgpu_sync(session);
       times.push(performance.now() - t0);
-      frameNs.push(Number(e.xerry3d_wgpu_time_ns(session)));
+      frameNs.push(Number(e.cherry3d_wgpu_time_ns(session)));
     }
-    const timerSource = e.xerry3d_wgpu_timer_source(session) >>> 0;
+    const timerSource = e.cherry3d_wgpu_timer_source(session) >>> 0;
 
     // Read back the last offscreen colour target into wasm memory and count
     // pixels that differ from the clear colour sampled at the top-left corner.
-    if (!e.xerry3d_wgpu_begin_readback(session)) throw new Error('begin_readback failed');
+    if (!e.cherry3d_wgpu_begin_readback(session)) throw new Error('begin_readback failed');
     if (!frame()) throw new Error('readback frame failed');
     await host.wgpu_sync(session);
     const ready = await host.wgpu_readback_ready(session);
-    const got = ready ? (e.xerry3d_wgpu_read_pixels(session, pxPtr, W * H * 4) >>> 0) : 0;
+    const got = ready ? (e.cherry3d_wgpu_read_pixels(session, pxPtr, W * H * 4) >>> 0) : 0;
     let litPixels = 0;
     let clearRGB = null, litRGB = null, centerRGB = null, maxRGB = [0, 0, 0];
     if (got === W * H * 4) {
@@ -116,13 +116,13 @@ try {
         }
       }
     }
-    const errLen = e.xerry3d_wgpu_last_error(errPtr, 256) >>> 0;
+    const errLen = e.cherry3d_wgpu_last_error(errPtr, 256) >>> 0;
     const gpuError = errLen
       ? dec.decode(new Uint8Array(e.memory.buffer, errPtr, errLen))
       : (host.error || null);
 
     report({
-      engine: 'xerry.3d wasm WebGPU',
+      engine: 'cherry.3d wasm WebGPU',
       api: 'WebGPU',
       wasm_bytes: wasmBytes.byteLength,
       adapter: adapterInfo,
@@ -144,7 +144,7 @@ try {
       lit_rgb: litRGB,
       gpu_error: gpuError,
     });
-    e.xerry3d_wgpu_destroy(session);
+    e.cherry3d_wgpu_destroy(session);
   }
 } catch (err) {
   report({ error: String(err) });

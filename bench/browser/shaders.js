@@ -1,7 +1,7 @@
-// GENERATED from pkg/xerry3d/host.web/gl/pbr.blood and
-// pkg/xerry3d/host.web.wgpu/pbr_wgsl.blood -- DO NOT EDIT.
-// Regenerate: python3 tools/mcp/xerry3d_mcp.py --emit-shaders
-// Verify:     python3 tools/mcp/xerry3d_mcp.py --check-shaders
+// GENERATED from pkg/cherry3d/host.web/gl/pbr.blood and
+// pkg/cherry3d/host.web.wgpu/pbr_wgsl.blood -- DO NOT EDIT.
+// Regenerate: python3 tools/mcp/cherry3d_mcp.py --emit-shaders
+// Verify:     python3 tools/mcp/cherry3d_mcp.py --check-shaders
 // Single source of truth: the Blood `pub const ...: str` literals below;
 // /shaders/* serves the exact same bytes. Static pages that do not use the
 // MCP server import this generated module instead of inline shader copies.

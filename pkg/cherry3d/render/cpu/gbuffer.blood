@@ -1,0 +1,601 @@
+namespace cherry3d.render.cpu
+
+// Deterministic HDR G-buffer: RGBA16F material planes plus f32 depth,
+// rg f32 velocity and object id. All steady-state operations are allocation
+// free and operate on caller-owned storage.
+
+/// Bytes per packed...
+pub const GBUFFER_RGBA16F_BYTES: u64 = 8u64
+
+/// Bytes per depth texel.
+pub const GBUFFER_DEPTH_BYTES: u64 = 4u64
+
+/// Bytes per velocity...
+pub const GBUFFER_VELOCITY_BYTES: u64 = 8u64
+
+/// Bytes per...
+pub const GBUFFER_ID_BYTES: u64 = 4u64
+
+/// Bytes per coverage...
+pub const GBUFFER_MASK_BYTES: u64 = 1u64
+
+/// Total bytes per
+/// across all planes.
+pub const GBUFFER_BYTES_PER_PIXEL: u64 = 34u64
+
+/// One decoded
+/// pixel.
+@derive(Copy, Eq)
+pub struct GSurface {
+/// Linear albedo RGB
+    /// A.
+    pub albedo: [f32; 4]
+    /// Shaded world normal.
+    pub normal: [f32; 3]
+/// Perceptual...
+    /// 1]`.
+    pub roughness: f32
+    /// Metalness in `[0, 1]`.
+    pub metalness: f32
+/// Ambient occlusion...
+    pub ao: f32
+/// Linear HDR...
+    pub emissive: [f32; 3]
+/// Linear window ZO...
+    pub depth: f32
+/// Screen-space...
+    pub velocity: [f32; 2]
+/// Opaque object...
+    pub object_id: u32
+}
+
+/// Neutral background...
+pub fn GSurface.background() -> GSurface {
+    GSurface {
+        albedo: [0.0f32, 0.0f32, 0.0f32, 0.0f32]
+        normal: [0.0f32, 0.0f32, 1.0f32]
+        roughness: 1.0f32
+        metalness: 0.0f32
+        ao: 1.0f32
+        emissive: [0.0f32, 0.0f32, 0.0f32]
+        depth: 1.0f32
+        velocity: [0.0f32, 0.0f32]
+        object_id: 0u32
+    }
+}
+
+/// Caller-owned
+/// planes.
+pub struct GBuffer {
+    priv target: cherry3d.render.FrameTarget
+    priv width: u32
+    priv height: u32
+/// RGBA16F albedo
+    /// bits).
+    priv albedo: Vec<u16>
+/// RGBA16F normal xyz
+    /// w.
+    priv normal_rough: Vec<u16>
+/// RGBA16F metalness...
+    priv metal_ao: Vec<u16>
+/// RGBA16F emissive
+    /// a.
+    priv emissive: Vec<u16>
+    /// Linear ZO depth.
+    priv depth: Vec<f32>
+/// Interleaved rg...
+    priv velocity: Vec<f32>
+/// Opaque object...
+    priv object_id: Vec<u32>
+/// Coverage mask (0 =...
+    priv coverage: Vec<u8>
+}
+
+/// Allocates a
+/// validated `t`.
+pub fn GBuffer.from_target(t: cherry3d.render.FrameTarget)
+    -> GBuffer fails { cherry3d.render.RenderError } {
+    if !t.validate() {
+        fail cherry3d.render.RenderError.InvalidTarget {
+            width: t.width, height: t.height, samples: 1u32,
+        }
+    }
+    let n = t.width.to_u64() * t.height.to_u64()
+    GBuffer {
+        target: t
+        width: t.width
+        height: t.height
+        albedo: Vec.filled(n * 4u64, 0u16)
+        normal_rough: Vec.filled(n * 4u64, 0u16)
+        metal_ao: Vec.filled(n * 4u64, 0u16)
+        emissive: Vec.filled(n * 4u64, 0u16)
+        depth: Vec.filled(n, 1.0f32)
+        velocity: Vec.filled(n * 2u64, 0.0f32)
+        object_id: Vec.filled(n, 0u32)
+        coverage: Vec.filled(n, 0u8)
+    }
+}
+
+/// Allocates a
+/// `Framebuffer`'s...
+pub fn GBuffer.from_framebuffer(fb: Framebuffer)
+    -> GBuffer fails { cherry3d.render.RenderError } {
+    let t = cherry3d.render.FrameTarget {
+        width: fb.width()
+        height: fb.height()
+        format: cherry3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    GBuffer.from_target(t)?
+}
+
+/// Width in pixels.
+pub fn GBuffer.width(g: GBuffer) -> u32 { g.width }
+
+/// Height in pixels.
+pub fn GBuffer.height(g: GBuffer) -> u32 { g.height }
+
+/// The frame target
+/// G-buffer.
+pub fn GBuffer.target(g: GBuffer) -> cherry3d.render.FrameTarget { g.target }
+
+/// Total bytes across...
+pub fn gbuffer_pixel_bytes(g: GBuffer) -> u64 {
+    g.albedo.len() * 2u64 + g.normal_rough.len() * 2u64
+        + g.metal_ao.len() * 2u64 + g.emissive.len() * 2u64
+        + g.depth.len() * 4u64 + g.velocity.len() * 4u64
+        + g.object_id.len() * 4u64 + g.coverage.len()
+}
+
+/// Read-only linear...
+pub fn gbuffer_depth_data(g: GBuffer) -> [f32] { g.depth.view_of() }
+
+/// Mutable linear...
+pub fn gbuffer_depth_data_mut(mut g: GBuffer) -> [f32] { g.depth.view_of_mut() }
+
+/// Read-only
+/// plane.
+pub fn gbuffer_velocity_data(g: GBuffer) -> [f32] { g.velocity.view_of() }
+
+/// Mutable...
+pub fn gbuffer_velocity_data_mut(mut g: GBuffer) -> [f32] { g.velocity.view_of_mut() }
+
+/// Read-only...
+pub fn gbuffer_object_id_data(g: GBuffer) -> [u32] { g.object_id.view_of() }
+
+/// Mutable object-id...
+pub fn gbuffer_object_id_data_mut(mut g: GBuffer) -> [u32] { g.object_id.view_of_mut() }
+
+/// Read-only coverage...
+pub fn gbuffer_coverage_data(g: GBuffer) -> [u8] { g.coverage.view_of() }
+
+/// True when pixel `(x,
+/// geometry.
+@budget(max_heap_allocs: 0)
+pub fn gbuffer_valid(g: GBuffer, x: u32, y: u32) -> bool {
+    if x >= g.width || y >= g.height { return false }
+    g.coverage[y.to_u64() * g.width.to_u64() + x.to_u64()] != 0u8
+}
+
+/// Linear depth at `(x,
+/// out-of-range.
+@budget(max_heap_allocs: 0)
+pub fn gbuffer_depth_at(g: GBuffer, x: u32, y: u32) -> f32 {
+    if x >= g.width || y >= g.height { return 1.0f32 }
+    g.depth[y.to_u64() * g.width.to_u64() + x.to_u64()]
+}
+
+/// Clears all planes
+/// `depth` with
+/// values.
+@budget(max_heap_allocs: 0)
+pub fn gbuffer_clear(mut g: GBuffer, albedo: [f32; 4], depth: f32)
+    requires depth >= 0.0f32 && depth <= 1.0f32 {
+    let a = [sanitize_f16(albedo[0u64]), sanitize_f16(albedo[1u64]),
+             sanitize_f16(albedo[2u64]), sanitize_f16(albedo[3u64])]
+    let n = [0u16, 0u16, encode_f16(1.0f32), encode_f16(1.0f32)]
+    let m = [0u16, encode_f16(1.0f32), 0u16, 0u16]
+    let e = [0u16, 0u16, 0u16, 0u16]
+    let i = 0u64
+    while i < g.depth.len() {
+        let at = i * 4u64
+        g.albedo[at] = a[0u64]; g.albedo[at + 1u64] = a[1u64]
+        g.albedo[at + 2u64] = a[2u64]; g.albedo[at + 3u64] = a[3u64]
+        g.normal_rough[at] = n[0u64]; g.normal_rough[at + 1u64] = n[1u64]
+        g.normal_rough[at + 2u64] = n[2u64]; g.normal_rough[at + 3u64] = n[3u64]
+        g.metal_ao[at] = m[0u64]; g.metal_ao[at + 1u64] = m[1u64]
+        g.metal_ao[at + 2u64] = m[2u64]; g.metal_ao[at + 3u64] = m[3u64]
+        g.emissive[at] = e[0u64]; g.emissive[at + 1u64] = e[1u64]
+        g.emissive[at + 2u64] = e[2u64]; g.emissive[at + 3u64] = e[3u64]
+        g.depth[i] = depth
+        g.velocity[i * 2u64] = 0.0f32
+        g.velocity[i * 2u64 + 1u64] = 0.0f32
+        g.object_id[i] = 0u32
+        g.coverage[i] = 0u8
+        i += 1u64
+    }
+}
+
+/// Writes `s` at `(x,
+/// writes are ignored.
+@budget(max_heap_allocs: 0)
+pub fn gbuffer_write(mut g: GBuffer, x: u32, y: u32, s: GSurface) {
+    if x >= g.width || y >= g.height { return }
+    let p = y.to_u64() * g.width.to_u64() + x.to_u64()
+    let at = p * 4u64
+    g.albedo[at] = sanitize_f16(s.albedo[0u64])
+    g.albedo[at + 1u64] = sanitize_f16(s.albedo[1u64])
+    g.albedo[at + 2u64] = sanitize_f16(s.albedo[2u64])
+    g.albedo[at + 3u64] = sanitize_f16(s.albedo[3u64])
+    g.normal_rough[at] = sanitize_f16(s.normal[0u64])
+    g.normal_rough[at + 1u64] = sanitize_f16(s.normal[1u64])
+    g.normal_rough[at + 2u64] = sanitize_f16(s.normal[2u64])
+    g.normal_rough[at + 3u64] = sanitize_f16(s.roughness)
+    g.metal_ao[at] = sanitize_f16(s.metalness)
+    g.metal_ao[at + 1u64] = sanitize_f16(s.ao)
+    g.metal_ao[at + 2u64] = 0u16
+    g.metal_ao[at + 3u64] = 0u16
+    g.emissive[at] = sanitize_f16(s.emissive[0u64])
+    g.emissive[at + 1u64] = sanitize_f16(s.emissive[1u64])
+    g.emissive[at + 2u64] = sanitize_f16(s.emissive[2u64])
+    g.emissive[at + 3u64] = sanitize_f16(s.albedo[3u64])
+    g.depth[p] = if std.f32.is_finite(s.depth) { s.depth } else { 1.0f32 }
+    g.velocity[p * 2u64] = if std.f32.is_finite(s.velocity[0u64]) { s.velocity[0u64] } else { 0.0f32 }
+    g.velocity[p * 2u64 + 1u64] = if std.f32.is_finite(s.velocity[1u64]) { s.velocity[1u64] } else { 0.0f32 }
+    g.object_id[p] = s.object_id
+    g.coverage[p] = 1u8
+}
+
+/// Reads the decoded...
+/// y)`.
+@budget(max_heap_allocs: 0)
+pub fn gbuffer_read(g: GBuffer, x: u32, y: u32) -> GSurface {
+    if x >= g.width || y >= g.height { return GSurface.background() }
+    let p = y.to_u64() * g.width.to_u64() + x.to_u64()
+    let at = p * 4u64
+    GSurface {
+        albedo: [
+            decode_f16(g.albedo[at]), decode_f16(g.albedo[at + 1u64]),
+            decode_f16(g.albedo[at + 2u64]), decode_f16(g.albedo[at + 3u64]),
+        ]
+        normal: [
+            decode_f16(g.normal_rough[at]), decode_f16(g.normal_rough[at + 1u64]),
+            decode_f16(g.normal_rough[at + 2u64]),
+        ]
+        roughness: decode_f16(g.normal_rough[at + 3u64])
+        metalness: decode_f16(g.metal_ao[at])
+        ao: decode_f16(g.metal_ao[at + 1u64])
+        emissive: [
+            decode_f16(g.emissive[at]), decode_f16(g.emissive[at + 1u64]),
+            decode_f16(g.emissive[at + 2u64]),
+        ]
+        depth: g.depth[p]
+        velocity: [g.velocity[p * 2u64], g.velocity[p * 2u64 + 1u64]]
+        object_id: g.object_id[p]
+    }
+}
+
+/// Sanitizes a scalar
+/// half-float range.
+@budget(max_heap_allocs: 0)
+priv fn sanitize_f16(v: f32) -> u16 {
+    if !std.f32.is_finite(v) || v > 65504.0f32 { return 0u16 }
+    if v < -65504.0f32 { return encode_f16(-65504.0f32) }
+    encode_f16(v)
+}
+
+// --- merged from shading.blood ---
+
+/// One directional...
+@derive(Copy, Show)
+pub struct DirLight {
+/// Unit direction...
+    pub direction: [f32; 3] = [0.0f32, 0.0f32, 1.0f32]
+/// Linear RGB of the...
+    pub color: [f32; 3] = [1.0f32, 1.0f32, 1.0f32]
+    /// Multiplier of `color`.
+    pub intensity: f32 = 1.0f32
+}
+
+/// The lighting...
+@derive(Copy, Show)
+pub struct Lighting {
+/// The single...
+    pub light: DirLight = DirLight {}
+/// Constant ambient...
+    pub ambient: [f32; 3] = [0.08f32, 0.08f32, 0.08f32]
+}
+
+/// Input of one...
+@derive(Copy)
+pub struct Surface {
+/// Interpolated...
+    pub normal: [f32; 3]
+/// Interpolated first...
+    pub uv: [f32; 2]
+/// Interpolated vertex...
+    pub color: [f32; 3]
+/// Window-space depth...
+    pub depth: f32
+}
+
+/// The material...
+@derive(Copy)
+pub struct ShadeMaterial {
+    /// What the surface is.
+    pub shading: cherry3d.material.ShadingModel
+    /// Linear base color.
+    pub base_color: [f32; 3]
+    /// Linear emissive color.
+    pub emissive: [f32; 3]
+    /// Roughness in [0, 1].
+    pub roughness: f32
+    /// Metalness in [0, 1].
+    pub metalness: f32
+    /// Opacity in [0, 1].
+    pub opacity: f32
+/// Point size in pixels,
+    pub point_size: f32
+/// Read the...
+    pub vertex_colors: bool
+}
+
+/// The flattened...
+pub fn ShadeMaterial.of(m: cherry3d.material.Material) -> ShadeMaterial {
+    ShadeMaterial {
+        shading: m.shading()
+        base_color: [m.color.r, m.color.g, m.color.b]
+        emissive: [m.emissive.r, m.emissive.g, m.emissive.b]
+        roughness: m.roughness
+        metalness: m.metalness
+        opacity: m.opacity
+        point_size: m.point_size
+        vertex_colors: m.has_flag(cherry3d.material.FLAG_VERTEX_COLORS)
+    }
+}
+
+/// Normalizes `v`,
+pub fn normalize3(v: [f32; 3]) -> [f32; 3] {
+    let len = std.f32.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+    if !(len > 0.0f32) || !std.f32.is_finite(len) { return [0.0f32, 0.0f32, 1.0f32] }
+    let inv = 1.0f32 / len
+    [v[0] * inv, v[1] * inv, v[2] * inv]
+}
+
+/// Dot product of two...
+pub fn dot3(a: [f32; 3], b: [f32; 3]) -> f32 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
+
+/// Cross product of two 3-vectors.
+pub fn cross3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1]
+        a[2] * b[0] - a[0] * b[2]
+        a[0] * b[1] - a[1] * b[0]
+    ]
+}
+
+/// Component-wise `a...
+pub fn mul3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] { [a[0] * b[0], a[1] * b[1], a[2] * b[2]] }
+
+/// Component-wise `a...
+pub fn scale3(a: [f32; 3], s: f32) -> [f32; 3] { [a[0] * s, a[1] * s, a[2] * s] }
+
+/// Points sampled...
+@derive(Copy)
+pub struct BaseColorMap {
+/// True when a...
+    pub present: bool
+/// The texture...
+    pub desc: cherry3d.resource.TextureDesc
+/// The sampler state...
+    pub sampler: SamplerState
+}
+
+/// No base-color texture.
+pub fn BaseColorMap.none() -> BaseColorMap {
+    BaseColorMap {
+        present: false
+        desc: cherry3d.resource.TextureDesc {
+            width: 1u32
+            height: 1u32
+            format: cherry3d.resource.TextureFormat.Rgba8Unorm
+            usage: cherry3d.resource.TextureUsage.SAMPLED
+            mip_levels: 1u32
+            samples: 1u32
+        }
+        sampler: SamplerState.nearest()
+    }
+}
+
+/// Per-draw lighting...
+@derive(Copy)
+pub struct LightingConst {
+/// Unit direction...
+    priv direction: [f32; 3]
+/// Constant ambient...
+    priv ambient: [f32; 3]
+/// `light.color *...
+    priv radiance: [f32; 3]
+/// Normalized...
+    priv half: [f32; 3]
+/// Blinn-Phong...
+    priv phong_shininess: f32
+/// PBR `alpha^4`,
+    priv pbr_a2: f32
+/// PBR Smith...
+    priv pbr_k: f32
+/// PBR Schlick base...
+    priv pbr_f0: f32
+/// Diffuse weight `1 -...
+    priv kd: f32
+}
+
+/// Precomputes the...
+pub fn LightingConst.of(lighting: Lighting, mat: ShadeMaterial) -> LightingConst {
+    let radiance = scale3(lighting.light.color, lighting.light.intensity)
+    let l = lighting.light.direction
+    let v = [0.0f32, 0.0f32, 1.0f32]
+    let half = normalize3([l[0] + v[0], l[1] + v[1], l[2] + v[2]])
+    let alpha = clamp01(mat.roughness)
+    let a2 = alpha * alpha
+    let shininess = if a2 <= 0.0f32 { 2048.0f32 } else { 2.0f32 / a2 - 2.0f32 }
+    let phong_shininess = if shininess < 1.0f32 { 1.0f32 } else if shininess > 2048.0f32 { 2048.0f32 } else { shininess }
+    let a = alpha * alpha
+    let pbr_a2 = a * a
+    let pbr_k = a * 0.5f32
+    let pbr_f0 = 0.04f32 + (1.0f32 - 0.04f32) * mat.metalness
+    LightingConst {
+        direction: lighting.light.direction
+        ambient: lighting.ambient
+        radiance
+        half
+        phong_shininess
+        pbr_a2
+        pbr_k
+        pbr_f0
+        kd: 1.0f32 - mat.metalness
+    }
+}
+
+/// Evaluates the base...
+pub fn shade_surface(s: Surface, mat: ShadeMaterial, lighting: Lighting) -> [f32; 4] {
+    shade_surface_pre(s, mat, LightingConst.of(lighting, mat))
+}
+
+/// The shading-model
+pub fn shade_surface_pre(s: Surface, mat: ShadeMaterial, lc: LightingConst) -> [f32; 4] {
+    let vcolor = if mat.vertex_colors { s.color } else { [1.0f32, 1.0f32, 1.0f32] }
+    let base = mul3(mat.base_color, vcolor)
+    match mat.shading {
+        .Unlit => [base[0], base[1], base[2], mat.opacity]
+        .Line => [base[0], base[1], base[2], mat.opacity]
+        .Points => [base[0], base[1], base[2], mat.opacity]
+        .Normal => {
+            let n = normalize3(s.normal)
+            [n[0] * 0.5f32 + 0.5f32, n[1] * 0.5f32 + 0.5f32, n[2] * 0.5f32 + 0.5f32, mat.opacity]
+        }
+        .Depth => [s.depth, s.depth, s.depth, mat.opacity]
+        .Lambert => {
+            let n = normalize3(s.normal)
+            let ndl = max0(dot3(n, lc.direction))
+            let lit = [
+                base[0] * (lc.ambient[0] + ndl * lc.radiance[0])
+                base[1] * (lc.ambient[1] + ndl * lc.radiance[1])
+                base[2] * (lc.ambient[2] + ndl * lc.radiance[2])
+            ]
+            [clamp01(lit[0]), clamp01(lit[1]), clamp01(lit[2]), mat.opacity]
+        }
+        .Phong => {
+            let n = normalize3(s.normal)
+            let ndl = max0(dot3(n, lc.direction))
+            let diffuse = [
+                base[0] * (lc.ambient[0] + ndl * lc.radiance[0])
+                base[1] * (lc.ambient[1] + ndl * lc.radiance[1])
+                base[2] * (lc.ambient[2] + ndl * lc.radiance[2])
+            ]
+            // Blinn-Phong highlight with the half vector against a fixed eye at +z.
+            let spec = blinn_highlight_pre(n, lc.half, lc.phong_shininess, clamp01(mat.roughness))
+            let lit = [
+                diffuse[0] + spec * lc.radiance[0]
+                diffuse[1] + spec * lc.radiance[1]
+                diffuse[2] + spec * lc.radiance[2]
+            ]
+            [clamp01(lit[0]), clamp01(lit[1]), clamp01(lit[2]), mat.opacity]
+        }
+        .Pbr => {
+            let n = normalize3(s.normal)
+            let v = [0.0f32, 0.0f32, 1.0f32]
+            let ndl = max0(dot3(n, lc.direction))
+            let ndv = max0(dot3(n, v))
+            let spec = ggx_specular_pre(n, v, ndl, ndv, lc.half, lc.pbr_a2, lc.pbr_k, lc.pbr_f0)
+            // Ambient is the only term a face turned away from the light sees:
+            // without it the shadow side of a PBR surface is pure black, which
+            // is both wrong and unreadable.
+            let diffuse = [
+                base[0] * lc.kd * (lc.ambient[0] + ndl * lc.radiance[0])
+                base[1] * lc.kd * (lc.ambient[1] + ndl * lc.radiance[1])
+                base[2] * lc.kd * (lc.ambient[2] + ndl * lc.radiance[2])
+            ]
+            let lit = [
+                diffuse[0] + spec * lc.radiance[0] + mat.emissive[0]
+                diffuse[1] + spec * lc.radiance[1] + mat.emissive[1]
+                diffuse[2] + spec * lc.radiance[2] + mat.emissive[2]
+            ]
+            [clamp01(lit[0]), clamp01(lit[1]), clamp01(lit[2]), mat.opacity]
+        }
+        .Matcap => shade_matcap(s.normal, base, mat.opacity)
+        .Shadow => shade_shadow_material(1.0f32, base, mat.opacity)
+        .Distance => [s.depth, s.depth, s.depth, mat.opacity]
+    }
+}
+
+/// `max(0, x)` that also
+pub fn max0(x: f32) -> f32 {
+    if std.f32.is_nan(x) { return 0.0f32 }
+    if x < 0.0f32 { return 0.0f32 }
+    x
+}
+
+/// Blinn-Phong...
+pub fn blinn_highlight(n: [f32; 3], l: [f32; 3], v: [f32; 3], roughness: f32) -> f32 {
+    let h = normalize3([l[0] + v[0], l[1] + v[1], l[2] + v[2]])
+    let alpha = clamp01(roughness)
+    let a2 = alpha * alpha
+    let shininess = if a2 <= 0.0f32 { 2048.0f32 } else { 2.0f32 / a2 - 2.0f32 }
+    let s = if shininess < 1.0f32 { 1.0f32 } else if shininess > 2048.0f32 { 2048.0f32 } else { shininess }
+    blinn_highlight_pre(n, h, s, alpha)
+}
+
+/// `blinn_highlight`...
+pub fn blinn_highlight_pre(n: [f32; 3], h: [f32; 3], s: f32, alpha: f32) -> f32 {
+    let ndh = max0(dot3(n, h))
+    let lit = mathdet.pow(ndh, s)
+    clamp01(lit) * (1.0f32 - alpha)
+}
+
+/// GGX specular term...
+pub fn ggx_specular(n: [f32; 3], l: [f32; 3], v: [f32; 3], ndl: f32, ndv: f32, roughness: f32, metalness: f32) -> f32 {
+    let h = normalize3([l[0] + v[0], l[1] + v[1], l[2] + v[2]])
+    let alpha = clamp01(roughness)
+    let a = alpha * alpha
+    let a2 = a * a
+    let k = a * 0.5f32
+    let f0 = 0.04f32 + (1.0f32 - 0.04f32) * metalness
+    ggx_specular_pre(n, v, ndl, ndv, h, a2, k, f0)
+}
+
+/// `ggx_specular` with...
+pub fn ggx_specular_pre(n: [f32; 3], v: [f32; 3], ndl: f32, ndv: f32, h: [f32; 3], a2: f32, k: f32, f0: f32) -> f32 {
+    if ndl <= 0.0f32 || ndv <= 0.0f32 { return 0.0f32 }
+    let ndh = max0(dot3(n, h))
+    let vdh = max0(dot3(v, h))
+    let denom = ndh * ndh * (a2 - 1.0f32) + 1.0f32
+    let d = a2 / (3.141592653589793f32 * denom * denom)
+    let g = (ndl / (ndl * (1.0f32 - k) + k)) * (ndv / (ndv * (1.0f32 - k) + k))
+    let fresnel = f0 + (1.0f32 - f0) * mathdet.pow(1.0f32 - vdh, 5.0f32)
+    let spec = (d * g * fresnel) / (4.0f32 * ndl * ndv)
+    if std.f32.is_nan(spec) { return 0.0f32 }
+    max0(spec)
+}
+
+/// Samples the...
+pub fn apply_base_color_map(mat: ShadeMaterial, map: BaseColorMap, tex_bytes: [u8], uv: [f32; 2]) -> ShadeMaterial {
+    if !map.present { return mat }
+    let texel = sample_bytes(tex_bytes, map.desc, map.sampler, uv[0], uv[1])
+    ShadeMaterial {
+        shading: mat.shading
+        base_color: [
+            mat.base_color[0] * texel[0]
+            mat.base_color[1] * texel[1]
+            mat.base_color[2] * texel[2]
+        ]
+        emissive: mat.emissive
+        roughness: mat.roughness
+        metalness: mat.metalness
+        opacity: mat.opacity * texel[3]
+        point_size: mat.point_size
+        vertex_colors: mat.vertex_colors
+    }
+}

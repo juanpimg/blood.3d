@@ -58,8 +58,8 @@ el hito que lo cierra.
 | `LightingV2` | `render` | v2 | `lights: Vec<LightV2>`, `ambient: [f32; 3]`, `sh: [f32; 27]`, `env: u32` | 152 B medidos | **contrato abierto (no congelado)** |
 
 Los tamaños de los tres contratos v2 anteriores se miden con
-`std.mem.size_of` en `pkg/xerry3d/material/ext_v2_tests.blood` y
-`pkg/xerry3d/render/contracts_tests.blood`; **no están congelados** y pueden
+`std.mem.size_of` en `pkg/cherry3d/material/ext_v2_tests.blood` y
+`pkg/cherry3d/render/contracts_tests.blood`; **no están congelados** y pueden
 cambiar en L1–L13 con acta y actualización de estas filas. Otros contratos L0
 medidos en los mismos tests: `ColorPipeline` 20 B, `LightV2` 60 B,
 `ShadowSettingsV2` 32 B, `RenderOptionsV2` 64 B, `PostSettings` 24 B,
@@ -73,7 +73,7 @@ dueño del layout y el modelo de owners/cierre están en
 
 ## Node v1 (congelado en M1)
 
-`xerry3d.scene.Node`, `@repr(C)`, medido con Blood 0.0.19 en `linux-x64` y
+`cherry3d.scene.Node`, `@repr(C)`, medido con Blood 0.0.19 en `linux-x64` y
 confirmado bajo la toolchain pinneada 0.0.23:
 `std.mem.size_of<Node>() == 180` (techo contractual ≤ 192). El orden de campos
 es parte del layout: primero los de 8 B, luego 4 y 2.

@@ -8,9 +8,9 @@
 | Ruta | `examples/scene-render` |
 | Capa | app |
 | Target | nativo |
-| Runtime | xerry3d.*, math, image |
+| Runtime | cherry3d.*, math, image |
 | Entry | `scene_render.main` |
-| Deps | xerry3d.core, xerry3d.scene, xerry3d.geometry, xerry3d.material, xerry3d.resource, xerry3d.render, xerry3d.render.cpu, math, image |
+| Deps | cherry3d.core, cherry3d.scene, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.render, cherry3d.render.cpu, math, image |
 | Test deps | — |
 
 Contexto local: [examples/scene-render/AGENTS.md](../../examples/scene-render/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).

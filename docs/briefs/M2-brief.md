@@ -2,11 +2,11 @@
 
 **Goal:** modelar todo lo que se dibuja y todo lo que lo describe antes de escribir render: recursos CPU con presupuesto de memoria y ciclo de vida, geometría indexada con builders y utilidades, un vocabulario único de materiales, cámaras y luces tipadas, y los descriptores de shader que los conectan. M2 termina con los datos completos, deterministas y medibles, sin rasterizar un solo píxel.
 
-**Architecture:** paquetes de núcleo puro bajo `pkg/xerry3d/` (`resource`, `geometry`, `material`, `shader`) más las extensiones de datos de `scene` y `core`. Cada tipo tiene un dueño de *layout* y de *vida* (§2.3): el paquete de dominio define el tipo, la `Scene` posee los stores laterales y `Scene.close()` es el único cierre público. Los ids son `Handle` generacionales de 8 B; nada se libera por su cuenta. `math` y `color` se usan tal cual 0.0.19 los publica; lo que three.js tiene y `math` no, lo posee xerry.3d con dueño explícito.
+**Architecture:** paquetes de núcleo puro bajo `pkg/cherry3d/` (`resource`, `geometry`, `material`, `shader`) más las extensiones de datos de `scene` y `core`. Cada tipo tiene un dueño de *layout* y de *vida* (§2.3): el paquete de dominio define el tipo, la `Scene` posee los stores laterales y `Scene.close()` es el único cierre público. Los ids son `Handle` generacionales de 8 B; nada se libera por su cuenta. `math` y `color` se usan tal cual 0.0.19 los publica; lo que three.js tiene y `math` no, lo posee cherry.3d con dueño explícito.
 
-**Tech Stack:** Blood 0.0.19 · `pkg/math` del tag `v0.0.19` (Vec2/3/4, Mat3/4, Quat, EulerRot, Transform, Aabb, Ray) · `pkg/color` del tag `v0.0.19` (Rgb/Rgba, Transfer, ColorSpace, Primaries) · `pkg/shader` para `xerry3d.shader` · `pkg/verify` (property tests) como test-dep · `xerry3d.core` (Handle, StrId, Names, Arena, CoreError).
+**Tech Stack:** Blood 0.0.19 · `pkg/math` del tag `v0.0.19` (Vec2/3/4, Mat3/4, Quat, EulerRot, Transform, Aabb, Ray) · `pkg/color` del tag `v0.0.19` (Rgb/Rgba, Transfer, ColorSpace, Primaries) · `pkg/shader` para `cherry3d.shader` · `pkg/verify` (property tests) como test-dep · `cherry3d.core` (Handle, StrId, Names, Arena, CoreError).
 
-**Spec:** `docs/superpowers/plans/2026-12-23-xerry-3d-roadmap.md` §1, §2.2, §2.3, §3.2 (D-01..D-08), §3.3 (familias P0 de M2), §3.4 (P1 de M2), §4 (presupuestos), §5.2 (determinismo), §5.6 (cierre de hito), §5.7 (AI-readiness) y §6 M2.
+**Spec:** `docs/superpowers/plans/2026-12-23-cherry-3d-roadmap.md` §1, §2.2, §2.3, §3.2 (D-01..D-08), §3.3 (familias P0 de M2), §3.4 (P1 de M2), §4 (presupuestos), §5.2 (determinismo), §5.6 (cierre de hito), §5.7 (AI-readiness) y §6 M2.
 
 > **Modo hito.** Este brief describe un hito completo (qué se entrega, con qué contrato y cómo se verifica), no un plan por tareas. El plan por tareas de M2 se genera a partir de él con superpowers:writing-plans y se ejecuta con subagent-driven-development o executing-plans.
 
@@ -16,9 +16,9 @@
 
 ### 0.1 Lo que M0 dejó cerrado
 
-- `pkg/xerry3d/core`: `Handle { index: u32, generation: u32 }` (8 B), `ID_NONE`, `StrId` (8 B), `Names`, `Arena<T>` (insert/remove/get/with/for_each/for_each_mut/clear), `CoreError` (B3D-0001..0004). Layouts congelados en `docs/layouts.md`.
-- `pkg/xerry3d/testing`: escena canónica `SceneDesc` (JSON), goldens PNG con tolerancia en LSB y arnés de bench. `pkg/xerry3d/spikes`: 12 features de compilador probadas o con fallback.
-- `bench/` (paquete `xerry3d.bench`) + `bench/budgets.blood`: 42 presupuestos `B-*` provisionales; `B-WASM-BASE` publicado.
+- `pkg/cherry3d/core`: `Handle { index: u32, generation: u32 }` (8 B), `ID_NONE`, `StrId` (8 B), `Names`, `Arena<T>` (insert/remove/get/with/for_each/for_each_mut/clear), `CoreError` (B3D-0001..0004). Layouts congelados en `docs/layouts.md`.
+- `pkg/cherry3d/testing`: escena canónica `SceneDesc` (JSON), goldens PNG con tolerancia en LSB y arnés de bench. `pkg/cherry3d/spikes`: 12 features de compilador probadas o con fallback.
+- `bench/` (paquete `cherry3d.bench`) + `bench/budgets.blood`: 42 presupuestos `B-*` provisionales; `B-WASM-BASE` publicado.
 - `tools/ai-gates.sh no-gpu` verde; registro `B3D` en `docs/errors.md`; manifiesto y partición de paridad en `docs/parity-*.json`.
 
 ### 0.2 Hechos del compilador 0.0.19 que M2 respeta
@@ -50,19 +50,19 @@ Verificado leyendo la fuente de los paquetes en la caché del toolchain (tag `v0
 - `Primaries`, `ColorSpace { LinearRec709, LinearSrgb, LinearDisplayP3, LinearRec2020, Aces2065_1, AcesCg }`, `convert_space(rgb, from, to)`, `ColorMatrix`, `white_balance` (`primaries.blood`).
 - `exposure`, `LiftGammaGain`, `Levels`, `Perceptual` (`correction.blood`), `Curve` de corrección y `CubeLut` (no son las curvas de three.js).
 
-**Regla de M2:** se usan los símbolos reales de arriba; lo que no existe no se finge: se implementa en xerry.3d con dueño y test. La tabla de mapeo está en §5.8.
+**Regla de M2:** se usan los símbolos reales de arriba; lo que no existe no se finge: se implementa en cherry.3d con dueño y test. La tabla de mapeo está en §5.8.
 
 ---
 
 ## 1. Global Constraints (las que aplican a M2)
 
 - **Toolchain pinneada:** Blood 0.0.19 (`workspace.blood`). No se actualiza versión ni lock sin PR que lo explique. `package.lock` se regenera al añadir `math`, `color` y `shader` y se versiona.
-- **Frontera núcleo/hosts/bindings:** `resource`, `geometry`, `material`, `shader` y `scene` son núcleo: solo nombran `std`, `math`, `color`, `shader` y otros paquetes `xerry3d.*` de núcleo. Nada de FFI, `std.sys`, `ui` ni bindings. El grep de CI debe dar 0.
+- **Frontera núcleo/hosts/bindings:** `resource`, `geometry`, `material`, `shader` y `scene` son núcleo: solo nombran `std`, `math`, `color`, `shader` y otros paquetes `cherry3d.*` de núcleo. Nada de FFI, `std.sys`, `ui` ni bindings. El grep de CI debe dar 0.
 - **Sin globales mutables ni singletons ocultos:** stores explícitos, servicios inyectados, cachés declaradas.
 - **Unidades canónicas:** bytes (memoria de recursos y buffers), cuentas (vértices, índices, triángulos, draw groups, handles), B para layouts, radianes para ángulos y unidades de mundo para geometría. Una cifra sin unidad no entra en presupuesto.
 - **Presupuestos:** M2 no crea `B-*` nuevos. `B-WASM-BASE` se vuelve a medir si el conjunto enlazado de `wasm-smoke` cambia y se publica como provisional. Los techos de layout (Material ≤ 112 B, Camera ≤ 256 B, Light ≤ 36 B, Mesh ≤ 64 B, vértice 32 B) son puertas duras de test.
 - **Determinismo:** sin reloj real ni aleatoriedad del sistema en la lógica. `Clock`/`Timer` avanzan solo con el tiempo que les pasa el host. Los builders son deterministas: mismos parámetros → mismos bytes. Nada de iterar un `Map` para producir datos.
-- **Convenciones:** RH, Y-up, column-major, radianes; estado `ZO` por defecto (D-07) con variante `NO` para WebGL2. Nombres de tipos `UpperCamel`, funciones `snake_case`, paquetes `xerry3d.*`, tests `*_tests.blood`.
+- **Convenciones:** RH, Y-up, column-major, radianes; estado `ZO` por defecto (D-07) con variante `NO` para WebGL2. Nombres de tipos `UpperCamel`, funciones `snake_case`, paquetes `cherry3d.*`, tests `*_tests.blood`.
 - **Documentación:** todo item `pub` lleva `///`; cada error `B3D` emitido se registra en `docs/errors.md` con su test; cada paquete nuevo tiene `AGENTS.md` ≤ 200 líneas.
 - **TDD/DRY/YAGNI:** el plan de tareas empieza cada cambio por el test que falla; nada que M2 no necesite; sin refactors oportunistas.
 - **No se commitea** `.blood/` ni `dist/`.
@@ -94,13 +94,13 @@ Verificado leyendo la fuente de los paquetes en la caché del toolchain (tag `v0
 
 ### 3.1 Entra
 
-- `xerry3d.resource`: ids de buffer/textura, descriptores, formatos, usos, `MemoryBudget` y `ResourceStore` CPU con `retain`/`release`/`gc`/revisiones/auditoría.
-- `xerry3d.geometry`: `GeometryId`, `Semantic`, `VertexFormat`, `VertexLayout`, `Geometry`, `Triangle`, `DrawGroup`, `Topology`, `IndexFormat`, los 10 builders pedidos (+ `torus_knot` de G-07), `compute_bounds`, utilidades mínimas (merge, to_non_indexed, compute_normals, edges, wireframe), `InstancedBufferGeometry` e `InterleavedBuffer`/`InterleavedAttribute`.
+- `cherry3d.resource`: ids de buffer/textura, descriptores, formatos, usos, `MemoryBudget` y `ResourceStore` CPU con `retain`/`release`/`gc`/revisiones/auditoría.
+- `cherry3d.geometry`: `GeometryId`, `Semantic`, `VertexFormat`, `VertexLayout`, `Geometry`, `Triangle`, `DrawGroup`, `Topology`, `IndexFormat`, los 10 builders pedidos (+ `torus_knot` de G-07), `compute_bounds`, utilidades mínimas (merge, to_non_indexed, compute_normals, edges, wireframe), `InstancedBufferGeometry` e `InterleavedBuffer`/`InterleavedAttribute`.
 - Los tipos de math de three.js que `math` no trae: `Mat2`, `Euler`, `Sphere`, `Plane`, `Triangle`, `Box2`, `Line3`, `Spherical`, `Cylindrical`, curvas (`Curve`, `CurvePath`, `Path`, `Shape`, `ShapePath`), `ShapeUtils` e `Interpolant`.
-- `xerry3d.material`: `MaterialKind`, `ShadingModel`, `AlphaMode`, `Blend`, `Cull`, `Maps`, `Material` (≤ 112 B), `MaterialExt`/`MaterialExtStore`, `MaterialStore`, `Color` (adaptador de `color`), builders `pbr/unlit/depth/line/points`.
-- `xerry3d.shader`: `Uniform`/`UniformsGroup` como descriptores de datos (D-04), `Program` sobre `pkg/shader`, prelude WGSL mínimo.
-- `xerry3d.scene`: `Projection`, `Perspective`, `Orthographic`, `Camera` (layout final, ≤ 256 B), `Frustum`, `Light`, `LightKind`, `LightShadowStore` con sus campos, y los métodos de `CameraStore`/`LightStore`/`Scene` que M1 no tenga.
-- `xerry3d.core`: `MathUtils` escalar, `Clock`, `Timer` (familias M-10, M-21, M-22; no necesitan `math`) y `Arena.with_mut` si M1 no lo añadió.
+- `cherry3d.material`: `MaterialKind`, `ShadingModel`, `AlphaMode`, `Blend`, `Cull`, `Maps`, `Material` (≤ 112 B), `MaterialExt`/`MaterialExtStore`, `MaterialStore`, `Color` (adaptador de `color`), builders `pbr/unlit/depth/line/points`.
+- `cherry3d.shader`: `Uniform`/`UniformsGroup` como descriptores de datos (D-04), `Program` sobre `pkg/shader`, prelude WGSL mínimo.
+- `cherry3d.scene`: `Projection`, `Perspective`, `Orthographic`, `Camera` (layout final, ≤ 256 B), `Frustum`, `Light`, `LightKind`, `LightShadowStore` con sus campos, y los métodos de `CameraStore`/`LightStore`/`Scene` que M1 no tenga.
+- `cherry3d.core`: `MathUtils` escalar, `Clock`, `Timer` (familias M-10, M-21, M-22; no necesitan `math`) y `Arena.with_mut` si M1 no lo añadió.
 - Tests unitarios y de propiedad, ejemplos ejecutables, `AGENTS.md` por paquete, filas de paridad y documentación (`docs/layouts.md`, `docs/errors.md`, `docs/packages.md`).
 
 ### 3.2 No entra (frontera explícita)
@@ -119,16 +119,16 @@ Verificado leyendo la fuente de los paquetes en la caché del toolchain (tag `v0
 
 > Los `package.blood` de abajo declaran **solo** dependencias usadas. La tabla §2.2 del roadmap es un resumen: si un paquete no usa `math` en M2, no lo declara; `docs/packages.md` (generado) es la verdad y la CI falla si difiere.
 
-### 4.1 `pkg/xerry3d/resource` → `xerry3d.resource`
+### 4.1 `pkg/cherry3d/resource` → `cherry3d.resource`
 
 Ficheros: `package.blood`, `AGENTS.md`, `ids.blood`, `usage.blood`, `format.blood`, `desc.blood`, `buffer.blood`, `texture.blood`, `budget.blood`, `store.blood`, `source.blood`, `*_tests.blood`.
 
 ```blood
 Package {
-    name: "xerry3d.resource"
+    name: "cherry3d.resource"
     version: "0.1.0"
     deps: [
-        Dep { name: "xerry3d.core", source: .Path { path: "../core" } }
+        Dep { name: "cherry3d.core", source: .Path { path: "../core" } }
     ]
     test_deps: [
         Dep { name: "verify", source: .Blood }
@@ -138,17 +138,17 @@ Package {
 
 Responsabilidad: memoria CPU de buffers y texturas con dueño único (`ResourceStore`) y presupuesto contable. `TextureSource` y `LoaderKind` fijan el vocabulario de origen de textura; no hacen I/O.
 
-### 4.2 `pkg/xerry3d/geometry` → `xerry3d.geometry`
+### 4.2 `pkg/cherry3d/geometry` → `cherry3d.geometry`
 
 Ficheros: `package.blood`, `AGENTS.md`, `ids.blood`, `layout.blood`, `geometry.blood`, `builders.blood`, `utils.blood`, `store.blood`, `mathx.blood`, `curves.blood`, `shape_utils.blood`, `interpolant.blood`, `instanced.blood`, `*_tests.blood`.
 
 ```blood
 Package {
-    name: "xerry3d.geometry"
+    name: "cherry3d.geometry"
     version: "0.1.0"
     deps: [
-        Dep { name: "xerry3d.core", source: .Path { path: "../core" } }
-        Dep { name: "xerry3d.resource", source: .Path { path: "../resource" } }
+        Dep { name: "cherry3d.core", source: .Path { path: "../core" } }
+        Dep { name: "cherry3d.resource", source: .Path { path: "../resource" } }
         Dep { name: "math", source: .Blood }
     ]
     test_deps: [
@@ -157,17 +157,17 @@ Package {
 }
 ```
 
-### 4.3 `pkg/xerry3d/material` → `xerry3d.material`
+### 4.3 `pkg/cherry3d/material` → `cherry3d.material`
 
 Ficheros: `package.blood`, `AGENTS.md`, `color.blood`, `kind.blood`, `maps.blood`, `material.blood`, `ext.blood`, `store.blood`, `*_tests.blood`.
 
 ```blood
 Package {
-    name: "xerry3d.material"
+    name: "cherry3d.material"
     version: "0.1.0"
     deps: [
-        Dep { name: "xerry3d.core", source: .Path { path: "../core" } }
-        Dep { name: "xerry3d.resource", source: .Path { path: "../resource" } }
+        Dep { name: "cherry3d.core", source: .Path { path: "../core" } }
+        Dep { name: "cherry3d.resource", source: .Path { path: "../resource" } }
         Dep { name: "color", source: .Blood }
     ]
     test_deps: [
@@ -176,13 +176,13 @@ Package {
 }
 ```
 
-### 4.4 `pkg/xerry3d/shader` → `xerry3d.shader`
+### 4.4 `pkg/cherry3d/shader` → `cherry3d.shader`
 
 Ficheros: `package.blood`, `AGENTS.md`, `program.blood`, `uniform.blood`, `prelude.blood`, `error.blood`, `*_tests.blood`.
 
 ```blood
 Package {
-    name: "xerry3d.shader"
+    name: "cherry3d.shader"
     version: "0.1.0"
     deps: [
         Dep { name: "shader", source: .Blood }
@@ -193,13 +193,13 @@ Package {
 }
 ```
 
-> M-20 (`Uniform`, `UniformsGroup`) figura en `docs/parity-status.json` con owner `xerry3d.render`. El tipo vive en `xerry3d.shader` porque §6 M2 lo entrega ahí; `xerry3d.render` lo usará (y podrá reexportarlo) en M3/M4. La fila del manifiesto se actualiza con una nota, no se duplica el tipo.
+> M-20 (`Uniform`, `UniformsGroup`) figura en `docs/parity-status.json` con owner `cherry3d.render`. El tipo vive en `cherry3d.shader` porque §6 M2 lo entrega ahí; `cherry3d.render` lo usará (y podrá reexportarlo) en M3/M4. La fila del manifiesto se actualiza con una nota, no se duplica el tipo.
 
-### 4.5 `pkg/xerry3d/scene` → `xerry3d.scene` (extensiones de M1)
+### 4.5 `pkg/cherry3d/scene` → `cherry3d.scene` (extensiones de M1)
 
-Ficheros nuevos: `camera.blood`, `light.blood`, `frustum.blood`, `camera_store.blood`, `light_store.blood`, `light_shadow.blood` + tests. `package.blood` añade `xerry3d.geometry`, `xerry3d.material` y `xerry3d.resource` (la `Scene` posee la vida de los stores y llama a `ResourceStore.release`/`gc` en su cierre; ya estaba `math` en M1). Si M1 dejó `MaterialStore`/`GeometryStore` como placeholders en `scene`, M2 los mueve a su paquete dueño (`material`/`geometry`) y `Scene` los compone: no se duplican tipos.
+Ficheros nuevos: `camera.blood`, `light.blood`, `frustum.blood`, `camera_store.blood`, `light_store.blood`, `light_shadow.blood` + tests. `package.blood` añade `cherry3d.geometry`, `cherry3d.material` y `cherry3d.resource` (la `Scene` posee la vida de los stores y llama a `ResourceStore.release`/`gc` en su cierre; ya estaba `math` en M1). Si M1 dejó `MaterialStore`/`GeometryStore` como placeholders en `scene`, M2 los mueve a su paquete dueño (`material`/`geometry`) y `Scene` los compone: no se duplican tipos.
 
-### 4.6 `pkg/xerry3d/core` → `xerry3d.core` (extensiones)
+### 4.6 `pkg/cherry3d/core` → `cherry3d.core` (extensiones)
 
 Ficheros nuevos: `mathx.blood`, `clock.blood` + tests. `Arena.with_mut` solo si M1 no lo añadió.
 
@@ -214,13 +214,13 @@ Ambos se ejecutan con `blood run data_smoke.main` y `blood run geometry_gallery.
 
 ## 5. Firmas exactas
 
-> Convención: los bloques `blood` son el contrato. Los tipos de `math`/`color`/`shader` se citan con su ruta real (`math.Vec3`, `color.Rgb`, `shader.Shader`). Nada que no exista en el paquete real se inventa: lo que falta es tipo de xerry.3d y está marcado como tal.
+> Convención: los bloques `blood` son el contrato. Los tipos de `math`/`color`/`shader` se citan con su ruta real (`math.Vec3`, `color.Rgb`, `shader.Shader`). Nada que no exista en el paquete real se inventa: lo que falta es tipo de cherry.3d y está marcado como tal.
 
-### 5.1 `xerry3d.core` · MathUtils, Clock, Timer, `Arena.with_mut`
+### 5.1 `cherry3d.core` · MathUtils, Clock, Timer, `Arena.with_mut`
 
 ```blood
-// pkg/xerry3d/core/mathx.blood
-namespace xerry3d.core
+// pkg/cherry3d/core/mathx.blood
+namespace cherry3d.core
 
 /// Constantes y funciones escalares de three.js MathUtils sobre std.f32 (sin `math`).
 pub const DEG2RAD: f32 = 0.017453292
@@ -241,8 +241,8 @@ pub fn approximate_eq(a: f32, b: f32, epsilon: f32) -> bool
 ```
 
 ```blood
-// pkg/xerry3d/core/clock.blood
-namespace xerry3d.core
+// pkg/cherry3d/core/clock.blood
+namespace cherry3d.core
 
 /// Reloj virtual: nunca lee el reloj del sistema; el host aporta `now_ns`.
 pub struct Clock {
@@ -279,36 +279,36 @@ pub fn Timer.reset(mut t: Timer)
 ```
 
 ```blood
-// pkg/xerry3d/core/arena.blood (solo si M1 no lo añadió)
-namespace xerry3d.core
+// pkg/cherry3d/core/arena.blood (solo si M1 no lo añadió)
+namespace cherry3d.core
 
 /// Mutación in situ del valor vivo detrás de `h`, sin sacarlo de la arena.
 /// Devuelve `.None` cuando `h` no resuelve.
 pub fn Arena.with_mut<T, U>(mut a: Arena<T>, h: Handle, f: (mut T) -> U) -> Option<U>
 ```
 
-### 5.2 `xerry3d.resource`
+### 5.2 `cherry3d.resource`
 
 ```blood
-// pkg/xerry3d/resource/ids.blood
-namespace xerry3d.resource
+// pkg/cherry3d/resource/ids.blood
+namespace cherry3d.resource
 
 @derive(Copy, Eq, Show)
-pub struct BufferId { pub h: xerry3d.core.Handle }
+pub struct BufferId { pub h: cherry3d.core.Handle }
 
 @derive(Copy, Eq, Show)
-pub struct TextureId { pub h: xerry3d.core.Handle }
+pub struct TextureId { pub h: cherry3d.core.Handle }
 
-pub const BUFFER_ID_NONE: BufferId = BufferId { h: xerry3d.core.ID_NONE }
-pub const TEXTURE_ID_NONE: TextureId = TextureId { h: xerry3d.core.ID_NONE }
+pub const BUFFER_ID_NONE: BufferId = BufferId { h: cherry3d.core.ID_NONE }
+pub const TEXTURE_ID_NONE: TextureId = TextureId { h: cherry3d.core.ID_NONE }
 
 pub fn BufferId.is_none(id: BufferId) -> bool
 pub fn TextureId.is_none(id: TextureId) -> bool
 ```
 
 ```blood
-// pkg/xerry3d/resource/usage.blood
-namespace xerry3d.resource
+// pkg/cherry3d/resource/usage.blood
+namespace cherry3d.resource
 
 /// Bits alineados con gpu.BufferUsage de 0.0.19 (M7 solo los traduce).
 @derive(Copy, Eq)
@@ -340,8 +340,8 @@ pub fn TextureUsage.has(usage: TextureUsage, bit: TextureUsage) -> bool
 ```
 
 ```blood
-// pkg/xerry3d/resource/format.blood
-namespace xerry3d.resource
+// pkg/cherry3d/resource/format.blood
+namespace cherry3d.resource
 
 @derive(Copy, Eq, Show)
 pub enum TextureFormat {
@@ -362,8 +362,8 @@ pub fn TextureFormat.is_srgb(f: TextureFormat) -> bool
 ```
 
 ```blood
-// pkg/xerry3d/resource/desc.blood
-namespace xerry3d.resource
+// pkg/cherry3d/resource/desc.blood
+namespace cherry3d.resource
 
 @derive(Copy, Eq)
 pub struct BufferDesc {
@@ -390,8 +390,8 @@ pub fn TextureDesc.mip_count(d: TextureDesc) -> u32
 ```
 
 ```blood
-// pkg/xerry3d/resource/buffer.blood · texture.blood
-namespace xerry3d.resource
+// pkg/cherry3d/resource/buffer.blood · texture.blood
+namespace cherry3d.resource
 
 pub struct Buffer {
     data: Vec<u8>
@@ -419,8 +419,8 @@ pub fn Texture.revision(t: Texture) -> u32
 ```
 
 ```blood
-// pkg/xerry3d/resource/budget.blood
-namespace xerry3d.resource
+// pkg/cherry3d/resource/budget.blood
+namespace cherry3d.resource
 
 @repr(C)
 @derive(Copy, Eq)
@@ -443,15 +443,15 @@ pub fn MemoryBudget.uncharge(mut b: MemoryBudget, bytes: u64) -> bool
 ```
 
 ```blood
-// pkg/xerry3d/resource/store.blood
-namespace xerry3d.resource
+// pkg/cherry3d/resource/store.blood
+namespace cherry3d.resource
 
 /// Dueño único de la memoria CPU de buffers y texturas. `create` carga el
 /// presupuesto; `release` baja `users` pero no descarga; solo `gc` descarga y
 /// libera las entradas con users == 0.
 pub struct ResourceStore {
-    buffers: xerry3d.core.Arena<Buffer>
-    textures: xerry3d.core.Arena<Texture>
+    buffers: cherry3d.core.Arena<Buffer>
+    textures: cherry3d.core.Arena<Texture>
     budget: MemoryBudget
     revision: u32
 }
@@ -483,8 +483,8 @@ pub struct ResourceAudit {
 ```
 
 ```blood
-// pkg/xerry3d/resource/store.blood (unión tipada para retain/release)
-namespace xerry3d.resource
+// pkg/cherry3d/resource/store.blood (unión tipada para retain/release)
+namespace cherry3d.resource
 
 @derive(Copy, Eq, Show)
 pub enum ResourceId { Buffer(BufferId), Texture(TextureId) }
@@ -496,15 +496,15 @@ pub fn ResourceStore.release(mut s: ResourceStore, id: ResourceId) -> Option<u32
 ```
 
 ```blood
-// pkg/xerry3d/resource/source.blood
-namespace xerry3d.resource
+// pkg/cherry3d/resource/source.blood
+namespace cherry3d.resource
 
 /// Origen de una textura. El núcleo solo transporta el dato: resolver `File`,
 /// `DomImage` o `GpuTexture` es trabajo de un host. `File` usa el interner de
 /// la escena (`StrId`), nunca un `str` prestado que pueda sobrevivir a su fuente.
 pub enum TextureSource {
     Memory(TextureId)
-    File(xerry3d.core.StrId)
+    File(cherry3d.core.StrId)
     DomImage(u32)
     GpuTexture(u32)
 }
@@ -528,23 +528,23 @@ pub fn LoaderKind.mime(k: LoaderKind) -> str
 pub fn LoaderKind.extension(k: LoaderKind) -> str
 ```
 
-### 5.3 `xerry3d.geometry`
+### 5.3 `cherry3d.geometry`
 
 ```blood
-// pkg/xerry3d/geometry/ids.blood
-namespace xerry3d.geometry
+// pkg/cherry3d/geometry/ids.blood
+namespace cherry3d.geometry
 
 @derive(Copy, Eq, Show)
-pub struct GeometryId { pub h: xerry3d.core.Handle }
+pub struct GeometryId { pub h: cherry3d.core.Handle }
 
-pub const GEOMETRY_ID_NONE: GeometryId = GeometryId { h: xerry3d.core.ID_NONE }
+pub const GEOMETRY_ID_NONE: GeometryId = GeometryId { h: cherry3d.core.ID_NONE }
 
 pub fn GeometryId.is_none(id: GeometryId) -> bool
 ```
 
 ```blood
-// pkg/xerry3d/geometry/layout.blood
-namespace xerry3d.geometry
+// pkg/cherry3d/geometry/layout.blood
+namespace cherry3d.geometry
 
 @derive(Copy, Eq, Show)
 pub enum Semantic {
@@ -603,8 +603,8 @@ pub fn VertexLayout.offset_of(l: VertexLayout, s: Semantic) -> Option<u32>
 ```
 
 ```blood
-// pkg/xerry3d/geometry/geometry.blood
-namespace xerry3d.geometry
+// pkg/cherry3d/geometry/geometry.blood
+namespace cherry3d.geometry
 
 @derive(Copy, Eq, Show)
 pub enum Topology { Triangles, Lines, Points }
@@ -685,8 +685,8 @@ pub fn compute_bounds(vertices: [u8], layout: VertexLayout) -> math.Aabb
 ```
 
 ```blood
-// pkg/xerry3d/geometry/builders.blood
-namespace xerry3d.geometry
+// pkg/cherry3d/geometry/builders.blood
+namespace cherry3d.geometry
 
 // Cada builder calcula sus conteos exactos, reserva una vez y escribe directo
 // en los Vec finales (growths == 0). Winding CCW, normales unitarias, UVs finitas.
@@ -716,8 +716,8 @@ pub fn polyhedron(vertices: [math.Vec3], indices: [u32], radius: f32, detail: u3
 ```
 
 ```blood
-// pkg/xerry3d/geometry/utils.blood
-namespace xerry3d.geometry
+// pkg/cherry3d/geometry/utils.blood
+namespace cherry3d.geometry
 
 /// Fusiona geometrías con el mismo layout y topología; desplaza índices.
 pub fn merge(geometries: [Geometry]) -> Geometry fails { GeometryError }
@@ -732,11 +732,11 @@ pub fn wireframe(g: Geometry) -> Geometry
 ```
 
 ```blood
-// pkg/xerry3d/geometry/store.blood
-namespace xerry3d.geometry
+// pkg/cherry3d/geometry/store.blood
+namespace cherry3d.geometry
 
 pub struct GeometryStore {
-    items: xerry3d.core.Arena<Geometry>
+    items: cherry3d.core.Arena<Geometry>
     revision: u32
 }
 
@@ -759,8 +759,8 @@ pub struct GeometryAudit {
 ```
 
 ```blood
-// pkg/xerry3d/geometry/instanced.blood
-namespace xerry3d.geometry
+// pkg/cherry3d/geometry/instanced.blood
+namespace cherry3d.geometry
 
 /// Atributo sobre un buffer interleaved (equivalente a InterleavedBufferAttribute).
 @repr(C)
@@ -789,7 +789,7 @@ pub fn InterleavedBuffer.attribute(b: InterleavedBuffer, offset: u32, format: Ve
 @repr(C)
 @derive(Copy, Eq)
 pub struct GpuAttribute {
-    pub buffer: xerry3d.resource.BufferId
+    pub buffer: cherry3d.resource.BufferId
     pub offset: u32
     pub stride: u32
     pub format: VertexFormat
@@ -810,8 +810,8 @@ pub fn InstancedBufferGeometry.base(g: InstancedBufferGeometry) -> view Geometry
 ```
 
 ```blood
-// pkg/xerry3d/geometry/error.blood
-namespace xerry3d.geometry
+// pkg/cherry3d/geometry/error.blood
+namespace cherry3d.geometry
 
 @derive(Copy, Eq, Show)
 pub enum GeometryError {
@@ -823,11 +823,11 @@ pub enum GeometryError {
 pub fn GeometryError.b3d_id(e: GeometryError) -> str
 ```
 
-### 5.4 `xerry3d.geometry` · math que `math` no trae (adaptadores)
+### 5.4 `cherry3d.geometry` · math que `math` no trae (adaptadores)
 
 ```blood
-// pkg/xerry3d/geometry/mathx.blood
-namespace xerry3d.geometry
+// pkg/cherry3d/geometry/mathx.blood
+namespace cherry3d.geometry
 
 // math 0.0.19 ya trae: Vec2/3/4, Mat3/4, Quat, EulerRot, Transform, Aabb, Ray.
 // Aquí se implementa lo que three.js tiene y math no: Mat2, Euler, Sphere, Plane,
@@ -940,8 +940,8 @@ pub fn Cylindrical.from_vec3(v: math.Vec3) -> Cylindrical
 > `Triangle` es el mismo tipo que usa la malla (a, b, c) y cubre la familia M-06 de three.js: no se duplica.
 
 ```blood
-// pkg/xerry3d/geometry/curves.blood
-namespace xerry3d.geometry
+// pkg/cherry3d/geometry/curves.blood
+namespace cherry3d.geometry
 
 @derive(Copy, Eq, Show)
 pub enum CurveKind { Line, QuadraticBezier, CubicBezier, CatmullRom }
@@ -1015,8 +1015,8 @@ pub fn ShapePath.to_shapes(s: ShapePath) -> Vec<Shape>
 ```
 
 ```blood
-// pkg/xerry3d/geometry/shape_utils.blood
-namespace xerry3d.geometry
+// pkg/cherry3d/geometry/shape_utils.blood
+namespace cherry3d.geometry
 
 pub fn area(contour: [math.Vec2]) -> f32
 pub fn is_clockwise(contour: [math.Vec2]) -> bool
@@ -1026,8 +1026,8 @@ pub fn triangulate(contour: [math.Vec2], holes: [[math.Vec2]]) -> Vec<[u32; 3]>
 ```
 
 ```blood
-// pkg/xerry3d/geometry/interpolant.blood
-namespace xerry3d.geometry
+// pkg/cherry3d/geometry/interpolant.blood
+namespace cherry3d.geometry
 
 @derive(Copy, Eq, Show)
 pub enum InterpolantKind { Linear, Cubic, Discrete }
@@ -1048,11 +1048,11 @@ pub fn Interpolant.component_count(i: Interpolant) -> u32
 
 > `Interpolant` se entrega en M2 como tipo de datos con muestreo lineal/cúbico/discreto; la fila M-11 (Interpolant de three.js) sigue asignada a M18, donde el mixer lo usa. M2 no adelanta animación: solo provee el interpolador puro y sus tests.
 
-### 5.5 `xerry3d.material`
+### 5.5 `cherry3d.material`
 
 ```blood
-// pkg/xerry3d/material/color.blood
-namespace xerry3d.material
+// pkg/cherry3d/material/color.blood
+namespace cherry3d.material
 
 /// Color lineal recto (sin alfa) de 12 B. La codificación sRGB solo existe en
 /// la frontera (I/O, swapchain); dentro del material siempre es lineal.
@@ -1076,8 +1076,8 @@ pub fn Color.from_rgb(c: color.Rgb) -> Color
 ```
 
 ```blood
-// pkg/xerry3d/material/kind.blood
-namespace xerry3d.material
+// pkg/cherry3d/material/kind.blood
+namespace cherry3d.material
 
 /// Enum cerrado: las variantes se resuelven en compile-time (D-05) y el
 /// `match` exhaustivo es la tabla de despacho.
@@ -1114,8 +1114,8 @@ pub enum Cull { None, Front, Back }
 ```
 
 ```blood
-// pkg/xerry3d/material/maps.blood
-namespace xerry3d.material
+// pkg/cherry3d/material/maps.blood
+namespace cherry3d.material
 
 @derive(Copy, Eq, Show)
 pub enum MapSlot { BaseColor, Normal, RoughnessMetalness, Emissive, Occlusion, Alpha }
@@ -1125,26 +1125,26 @@ pub const MAP_SLOT_COUNT: u64 = 6
 @repr(C)
 @derive(Copy, Eq)
 pub struct Maps {
-    slots: [xerry3d.resource.TextureId; 6]
+    slots: [cherry3d.resource.TextureId; 6]
 }
 
-pub const Maps.EMPTY: Maps = Maps { slots: [xerry3d.resource.TEXTURE_ID_NONE; 6] }
+pub const Maps.EMPTY: Maps = Maps { slots: [cherry3d.resource.TEXTURE_ID_NONE; 6] }
 
 pub fn Maps.new() -> Maps
-pub fn Maps.get(m: Maps, slot: MapSlot) -> xerry3d.resource.TextureId
-pub fn Maps.with(m: Maps, slot: MapSlot, id: xerry3d.resource.TextureId) -> Maps
+pub fn Maps.get(m: Maps, slot: MapSlot) -> cherry3d.resource.TextureId
+pub fn Maps.with(m: Maps, slot: MapSlot, id: cherry3d.resource.TextureId) -> Maps
 pub fn Maps.has(m: Maps, slot: MapSlot) -> bool
 pub fn Maps.count(m: Maps) -> u8
 ```
 
 ```blood
-// pkg/xerry3d/material/material.blood
-namespace xerry3d.material
+// pkg/cherry3d/material/material.blood
+namespace cherry3d.material
 
 @derive(Copy, Eq, Show)
-pub struct MaterialId { pub h: xerry3d.core.Handle }
+pub struct MaterialId { pub h: cherry3d.core.Handle }
 
-pub const MATERIAL_ID_NONE: MaterialId = MaterialId { h: xerry3d.core.ID_NONE }
+pub const MATERIAL_ID_NONE: MaterialId = MaterialId { h: cherry3d.core.ID_NONE }
 
 pub const FLAG_DEPTH_TEST: u32 = 1
 pub const FLAG_DEPTH_WRITE: u32 = 2
@@ -1176,7 +1176,7 @@ pub fn Material.with_color(m: Material, c: Color) -> Material
 pub fn Material.with_alpha_mode(m: Material, mode: AlphaMode) -> Material
 pub fn Material.with_blend(m: Material, b: Blend) -> Material
 pub fn Material.with_cull(m: Material, c: Cull) -> Material
-pub fn Material.with_map(m: Material, slot: MapSlot, id: xerry3d.resource.TextureId) -> Material
+pub fn Material.with_map(m: Material, slot: MapSlot, id: cherry3d.resource.TextureId) -> Material
 pub fn Material.with_flag(m: Material, flag: u32, on: bool) -> Material
 pub fn Material.validate(m: Material) -> bool
 
@@ -1189,8 +1189,8 @@ pub fn points(color: Color, size: f32) -> Material
 ```
 
 ```blood
-// pkg/xerry3d/material/ext.blood
-namespace xerry3d.material
+// pkg/cherry3d/material/ext.blood
+namespace cherry3d.material
 
 /// Parámetros extendidos que no caben en Material (cierra en M9).
 @repr(C)
@@ -1223,11 +1223,11 @@ pub fn MaterialExtStore.close(mut s: MaterialExtStore) -> u64
 ```
 
 ```blood
-// pkg/xerry3d/material/store.blood
-namespace xerry3d.material
+// pkg/cherry3d/material/store.blood
+namespace cherry3d.material
 
 pub struct MaterialStore {
-    items: xerry3d.core.Arena<Material>
+    items: cherry3d.core.Arena<Material>
     revision: u32
 }
 
@@ -1245,11 +1245,11 @@ pub fn MaterialStore.close(mut s: MaterialStore) -> MaterialAudit
 pub struct MaterialAudit { pub live: u64, pub users: u64 }
 ```
 
-### 5.6 `xerry3d.shader`
+### 5.6 `cherry3d.shader`
 
 ```blood
-// pkg/xerry3d/shader/uniform.blood
-namespace xerry3d.shader
+// pkg/cherry3d/shader/uniform.blood
+namespace cherry3d.shader
 
 @derive(Copy, Eq, Show)
 pub enum UniformKind {
@@ -1305,8 +1305,8 @@ pub fn UniformsGroup.binding(g: UniformsGroup) -> u32
 ```
 
 ```blood
-// pkg/xerry3d/shader/error.blood
-namespace xerry3d.shader
+// pkg/cherry3d/shader/error.blood
+namespace cherry3d.shader
 
 @derive(Copy, Eq, Show)
 pub enum ShaderError {
@@ -1319,8 +1319,8 @@ pub fn ShaderError.b3d_id(e: ShaderError) -> str
 ```
 
 ```blood
-// pkg/xerry3d/shader/program.blood
-namespace xerry3d.shader
+// pkg/cherry3d/shader/program.blood
+namespace cherry3d.shader
 
 /// WGSL como dato: el módulo vivo de pkg/shader más los valores del schema.
 pub struct Program {
@@ -1336,10 +1336,10 @@ pub fn Program.render_cpu(p: Program, w: u64, h: u64, time: f32, mut out: Vec<u8
 ```
 
 ```blood
-// pkg/xerry3d/shader/prelude.blood
-namespace xerry3d.shader
+// pkg/cherry3d/shader/prelude.blood
+namespace cherry3d.shader
 
-/// Prelude mínimo de xerry.3d sobre el de pkg/shader: saturación, transferencia
+/// Prelude mínimo de cherry.3d sobre el de pkg/shader: saturación, transferencia
 /// sRGB lineal y luminancia Rec.709. Funciones puras, sin estado.
 pub const PRELUDE_VERSION: u32 = 1
 pub const PRELUDE: str = "
@@ -1350,11 +1350,11 @@ fn b3d_luminance(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722))
 "
 ```
 
-### 5.7 `xerry3d.scene`
+### 5.7 `cherry3d.scene`
 
 ```blood
-// pkg/xerry3d/scene/camera.blood
-namespace xerry3d.scene
+// pkg/cherry3d/scene/camera.blood
+namespace cherry3d.scene
 
 @derive(Copy, Eq)
 pub enum Projection { Perspective(Perspective), Orthographic(Orthographic) }
@@ -1421,8 +1421,8 @@ pub fn Camera.revision(c: Camera) -> u32
 ```
 
 ```blood
-// pkg/xerry3d/scene/frustum.blood
-namespace xerry3d.scene
+// pkg/cherry3d/scene/frustum.blood
+namespace cherry3d.scene
 
 pub const FRUSTUM_PLANE_COUNT: u64 = 6
 
@@ -1434,19 +1434,19 @@ pub enum FrustumPlane { Left, Right, Bottom, Top, Near, Far }
 @repr(C)
 @derive(Copy, Eq)
 pub struct Frustum {
-    planes: [xerry3d.geometry.Plane; 6]
+    planes: [cherry3d.geometry.Plane; 6]
 }
 
 pub fn Frustum.from_view_projection(vp: math.Mat4) -> Frustum
-pub fn Frustum.plane(f: Frustum, which: FrustumPlane) -> xerry3d.geometry.Plane
+pub fn Frustum.plane(f: Frustum, which: FrustumPlane) -> cherry3d.geometry.Plane
 pub fn Frustum.contains_point(f: Frustum, p: math.Vec3) -> bool
 pub fn Frustum.intersects_aabb(f: Frustum, b: math.Aabb) -> bool
-pub fn Frustum.intersects_sphere(f: Frustum, s: xerry3d.geometry.Sphere) -> bool
+pub fn Frustum.intersects_sphere(f: Frustum, s: cherry3d.geometry.Sphere) -> bool
 ```
 
 ```blood
-// pkg/xerry3d/scene/light.blood
-namespace xerry3d.scene
+// pkg/cherry3d/scene/light.blood
+namespace cherry3d.scene
 
 @derive(Copy, Eq, Show)
 pub enum LightKind { Ambient, Directional, Point, Spot }
@@ -1462,7 +1462,7 @@ pub fn LightError.b3d_id(e: LightError) -> str
 @derive(Copy, Eq)
 pub struct Light {
     pub kind: LightKind
-    pub color: xerry3d.material.Color
+    pub color: cherry3d.material.Color
     pub intensity: f32
     pub range: f32
     pub inner_cone: f32
@@ -1470,17 +1470,17 @@ pub struct Light {
     pub flags: u16
 }
 
-pub fn Light.ambient(color: xerry3d.material.Color, intensity: f32) -> Light fails { LightError }
-pub fn Light.directional(color: xerry3d.material.Color, intensity: f32) -> Light fails { LightError }
-pub fn Light.point(color: xerry3d.material.Color, intensity: f32, range: f32) -> Light fails { LightError }
-pub fn Light.spot(color: xerry3d.material.Color, intensity: f32, range: f32, inner_cone: f32, outer_cone: f32) -> Light fails { LightError }
+pub fn Light.ambient(color: cherry3d.material.Color, intensity: f32) -> Light fails { LightError }
+pub fn Light.directional(color: cherry3d.material.Color, intensity: f32) -> Light fails { LightError }
+pub fn Light.point(color: cherry3d.material.Color, intensity: f32, range: f32) -> Light fails { LightError }
+pub fn Light.spot(color: cherry3d.material.Color, intensity: f32, range: f32, inner_cone: f32, outer_cone: f32) -> Light fails { LightError }
 pub fn Light.kind(l: Light) -> LightKind
 pub fn Light.intensity(l: Light) -> f32
 ```
 
 ```blood
-// pkg/xerry3d/scene/light_shadow.blood
-namespace xerry3d.scene
+// pkg/cherry3d/scene/light_shadow.blood
+namespace cherry3d.scene
 
 /// Campos de sombra de una luz; se pueblan y usan en M5/M10.
 @repr(C)
@@ -1510,17 +1510,17 @@ pub fn LightShadowStore.close(mut s: LightShadowStore) -> u64
 ```
 
 ```blood
-// pkg/xerry3d/scene/camera_store.blood · light_store.blood
-namespace xerry3d.scene
+// pkg/cherry3d/scene/camera_store.blood · light_store.blood
+namespace cherry3d.scene
 
 @derive(Copy, Eq, Show)
-pub struct CameraId { pub h: xerry3d.core.Handle }
+pub struct CameraId { pub h: cherry3d.core.Handle }
 
 @derive(Copy, Eq, Show)
-pub struct LightId { pub h: xerry3d.core.Handle }
+pub struct LightId { pub h: cherry3d.core.Handle }
 
-pub struct CameraStore { items: xerry3d.core.Arena<Camera> }
-pub struct LightStore { items: xerry3d.core.Arena<Light> }
+pub struct CameraStore { items: cherry3d.core.Arena<Camera> }
+pub struct LightStore { items: cherry3d.core.Arena<Light> }
 
 pub fn CameraStore.new() -> CameraStore
 pub fn CameraStore.insert(mut s: CameraStore, move c: Camera) -> CameraId
@@ -1536,8 +1536,8 @@ pub fn LightStore.close(mut s: LightStore) -> u64
 ```
 
 ```blood
-// pkg/xerry3d/scene/trs.blood (frontera con math.Transform)
-namespace xerry3d.scene
+// pkg/cherry3d/scene/trs.blood (frontera con math.Transform)
+namespace cherry3d.scene
 
 /// El grafo guarda `Trs` (40 B); `math.Transform` (48 B, afín) solo se usa en
 /// la frontera. `from_transform` devuelve .None si hay shear o escala singular.
@@ -1546,8 +1546,8 @@ pub fn Trs.from_transform(t: math.Transform) -> Option<Trs>
 ```
 
 ```blood
-// pkg/xerry3d/scene/scene.blood (M2 añade a la Scene de M1)
-namespace xerry3d.scene
+// pkg/cherry3d/scene/scene.blood (M2 añade a la Scene de M1)
+namespace cherry3d.scene
 
 pub fn Scene.add_camera(mut s: Scene, parent: NodeId, move c: Camera) -> CameraId fails { SceneError }
 pub fn Scene.add_light(mut s: Scene, parent: NodeId, move l: Light) -> LightId fails { SceneError }
@@ -1569,33 +1569,33 @@ pub struct SceneAudit {
     pub lights: u64
     pub materials: u64
     pub geometries: u64
-    pub resources: xerry3d.resource.ResourceAudit
+    pub resources: cherry3d.resource.ResourceAudit
 }
 ```
 
-### 5.8 Tabla de adaptadores math/color (qué es real y qué añade xerry.3d)
+### 5.8 Tabla de adaptadores math/color (qué es real y qué añade cherry.3d)
 
 | Familia three.js | ID | Proveedor M2 | Estado |
 |---|---|---|---|
 | `Vector2/3/4` | M-01 | `math.Vec2/3/4` | real de `math` |
-| `Matrix2` | M-02 | `xerry3d.geometry.Mat2` | nuevo (math no lo trae) |
+| `Matrix2` | M-02 | `cherry3d.geometry.Mat2` | nuevo (math no lo trae) |
 | `Matrix3/4` | M-02 | `math.Mat3/4` | real de `math` |
 | `Quaternion` | M-03 | `math.Quat` (+ `math.EulerRot`) | real de `math` |
-| `Euler` | M-04 | `xerry3d.geometry.Euler` | nuevo (math solo trae `EulerRot`) |
-| `Color`, `ColorManagement` | M-05 | `xerry3d.material.Color` sobre `color.Rgb`/`ColorSpace` | adaptador |
+| `Euler` | M-04 | `cherry3d.geometry.Euler` | nuevo (math solo trae `EulerRot`) |
+| `Color`, `ColorManagement` | M-05 | `cherry3d.material.Color` sobre `color.Rgb`/`ColorSpace` | adaptador |
 | `Box3` | M-06 | `math.Aabb` | real de `math` |
 | `Sphere`, `Plane`, `Triangle` | M-06 | `geometry.Sphere`, `geometry.Plane`, `geometry.Triangle` | nuevos (Triangle vive en geometry.blood) |
 | `Ray` | M-06 | `math.Ray` | real de `math` |
-| `Frustum` | M-06 | `xerry3d.scene.Frustum` | nuevo (usa `geometry.Plane`) |
-| `MathUtils` | M-10 | `xerry3d.core` (§5.1) | adaptador sobre `std.f32` |
-| `Clock` | M-21 | `xerry3d.core.Clock` | nuevo, reloj virtual |
-| `Timer` | M-22 | `xerry3d.core.Timer` | nuevo |
-| `Curve`, `CurvePath` | M-23 | `xerry3d.geometry.Curve/CurvePath` | nuevos |
-| `Shape`, `ShapePath`, `Path` | M-24 | `xerry3d.geometry.Shape/ShapePath/Path` | nuevos |
-| `Interpolant` | (M18) | `xerry3d.geometry.Interpolant` | nuevo |
-| `Box2`, `Line3`, `Spherical`, `Cylindrical` | M-06/M-10 | `xerry3d.geometry` (§5.4) | nuevos |
+| `Frustum` | M-06 | `cherry3d.scene.Frustum` | nuevo (usa `geometry.Plane`) |
+| `MathUtils` | M-10 | `cherry3d.core` (§5.1) | adaptador sobre `std.f32` |
+| `Clock` | M-21 | `cherry3d.core.Clock` | nuevo, reloj virtual |
+| `Timer` | M-22 | `cherry3d.core.Timer` | nuevo |
+| `Curve`, `CurvePath` | M-23 | `cherry3d.geometry.Curve/CurvePath` | nuevos |
+| `Shape`, `ShapePath`, `Path` | M-24 | `cherry3d.geometry.Shape/ShapePath/Path` | nuevos |
+| `Interpolant` | (M18) | `cherry3d.geometry.Interpolant` | nuevo |
+| `Box2`, `Line3`, `Spherical`, `Cylindrical` | M-06/M-10 | `cherry3d.geometry` (§5.4) | nuevos |
 
-> Las filas M-01..M-06, M-10, M-21..M-24 figuran en el manifiesto con owner `xerry3d.core`. Por la regla dura "`xerry3d.core` solo nombra `std`" (§2.2 y AGENTS.md raíz), los adaptadores que usan `math`/`color` viven en `geometry`, `material` o `scene`; el owner del manifiesto se corrige con una nota en `docs/parity-decisions.md`. No se mete `math` en `core`.
+> Las filas M-01..M-06, M-10, M-21..M-24 figuran en el manifiesto con owner `cherry3d.core`. Por la regla dura "`cherry3d.core` solo nombra `std`" (§2.2 y AGENTS.md raíz), los adaptadores que usan `math`/`color` viven en `geometry`, `material` o `scene`; el owner del manifiesto se corrige con una nota en `docs/parity-decisions.md`. No se mete `math` en `core`.
 
 ---
 
@@ -1611,7 +1611,7 @@ pub struct SceneAudit {
 
 ### 6.2 Por qué el índice canónico es `u32`
 
-- **Un solo camino en CPU.** three.js admite `u16` y `u32`; tener dos caminos duplica builders, utilidades y tests. xerry.3d almacena siempre `u32` en CPU y decide el formato de subida en el borde GPU.
+- **Un solo camino en CPU.** three.js admite `u16` y `u32`; tener dos caminos duplica builders, utilidades y tests. cherry.3d almacena siempre `u32` en CPU y decide el formato de subida en el borde GPU.
 - **Sin truncación silenciosa.** Con `u16`, una malla de más de 65 535 vértices desborda o se rechaza. `Geometry` guarda `max_index` y `index_format()` devuelve `U16` solo cuando `max_index < 65536`; si no, `U32`. Un test con esfera de 66 049 vértices lo fija.
 - **La GPU decide.** WebGPU soporta `u32`; WebGL2 lo soporta con extensión y tiene fallback documentado en M11. La conversión a `u16` (si se pide) es una optimización de subida medida, no una decisión del núcleo.
 - **Invariante.** `push_index(i)` exige `i < vertex_count`; un índice inválido es `GeometryError.InvalidIndex`, no un trap.
@@ -1701,7 +1701,7 @@ Por builder:
 test "resource: release at users == 0 waits for gc" {
     let s = ResourceStore.new(MemoryBudget.new(64))
     let id = s.create_buffer(BufferDesc { size: 64, usage: BufferUsage.VERTEX }) ??
-        BufferId { h: xerry3d.core.ID_NONE }
+        BufferId { h: cherry3d.core.ID_NONE }
     let rid = ResourceId.Buffer(id)
     assert !id.is_none()
     assert s.used_bytes() == 64
@@ -1734,7 +1734,7 @@ test "resource: over budget returns None and never traps" {
     assert b.uncharge(64)
     assert b.used() == 0
     let s = ResourceStore.new(MemoryBudget.new(8))
-    let a = s.create_buffer(BufferDesc { size: 8, usage: BufferUsage.VERTEX }) ?? BufferId { h: xerry3d.core.ID_NONE }
+    let a = s.create_buffer(BufferDesc { size: 8, usage: BufferUsage.VERTEX }) ?? BufferId { h: cherry3d.core.ID_NONE }
     assert !a.is_none()
     assert s.create_buffer(BufferDesc { size: 1, usage: BufferUsage.VERTEX }).is_none()
     assert s.used_bytes() == 8
@@ -1866,7 +1866,7 @@ test "mathx: quaternions normalize" {
     verify.property(seed: 20261223, trials: 200) { mut t =>
         let q = math.Quat.from_xyzw(t.draw<f32>(), t.draw<f32>(), t.draw<f32>(), t.draw<f32>())
         let n = math.Quat.normalize_or_identity(q)
-        xerry3d.core.approximate_eq(n.length(), 1.0, 1.0e-5)
+        cherry3d.core.approximate_eq(n.length(), 1.0, 1.0e-5)
     }
 }
 ```
@@ -2135,7 +2135,7 @@ test "shape utils: area, winding and triangulation" {
     assert !is_clockwise(square)
     let tris = triangulate(square, [])
     assert tris.len() == 2
-    assert xerry3d.core.approximate_eq(triangle_area_sum(square, tris), 1.0, 1.0e-6)
+    assert cherry3d.core.approximate_eq(triangle_area_sum(square, tris), 1.0, 1.0e-6)
     let reversed: [math.Vec2] = [square[3], square[2], square[1], square[0]]
     assert is_clockwise(reversed)
 }
@@ -2151,7 +2151,7 @@ Cada fila se marca en `docs/parity-status.json` con `milestone: M2`, `test_id` y
 |---|---|---|---|---|
 | M-07 | `InterleavedBuffer`, `InterleavedBufferAttribute` | `InterleavedBuffer`, `InterleavedAttribute` (§5.3) | `instanced_tests.blood` · stride/offset/round-trip | `data-smoke` |
 | M-13 | `GLBufferAttribute` | `GpuAttribute` (BufferId + offset/stride/format), sin GPU | `instanced_tests.blood` · `set_attribute` con `BUFFER_ID_NONE` → `false` | `data-smoke` |
-| M-22 | `Timer` | `xerry3d.core.Timer` (§5.1) | `clock_tests.blood` · T17 | `data-smoke` |
+| M-22 | `Timer` | `cherry3d.core.Timer` (§5.1) | `clock_tests.blood` · T17 | `data-smoke` |
 | M-23 | `Curve`, `CurvePath` | `geometry.Curve`, `CurvePath` (§5.4) | `curves_tests.blood` · punto/longitud | `geometry-gallery` |
 | M-24 | `Shape`, `ShapePath`, `Path` | `geometry.Shape`, `ShapePath`, `Path` (§5.4) | `curves_tests.blood` · puntos y agujero | `geometry-gallery` |
 | G-06 | `TorusGeometry` | `torus` | `builders_tests.blood` · T4 | `geometry-gallery` |
@@ -2205,7 +2205,7 @@ M2 no mueve ningún `B-*` de estado: no es un hito de calibración. Si el conjun
 
 | Riesgo | Mitigación |
 |---|---|
-| `math` no trae los tipos que el roadmap le atribuye (Sphere, Plane, Frustum, curvas…) | Tabla de dueños §5.8: xerry3d los implementa con test; el manifiesto de paridad se corrige con nota, no se finge la API. |
+| `math` no trae los tipos que el roadmap le atribuye (Sphere, Plane, Frustum, curvas…) | Tabla de dueños §5.8: cherry3d los implementa con test; el manifiesto de paridad se corrige con nota, no se finge la API. |
 | `Material`/`Light`/`Camera` no caben en su techo | Campos ordenados y medidos desde el primer commit; parámetros extra a `MaterialExtStore`/`LightShadowStore`; decisión escrita en `docs/layouts.md`, nunca recorte silencioso. Si el tamaño de un enum de campo infla `Material` por encima de 112 B, los cuatro enums de 1 byte se empaquetan en un bitset `u8`/`u32` con accessors. |
 | `Light` pegado al techo de 36 B sin margen para M10 | Documentado: M10 puede mover `range`/conos a `LightShadowStore` o empaquetar flags; el test de M2 solo exige ≤ 36. |
 | `Option<view T>` con patrones que escapan | Bucle por índice (spike 1) y test de préstamo por paquete. |
@@ -2247,10 +2247,10 @@ Y además: un commit por tarea con el mensaje que fije el plan; `blood check`, `
 - §2.3 dueños: GeometryStore/MaterialStore/MaterialExtStore/LightShadowStore/CameraStore/LightStore con dueño de tipo y vida en Scene ✅; `Scene.close()` como único cierre público ✅.
 - §5.6/§5.7: DoD y AI-readiness ✅.
 - §3.2 decisiones: D-01/D-02/D-04/D-05/D-07 citadas donde aplican ✅.
-- Desviaciones declaradas: owner de paridad `xerry3d.core` corregido porque core no puede nombrar `math`; `Clock/Timer` en core (no en scene) por la misma regla; `ShapeUtils.triangulate` cubre el triangulador y C1-07 conserva shape/extrude.
+- Desviaciones declaradas: owner de paridad `cherry3d.core` corregido porque core no puede nombrar `math`; `Clock/Timer` en core (no en scene) por la misma regla; `ShapeUtils.triangulate` cubre el triangulador y C1-07 conserva shape/extrude.
 
 ---
 
 ## Resumen
 
-M2 modela los datos de render sin render: recursos CPU con presupuesto y ciclo de vida, geometría u32 con builders y utilidades, materiales de un solo enum cerrado, cámaras/luces tipadas y descriptores de shader. Se apoyan en `math` y `color` 0.0.19 tal cual son; lo que three.js tiene y `math` no se implementa en xerry.3d con dueño explícito. Los contratos duros son: `release` no libera hasta `gc`, presupuesto excedido da `Option.None`, cada `MaterialKind` tiene un `ShadingModel`, y los techos de layout (Material ≤112 B, Camera ≤256 B, Light ≤36 B, Mesh ≤64 B, vértice 32 B) se testean con `std.mem.size_of`. Los builders reservan exacto (`growths == 0`), son deterministas y garantizan índices en rango, bounds ajustados y winding CCW. M2 cierra la `Camera` y deja abiertos Material/Mesh/Light hasta M9/M10. La verificación es `tools/ai-gates.sh no-gpu` más el build wasm y el size gate, sin tocar ningún presupuesto `B-*`.
+M2 modela los datos de render sin render: recursos CPU con presupuesto y ciclo de vida, geometría u32 con builders y utilidades, materiales de un solo enum cerrado, cámaras/luces tipadas y descriptores de shader. Se apoyan en `math` y `color` 0.0.19 tal cual son; lo que three.js tiene y `math` no se implementa en cherry.3d con dueño explícito. Los contratos duros son: `release` no libera hasta `gc`, presupuesto excedido da `Option.None`, cada `MaterialKind` tiene un `ShadingModel`, y los techos de layout (Material ≤112 B, Camera ≤256 B, Light ≤36 B, Mesh ≤64 B, vértice 32 B) se testean con `std.mem.size_of`. Los builders reservan exacto (`growths == 0`), son deterministas y garantizan índices en rango, bounds ajustados y winding CCW. M2 cierra la `Camera` y deja abiertos Material/Mesh/Light hasta M9/M10. La verificación es `tools/ai-gates.sh no-gpu` más el build wasm y el size gate, sin tocar ningún presupuesto `B-*`.

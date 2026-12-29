@@ -94,21 +94,21 @@ Re-verificado en este repo con `blood 0.0.19 (#5e13f0cd, store vintage
 
 | Spike | Comando | Resultado |
 |---|---|---|
-| S1 | `blood test pkg/xerry3d/spikes/spike_01_option_view_tests.blood` | `passed=1 failed=0` |
-| S2 | `blood test pkg/xerry3d/spikes/spike_02_generic_bounds_tests.blood` | `passed=1 failed=0` |
-| S3 | `blood test pkg/xerry3d/spikes/spike_03_closure_capture_tests.blood` | `passed=1 failed=0` |
-| S4 | `blood test pkg/xerry3d/spikes/spike_04_service_layers_tests.blood` | `passed=2 failed=0` |
-| S5 | `blood test pkg/xerry3d/spikes/spike_05_linear_in_vec_tests.blood` | `passed=1 failed=0` |
-| S6 | `blood test pkg/xerry3d/spikes/spike_06_budget_wrapper_tests.blood` | `passed=1 failed=0` |
-| S7 | `blood test pkg/xerry3d/spikes/spike_07_simd_tests.blood` | `passed=1 failed=0` |
-| S8 | `blood test pkg/xerry3d/spikes/spike_08_tasks_tests.blood` | `passed=1 failed=0` |
-| S9 | `blood test pkg/xerry3d/spikes/spike_09_fn_table_tests.blood` | `passed=1 failed=0` |
-| S10 | `blood test pkg/xerry3d/spikes/spike_10_derive_soa_tests.blood` | `passed=1 failed=0` |
+| S1 | `blood test pkg/cherry3d/spikes/spike_01_option_view_tests.blood` | `passed=1 failed=0` |
+| S2 | `blood test pkg/cherry3d/spikes/spike_02_generic_bounds_tests.blood` | `passed=1 failed=0` |
+| S3 | `blood test pkg/cherry3d/spikes/spike_03_closure_capture_tests.blood` | `passed=1 failed=0` |
+| S4 | `blood test pkg/cherry3d/spikes/spike_04_service_layers_tests.blood` | `passed=2 failed=0` |
+| S5 | `blood test pkg/cherry3d/spikes/spike_05_linear_in_vec_tests.blood` | `passed=1 failed=0` |
+| S6 | `blood test pkg/cherry3d/spikes/spike_06_budget_wrapper_tests.blood` | `passed=1 failed=0` |
+| S7 | `blood test pkg/cherry3d/spikes/spike_07_simd_tests.blood` | `passed=1 failed=0` |
+| S8 | `blood test pkg/cherry3d/spikes/spike_08_tasks_tests.blood` | `passed=1 failed=0` |
+| S9 | `blood test pkg/cherry3d/spikes/spike_09_fn_table_tests.blood` | `passed=1 failed=0` |
+| S10 | `blood test pkg/cherry3d/spikes/spike_10_derive_soa_tests.blood` | `passed=1 failed=0` |
 | S11 | `blood test` del `.disabled` (snippet con `let Pair { mut a, mut b } = p`) | rojo: `syntax_error: pattern bindings cannot be marked mut` |
 | S11 | ídem sin `mut` (`let Pair { a, b } = p` + `a.push`, `b.push`) | rojo: `[lower] unsupported ownership: BIR ownership rule BorrowedWrite` |
 | S11 | fallback en paquete aparte: `fill(mut a: Vec<u64>, mut b: Vec<u64>)` llamado `fill(mut p.a, mut p.b)` | `passed=1 failed=0` |
 
-El paquete completo (`blood test pkg/xerry3d/spikes`, sin caché) da
+El paquete completo (`blood test pkg/cherry3d/spikes`, sin caché) da
 `picked=12 executed=12 passed=12 failed=0`. Además:
 
 ```sh
@@ -116,33 +116,33 @@ tools/spikes-check.sh
 # ok: 12 spikes (11 green, 1 fallback)
 "$BLOOD" lint
 # ok: 0 lint findings
-"$BLOOD" build xerry3d.spikes.wasm_probe.main --release \
+"$BLOOD" build cherry3d.spikes.wasm_probe.main --release \
     --target wasm32-unknown-unknown -o dist/wasm-spikes.wasm
-# ok: built xerry3d.spikes.wasm_probe.main -> dist/wasm-spikes.wasm
-"$BLOOD" run xerry3d.spikes.wasm_probe.main
+# ok: built cherry3d.spikes.wasm_probe.main -> dist/wasm-spikes.wasm
+"$BLOOD" run cherry3d.spikes.wasm_probe.main
 # exit 0 (en nativo; el wasm solo se compila, Q-12)
 ```
 
 ## wasm_probe
 
-`pkg/xerry3d/spikes/wasm_probe.blood` (`namespace
-xerry3d.spikes.wasm_probe`, `pub fn main() -> u8`) re-ejecuta SIMD, la tabla de
+`pkg/cherry3d/spikes/wasm_probe.blood` (`namespace
+cherry3d.spikes.wasm_probe`, `pub fn main() -> u8`) re-ejecuta SIMD, la tabla de
 punteros y el cursor JSON, y devuelve el número del spike que falla (0 si todos
 pasan):
 
 ```sh
-"$BLOOD" build xerry3d.spikes.wasm_probe.main --release \
+"$BLOOD" build cherry3d.spikes.wasm_probe.main --release \
     --target wasm32-unknown-unknown -o dist/wasm-spikes.wasm
-# ok: built xerry3d.spikes.wasm_probe.main -> dist/wasm-spikes.wasm
+# ok: built cherry3d.spikes.wasm_probe.main -> dist/wasm-spikes.wasm
 ```
 
-Nota de 0.0.19: `blood build xerry3d.spikes.wasm_probe` no resuelve
+Nota de 0.0.19: `blood build cherry3d.spikes.wasm_probe` no resuelve
 (`expected exactly one build entry`); el símbolo construible es
-`xerry3d.spikes.wasm_probe.main`. `package.blood` declara
-`entry: "xerry3d.spikes.wasm_probe.main"`, así que `blood build` sin `ENTRY`
+`cherry3d.spikes.wasm_probe.main`. `package.blood` declara
+`entry: "cherry3d.spikes.wasm_probe.main"`, así que `blood build` sin `ENTRY`
 también lo encuentra si se ejecuta dentro del paquete (desde la raíz del
 workspace hay que pasar el entry). El probe corre en nativo con
-`blood run xerry3d.spikes.wasm_probe.main` (exit 0); en wasm solo se compila
+`blood run cherry3d.spikes.wasm_probe.main` (exit 0); en wasm solo se compila
 (Q-12). SIMD128 está activo por defecto en wasm32: el binario por defecto lleva
 instrucciones SIMD y `BLOOD_CPU=-mno-simd128` compila igual pero sin ellas
 (verificado con `llvm-objdump -d`: hay `i32x4`/`v128` por defecto y ninguno con
@@ -152,10 +152,10 @@ el flag; el build sigue siendo verde por el fallback escalar de `std.simd`).
 
 ```sh
 BLOOD="${BLOOD:-$HOME/.blood/bin/blood}"
-"$BLOOD" test pkg/xerry3d/spikes
+"$BLOOD" test pkg/cherry3d/spikes
 tools/spikes-check.sh
 "$BLOOD" lint
-"$BLOOD" build xerry3d.spikes.wasm_probe.main --release \
+"$BLOOD" build cherry3d.spikes.wasm_probe.main --release \
     --target wasm32-unknown-unknown -o dist/wasm-spikes.wasm
 ```
 

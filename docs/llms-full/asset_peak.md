@@ -10,7 +10,7 @@
 | Target | nativo |
 | Runtime | loaders.gltf |
 | Entry | `asset_peak.main` |
-| Deps | xerry3d.loaders.gltf, xerry3d.loaders.io |
+| Deps | cherry3d.loaders.gltf, cherry3d.loaders.io |
 | Test deps | — |
 
 Contexto local: [examples/asset-peak/AGENTS.md](../../examples/asset-peak/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).

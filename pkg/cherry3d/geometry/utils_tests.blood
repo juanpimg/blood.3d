@@ -1,0 +1,296 @@
+namespace cherry3d.geometry
+
+/// The three positions of triangle `i` of `g`, indexed or not.
+priv fn triangle_positions(g: Geometry, i: u32) -> [math.Vec3; 3] {
+    let indices = g.indices()
+    if indices.len() == 0u64 {
+        let v = i * 3u32
+        [g.position(v) ?? math.Vec3.ZERO, g.position(v + 1u32) ?? math.Vec3.ZERO,
+            g.position(v + 2u32) ?? math.Vec3.ZERO]
+    } else {
+        let k = i.to_u64() * 3u64
+        [g.position(indices[k]) ?? math.Vec3.ZERO,
+            g.position(indices[k + 1u64]) ?? math.Vec3.ZERO,
+            g.position(indices[k + 2u64]) ?? math.Vec3.ZERO]
+    }
+}
+
+/// True when triangle `i` of `a` and triangle `j` of `b` cover the same three
+/// positions in the same order.
+priv fn triangle_positions_eq(a: Geometry, i: u32, b: Geometry, j: u32) -> bool {
+    let pa = triangle_positions(a, i)
+    let pb = triangle_positions(b, j)
+    same_point(pa[0], pb[0]) && same_point(pa[1], pb[1]) && same_point(pa[2], pb[2])
+}
+
+test "geometry utils: merge and to_non_indexed preserve triangles" {
+    let a = box(math.Vec3.ONE, 1, 1, 1)
+    let b = box(math.Vec3.new(2.0, 2.0, 2.0), 2, 1, 1)
+    let merged = merge([a.clone(), b.clone()]) ?? a
+    assert merged.vertex_count() == a.vertex_count() + b.vertex_count()
+    assert merged.index_count() == a.index_count() + b.index_count()
+    assert merged.triangle_count() == a.triangle_count() + b.triangle_count()
+    assert merged.growths() == 0
+    assert merged.groups().len() == 2
+
+    let e = to_non_indexed(a)
+    assert e.index_count() == 0
+    assert e.vertex_count() == a.index_count()
+    assert e.growths() == 0
+    for i in 0..a.triangle_count() {
+        assert triangle_positions_eq(e, i, a, i)
+    }
+}
+
+test "geometry utils: merge rejects a topology or layout mismatch" {
+    let a = box(math.Vec3.ONE, 1, 1, 1)
+    let lines = wireframe(a)
+    let bad_topology = try { merge([a, lines])?; false }
+        catch { GeometryError.TopologyMismatch { .. } => true, _ => ? }
+    assert bad_topology
+    let p = plane(1.0, 1.0, 1, 1)
+    let wide = Geometry.new(VertexLayout.new(12))
+    let bad_layout = try { merge([p, wide])?; false }
+        catch { GeometryError.LayoutMismatch { .. } => true, _ => ? }
+    assert bad_layout
+    let nothing = try { merge([])?; Geometry.new(VertexLayout.interleaved_32()) }
+        catch { GeometryError.NotIndexed => Geometry.new(VertexLayout.interleaved_32()), _ => ? }
+    assert nothing.vertex_count() == 0
+    assert nothing.index_count() == 0
+}
+
+test "geometry utils: edges needs indexed geometry" {
+    let flat = to_non_indexed(sphere(1.0, 8, 6))
+    assert flat.index_count() == 0
+    let refused = try { edges(flat, 0.0)?; false }
+        catch { GeometryError.NotIndexed => true, _ => ? }
+    assert refused
+}
+
+test "geometry utils: compute_normals points outwards on a sphere" {
+    let s = sphere(1.0, 16, 12)
+    compute_normals(mut s)
+    let checked = 0u32
+    for i in 0..s.vertex_count() {
+        if s.position(i) is .Some(p) {
+            if s.normal(i) is .Some(n) {
+                if p.length() > 0.5 {
+                    assert math.Vec3.dot(n, math.Vec3.normalize_or_zero(p)) > 0.999
+                    checked += 1u32
+                }
+            } else { assert false }
+        } else { assert false }
+    }
+    assert checked > 0u32
+}
+
+test "geometry utils: compute_normals is idempotent on a box" {
+    let b = box(math.Vec3.ONE, 1, 1, 1)
+    let before = std.hash.blake3(index_bytes(b).view_of())
+    compute_normals(mut b)
+    assert std.hash.blake3(index_bytes(b).view_of()) == before
+    for i in 0..b.vertex_count() {
+        if b.normal(i) is .Some(n) { assert std.f32.abs(n.length() - 1.0) < 1.0e-5 } else { assert false }
+    }
+}
+
+test "geometry utils: edges and wireframe topology" {
+    let b = box(math.Vec3.ONE, 1, 1, 1)
+    let e = edges(b, 0.0174533)?
+    assert e.topology() == Topology.Lines
+    assert e.index_count() == 12 * 2
+    let w = wireframe(b)
+    assert w.topology() == Topology.Lines
+    assert w.index_count() == 18 * 2
+    assert all_positions_on_unit_cube(e)
+    assert all_positions_on_unit_cube(w)
+}
+
+/// True when every position of `g` is a corner of the `Vec3.ONE` box.
+priv fn all_positions_on_unit_cube(g: Geometry) -> bool {
+    for i in 0..g.vertex_count() {
+        if g.position(i) is .Some(p) {
+            if !on_unit_cube(p) { return false }
+        } else { return false }
+    }
+    true
+}
+
+/// True when `p` is one of the eight `±0.5` corners.
+priv fn on_unit_cube(p: math.Vec3) -> bool {
+    is_half(p.x) && is_half(p.y) && is_half(p.z)
+}
+
+/// True when `v` is `+0.5` or `-0.5` within `1e-5`.
+priv fn is_half(v: f32) -> bool {
+    std.f32.abs(std.f32.abs(v) - 0.5) < 1.0e-5
+}
+
+test "geometry utils: edges keeps the sharp angle of a sphere subdivision" {
+    let s = sphere(1.0, 16, 12)
+    let smooth = edges(s, 1.5)?
+    let sharp = edges(s, 0.0174533)?
+    assert smooth.index_count() == 0
+    assert sharp.index_count() > 0
+}
+
+test "geometry utils: to_non_indexed preserves a 24-byte vertex layout" {
+    let g = Geometry.new(pos_norm_layout()?)
+    push_pos_norm(mut g, [0.0f32, 0.0f32, 0.0f32], [0.0f32, 0.0f32, 1.0f32])?
+    push_pos_norm(mut g, [1.0f32, 0.0f32, 0.0f32], [1.0f32, 0.0f32, 0.0f32])?
+    push_pos_norm(mut g, [0.0f32, 1.0f32, 0.0f32], [0.0f32, 1.0f32, 0.0f32])?
+    g.push_index(2u32)?; g.push_index(1u32)?; g.push_index(0u32)?
+    let flat = to_non_indexed(g)
+    assert VertexLayout.same(flat.layout(), g.layout())
+    assert flat.layout().stride() == 24u32
+    assert flat.vertex_count() == 3u32
+    assert flat.index_count() == 0u32
+    assert flat.vertices().len() == 3u64 * 24u64
+    assert flat.growths() == 0u32
+    assert near_vec3(flat.position(0u32) ?? math.Vec3.ZERO, math.Vec3.new(0.0, 1.0, 0.0), 1.0e-5f32)
+    assert near_vec3(flat.position(1u32) ?? math.Vec3.ZERO, math.Vec3.new(1.0, 0.0, 0.0), 1.0e-5f32)
+    assert near_vec3(flat.position(2u32) ?? math.Vec3.ZERO, math.Vec3.ZERO, 1.0e-5f32)
+    assert near_vec3(flat.normal(0u32) ?? math.Vec3.ZERO, math.Vec3.new(0.0, 1.0, 0.0), 1.0e-5f32)
+    assert near_vec3(flat.normal(2u32) ?? math.Vec3.ZERO, math.Vec3.new(0.0, 0.0, 1.0), 1.0e-5f32)
+}
+
+/// @budget wrappers proving the weld/edge keys allocate nothing per vertex or edge.
+@budget(max_heap_allocs: 0)
+priv fn weld_key_alloc_free(p: math.Vec3, n: math.Vec3) -> bool {
+    weld_key(p, n) == weld_key(p, n)
+}
+
+@budget(max_heap_allocs: 0)
+priv fn point_key_alloc_free(p: math.Vec3) -> bool {
+    point_key(p) == point_key(p)
+}
+
+@budget(max_heap_allocs: 0)
+priv fn undirected_key_alloc_free(a: math.Vec3, b: math.Vec3) -> bool {
+    undirected_key(a, b) == undirected_key(b, a)
+}
+
+test "geometry utils: weld, point and undirected keys allocate nothing" {
+    let p = math.Vec3.new(0.5, -0.25, 1.0)
+    let n = math.Vec3.new(0.0, 0.0, 1.0)
+    assert weld_key_alloc_free(p, n)
+    assert point_key_alloc_free(p)
+    assert undirected_key_alloc_free(p, n)
+}
+
+/// Original per-corner angle formula, kept as a bit-exactness oracle.
+priv fn reference_corner_angle(at: math.Vec3, u: math.Vec3, v: math.Vec3) -> f32 {
+    let a = u.sub(at)
+    let b = v.sub(at)
+    let la = a.length()
+    let lb = b.length()
+    if la == 0.0 || lb == 0.0 { return 0.0 }
+    let x = a.dot(b) / (la * lb)
+    let clamped = if x > 1.0 { 1.0 } else if x < -1.0 { -1.0 } else { x }
+    std.f32.acos(clamped)
+}
+
+/// Original `compute_normals` accumulation, with the same operation order.
+priv fn reference_normals(g: Geometry) -> Vec<f32> {
+    let normal_offset = match g.layout().offset_of(Semantic.Normal) {
+        .Some(o) => o
+        .None => return Vec.new()
+    }
+    let stride = g.layout().stride().to_u64()
+    let slot_of = Map.new<WeldKey, u64>()
+    let slot_of_vertex = Vec.new<u64>()
+    let accum = Vec.new<math.Vec3>()
+    let v = 0u32
+    while v < g.vertex_count {
+        let p = reference_position(g, v)
+        let n = reference_normal(g, v, normal_offset.to_u64(), stride)
+        let key = weld_key(p, n)
+        if slot_of.lookup(key) is .Some(slot) {
+            slot_of_vertex.push(slot)
+        } else {
+            slot_of.insert(key, accum.len())
+            slot_of_vertex.push(accum.len())
+            accum.push(math.Vec3.ZERO)
+        }
+        v += 1u32
+    }
+    let indices = g.indices()
+    let t = 0u64
+    while t + 2u64 < indices.len() {
+        let ia = indices[t]
+        let ib = indices[t + 1u64]
+        let ic = indices[t + 2u64]
+        let pa = reference_position(g, ia)
+        let pb = reference_position(g, ib)
+        let pc = reference_position(g, ic)
+        let n = math.Vec3.normalize_or_zero(pb.sub(pa).cross(pc.sub(pa)))
+        let sa = slot_of_vertex[ia.to_u64()]
+        let sb = slot_of_vertex[ib.to_u64()]
+        let sc = slot_of_vertex[ic.to_u64()]
+        accum[sa] = accum[sa].add(n.scale(reference_corner_angle(pa, pb, pc)))
+        accum[sb] = accum[sb].add(n.scale(reference_corner_angle(pb, pc, pa)))
+        accum[sc] = accum[sc].add(n.scale(reference_corner_angle(pc, pa, pb)))
+        t += 3u64
+    }
+    let out = Vec.new<f32>()
+    let v = 0u32
+    while v < g.vertex_count {
+        let n = math.Vec3.normalize_or_zero(accum[slot_of_vertex[v.to_u64()]])
+        out.push(n.x); out.push(n.y); out.push(n.z)
+        v += 1u32
+    }
+    out
+}
+
+priv fn reference_position(g: Geometry, i: u32) -> math.Vec3 {
+    let base = i.to_u64() * g.layout().stride().to_u64()
+    math.Vec3.new(read_f32(g.vertices(), base),
+        read_f32(g.vertices(), base + 4u64), read_f32(g.vertices(), base + 8u64))
+}
+
+priv fn reference_normal(g: Geometry, i: u32, offset: u64, stride: u64) -> math.Vec3 {
+    let base = i.to_u64() * stride + offset
+    math.Vec3.new(read_f32(g.vertices(), base),
+        read_f32(g.vertices(), base + 4u64), read_f32(g.vertices(), base + 8u64))
+}
+
+/// Compares every recomputed normal component bit by bit with the oracle.
+priv fn check_normals_bit_exact(mut g: Geometry) {
+    let expected = reference_normals(g)
+    compute_normals(mut g)
+    let v = 0u32
+    while v < g.vertex_count {
+        let actual = g.normal(v) ?? math.Vec3.ZERO
+        let base = v.to_u64() * 3u64
+        assert actual.x.to_bits() == expected[base].to_bits()
+        assert actual.y.to_bits() == expected[base + 1u64].to_bits()
+        assert actual.z.to_bits() == expected[base + 2u64].to_bits()
+        v += 1u32
+    }
+}
+
+test "geometry utils: compute_normals stays bit-exact against the per-corner oracle" {
+    check_normals_bit_exact(mut sphere(1.0, 12u32, 9u32))
+    check_normals_bit_exact(mut torus(2.0, 0.5, 8u32, 11u32, std.f32.TAU))
+    check_normals_bit_exact(mut capsule(0.75f32, 1.5f32, 4u32, 9u32))
+    check_normals_bit_exact(mut box(math.Vec3.ONE, 2u32, 1u32, 3u32))
+}
+
+test "geometry utils: edges keeps a non-manifold edge above any angle threshold" {
+    let g = Geometry.new(pos_norm_layout()?)
+    let p = [
+        [0.0f32, 0.0f32, 0.0f32], [1.0f32, 0.0f32, 0.0f32],
+        [0.0f32, 1.0f32, 0.0f32], [1.0f32, -1.0f32, 0.0f32],
+        [0.0f32, 0.0f32, 1.0f32],
+    ]
+    for i in 0..p.len() { push_pos_norm(mut g, p[i], [0.0f32, 0.0f32, 1.0f32])? }
+    // Three faces share edge (0, 1); the first two are coplanar, the third is not.
+    g.push_index(0u32)?; g.push_index(1u32)?; g.push_index(2u32)?
+    g.push_index(1u32)?; g.push_index(0u32)?; g.push_index(3u32)?
+    g.push_index(0u32)?; g.push_index(1u32)?; g.push_index(4u32)?
+    let e = edges(g, 3.2f32)?
+    // 7 unique edges, all kept: 6 boundary + 1 non-manifold.
+    assert e.index_count() == 14u32
+    assert near_vec3(e.position(0u32) ?? math.Vec3.ZERO, math.Vec3.ZERO, 1.0e-6f32)
+    assert near_vec3(e.position(1u32) ?? math.Vec3.ZERO, math.Vec3.new(1.0, 0.0, 0.0), 1.0e-6f32)
+}

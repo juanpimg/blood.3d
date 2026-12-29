@@ -1,6 +1,6 @@
 # Glosario canónico
 
-**Un concepto, una palabra.** Los identificadores de `xerry.3d` usan este
+**Un concepto, una palabra.** Los identificadores de `cherry.3d` usan este
 vocabulario; antes de nombrar un tipo, función, campo o subcomando, comprueba
 si el concepto ya tiene nombre aquí. El vocabulario se vigila con
 `tools/check-lexicon.sh`.
@@ -9,11 +9,11 @@ si el concepto ya tiene nombre aquí. El vocabulario se vigila con
 
 | Término | Significado | No usar |
 |---|---|---|
-| `Frame` | Un resultado de render completo (color RGBA8 o HDR, más metadatos de cámara y tiempo). No confundir con el token de grafo `xerry3d.render.Frame`. | `Picture`, `Image` para el resultado |
+| `Frame` | Un resultado de render completo (color RGBA8 o HDR, más metadatos de cámara y tiempo). No confundir con el token de grafo `cherry3d.render.Frame`. | `Picture`, `Image` para el resultado |
 | `Scene` | Grafo de nodos, geometrías, materiales, luces y cámaras listo para renderizar. | `World`, `Stage` |
 | `Post` | Cadena determinista de pasos de post-proceso sobre un `Frame` HDR. | `Effects`, `Filter` |
 | `Grade` | Transformación de color (AgX/ACES/LUT/film-stock) aplicada al final de `Post`. | `ColorCorrection`, `Tone` |
-| `Shot` | Una toma declarada en una receta de película: cámara, escena, rango temporal y `QualityPreset`. | `Clip` (reservado a `xerry3d.animation`) |
+| `Shot` | Una toma declarada en una receta de película: cámara, escena, rango temporal y `QualityPreset`. | `Clip` (reservado a `cherry3d.animation`) |
 | `Film` | Receta reproducible que ordena `Shot`s y `Take`s con semilla y timestep fijos. | `Project`, `Sequence` |
 | `Take` | Una ejecución concreta y hash-verificable de un `Shot` o `Film`. | `Run`, `Attempt` |
 | `Proof` | Evidencia inspeccionable de un `Take`: hash, parity, métricas y decisiones. | `Report` genérico |
@@ -31,7 +31,7 @@ si el concepto ya tiene nombre aquí. El vocabulario se vigila con
 | `Measure` | Medición determinista de un `Frame` o `Proof` (píxel, región, PSNR/SSIM). | `Stats`, `Analyze` |
 | `Qa` | Comprobación de calidad reproducible sobre un `Take` o `Proof`. | `Validate`, `Check` genérico |
 | `Pick` | Selección de un píxel o valor concreto de un `Frame` para inspección. | `Sample`, `Probe` |
-| `Id` | Identificador opaco con generación (`Handle`, `NodeId`, `ShotId`). | `Key`, `Token` (token es de `xerry3d.render`) |
+| `Id` | Identificador opaco con generación (`Handle`, `NodeId`, `ShotId`). | `Key`, `Token` (token es de `cherry3d.render`) |
 | `Result` / `Report` | Valor de retorno con éxito o `B3D-XXXX` / resumen legible de una comprobación. | `Err`, `Problem`, `Status` |
 
 ## Reglas de nombre

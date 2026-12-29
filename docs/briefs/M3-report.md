@@ -1,13 +1,13 @@
 # Informe de M3 · Rasterizador CPU de referencia y contrato `Renderer`
 
-Rama `m3-cpu-raster`, worktree `/home/jp/Escritorio/Proyectos/xerry.3d-m3`,
+Rama `m3-cpu-raster`, worktree `/home/jp/Escritorio/Proyectos/cherry.3d-m3`,
 partiendo de `08bc3b3` (los briefs M1–M3 sobre `main`). Ocho commits, 43
 ficheros, +5 259 / −20 líneas.
 
 | Commit | Qué entrega |
 |---|---|
 | `a985a1f` | `m3(1)`: `mathdet` con `exp/log/pow/sin/cos`, `ulp_distance` y la tabla ULP |
-| `f3f3c98` | `m3(2)`: el contrato backend-agnóstico `xerry3d.render` |
+| `f3f3c98` | `m3(2)`: el contrato backend-agnóstico `cherry3d.render` |
 | `76cdc25` | `m3(3)`: `Framebuffer`, el encode sRGB y el rasterizador de referencia |
 | `5f66339` | `m3(4)`: la capa `Renderer.Cpu`, el ciclo de frame y `CpuTape` |
 | `21d1e9c` | `m3(5)`: la tabla ULP de la BRDF y el bench 640×360 / 10k |
@@ -20,9 +20,9 @@ Estado final: `blood check`, `blood lint` (0 findings propios), `blood test`
 
 ---
 
-## 1 · `xerry3d.core.mathdet` (bloque 1)
+## 1 · `cherry3d.core.mathdet` (bloque 1)
 
-**Entregado.** `pkg/xerry3d/core/mathdet.blood` implementa `exp`, `log`, `pow`,
+**Entregado.** `pkg/cherry3d/core/mathdet.blood` implementa `exp`, `log`, `pow`,
 `sin`, `cos` en f32 y `ulp_distance`. Reducción de rango en f64 (Cody-Waite de
 tres partes para `pi/2`, `k*ln2` partido en dos), polinomios de Taylor con
 coeficientes de factoriales exactos, escalado exacto por potencia de dos y
@@ -55,7 +55,7 @@ tres bits, así que un bucle vacío no puede pasar.
 
 ---
 
-## 2 · Contrato `xerry3d.render` (bloque 2)
+## 2 · Contrato `cherry3d.render` (bloque 2)
 
 **Entregado.** `target.blood` (`RenderTarget`, `Viewport`, `ReadRect`,
 `LoadOp`, `StoreOp`, `ClearValue`, constantes), `frame.blood` (`Frame`,
@@ -68,7 +68,7 @@ Renderer`), `stats.blood` (`PassStats`, `FrameStats`) y `error.blood`
 servicio de otro (`layer pa.Thing.Impl(): pa.Thing, Tape` en un paquete
 separado compila y se provee), que es la desviación (a) del brief.
 
-**TDD.** RED: `blood test pkg/xerry3d/render` rechazó 15 definiciones por
+**TDD.** RED: `blood test pkg/cherry3d/render` rechazó 15 definiciones por
 `unbound_name` de todos los tipos. GREEN: 15/15.
 
 **Layouts medidos** (`std.mem.size_of`, pineados en test): `Frame`,
@@ -82,7 +82,7 @@ registro (`B3D-0009`), con fila en `docs/errors.md` y test que afirma cada uno.
 
 ---
 
-## 3 · `xerry3d.render.cpu`: framebuffer, sRGB y rasterizador (bloque 3)
+## 3 · `cherry3d.render.cpu`: framebuffer, sRGB y rasterizador (bloque 3)
 
 **Entregado.** `framebuffer.blood` (`ColorBuffer`, `DepthBuffer`,
 `Framebuffer`), `color.blood` (la función única de sRGB), `shade.blood`
@@ -135,7 +135,7 @@ público con los mismos tipos; el test compara el wrapper con una llamada direct
 **Entregado.** `renderer.blood` con `CpuState` en `Shared<Mutex<...>>` dentro
 del `provide` scope (mismo patrón que `Gpu.Sim`, sin globales), las transiciones
 del estado lineal, el servicio `CpuTape` y la capa
-`xerry3d.render.Renderer.Cpu`.
+`cherry3d.render.Renderer.Cpu`.
 
 **TDD.** RED: 22 definiciones rechazadas por `unbound_name` de `CpuTape`.
 GREEN: 20 tests de frame.
@@ -208,7 +208,7 @@ Techo del hito: 33 ms. Margen ≈ 2,7×. `B-SW-640` y `B-SW-MEM` siguen
 
 ## 6 · Goldens de frame (bloque 6)
 
-**Entregado.** `pkg/xerry3d/testing/frame_golden.blood` (fixtures, hashes,
+**Entregado.** `pkg/cherry3d/testing/frame_golden.blood` (fixtures, hashes,
 volcado y carga de PNG), `frame_golden_tests.blood`, y
 `goldens/m3_triangle.png` (1 488 B) y `goldens/m3_cube.png` (176 B), ambos
 RGBA8 lógico de 64×64.
@@ -286,7 +286,7 @@ cercana.
    canónica, así que la tabla sigue midiendo la fórmula del brief.
 6. **`blood-lint.json` gana `lex_stutter_type`** (igual que M2), porque el
    contrato fija `RenderTarget`. 0.0.19 solo lee el config de la raíz, así que el
-   waiver es del workspace; está documentado en `pkg/xerry3d/render/AGENTS.md`.
+   waiver es del workspace; está documentado en `pkg/cherry3d/render/AGENTS.md`.
 7. **`Framebuffer` overhead: 64 B.** Mi primer valor (56 B) era una estimación;
    el test lo desmintió y corregí docs y test a 64 B.
 
@@ -322,16 +322,16 @@ cercana.
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-cd /home/jp/Escritorio/Proyectos/xerry.3d-m3
+cd /home/jp/Escritorio/Proyectos/cherry.3d-m3
 
 blood check && blood test && blood lint
 tools/ai-gates.sh no-gpu
 tools/gen-packages.sh --check
 tools/parity/check.sh
 
-blood test pkg/xerry3d/render/cpu                      # 57 tests
-blood test pkg/xerry3d/render/cpu -k watertight        # 10 000 triángulos
-blood test pkg/xerry3d/render/cpu -k frame             # ciclo y 0 allocs
-blood test pkg/xerry3d/testing -k golden               # goldens (3 modos)
+blood test pkg/cherry3d/render/cpu                      # 57 tests
+blood test pkg/cherry3d/render/cpu -k watertight        # 10 000 triángulos
+blood test pkg/cherry3d/render/cpu -k frame             # ciclo y 0 allocs
+blood test pkg/cherry3d/testing -k golden               # goldens (3 modos)
 blood bench -k raster --samples 60                     # B-SW-640 provisional
 ```

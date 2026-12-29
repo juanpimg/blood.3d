@@ -1,5 +1,5 @@
 // Exact port of the embedded SDF font and text renderer in
-// pkg/xerry3d/video/text.blood (109 glyphs, 8x8 signed distance field).
+// pkg/cherry3d/video/text.blood (109 glyphs, 8x8 signed distance field).
 export const FONT_CODEPOINTS = new Uint32Array([32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,193,201,205,211,218,209,225,233,237,243,250,241,191,161]);
 export const FONT_SDF = new Uint8Array([
   255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,
@@ -273,7 +273,7 @@ function drawGlyphPass(dst, width, height, glyph, gx, gy, cell, color, outline) 
   }
 }
 
-/// Exact port of xerry3d.video.draw_text with TextStyle defaults
+/// Exact port of cherry3d.video.draw_text with TextStyle defaults
 /// (scale, color, shadow_offset [1,1], shadow_color [0,0,0,0.5], align left, tracking 0).
 export function drawSdfText(dst, width, height, text, x, y, scale, color) {
   const sc = scale > 0 ? scale : 0;

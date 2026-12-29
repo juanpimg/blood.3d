@@ -10,7 +10,7 @@
 | Target | nativo |
 | Runtime | render.pt, video, render.cpu, loaders.gltf |
 | Entry | `showcase_pt.main` |
-| Deps | pt_showcase, xerry3d.video, xerry3d.render, xerry3d.render.cpu, xerry3d.render.pt, xerry3d.material, xerry3d.resource, xerry3d.loaders.gltf, xerry3d.loaders.textures, math |
+| Deps | pt_showcase, cherry3d.video, cherry3d.render, cherry3d.render.cpu, cherry3d.render.pt, cherry3d.material, cherry3d.resource, cherry3d.loaders.gltf, cherry3d.loaders.textures, math |
 | Test deps | — |
 
 Contexto local: [films/showcase-pt/AGENTS.md](../../films/showcase-pt/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).

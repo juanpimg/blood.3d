@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runner único para ejemplos nativos y wasm32 de xerry.3d (M14/M23).
+# Runner único para ejemplos nativos y wasm32 de cherry.3d (M14/M23).
 set -eu
 cd "$(dirname "$0")/.."
 BLOOD="${BLOOD:-$HOME/.blood/bin/blood}"
@@ -15,7 +15,7 @@ run_one() {
     case "$name" in
         core-probe) "$BLOOD" run core_probe.main ;;
         gltf-bench) "$BLOOD" run gltf_bench.main ;;
-        asset-peak) "$BLOOD" run asset_peak.main -- pkg/xerry3d/loaders/gltf/corpus/grid.glb ;;
+        asset-peak) "$BLOOD" run asset_peak.main -- pkg/cherry3d/loaders/gltf/corpus/grid.glb ;;
         native-viewer) "$BLOOD" run native_viewer.main -- --out dist/native-viewer.png ;;
         native-cli) "$BLOOD" run native_cli.main -- info ;;
         data-smoke) "$BLOOD" run data_smoke.main ;;

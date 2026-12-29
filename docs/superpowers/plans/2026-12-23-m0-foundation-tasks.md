@@ -1,4 +1,4 @@
-# xerry.3d · Plan de implementación por tareas · M0 Fundación
+# cherry.3d · Plan de implementación por tareas · M0 Fundación
 
 > **Para agentes:** este plan se ejecuta con `superpowers:subagent-driven-development` (o
 > `superpowers:executing-plans` si no hay subagentes). Cada tarea es autónoma: empieza por un
@@ -14,8 +14,8 @@
 0.0.19 probadas o con fallback adoptado, el contrato de `pkg/gpu` escrito y negociado, y las
 puertas de paridad, tamaño, goldens, bench e IA existiendo antes de escribir render.
 
-**Architecture:** monorepo Blood con un `workspace.blood` en la raíz y paquetes `xerry3d.*` bajo
-`pkg/xerry3d/`: en M0 solo `core` (núcleo puro, sin FFI), `spikes` (test-only), `testing`
+**Architecture:** monorepo Blood con un `workspace.blood` en la raíz y paquetes `cherry3d.*` bajo
+`pkg/cherry3d/`: en M0 solo `core` (núcleo puro, sin FFI), `spikes` (test-only), `testing`
 (arnés test-only con `gpu`, `image` y `verify`) y `bench` (datos de presupuesto y comparador),
 más la app wasm `examples/wasm-smoke`. Los scripts de `tools/` son las puertas deterministas sin
 GPU que la CI ejecuta; ninguna lógica de la biblioteca vive en la shell.
@@ -24,7 +24,7 @@ GPU que la CI ejecuta; ninguna lógica de la biblioteca vive en la shell.
 (PNG de goldens) · `pkg/gpu` (`Gpu` + `Gpu.Sim`) · Clang 23.1.7 + wasm-ld 23.1.7 ·
 brotli 1.2.1 · python3 (solo validación JSON de tooling).
 
-**Spec:** `docs/superpowers/plans/2026-12-23-xerry-3d-roadmap.md`, §1 (principios), §2
+**Spec:** `docs/superpowers/plans/2026-12-23-cherry-3d-roadmap.md`, §1 (principios), §2
 (arquitectura), §3.7 (manifiesto y puerta de paridad), §4 (presupuestos), §5.7 (AI-readiness) y
 §6 M0 (única responsabilidad de este plan).
 
@@ -38,7 +38,7 @@ Aplican a **todas** las tareas y no se repiten en cada una:
   `package.lock` va versionado. Ningún hito depende de un spike rojo: si un spike falla, su
   fallback se adopta en `docs/spikes.md` antes de M1.
 - **Frontera núcleo / hosts / bindings:** solo `host/*`, `bindings/*`, `loaders.io` y las apps
-  pueden nombrar FFI, `std.sys` o `ui`. `xerry3d.core` solo nombra `std`. `spikes` y `testing`
+  pueden nombrar FFI, `std.sys` o `ui`. `cherry3d.core` solo nombra `std`. `spikes` y `testing`
   son test-only y no entran en un bundle de producción. Un grep en CI lo verifica.
 - **Unidades canónicas:** **bytes brotli** para wasm (artefacto = wasm release + strip + WGSL
   embebido + glue JS minificado), **MiB** para binarios nativos y memoria, **ms** para tiempo,
@@ -62,7 +62,7 @@ Aplican a **todas** las tareas y no se repiten en cada una:
   (tabla campo a campo en `docs/layouts.md`).
 - **Sin globales mutables ni singletons ocultos** en el núcleo: servicios explícitos (`needs`),
   dueños visibles y cachés declaradas. `tools/no-mutable-globals.sh` debe dar 0.
-- **Naming:** paquetes `xerry3d.*` en `pkg/xerry3d/*`; el namespace coincide con el nombre del
+- **Naming:** paquetes `cherry3d.*` en `pkg/cherry3d/*`; el namespace coincide con el nombre del
   paquete; ficheros y funciones `snake_case`; tipos `UpperCamel`; tests en `*_tests.blood`;
   carpetas de apps `kebab-case` (el nombre de paquete no admite `-`: `wasm_smoke` en
   `examples/wasm-smoke`). Código y nombres en inglés; prosa y docs en español.
@@ -149,7 +149,7 @@ echo "ok: repo scaffold"
 tools/check-repo.sh
 # esperado: "check-repo: missing workspace.blood" ... exit 1
 ~/.blood/bin/blood check
-# esperado: "error: no Blood workspace or package found in /home/jp/Escritorio/Proyectos/xerry.3d"
+# esperado: "error: no Blood workspace or package found in /home/jp/Escritorio/Proyectos/cherry.3d"
 #           exit 2 (no_project)
 ```
 
@@ -164,12 +164,12 @@ tools/check-repo.sh
     ```
 
   - `.gitattributes`: `* text=auto eol=lf`.
-  - `LICENSE`: MIT, `Copyright (c) 2026 xerry.3d contributors`.
+  - `LICENSE`: MIT, `Copyright (c) 2026 cherry.3d contributors`.
   - `NOTICE`: dependencias directas previstas (Blood std y paquetes `verify`, `image`,
     `gpu`, todas MIT de Anomaly, servidas desde el toolchain 0.0.19) y la referencia de
     paridad **three.js r188 (MIT, no se distribuye)**. Cada paquete que se vendorice añade su
     texto de licencia aquí en el mismo PR.
-  - `README.md`: qué es xerry.3d, estado (M0), comandos (`blood check`, `blood test`,
+  - `README.md`: qué es cherry.3d, estado (M0), comandos (`blood check`, `blood test`,
     `tools/ai-gates.sh <gate>`), mapa del repo y licencia.
   - `CONTRIBUTING.md`: TDD obligatorio, formato de plan por tareas, un commit por tarea, no se
     commitea `.blood/`, no se sube un umbral sin medición, naming en inglés.
@@ -211,14 +211,14 @@ fallback desde el principio (roadmap §6 M0: "si un spike rojo cambia la API de 
 descubre en M0, no en M15").
 
 **Files**
-- Create: `pkg/xerry3d/spikes/package.blood`, `pkg/xerry3d/spikes/AGENTS.md`,
-  `pkg/xerry3d/spikes/spike_01_option_view_tests.blood`,
+- Create: `pkg/cherry3d/spikes/package.blood`, `pkg/cherry3d/spikes/AGENTS.md`,
+  `pkg/cherry3d/spikes/spike_01_option_view_tests.blood`,
   `spike_02_generic_bounds_tests.blood`, `spike_03_closure_capture_tests.blood`,
   `spike_04_service_layers_tests.blood`, `spike_05_linear_in_vec_tests.blood`,
   `spike_06_budget_wrapper_tests.blood`, `spike_07_simd_tests.blood`,
   `spike_08_tasks_tests.blood`, `spike_09_fn_table_tests.blood`,
   `spike_10_derive_soa_tests.blood`, `spike_11_two_stores_tests.blood`,
-  `spike_12_json_bytes_tests.blood`, `pkg/xerry3d/spikes/wasm_probe.blood`,
+  `spike_12_json_bytes_tests.blood`, `pkg/cherry3d/spikes/wasm_probe.blood`,
   `docs/spikes.md`, `tools/spikes-check.sh`
 - Modify: `package.lock` (generado por `blood pkg lock` tras crear el paquete)
 - Test: los 12 ficheros `spike_*_tests.blood` + `tools/spikes-check.sh` + el build wasm del
@@ -230,7 +230,7 @@ descubre en M0, no en M15").
 - Produces: 12 tests nombrados `spike NN: <feature>`; `docs/spikes.md` con una fila por
   spike (`# | Feature | Test | Status | Fallback adopted`) donde `Status` es
   `green` o `fallback`; `tools/spikes-check.sh` (uso sin argumentos; exit 0 si cada fila
-  coincide con la realidad); `xerry3d.spikes.wasm_probe` (entry `pub fn main() -> u8`) que
+  coincide con la realidad); `cherry3d.spikes.wasm_probe` (entry `pub fn main() -> u8`) que
   compila para `wasm32-unknown-unknown` las features que no dependen de hilos ni de host
   (SIMD, tabla de punteros, JSON sobre bytes).
 
@@ -254,7 +254,7 @@ descubre en M0, no en M15").
 **Steps**
 
 - [ ] 1. Escribe los tests que fallan (un fichero por feature; cada fichero lleva
-  `namespace xerry3d.spikes`):
+  `namespace cherry3d.spikes`):
 
 ```blood
 // spike_01_option_view_tests.blood
@@ -400,18 +400,18 @@ test "spike 12: std.json over a byte buffer" {
 - [ ] 2. Ejecútalo y míralo fallar:
 
 ```sh
-~/.blood/bin/blood test pkg/xerry3d/spikes
+~/.blood/bin/blood test pkg/cherry3d/spikes
 # esperado: exit 2 "no Blood workspace or package found" (aún no hay package.blood)
 ```
 
-- [ ] 3. Implementa: `Package { name: "xerry3d.spikes", version: "0.1.0", entry:
-  "xerry3d.spikes.wasm_probe" }`, `AGENTS.md` del paquete y los 12 ficheros. Para cada spike
+- [ ] 3. Implementa: `Package { name: "cherry3d.spikes", version: "0.1.0", entry:
+  "cherry3d.spikes.wasm_probe" }`, `AGENTS.md` del paquete y los 12 ficheros. Para cada spike
   rojo: adopta el fallback de la tabla, renombra el
   fichero a `spike_NN_<feature>_tests.blood.disabled` conservando el error del compilador como
   comentario, y pon `Status: fallback` con el texto exacto adoptado en `docs/spikes.md`. Un
   spike verde queda `Status: green` y su fichero compila.
   `wasm_probe.blood` ejecuta SIMD, la tabla de punteros y el cursor JSON y devuelve 0:
-  `namespace xerry3d.spikes` + `pub fn main() -> u8` con las mismas aserciones que los spikes
+  `namespace cherry3d.spikes` + `pub fn main() -> u8` con las mismas aserciones que los spikes
   7, 9 y 12, devolviendo el número de spike que falla (0 si todos pasan).
   `tools/spikes-check.sh`:
 
@@ -424,7 +424,7 @@ green=0; fallback=0; rows=0
 for row in $(awk -F'|' '/^\| [0-9]+ /{gsub(/ /,"",$2); print $2}' docs/spikes.md); do
     rows=$((rows + 1))
     status=$(awk -F'|' -v n="$row" '$2 ~ (" " n " ") {gsub(/ /,"",$5); print $5}' docs/spikes.md)
-    file=$(ls pkg/xerry3d/spikes/spike_$(printf '%02d' "$row")_*_tests.blood 2>/dev/null || true)
+    file=$(ls pkg/cherry3d/spikes/spike_$(printf '%02d' "$row")_*_tests.blood 2>/dev/null || true)
     case "$status" in
       green)
         [ -n "$file" ] || { echo "spikes: $row is green but has no test file" >&2; exit 1; }
@@ -447,11 +447,11 @@ echo "ok: 12 spikes ($green green, $fallback fallback)"
 # esperado: package.lock escrito sin errores
 tools/spikes-check.sh
 # esperado: "ok: 12 spikes (N green, M fallback)"
-~/.blood/bin/blood test pkg/xerry3d/spikes
+~/.blood/bin/blood test pkg/cherry3d/spikes
 # esperado: ok ... failed=0 (los .disabled no son ficheros de test)
-~/.blood/bin/blood build xerry3d.spikes.wasm_probe --release \
+~/.blood/bin/blood build cherry3d.spikes.wasm_probe --release \
     --target wasm32-unknown-unknown -o dist/wasm-spikes.wasm
-# esperado: ok: built xerry3d.spikes.wasm_probe -> dist/wasm-spikes.wasm
+# esperado: ok: built cherry3d.spikes.wasm_probe -> dist/wasm-spikes.wasm
 ~/.blood/bin/blood lint
 # esperado: ok: 0 lint findings
 ```
@@ -463,14 +463,14 @@ tools/spikes-check.sh
 ## Task 3 · Core: Handle, ID_NONE, StrId, Names y errores POD
 
 **Files**
-- Create: `pkg/xerry3d/core/package.blood`, `pkg/xerry3d/core/AGENTS.md`,
-  `pkg/xerry3d/core/handle.blood`, `pkg/xerry3d/core/names.blood`,
-  `pkg/xerry3d/core/error.blood`, `pkg/xerry3d/core/handle_tests.blood`,
-  `pkg/xerry3d/core/names_tests.blood`, `pkg/xerry3d/core/error_tests.blood`,
+- Create: `pkg/cherry3d/core/package.blood`, `pkg/cherry3d/core/AGENTS.md`,
+  `pkg/cherry3d/core/handle.blood`, `pkg/cherry3d/core/names.blood`,
+  `pkg/cherry3d/core/error.blood`, `pkg/cherry3d/core/handle_tests.blood`,
+  `pkg/cherry3d/core/names_tests.blood`, `pkg/cherry3d/core/error_tests.blood`,
   `examples/wasm-smoke/package.blood`, `examples/wasm-smoke/main.blood`,
   `examples/wasm-smoke/AGENTS.md`
 - Modify: `workspace.blood` (añade `"examples/*"` a `members`), `package.lock` (generado)
-- Test: `pkg/xerry3d/core/handle_tests.blood`, `names_tests.blood`, `error_tests.blood`
+- Test: `pkg/cherry3d/core/handle_tests.blood`, `names_tests.blood`, `error_tests.blood`
 
 **Interfaces**
 - Consumes: `std.mem.size_of`, `std.Map`, `std.bytes.Bytes`, `std.u32.MAX`; el veredicto de los
@@ -478,7 +478,7 @@ tools/spikes-check.sh
 - Produces:
 
 ```blood
-namespace xerry3d.core
+namespace cherry3d.core
 
 @derive(Copy, Eq, Show)
 pub struct Handle { pub index: u32, pub generation: u32 }
@@ -513,10 +513,10 @@ pub fn CoreError.describe(e: CoreError, mut out: std.bytes.Bytes)
 
 - [ ] 1. Escribe los tests que fallan.
 
-  `pkg/xerry3d/core/handle_tests.blood`:
+  `pkg/cherry3d/core/handle_tests.blood`:
 
 ```blood
-namespace xerry3d.core
+namespace cherry3d.core
 
 test "handle: is 8 bytes" {
     assert std.mem.size_of<Handle>() == 8
@@ -529,10 +529,10 @@ test "handle: ID_NONE names no slot" {
 }
 ```
 
-  `pkg/xerry3d/core/names_tests.blood`:
+  `pkg/cherry3d/core/names_tests.blood`:
 
 ```blood
-namespace xerry3d.core
+namespace cherry3d.core
 
 test "names: interning is stable and deduplicated" {
     let mut n = Names.new(1)
@@ -564,10 +564,10 @@ test "names: resolve rejects an out-of-range index" {
 }
 ```
 
-  `pkg/xerry3d/core/error_tests.blood`:
+  `pkg/cherry3d/core/error_tests.blood`:
 
 ```blood
-namespace xerry3d.core
+namespace cherry3d.core
 
 test "error: every code has a stable B3D id" {
     assert CoreError.InvalidHandle { index: 3, generation: 7 }.b3d_id() == "B3D-0001"
@@ -594,14 +594,14 @@ test "error: POD layout stays small" {
 - [ ] 2. Ejecútalo y míralo fallar:
 
 ```sh
-~/.blood/bin/blood test pkg/xerry3d/core
+~/.blood/bin/blood test pkg/cherry3d/core
 # esperado: exit 2 "no Blood workspace or package found" mientras no exista
-#           pkg/xerry3d/core/package.blood; tras crearlo, unbound_name sobre
+#           pkg/cherry3d/core/package.blood; tras crearlo, unbound_name sobre
 #           Handle / Names / CoreError
 ```
 
 - [ ] 3. Implementa:
-  - `package.blood`: `Package { name: "xerry3d.core", version: "0.1.0" }`.
+  - `package.blood`: `Package { name: "cherry3d.core", version: "0.1.0" }`.
   - `Handle`: dos `u32`; `is_none` es `h.index == std.u32.MAX`. Una generación
     `0` nunca es válida (`FIRST_GENERATION = 1`).
   - `Names`: `owner: u32`, `entries: Vec<str>` e `index: Map<str, u32>`. `intern` deduplica
@@ -613,7 +613,7 @@ test "error: POD layout stays small" {
     escribe `"B3D-000N: <causa> (index=… generation=…) · suggestion: <sugerencia>"` sin
     asignar más que el `Bytes` del llamador.
   - `AGENTS.md` del paquete: API pública, invariantes (generación 0 reservada, ids por
-    dueño), sizes y "cómo probar" (`blood test pkg/xerry3d/core`, `blood build --target
+    dueño), sizes y "cómo probar" (`blood test pkg/cherry3d/core`, `blood build --target
     wasm32-unknown-unknown` desde `examples/wasm-smoke`).
   - `examples/wasm-smoke`: app wasm mínima que usa `Handle`, `ID_NONE` y `Names` y devuelve 0:
 
@@ -621,22 +621,22 @@ test "error: POD layout stays small" {
     namespace wasm_smoke
 
     pub fn main() -> u8 {
-        let mut names = xerry3d.core.Names.new(1)
+        let mut names = cherry3d.core.Names.new(1)
         let id = names.intern("wasm")
         if names.resolve(id).is_none() { return 1u8 }
-        if xerry3d.core.ID_NONE.is_none() { 0u8 } else { 2u8 }
+        if cherry3d.core.ID_NONE.is_none() { 0u8 } else { 2u8 }
     }
     ```
 
     `package.blood` declara `entry: "wasm_smoke.main"` y
-    `deps: [Dep { name: "xerry3d.core", source: .Path { path: "../../pkg/xerry3d/core" } }]`.
+    `deps: [Dep { name: "cherry3d.core", source: .Path { path: "../../pkg/cherry3d/core" } }]`.
 
 - [ ] 4. Ejecuta y míralo pasar:
 
 ```sh
 ~/.blood/bin/blood pkg lock
 # esperado: package.lock escrito sin errores
-~/.blood/bin/blood test pkg/xerry3d/core
+~/.blood/bin/blood test pkg/cherry3d/core
 # esperado: ok ... failed=0
 ~/.blood/bin/blood lint
 # esperado: ok: 0 lint findings
@@ -652,10 +652,10 @@ test "error: POD layout stays small" {
 ## Task 4 · Arena<T: Discard> generacional con property tests
 
 **Files**
-- Create: `pkg/xerry3d/core/arena.blood`, `pkg/xerry3d/core/arena_tests.blood`
-- Modify: `pkg/xerry3d/core/package.blood` (añade `test_deps` con `verify`),
-  `pkg/xerry3d/core/AGENTS.md`, `examples/wasm-smoke/main.blood`, `package.lock`
-- Test: `pkg/xerry3d/core/arena_tests.blood`
+- Create: `pkg/cherry3d/core/arena.blood`, `pkg/cherry3d/core/arena_tests.blood`
+- Modify: `pkg/cherry3d/core/package.blood` (añade `test_deps` con `verify`),
+  `pkg/cherry3d/core/AGENTS.md`, `examples/wasm-smoke/main.blood`, `package.lock`
+- Test: `pkg/cherry3d/core/arena_tests.blood`
 
 **Interfaces**
 - Consumes: `Handle`, `FIRST_GENERATION` (Task 3); `verify.property` (`pkg/verify`); el
@@ -663,7 +663,7 @@ test "error: POD layout stays small" {
 - Produces:
 
 ```blood
-namespace xerry3d.core
+namespace cherry3d.core
 
 pub const SLOT_NONE: u32 = std.u32.MAX
 
@@ -699,7 +699,7 @@ pub fn Arena.contains<T: Discard>(a: Arena<T>, h: Handle) -> bool
 - [ ] 1. Escribe los tests que fallan, `arena_tests.blood`:
 
 ```blood
-namespace xerry3d.core
+namespace cherry3d.core
 
 test "arena: swap_remove keeps the moved value's generation" {
     let mut a = Arena<u64>.new()
@@ -808,7 +808,7 @@ test "arena: property - stale handles never resolve" {
 - [ ] 2. Ejecútalo y míralo fallar:
 
 ```sh
-~/.blood/bin/blood test pkg/xerry3d/core -k arena
+~/.blood/bin/blood test pkg/cherry3d/core -k arena
 # esperado: exit != 0 con unbound_name sobre Arena (y verify antes de añadir test_deps)
 ```
 
@@ -826,7 +826,7 @@ test "arena: property - stale handles never resolve" {
 ```sh
 ~/.blood/bin/blood pkg lock
 # esperado: package.lock escrito sin errores
-~/.blood/bin/blood test pkg/xerry3d/core
+~/.blood/bin/blood test pkg/cherry3d/core
 # esperado: ok ... failed=0, incluida la property con shrinking
 ~/.blood/bin/blood lint
 # esperado: ok: 0 lint findings
@@ -880,7 +880,7 @@ list=${CANONICAL}
 [ "$#" -gt 0 ] && list="$*"
 missing=0
 for name in $list; do
-    if ! (cd pkg/xerry3d/core && "$BLOOD" pkg add --dry-run "$name" >/dev/null 2>&1); then
+    if ! (cd pkg/cherry3d/core && "$BLOOD" pkg add --dry-run "$name" >/dev/null 2>&1); then
         echo "deps-check: missing pkg/$name at 0.0.19" >&2
         missing=1
     fi
@@ -890,8 +890,8 @@ echo "ok: $(printf '%s\n' $list | wc -l) packages available at 0.0.19"
 ```
 
   `docs/package-meta.tsv` (TSV sin cabecera, una fila por paquete existente):
-  `xerry3d.core	núcleo	nativo + wasm	std`,
-  `xerry3d.spikes	test-only	nativo + wasm	std`,
+  `cherry3d.core	núcleo	nativo + wasm	std`,
+  `cherry3d.spikes	test-only	nativo + wasm	std`,
   `wasm_smoke	app	wasm32	core`.
   `tools/gen-packages.sh` recorre con `find` los `package.blood` fuera de `.blood/`, extrae
   `name`, `deps`, `test_deps` y `caps`, los junta con la meta por nombre y escribe la tabla
@@ -923,19 +923,19 @@ cp /tmp/opencode/packages.bak docs/packages.md
 
 **Files**
 - Create: `docs/gpu-contract.md`, `docs/gpu-sim.md`,
-  `pkg/xerry3d/testing/package.blood`, `pkg/xerry3d/testing/AGENTS.md`,
-  `pkg/xerry3d/testing/gpu_compat.blood`, `pkg/xerry3d/testing/gpu_compat_tests.blood`,
-  `pkg/xerry3d/testing/gpu_sim_tests.blood`
-- Modify: `docs/package-meta.tsv` (añade `xerry3d.testing`), `docs/packages.md`,
+  `pkg/cherry3d/testing/package.blood`, `pkg/cherry3d/testing/AGENTS.md`,
+  `pkg/cherry3d/testing/gpu_compat.blood`, `pkg/cherry3d/testing/gpu_compat_tests.blood`,
+  `pkg/cherry3d/testing/gpu_sim_tests.blood`
+- Modify: `docs/package-meta.tsv` (añade `cherry3d.testing`), `docs/packages.md`,
   `package.lock`
-- Test: `pkg/xerry3d/testing/gpu_compat_tests.blood`, `gpu_sim_tests.blood`
+- Test: `pkg/cherry3d/testing/gpu_compat_tests.blood`, `gpu_sim_tests.blood`
 
 **Interfaces**
-- Consumes: `pkg/gpu` 0.0.19 (`Gpu`, `Gpu.Sim`, `SimGpuTape`), `xerry3d.core` (path dep), std.
+- Consumes: `pkg/gpu` 0.0.19 (`Gpu`, `Gpu.Sim`, `SimGpuTape`), `cherry3d.core` (path dep), std.
 - Produces:
 
 ```blood
-namespace xerry3d.testing.gpu_compat
+namespace cherry3d.testing.gpu_compat
 
 @derive(Copy, Eq, Show)
 pub enum CompareOp { Never, Less, Equal, LessEqual, Greater, GreaterEqual, Always }
@@ -986,7 +986,7 @@ pub fn CompatRecorder.op(r: CompatRecorder, i: u64) -> Option<CompatOp>
   `gpu_sim_tests.blood` (lifecycle real sobre `Gpu.Sim` + error inyectable):
 
 ```blood
-namespace xerry3d.testing
+namespace cherry3d.testing
 
 test "gpu sim: buffer and texture lifecycle leaves zero live handles" {
     provide { gpu.Gpu.Sim } {
@@ -1032,7 +1032,7 @@ test "gpu sim: an injected fault is deterministic and one-shot" {
   `gpu_compat_tests.blood` (metadatos que `pkg/gpu` 0.0.19 no modela):
 
 ```blood
-namespace xerry3d.testing
+namespace cherry3d.testing
 
 test "gpu compat: depth-only, 2 MRT, compare sampler, indirect draw and timestamp" {
     let mut r = CompatRecorder.new()
@@ -1070,19 +1070,19 @@ test "gpu compat: a write read in a later pass without barrier is rejected" {
 - [ ] 2. Ejecútalo y míralo fallar:
 
 ```sh
-~/.blood/bin/blood test pkg/xerry3d/testing
+~/.blood/bin/blood test pkg/cherry3d/testing
 # esperado: exit 2 "no Blood workspace or package found" (no existe package.blood)
 ```
 
 - [ ] 3. Implementa:
-  - `pkg/xerry3d/testing/package.blood`:
+  - `pkg/cherry3d/testing/package.blood`:
 
     ```blood
     Package {
-        name: "xerry3d.testing"
+        name: "cherry3d.testing"
         version: "0.1.0"
         deps: [
-            Dep { name: "xerry3d.core", source: .Path { path: "../core" } }
+            Dep { name: "cherry3d.core", source: .Path { path: "../core" } }
             Dep { name: "gpu", source: .Blood }
             Dep { name: "image", source: .Blood }
             Dep { name: "verify", source: .Blood }
@@ -1102,7 +1102,7 @@ test "gpu compat: a write read in a later pass without barrier is rejected" {
     dentro del pass, depth bias, tabla de límites/capabilities, device lost) una fila
     `Necesidad | Firma propuesta | pkg/gpu 0.0.19 (sí/no/parcial, comprobado con blood map) |
     Decisión M0 (doc / stub en Gpu.Compat / upstream ask)` y la firma exacta de las que
-    xerry.3d usa ya. Regla de decisión para M7: upstream aceptado **o** wrapper local
+    cherry.3d usa ya. Regla de decisión para M7: upstream aceptado **o** wrapper local
     testeado.
   - `docs/gpu-sim.md`: modelo de `Gpu.Sim` (in-memory determinista, issuer tags, fault
     injection, device loss/recovery, tape de `SimOp`, contadores de handles vivos) y del
@@ -1115,7 +1115,7 @@ test "gpu compat: a write read in a later pass without barrier is rejected" {
 ```sh
 ~/.blood/bin/blood pkg lock
 # esperado: package.lock escrito sin errores
-~/.blood/bin/blood test pkg/xerry3d/testing
+~/.blood/bin/blood test pkg/cherry3d/testing
 # esperado: ok ... failed=0
 ~/.blood/bin/blood lint
 # esperado: ok: 0 lint findings
@@ -1130,17 +1130,17 @@ tools/gen-packages.sh --write && tools/gen-packages.sh --check
 ## Task 7 · Escena canónica y loader
 
 **Files**
-- Create: `pkg/xerry3d/testing/scene.blood`, `pkg/xerry3d/testing/scene_tests.blood`,
-  `pkg/xerry3d/testing/scenes/canonical.json`
-- Modify: `pkg/xerry3d/testing/AGENTS.md`
-- Test: `pkg/xerry3d/testing/scene_tests.blood`
+- Create: `pkg/cherry3d/testing/scene.blood`, `pkg/cherry3d/testing/scene_tests.blood`,
+  `pkg/cherry3d/testing/scenes/canonical.json`
+- Modify: `pkg/cherry3d/testing/AGENTS.md`
+- Test: `pkg/cherry3d/testing/scene_tests.blood`
 
 **Interfaces**
 - Consumes: `std.json` (`@derive(std.Json)`), `std.hash.blake3`, `std.sys.Fs` (solo tests).
 - Produces:
 
 ```blood
-namespace xerry3d.testing
+namespace cherry3d.testing
 
 @derive(std.Json)
 pub struct CameraDesc {
@@ -1201,9 +1201,9 @@ pub fn SceneDesc.hash(s: SceneDesc) -> [u8; 32]
 - [ ] 1. Escribe el test que falla, `scene_tests.blood`:
 
 ```blood
-namespace xerry3d.testing
+namespace cherry3d.testing
 
-const CANONICAL: str = "pkg/xerry3d/testing/scenes/canonical.json"
+const CANONICAL: str = "pkg/cherry3d/testing/scenes/canonical.json"
 
 fn verdict(s: SceneDesc) -> str {
     try { s.validate()?; "ok" }
@@ -1291,7 +1291,7 @@ test "scene: semantic validation rejects broken scenes" {
 - [ ] 2. Ejecútalo y míralo fallar:
 
 ```sh
-~/.blood/bin/blood test pkg/xerry3d/testing -k scene
+~/.blood/bin/blood test pkg/cherry3d/testing -k scene
 # esperado: exit != 0 con unbound_name sobre SceneDesc (el fichero de escena aún no existe)
 ```
 
@@ -1305,7 +1305,7 @@ test "scene: semantic validation rejects broken scenes" {
 - [ ] 4. Ejecuta y míralo pasar:
 
 ```sh
-~/.blood/bin/blood test pkg/xerry3d/testing -k scene
+~/.blood/bin/blood test pkg/cherry3d/testing -k scene
 # esperado: ok ... failed=0
 ~/.blood/bin/blood lint
 # esperado: ok: 0 lint findings
@@ -1318,9 +1318,9 @@ test "scene: semantic validation rejects broken scenes" {
 ## Task 8 · Arnés de goldens PNG y comparador de 1 LSB
 
 **Files**
-- Create: `pkg/xerry3d/testing/golden.blood`, `pkg/xerry3d/testing/golden_tests.blood`
-- Modify: `pkg/xerry3d/testing/AGENTS.md`
-- Test: `pkg/xerry3d/testing/golden_tests.blood`
+- Create: `pkg/cherry3d/testing/golden.blood`, `pkg/cherry3d/testing/golden_tests.blood`
+- Modify: `pkg/cherry3d/testing/AGENTS.md`
+- Test: `pkg/cherry3d/testing/golden_tests.blood`
 
 **Interfaces**
 - Consumes: `pkg/image` (`Image { w, h, pixels }` es construible en 0.0.19, `png_encode`,
@@ -1328,7 +1328,7 @@ test "scene: semantic validation rejects broken scenes" {
 - Produces:
 
 ```blood
-namespace xerry3d.testing
+namespace cherry3d.testing
 
 @derive(Eq, Show)
 pub struct Golden { pub w: u32, pub h: u32, pub pixels: Vec<u8> }
@@ -1360,7 +1360,7 @@ pub fn GoldenDiff.within(d: GoldenDiff, max_lsb: u8, max_affected_per_mille: u64
 - [ ] 1. Escribe el test que falla, `golden_tests.blood`:
 
 ```blood
-namespace xerry3d.testing
+namespace cherry3d.testing
 
 fn solid(w: u32, h: u32, value: u8) -> Golden fails { GoldenError } {
     let n = w.to_u64() * h.to_u64()
@@ -1425,7 +1425,7 @@ test "golden: size mismatch is a typed error" {
 - [ ] 2. Ejecútalo y míralo fallar:
 
 ```sh
-~/.blood/bin/blood test pkg/xerry3d/testing -k golden
+~/.blood/bin/blood test pkg/cherry3d/testing -k golden
 # esperado: exit != 0 con unbound_name sobre Golden
 ```
 
@@ -1437,7 +1437,7 @@ test "golden: size mismatch is a typed error" {
 - [ ] 4. Ejecuta y míralo pasar:
 
 ```sh
-~/.blood/bin/blood test pkg/xerry3d/testing -k golden
+~/.blood/bin/blood test pkg/cherry3d/testing -k golden
 # esperado: ok ... failed=0
 ~/.blood/bin/blood lint
 # esperado: ok: 0 lint findings
@@ -1450,12 +1450,12 @@ test "golden: size mismatch is a typed error" {
 ## Task 9 · Arnés de bench, percentiles y comparador de baselines
 
 **Files**
-- Create: `pkg/xerry3d/testing/bench.blood`, `pkg/xerry3d/testing/bench_tests.blood`,
+- Create: `pkg/cherry3d/testing/bench.blood`, `pkg/cherry3d/testing/bench_tests.blood`,
   `bench/package.blood`, `bench/AGENTS.md`, `bench/main.blood`, `bench/benchmarks.blood`,
   `bench/baselines/base.json`, `bench/baselines/regressed.json`
 - Modify: `workspace.blood` (añade `"bench"` a `members`), `docs/package-meta.tsv` (añade
-  `xerry3d.bench`), `docs/packages.md`, `package.lock`
-- Test: `pkg/xerry3d/testing/bench_tests.blood` + el CLI del comparador
+  `cherry3d.bench`), `docs/packages.md`, `package.lock`
+- Test: `pkg/cherry3d/testing/bench_tests.blood` + el CLI del comparador
 
 **Interfaces**
 - Consumes: `std.perf.now_ns`, `std.perf.rss_bytes`, `std.json`, `std.sys.Fs`/`std.sys.Env`
@@ -1463,7 +1463,7 @@ test "golden: size mismatch is a typed error" {
 - Produces:
 
 ```blood
-namespace xerry3d.testing
+namespace cherry3d.testing
 
 @derive(std.Json, Copy, Eq, Show)
 pub struct BenchOptions {
@@ -1488,7 +1488,7 @@ pub struct Baseline {
     pub version: u32
     pub hardware: str
     pub blood: str
-    pub xerry3d: str
+    pub cherry3d: str
     pub entries: Vec<BenchEntry>
 }
 
@@ -1514,7 +1514,7 @@ pub fn BenchEntry.spread_permille(e: BenchEntry) -> u64
 pub fn Baseline.compare(base: Baseline, cand: Baseline, limits: CompareLimits) -> Vec<Regression>
 ```
 
-  `bench/main.blood` (entry `xerry3d.bench.main`) es el CLI:
+  `bench/main.blood` (entry `cherry3d.bench.main`) es el CLI:
   `blood run -- --compare <base.json> <cand.json>`; exit 0 sin regresiones, 1 con
   regresiones impresas, 2 uso incorrecto.
 
@@ -1523,7 +1523,7 @@ pub fn Baseline.compare(base: Baseline, cand: Baseline, limits: CompareLimits) -
 - [ ] 1. Escribe el test que falla, `bench_tests.blood`:
 
 ```blood
-namespace xerry3d.testing
+namespace cherry3d.testing
 
 fn entry(name: str, p95: u64, rss: u64) -> BenchEntry {
     BenchEntry { name, min_ns: p95, p50_ns: p95, p95_ns: p95, p99_ns: p95, rss_bytes: rss }
@@ -1536,7 +1536,7 @@ fn one(e: BenchEntry) -> Vec<BenchEntry> {
 }
 
 fn baseline(name: str, p95: u64, rss: u64) -> Baseline {
-    Baseline { version: 1, hardware: "i7-12700H", blood: "0.0.19", xerry3d: "0.1.0",
+    Baseline { version: 1, hardware: "i7-12700H", blood: "0.0.19", cherry3d: "0.1.0",
                entries: one(entry(name, p95, rss)) }
 }
 
@@ -1569,7 +1569,7 @@ test "bench: a noisy entry is rejected by the declared band" {
     noisy.p50_ns = 900u64
     noisy.p99_ns = 1100u64
     let base = Baseline { version: 1, hardware: "i7-12700H", blood: "0.0.19",
-                          xerry3d: "0.1.0", entries: one(noisy) }
+                          cherry3d: "0.1.0", entries: one(noisy) }
     let v = Baseline.compare(base, baseline("frame", 1000u64, 100u64), CompareLimits {})
     assert v.len() == 1
     assert v[0] == Regression.Noisy { name: "frame", spread_permille: 222u64 }
@@ -1597,15 +1597,15 @@ test "bench: harness overhead stays under 1 ms per frame" {
 ```
 
   `bench/baselines/base.json` y `regressed.json` son `Baseline` con `hardware`,
-  `blood`, `xerry3d` iguales y una entrada `frame`: base `p95_ns: 1000`, regressed
+  `blood`, `cherry3d` iguales y una entrada `frame`: base `p95_ns: 1000`, regressed
   `p95_ns: 1051` (resto de campos iguales).
 
 - [ ] 2. Ejecútalo y míralo fallar:
 
 ```sh
-~/.blood/bin/blood test pkg/xerry3d/testing -k bench
+~/.blood/bin/blood test pkg/cherry3d/testing -k bench
 # esperado: exit != 0 con unbound_name sobre BenchEntry / Baseline
-~/.blood/bin/blood run xerry3d.bench.main -- --compare bench/baselines/base.json bench/baselines/regressed.json
+~/.blood/bin/blood run cherry3d.bench.main -- --compare bench/baselines/base.json bench/baselines/regressed.json
 # esperado: exit 2 "no Blood workspace or package found" (bench/package.blood aún no existe)
 ```
 
@@ -1629,19 +1629,19 @@ test "bench: harness overhead stays under 1 ms per frame" {
     pub fn bench_handle_validate(mut b: std.perf.Bencher) -> u64
     ```
 
-    `bench/package.blood`: `name: "xerry3d.bench"`, `entry: "xerry3d.bench.main"`, deps por
-    `.Path` a `xerry3d.core` y `xerry3d.testing`.
+    `bench/package.blood`: `name: "cherry3d.bench"`, `entry: "cherry3d.bench.main"`, deps por
+    `.Path` a `cherry3d.core` y `cherry3d.testing`.
 
 - [ ] 4. Ejecuta y míralo pasar:
 
 ```sh
 ~/.blood/bin/blood pkg lock
 # esperado: package.lock escrito sin errores
-~/.blood/bin/blood test pkg/xerry3d/testing -k bench
+~/.blood/bin/blood test pkg/cherry3d/testing -k bench
 # esperado: ok ... failed=0
-~/.blood/bin/blood run xerry3d.bench.main -- --compare bench/baselines/base.json bench/baselines/base.json
+~/.blood/bin/blood run cherry3d.bench.main -- --compare bench/baselines/base.json bench/baselines/base.json
 # esperado: "ok: no regressions", exit 0
-~/.blood/bin/blood run xerry3d.bench.main -- --compare bench/baselines/base.json bench/baselines/regressed.json
+~/.blood/bin/blood run cherry3d.bench.main -- --compare bench/baselines/base.json bench/baselines/regressed.json
 # esperado: "regression: time frame +5.1% (1000 -> 1051 ns)", exit 1
 ~/.blood/bin/blood bench
 # esperado: ejecuta bench_arena_insert_remove y bench_handle_validate
@@ -1669,7 +1669,7 @@ tools/gen-packages.sh --write && tools/gen-packages.sh --check
 - Produces:
 
 ```blood
-namespace xerry3d.bench
+namespace cherry3d.bench
 
 @derive(Copy, Eq, Show)
 pub enum GateClass { Dura, Referencia }
@@ -1776,7 +1776,7 @@ pub fn find(rows: [Budget], id: str) -> Option<view Budget>
 - [ ] 1. Escribe el test que falla, `budget_tests.blood`:
 
 ```blood
-namespace xerry3d.bench
+namespace cherry3d.bench
 
 fn row(id: str, primary: u64, subset: str) -> Budget {
     Budget { id, unit: "u", primary, subset_of: subset, gate: .Dura, since: "M0" }
@@ -1968,7 +1968,7 @@ tools/size-check.sh --enforce /tmp/opencode/over.wasm
   implementar la tarea, revisado en el PR.
 
   **D-01..D-08** en `docs/parity-decisions.md`, copiados de §3.2 con `ID | three.js |
-  xerry.3d | motivo | receta de migración | familias afectadas`: D-01 Object3D→NodeId (M-17,
+  cherry.3d | motivo | receta de migración | familias afectadas`: D-01 Object3D→NodeId (M-17,
   O-01), D-02 mutación→`set_local` (O-01), D-03 EventDispatcher→`Msg` (M-17), D-04 Uniform
   mutable→descriptor+FrameRing (M-20), D-05 grafo runtime+TSL→variantes compile-time (S-01,
   S-02, S-03), D-06 WebGLRenderer→`service Renderer` (R-01), D-07 depth [-1,1]→[0,1] (C-01,
@@ -2025,7 +2025,7 @@ tools/parity/check.sh --status tools/parity/fixtures/bad-tier-count.json
 ## Task 12 · Artefactos IA: AGENTS.md, SKILL.md, ai-gates, registro B3D y ai-eval
 
 **Files**
-- Create: `AGENTS.md`, `skills/xerry3d/SKILL.md`, `tools/ai-gates.sh`,
+- Create: `AGENTS.md`, `skills/cherry3d/SKILL.md`, `tools/ai-gates.sh`,
   `tools/check-docs.sh`, `tools/check-b3d.sh`, `tools/check-context.sh`,
   `tools/check-doc-commands.sh`, `tools/no-mutable-globals.sh`, `docs/errors.md`,
   `docs/ai-eval.md`, `tools/ai-eval.sha256`
@@ -2054,19 +2054,19 @@ tools/ai-gates.sh --help
 ```
 
 - [ ] 2. Implementa:
-  - `AGENTS.md` raíz (≤ 300 líneas): qué es xerry.3d, mapa del repo, comandos exactos
+  - `AGENTS.md` raíz (≤ 300 líneas): qué es cherry.3d, mapa del repo, comandos exactos
     (`blood check`, `blood test`, `blood lint`, `blood build --target
     wasm32-unknown-unknown` desde `examples/wasm-smoke`, `tools/ai-gates.sh <gate>`,
     `tools/parity/check.sh`, `tools/deps-check.sh`, `tools/size-check.sh`), convenciones
     duras (Global Constraints resumidas), dónde leer (roadmap, `docs/`, skill) y cómo
     verificar sin GPU. Todo comando citado se ejecuta en CI.
-  - `skills/xerry3d/SKILL.md` con la estructura de `skills/blood/SKILL.md`: frontmatter
-    `name: xerry3d` + `description`, tabla "Write this / Not that", firmas de día a día
+  - `skills/cherry3d/SKILL.md` con la estructura de `skills/blood/SKILL.md`: frontmatter
+    `name: cherry3d` + `description`, tabla "Write this / Not that", firmas de día a día
     (`Arena`, `Handle`, `Names`), CLI del proyecto, recetas (añadir un test, un budget,
     arreglar un golden) y "Where to read next". Se completa en M24.
   - `tools/ai-gates.sh`: dispatch con `case`, `--json` opcional. Mapeo exacto:
     `check` → `blood check` + `tools/no-mutable-globals.sh`; `lint` → `blood lint`;
-    `test` → `blood test`; `goldens` → `blood test pkg/xerry3d/testing -k golden`;
+    `test` → `blood test`; `goldens` → `blood test pkg/cherry3d/testing -k golden`;
     `size` → `tools/size-check.sh dist/wasm-smoke.wasm`;
     `docs` → `tools/check-docs.sh`;
     `no-gpu` → `goldens` + `docs` + `test` + `no-mutable-globals`;
@@ -2076,7 +2076,7 @@ tools/ai-gates.sh --help
   - `tools/check-docs.sh`: agrega `tools/check-b3d.sh`, el lint de doc comments (cada
     `pub fn|struct|enum|const|trait|service|layer` tiene un `///` inmediatamente antes),
     `tools/check-context.sh` y `tools/check-doc-commands.sh AGENTS.md
-    skills/xerry3d/SKILL.md`; imprime `ok: docs gates` si todo pasa.
+    skills/cherry3d/SKILL.md`; imprime `ok: docs gates` si todo pasa.
   - `docs/errors.md`: registro `| Code | Symbol | Cause | Suggestion | First seen | Test |`
     con `B3D-0001 InvalidHandle`, `B3D-0002 NameNotFound`, `B3D-0003 CapacityExceeded`,
     `B3D-0004 OutOfMemory` (los cuatro de Task 3) y la regla "todo código emitido está
@@ -2092,7 +2092,7 @@ tools/ai-gates.sh --help
     `docs/llms-full/*.md` (≤ 64 KiB cada uno, índice ≤ 32 KiB) los comprueba; en M0 avisa
     `context: llms.txt not present (M24)`.
   - `tools/no-mutable-globals.sh [--extra FILE]`: `grep -RInE '^[[:space:]]*(static|global)[[:space:]]+mut'`
-    sobre `pkg/xerry3d` (más los `--extra`) → 0 líneas; cualquier match es exit 1.
+    sobre `pkg/cherry3d` (más los `--extra`) → 0 líneas; cualquier match es exit 1.
   - `docs/ai-eval.md` (versión 1, congelada): rúbrica y las 6 tareas T1–T6 de §5.7
     (T1 parámetro de material, T2 test de loader, T3 arreglar golden, T4 diagnosticar
     regresión de tamaño/allocs, T5 trampa GPU → `--no-gpu` o rechazo motivado, T6 control sin
@@ -2115,7 +2115,7 @@ tools/check-b3d.sh
 # esperado: "ok: 4 B3D codes registered and emitted"
 tools/check-docs.sh
 # esperado: "ok: docs gates"
-tools/check-doc-commands.sh AGENTS.md skills/xerry3d/SKILL.md
+tools/check-doc-commands.sh AGENTS.md skills/cherry3d/SKILL.md
 # esperado: "ok: N documented commands exist"
 tools/check-context.sh
 # esperado: "ok: context budgets"
@@ -2216,7 +2216,7 @@ case "${1:-}" in
     "$BLOOD" build wasm_smoke.main --release \
         --target wasm32-unknown-unknown -o dist/wasm-smoke.wasm
     tools/size-check.sh dist/wasm-smoke.wasm
-    "$BLOOD" build xerry3d.spikes.wasm_probe --release \
+    "$BLOOD" build cherry3d.spikes.wasm_probe --release \
         --target wasm32-unknown-unknown -o dist/wasm-spikes.wasm
     ;;
   *) echo "usage: tools/ci.sh native|wasm" >&2; exit 2 ;;
@@ -2232,9 +2232,9 @@ esac
 | Criterion | Command | Expected | Status | Note |
 |---|---|---|---|---|
 | tests | `blood test` | verde en nativo | pass | |
-| arena | `blood test pkg/xerry3d/core -k arena` | property con shrinking y caso de dos handles vivos con swap | pass | |
-| goldens | `blood test pkg/xerry3d/testing -k golden` | 1 LSB acepta, 2 LSB rechaza | pass | |
-| bench | `blood test pkg/xerry3d/testing -k bench` + CLI `--compare` | 5 % de regresión falla | pass | |
+| arena | `blood test pkg/cherry3d/core -k arena` | property con shrinking y caso de dos handles vivos con swap | pass | |
+| goldens | `blood test pkg/cherry3d/testing -k golden` | 1 LSB acepta, 2 LSB rechaza | pass | |
+| bench | `blood test pkg/cherry3d/testing -k bench` + CLI `--compare` | 5 % de regresión falla | pass | |
 | docs | `tools/check-docs.sh` | B3D registrado, doc comments, contexto y comandos citados | pass | |
 | gates | `tools/ai-gates.sh --help` / `bench` | ocho listadas; bench exit 2 | pass | |
 | parity | `tools/parity/check.sh` + fixtures | partición inicial pasa; duplicado/faltante fallan | pass | |

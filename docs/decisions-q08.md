@@ -1,6 +1,6 @@
 # Decisión Q-08 · Concurrencia en wasm y fallback single-thread (M22)
 
-- **Decisión:** El núcleo de `xerry3d.assets` y el scheduler (`TaskScheduler`,
+- **Decisión:** El núcleo de `cherry3d.assets` y el scheduler (`TaskScheduler`,
   `FrameUploadBudget`, `CancelToken`, `ChunkedReader`) operan de forma
   determinista en **modo cooperativo single-thread** tanto en `wasm32` sin
   `SharedArrayBuffer` (COOP/COEP deshabilitado en hosts estáticos como

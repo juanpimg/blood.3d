@@ -3,15 +3,15 @@ Package {
     version: "0.1.0"
     entry: "web_instanced.main"
     deps: [
-        Dep { name: "xerry3d.host.web.gl", source: .Path { path: "../../pkg/xerry3d/host.web/gl" }, allow_ffi: true }
-        Dep { name: "xerry3d.render", source: .Path { path: "../../pkg/xerry3d/render" } }
-        Dep { name: "xerry3d.render.cpu", source: .Path { path: "../../pkg/xerry3d/render/cpu" } }
-        Dep { name: "xerry3d.geometry", source: .Path { path: "../../pkg/xerry3d/geometry" } }
-        Dep { name: "xerry3d.core", source: .Path { path: "../../pkg/xerry3d/core" } }
+        Dep { name: "cherry3d.host.web.gl", source: .Path { path: "../../pkg/cherry3d/host.web/gl" }, allow_ffi: true }
+        Dep { name: "cherry3d.render", source: .Path { path: "../../pkg/cherry3d/render" } }
+        Dep { name: "cherry3d.render.cpu", source: .Path { path: "../../pkg/cherry3d/render/cpu" } }
+        Dep { name: "cherry3d.geometry", source: .Path { path: "../../pkg/cherry3d/geometry" } }
+        Dep { name: "cherry3d.core", source: .Path { path: "../../pkg/cherry3d/core" } }
         Dep { name: "math", source: .Blood }
     ]
     ffi: Ffi {
-        symbols: ["gl_*", "xerry3d_*"]
+        symbols: ["gl_*", "cherry3d_*"]
         common: Link { ld_flags: ["--allow-undefined"] }
     }
 }

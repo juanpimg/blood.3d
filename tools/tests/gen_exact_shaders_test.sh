@@ -11,7 +11,7 @@ root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-mkdir -p "$tmp/tools" "$tmp/pkg/xerry3d/render/exact" "$tmp/bench/browser"
+mkdir -p "$tmp/tools" "$tmp/pkg/cherry3d/render/exact" "$tmp/bench/browser"
 cp "$root/tools/gen-exact-shaders.sh" "$tmp/tools/gen-exact-shaders.sh"
 
 python3 - "$tmp" <<'PY'
@@ -21,13 +21,13 @@ lut = ", ".join(f"{i}u8" for i in range(257))
 agx = ", ".join(f"{i}i32" for i in range(257))
 pow22 = ", ".join(f"{i}i32" for i in range(257))
 tables = (
-    f"namespace xerry3d.render.exact\n\nconst SRGB_ENC_LUT: [u8; 257] = [\n    {lut}\n]\n"
+    f"namespace cherry3d.render.exact\n\nconst SRGB_ENC_LUT: [u8; 257] = [\n    {lut}\n]\n"
     f"const AGX_CURVE_LUT: [i32; 257] = [\n    {agx}\n]\n"
     f"const POW22_LUT: [i32; 257] = [\n    {pow22}\n]\n"
 )
-math = "namespace xerry3d.render.exact\n\npub const Q16_ONE: i32 = 65536i32\n"
-(tmp / "pkg/xerry3d/render/exact/tables.blood").write_text(tables, encoding="utf-8")
-(tmp / "pkg/xerry3d/render/exact/math.blood").write_text(math, encoding="utf-8")
+math = "namespace cherry3d.render.exact\n\npub const Q16_ONE: i32 = 65536i32\n"
+(tmp / "pkg/cherry3d/render/exact/tables.blood").write_text(tables, encoding="utf-8")
+(tmp / "pkg/cherry3d/render/exact/math.blood").write_text(math, encoding="utf-8")
 PY
 
 sh "$tmp/tools/gen-exact-shaders.sh" --write >/dev/null

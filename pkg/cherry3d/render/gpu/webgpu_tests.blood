@@ -1,0 +1,156 @@
+namespace cherry3d.render.gpu
+
+fn pass_desc() -> WebGpuPassDesc {
+    WebGpuPassDesc {
+        width: 640u32, height: 360u32, sample_count: 1u32,
+        bind_groups: 2u32, load_op: 0u8, store_op: 0u8,
+    }
+}
+
+fn sample_recording() -> FrameRecording {
+    let rec = FrameRecording.new(8u64)
+    let d0 = DrawRecord {
+        pipeline: 1u32, vertex_buffer: 1u32, index_buffer: 1u32,
+        index_start: 0u32, index_count: 36u32, instances: 1u32,
+    }
+    let d1 = DrawRecord {
+        pipeline: 1u32, vertex_buffer: 1u32, index_buffer: 1u32,
+        index_start: 36u32, index_count: 36u32, instances: 4u32,
+    }
+    rec.draws.push(d0)
+    rec.draws.push(d1)
+    rec
+}
+
+test "R-03: adapter request follows host availability" {
+    assert WebGpuAdapter.request(false, false) is .None
+    let a = WebGpuAdapter.request(true, false) ?? return
+    assert !a.is_fallback_adapter
+    assert a.limits.max_texture_dimension_2d == 8192u32
+    assert a.limits.max_bind_groups == 4u32
+    let sw = WebGpuAdapter.request(true, true) ?? return
+    assert sw.is_fallback_adapter
+}
+
+test "R-03: pass validation enforces adapter limits" {
+    let a = WebGpuAdapter.request(true, false) ?? return
+    assert a.supports_pass(pass_desc())
+    let big = pass_desc()
+    big.width = 16384u32
+    assert !a.supports_pass(big)
+    let groups = pass_desc()
+    groups.bind_groups = 8u32
+    assert !a.supports_pass(groups)
+    let zero = pass_desc()
+    zero.height = 0u32
+    assert !a.supports_pass(zero)
+    let samples = pass_desc()
+    samples.sample_count = 2u32
+    assert !a.supports_pass(samples)
+}
+
+test "R-03: encode produces a deterministic command tape matching the recording" {
+    let a = WebGpuAdapter.request(true, false) ?? return
+    let rec = sample_recording()
+    let sub = WebGpuBackend.encode(a, rec, pass_desc())?
+    assert sub.passes == 1u32
+    assert sub.draws == 2u32
+    assert sub.instances == 5u64
+    assert sub.matches(rec)
+    // Two draws share both pipeline and geometry: redundant binds are filtered.
+    let binds = 0u64
+    let i = 0u64
+    while i < sub.commands.len() {
+        match sub.commands[i] {
+            .BindPipeline { .. } => binds += 1u64
+            _ => { }
+        }
+        i += 1u64
+    }
+    assert binds == 1u64
+}
+
+test "R-03: oversized pass and draw fail with typed B3D codes" {
+    let a = WebGpuAdapter.request(true, false) ?? return
+    let rec = sample_recording()
+    let big = pass_desc()
+    big.width = 16384u32
+    let r1 = try { WebGpuBackend.encode(a, rec, big)?; "" } catch { e => e.b3d_id() }
+    assert r1 == "B3D-0034"
+    let huge = FrameRecording.new(8u64)
+    huge.draws.push(DrawRecord {
+        pipeline: 1u32, vertex_buffer: 1u32, index_buffer: 1u32,
+        index_start: 0u32, index_count: 100_000_000u32, instances: 1u32,
+    })
+    let r2 = try { WebGpuBackend.encode(a, huge, pass_desc())?; "" } catch { e => e.b3d_id() }
+    assert r2 == "B3D-0033"
+}
+
+test "R-03 regression: index_start is included in the buffer limit check" {
+    let a = WebGpuAdapter.request(true, false) ?? return
+    let rec = FrameRecording.new(4u64)
+    rec.draws.push(DrawRecord {
+        pipeline: 1u32, vertex_buffer: 1u32, index_buffer: 1u32,
+        index_start: 60_000_000u32, index_count: 40_000_000u32, instances: 1u32,
+    })
+    let r = try { WebGpuBackend.encode(a, rec, pass_desc())?; "" } catch { e => e.b3d_id() }
+    assert r == "B3D-0033"
+}
+
+test "R-03: instance count is bounded by maxBufferSize, not storage buffers" {
+    let a = WebGpuAdapter.request(true, false) ?? return
+    let rec = FrameRecording.new(4u64)
+    rec.draws.push(DrawRecord {
+        pipeline: 1u32, vertex_buffer: 1u32, index_buffer: 1u32,
+        index_start: 0u32, index_count: 3u32, instances: 8193u32,
+    })
+    let sub = WebGpuBackend.encode(a, rec, pass_desc())?
+    assert sub.instances == 8193u64
+    let huge = FrameRecording.new(4u64)
+    huge.draws.push(DrawRecord {
+        pipeline: 1u32, vertex_buffer: 1u32, index_buffer: 1u32,
+        index_start: 0u32, index_count: 3u32, instances: 5_000_000u32,
+    })
+    let r = try { WebGpuBackend.encode(a, huge, pass_desc())?; "" } catch { e => e.b3d_id() }
+    assert r == "B3D-0033"
+    let zero = FrameRecording.new(4u64)
+    zero.draws.push(DrawRecord {
+        pipeline: 1u32, vertex_buffer: 1u32, index_buffer: 1u32,
+        index_start: 0u32, index_count: 3u32, instances: 0u32,
+    })
+    let z = try { WebGpuBackend.encode(a, zero, pass_desc())?; "" } catch { e => e.b3d_id() }
+    assert z == "B3D-0036"
+}
+
+test "R-03: encode_into reuses a warmed command tape with zero allocations" {
+    let a = WebGpuAdapter.request(true, false) ?? return
+    let rec = sample_recording()
+    let commands: Vec<GpuCommand> = Vec.with_capacity<GpuCommand>(32u64)
+    let sub = WebGpuSubmission { commands, passes: 0u32, draws: 0u32, instances: 0u64 }
+    WebGpuBackend.encode_into(a, rec, pass_desc(), mut sub)?
+    assert sub.passes == 1u32 && sub.draws == 2u32 && sub.instances == 5u64
+    assert sub.matches(rec)
+    assert warm_encode_into(a, rec, pass_desc(), mut sub) == 5u64
+}
+
+@budget(max_heap_allocs: 0)
+priv fn warm_encode_into(a: WebGpuAdapter, rec: FrameRecording, desc: WebGpuPassDesc,
+                         mut sub: WebGpuSubmission) -> u64 {
+    let r = try WebGpuBackend.encode_into(a, rec, desc, mut sub)
+    if r.is_err() { return 0u64 }
+    sub.instances
+}
+
+test "R-03 regression: matches rejects reordered draws" {
+    let a = WebGpuAdapter.request(true, false) ?? return
+    let rec = FrameRecording.new(8u64)
+    let d0 = DrawRecord { pipeline: 1u32, vertex_buffer: 1u32, index_buffer: 1u32,
+        index_start: 0u32, index_count: 12u32, instances: 1u32 }
+    let d1 = DrawRecord { index_start: 12u32, ..d0 }
+    rec.draws.push(d0); rec.draws.push(d1)
+    let sub = WebGpuBackend.encode(a, rec, pass_desc())?
+    assert sub.matches(rec)
+    let rev = FrameRecording.new(8u64)
+    rev.draws.push(d1); rev.draws.push(d0)
+    assert !sub.matches(rev)
+}

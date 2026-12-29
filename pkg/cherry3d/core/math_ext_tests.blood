@@ -1,0 +1,47 @@
+namespace cherry3d.core
+
+test "p2: Box2, Cylindrical, Spherical, Line3 and SphericalHarmonics3" {
+    let b = Box2 { min: [0.0f32, 0.0f32], max: [1.0f32, 1.0f32] }
+    b.expand([2.0f32, 3.0f32])
+    assert b.contains([1.5f32, 2.5f32]) && !b.contains([3.0f32, 0.0f32])
+    let sz = b.size()
+    assert sz[0] == 2.0f32 && sz[1] == 3.0f32
+
+    let c = Cylindrical { radius: 2.0f32, theta: 0.0f32, y: 5.0f32 }
+    let cp = c.to_cartesian()
+    assert std.f32.abs(cp[2] - 2.0f32) < 1.0e-5f32 && cp[1] == 5.0f32
+
+    let s = Spherical { radius: 3.0f32, phi: 0.0f32, theta: 0.0f32 }
+    let sp = s.to_cartesian()
+    assert std.f32.abs(sp[1] - 3.0f32) < 1.0e-5f32
+
+    let ln = Line3 { start: [0.0f32, 0.0f32, 0.0f32], end: [4.0f32, 0.0f32, 0.0f32] }
+    assert std.f32.abs(ln.length() - 4.0f32) < 1.0e-5f32
+    let cl = ln.closest_point([2.0f32, 5.0f32, 0.0f32])
+    assert std.f32.abs(cl[0] - 2.0f32) < 1.0e-5f32 && cl[1] == 0.0f32
+
+    let sh = SphericalHarmonics3.zero()
+    sh.coeffs[0u64] = 1.0f32
+    let irr = sh.get_irradiance([0.0f32, 1.0f32, 0.0f32])
+    assert irr[0] > 0.8f32 && irr[1] == 0.0f32
+}
+
+test "p2: SphericalHarmonics3 band 2 matches three.js r188 irradiance" {
+    let sh = SphericalHarmonics3.zero()
+    // Band 2, m=0 (3 z^2 - 1), red channel: 0.743125 * z^2 - 0.247708.
+    sh.coeffs[18u64] = 1.0f32
+    let up = sh.get_irradiance([0.0f32, 0.0f32, 1.0f32])
+    assert std.f32.abs(up[0u64] - (0.743125f32 - 0.247708f32)) < 1.0e-5f32
+    sh.coeffs[18u64] = 0.0f32
+    // Band 2, x*y, red channel: 2 * 0.429043 * x * y.
+    sh.coeffs[12u64] = 1.0f32
+    let diag = sh.get_irradiance([0.6f32, 0.8f32, 0.0f32])
+    assert std.f32.abs(diag[0u64] - (2.0f32 * 0.429043f32 * 0.48f32)) < 1.0e-5f32
+    sh.coeffs[12u64] = 0.0f32
+    // Band 2, x*x - y*y, blue channel: 0.429043 * (x*x - y*y).
+    sh.coeffs[26u64] = 1.0f32
+    let along_x = sh.get_irradiance([1.0f32, 0.0f32, 0.0f32])
+    assert std.f32.abs(along_x[2u64] - 0.429043f32) < 1.0e-5f32
+    // Negative irradiance is clamped to zero by `get_irradiance`.
+    assert sh.get_irradiance([0.0f32, 1.0f32, 0.0f32])[2u64] == 0.0f32
+}
