@@ -632,3 +632,178 @@ rasterizador CPU con un driver WebGL: no mide lo mismo y no se publica aquí.
 | Asignaciones por frame | 0 (verificado con `@budget`) | GC en el camino caliente | `pkg/cherry3d/controls/orbit_tests.blood` · `@budget` wrappers |
 | Render sin GPU | Rasterizador CPU completo | Ninguno | `examples/scene-render` |
 | Verificación sin GPU | `tools/ai-gates.sh no-gpu` | Solo con navegador | CI |
+
+## Batería de escenarios frente a three.js r188 (2026-12-29, GPU real)
+
+Acta nueva, sin reescribir las secciones históricas. Comando único reproducible
+desde la raíz del workspace:
+
+```sh
+bench/browser/suite.sh
+```
+
+Compila `examples/web-{many,instanced,shadow,gltf}` a wasm y descarga three.js
+r188 a un directorio temporal bajo `/tmp/opencode` (acepta `WASM_DIR` y
+`THREE_DIR`; no se commitea ni `.wasm` ni three.js). Sirve la página en un
+puerto libre con `bench/browser/suite-server.py` y lanza
+`google-chrome-stable --headless=new --no-sandbox --use-angle=gl
+--ignore-gpu-blocklist --enable-precise-memory-info` con perfil nuevo en
+`/tmp/opencode`. Datos crudos de **dos ejecuciones completas independientes**
+(5 cargas × 5 lotes por escenario, todas las muestras conservadas):
+[`raw-run1.json`](browser/out/threejs-suite/raw-run1.json),
+[`raw-run2.json`](browser/out/threejs-suite/raw-run2.json);
+`raw.json` es siempre la última ejecución. La tabla principal usa `raw-run2`.
+
+**Adaptador:** `ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2),
+OpenGL ES 3.2)` · **three.js:** r188 · **resolución:** 640×360 · **sincronización:**
+una `gl.finish()` + `readPixels(1,1)` por lote en ambos motores · **calentamiento:**
+800 ms simétrico alternando ambos motores más dos lotes de 10 frames por motor ·
+**lotes:** alternan orden de motor en cada ronda; tamaño de lote idéntico fijado
+por una sonda común (no contabilizada); ningún resultado descartado · **movimiento:**
+fase fija `0.7` para la comparación de píxeles y fase avanzada por lote para
+medir, idéntica en ambos.
+
+**Igualdad de escena:** mismos draws (ver tabla), misma cámara y matrices,
+mismo GLSL ES 3.00 literal en todos los escenarios salvo sombras y PBR, donde se
+declara equivalencia (abajo). `píxeles exactos` = fracción de píxeles RGB
+idénticos de 230 400 en la fase de referencia.
+
+| Escenario | cherry3d ms (mediana · rango) | three.js ms (mediana · rango) | ratio | gana | draws c/t | píxeles exactos (Δ medio) |
+|---|---:|---:|---:|---|---|---:|
+TABLE PRINCIPAL (raw-run2)
+| `many_static_400` | 0.736 · 0.671–0.850 | 1.600 · 0.871–2.850 | 2.175× | cherry3d | 400/400 | 100.000 % (0.0000) |
+| `many_translate_400` | 0.543 · 0.530–0.950 | 0.906 · 0.704–1.290 | 1.668× | cherry3d | 400/400 | 100.000 % (0.0000) |
+| `many_rotate_400` | 0.871 · 0.584–0.946 | 1.400 · 1.238–3.086 | 1.607× | cherry3d | 400/400 | 99.996 % (0.0000) |
+| `many_static_2000` | 2.383 · 2.080–3.333 | 4.400 · 3.833–9.533 | 1.846× | cherry3d | 2000/2000 | 100.000 % (0.0000) |
+| `many_translate_2000` | 2.717 · 1.880–4.367 | 4.740 · 4.283–7.200 | 1.745× | cherry3d | 2000/2000 | 100.000 % (0.0000) |
+| `many_rotate_2000` | 3.267 · 3.033–3.700 | 8.300 · 7.233–9.633 | 2.541× | cherry3d | 2000/2000 | 99.998 % (0.0000) |
+| `many_static_10000` | 13.000 · 11.000–14.600 | 34.600 · 27.900–54.100 | 2.662× | cherry3d | 10000/10000 | 100.000 % (0.0000) |
+| `many_translate_10000` | 12.500 · 10.900–14.900 | 30.900 · 24.300–46.000 | 2.472× | cherry3d | 10000/10000 | 99.999 % (0.0007) |
+| `many_rotate_10000` | 15.100 · 13.800–19.500 | 45.300 · 37.600–102.900 | 3.000× | cherry3d | 10000/10000 | 99.959 % (0.0001) |
+| `instanced_1000` | 0.316 · 0.236–0.537 | 0.300 · 0.234–0.521 | 1.053× | three.js r188 | 1/1 | 100.000 % (0.0000) |
+| `instanced_10000` | 2.010 · 1.767–2.362 | 2.382 · 1.970–2.722 | 1.185× | cherry3d | 1/1 | 100.000 % (0.0000) |
+| `instanced_100000` | 21.800 · 20.900–22.600 | 24.200 · 20.700–26.200 | 1.110× | cherry3d | 1/1 | 100.000 % (0.0000) |
+| `shadow_directional_900` | 1.315 · 1.062–1.350 | 0.900 · 0.669–1.023 | 1.462× | three.js r188 | 2/2 | 84.137 % (12.2313) |
+| `gltf_textured_first_frame` | 0.269 · 0.225–0.371 | 0.310 · 0.240–0.403 | 1.152× | cherry3d | 1/1 | 100.000 % (0.0000) |
+| `pbr_12_materials` | 4.460 · 3.960–8.033 | 5.340 · 4.900–8.033 | 1.197× | cherry3d | 23/23 | 95.248 % (0.0398) |
+
+Rango entre las dos ejecuciones completas (ratio `cherry3d / three.js`, mediana de las 5 cargas): los escenarios de mallas individuales y PBR ganan siempre cherry3d con ratio 0,23–0,62; `instanced_1000` 1,030–1,053; `instanced_10000` 0,844–0,935; `instanced_100000` 0,901–1,043; `shadow_directional_900` 1,400–1,462; `gltf_textured_first_frame` 0,868–0,958 en frame estacionario. Tabla de repetibilidad completa:
+
+| Escenario | ratio run1 | ratio run2 |
+|---|---:|---:|
+| `many_static_400` | 0.571 | 0.460 |
+| `many_translate_400` | 0.411 | 0.600 |
+| `many_rotate_400` | 0.324 | 0.622 |
+| `many_static_2000` | 0.300 | 0.542 |
+| `many_translate_2000` | 0.519 | 0.573 |
+| `many_rotate_2000` | 0.422 | 0.394 |
+| `many_static_10000` | 0.229 | 0.376 |
+| `many_translate_10000` | 0.357 | 0.405 |
+| `many_rotate_10000` | 0.302 | 0.333 |
+| `instanced_1000` | 1.030 | 1.053 |
+| `instanced_10000` | 0.935 | 0.844 |
+| `instanced_100000` | 1.043 | 0.901 |
+| `shadow_directional_900` | 1.400 | 1.462 |
+| `gltf_textured_first_frame` | 0.958 | 0.868 |
+| `pbr_12_materials` | 0.871 | 0.835 |
+
+
+### Equivalencia de shaders y diferencia de imagen
+
+- `many_*` (estático/traslación): `VERT_ONE_MAT` + `FRAG_SRC` literales
+  (`pkg/cherry3d/host.web/gl/replay.blood:43,29`) en ambos motores.
+- `many_rotate_*`: `VERT_SRC` + `FRAG_SRC` literales
+  (`pkg/cherry3d/host.web/gl/replay.blood:8,29`); `VERT_ONE_MAT` no sirve para
+  rotación porque asume `mat3(model) = I`. Las diferencias residuales
+  (≤ 0,041 % de píxeles) vienen de `std.f32.sin/cos` en wasm frente a `Math.sin/cos`
+  en JS.
+- `instanced_*`: `VERT_INSTANCED` + `FRAG_INSTANCED` literales
+  (`pkg/cherry3d/host.web/gl/replay.blood:63,87`), con atributos por instancia
+  en ubicaciones 2–5, 1 draw y píxeles 100 % idénticos.
+- `gltf_textured_first_frame`: `IV` + `IF` de `bench/browser/gl-host.js:2,56`,
+  más la textura PNG incrustada en `grid.glb`, 1 draw y píxeles 100 % idénticos.
+- `shadow_directional_900`: **equivalente declarado**. Ambos usan 900 cubos
+  instanciados, mapa de profundidad ortográfico 1024² de la misma luz y
+  textura checker; cherry3d usa `VERT_SHADOW`/`FRAG_SHADOW` y `VERT_LIT`/`FRAG_LIT`
+  con PCF de 4 taps (`pkg/cherry3d/host.web/gl/lit.blood:11,36,65`), mientras
+  three.js usa `DirectionalLight.castShadow` + `MeshLambertMaterial` +
+  `PCFShadowMap` (9 taps) e iluminación física de r188. Por eso los píxeles
+  **sí difieren** y se publica la diferencia en la tabla.
+- `pbr_12_materials`: **equivalente declarado**. Carta canónica `c3d-mat-v1`
+  (12 esferas, 3 luces direccionales, HDRI analítico + PMREM, DFG LUT, ACES,
+  sRGB), extraída sin duplicar lógica de
+  `bench/browser/cherry3d-material-chart.html` (`GLSL_PBR_VS/FS` de
+  `pkg/cherry3d/host.web/gl/pbr.blood:158,225`) y
+  `bench/browser/material-chart.html` (`MeshPhysicalMaterial` + PMREM) mediante
+  `bench/browser/suite-pbr-gen.py`.
+
+### Causa probable de cada derrota
+
+- **Sombras direccionales (three.js 1,40× y 1,46× más rápido en las dos
+  ejecuciones):** `gl_begin_depth_pass` guarda 14 estados GL con
+  `gl.getParameter`/`gl.isEnabled` **en cada frame**
+  (`bench/browser/gl-host.js:129`) y `gl_end_depth_pass` los restaura
+  (`bench/browser/gl-host.js:130`); en Mesa/Iris Xe esas consultas sincrónicas
+  rompen el streaming de comandos. Además `suite_shadow_frame`
+  (`examples/web-shadow/main.blood:244`) emite ~20 llamadas FFI por frame
+  (8 uniforms, 2 binds de textura, 2 `bind_instanced`, 2 draws) frente al
+  estado cacheado de `WebGLRenderer`. Nota de instrumentación:
+  `gl_begin_frame` reinicia `drawCalls` (`bench/browser/gl-host.js:118`), así
+  que el export de cherry3d cuenta solo la pasada principal; la tabla suma la
+  pasada de depth para igualar los 2 draws reales de cada motor.
+- **Carga y primer frame de glTF con textura (three.js 35,0 vs 42,7 ms en
+  run1 y 42,0 vs 59,9 ms en run2, 1,22–1,43× más rápido):** el escenario
+  mide desde la descarga del GLB hasta el primer frame sincronizado; en el
+  frame estacionario de 1 draw cherry3d gana por 1,04–1,15×. Causa probable:
+  `cherry3d_gltf_load` decodifica el GLB en Blood
+  (`examples/web-gltf/main.blood:138`) y vuelve a recorrer cabeceras + JSON
+  para localizar la imagen (`examples/web-gltf/main.blood:99-127`, llamado en
+  `:154`); después `bench/browser/gl-host.js:98` calcula hash de tres buffers
+  y `bench/browser/suite-cherry.js:48-56` decodifica el PNG con
+  `createImageBitmap` + canvas 2D. three.js `GLTFLoader.parse` hace una sola
+  pasada y sube el `ImageBitmap` directamente
+  (`bench/browser/suite-threejs.js:createThreeGltf`).
+- **`instanced_1000` (three.js 1,03× y 1,05× más rápido; margen dentro del
+  ruido de ejecución):** coste fijo de ~10 cruces wasm→JS por frame en
+  `examples/web-instanced/main.blood:193` y resolución de nombres de uniform
+  con `nm()` (`bench/browser/gl-host.js:80`), frente a los VAO/uniform
+  cacheados de three.js; a 1000 instancias el coste de CPU iguala al de GPU.
+  En 10 000 y 100 000 instancias cherry3d gana en ambas ejecuciones (1,07–1,19×),
+  así que no hay una regresión clara de instancing.
+
+### Descarga brotli, arranque hasta primer frame y memoria
+
+Medido por escenario (brotli calidad 11 sobre los ficheros necesarios; host
+compartido cherry3d = `gl-host.js` + `gl-host-bench.js` + `shaders.js` =
+23 166 B; three.js núcleo = `build/three.module.min.js` + `three.core.js` =
+292 633 B; `grid.glb` = 1 681 B adicionales en ambos):
+
+| Escena | brotli cherry3d (host + wasm) | brotli three.js | arranque+1er frame c3d (mediana ms) | arranque+1er frame r188 (mediana ms) | wasm heap / GL buffers estimados c3d |
+|---|---:|---:|---:|---:|---|
+| many (400/2000/10000) | 35 244 B (`web-many.wasm` 12 078 B) | 292 633 B | 13,5–30,1 ms | 17,4–113,1 ms | 1,13–3,54 MiB / 144 B |
+| instanced (1000/10000/100000) | 33 017 B (`web-instanced.wasm` 9 851 B) | 292 633 B | 17,8–54,8 ms | 17,5–73,6 ms | 1,19–15,13 MiB / 64 B–6,40 MiB |
+| shadow (900) | 35 671 B (`web-shadow.wasm` 12 505 B) | 292 633 B | 22,0 ms | 28,0 ms | 1,19 MiB / 4,07 MiB (shadow map 1024²) |
+| glTF texturizado | 63 722 B (`web-gltf.wasm` 40 556 B) | 325 457 B (incl. `GLTFLoader`) | 63,7 ms (carga+1er frame: 59,9 ms) | 45,3 ms (carga+1er frame: 42,0 ms) | 1,25 MiB / 19 KiB |
+| PBR (12 materiales) | 32 310 B (sin wasm) | 292 633 B | 114,8 ms | 141,5 ms | 0 / 1 geometría, 6 texturas (r188) |
+
+Todas las medianas de arranque son de `raw-run2`; la de carga+primer frame del
+glTF incluye `fetch('./grid.glb')` desde localhost, por lo que no mide latencia
+de red. En `raw.json` están además los 5 valores por carga.
+
+`js_heap_bytes` (si `performance.memory` está disponible con
+`--enable-precise-memory-info`) está en `raw.json` por carga; varía con el GC
+y no se usa para decidir ganador.
+
+### No soportado en cherry3d web y no verificado
+
+- **PBR desde wasm: no soportado.** No existe ningún `@export` en `examples/web-*`
+  que conduzca `gl_pbr_program` / `gl_draw_pbr` (`bench/browser/gl-host-bench.js:247,658`);
+  `pkg/cherry3d/host.web/gl/pbr.blood` aporta los descriptores GLSL, pero la
+  carta PBR web se ejecuta desde JS (`bench/browser/cherry3d-material-chart.html:340`).
+  Lo medido arriba es ese backend WebGL2 de cherry3d, **no** un camino Blood→wasm.
+- **No verificado en esta batería:** WebGPU (se pidió `--use-angle=gl`),
+  ejecución nativa, animación/esqueletado/morphs, CSM de varias cascadas,
+  MSAA, compresión de texturas, carga remota (solo `grid.glb` por localhost),
+  memoria GPU real (solo estimación de buffers/texturas + heap JS y wasm) y
+  ejecución de wasm bajo un runtime (0.0.23 no lo instala; decisión Q-12 en
+  `docs/spikes.md`).

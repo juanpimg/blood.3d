@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-instanced/AGENTS.md](../../examples/web-instanced/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 4 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 6 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-instanced/main.blood`
 
@@ -37,3 +37,11 @@ WebGL2 session; `instanced_frame` only updates uniforms and draws.
 ### `pub fn main() -> u8`
 
 Entry point required by the package.
+
+### `pub fn suite_inst_frame(count: u32, session: u32, vp: [f32]) -> u32`
+
+Dibuja el lote residente en un solo `drawElementsInstanced`.
+
+### `pub fn suite_inst_init(count: u32, cols: u32, session: u32) -> u32`
+
+Sube la malla y `count` matrices de instancia una sola vez, devolviendo 1.
