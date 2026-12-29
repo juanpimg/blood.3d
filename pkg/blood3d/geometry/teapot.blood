@@ -96,10 +96,6 @@ pub fn teapot(size: f32, segments: u32) -> Geometry {
     }
 
     let surf_count: u64 = 0u64
-    let vert_count: u64 = 0u64
-    let norm_count: u64 = 0u64
-    let uv_count: u64 = 0u64
-    let index_count: u64 = 0u64
 
     let indices: Vec<u32> = Vec.with_capacity(num_tris * 3u64)
 

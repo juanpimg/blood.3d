@@ -6,6 +6,7 @@ namespace blood3d.render.pt.gpu
 /// and result download glue. blood.3d differentiates from three.js by having
 /// native path tracing in core (CPU) and now a GPU compute path (WebGPU);
 /// three.js requires external addons (WebGLPathTracer) for path tracing.
+@derive(Copy)
 pub struct PtGpuParams {
     /// Render width in pixels.
     pub width: u32
