@@ -4,17 +4,17 @@ Package {
     version: "0.1.0"
     deps: [
         Dep { name: "image", source: .Blood }
-        Dep { name: "xerry3d.host.native", source: .Path { path: "../../pkg/xerry3d/host.native" } }
-        Dep { name: "xerry3d.testing", source: .Path { path: "../../pkg/xerry3d/testing" } }
-        Dep { name: "xerry3d.render.cpu", source: .Path { path: "../../pkg/xerry3d/render/cpu" } }
-        Dep { name: "xerry3d.video", source: .Path { path: "../../pkg/xerry3d/video" } }
-        Dep { name: "xerry3d.loaders.gltf", source: .Path { path: "../../pkg/xerry3d/loaders/gltf" } }
-        Dep { name: "xerry3d.loaders.textures", source: .Path { path: "../../pkg/xerry3d/loaders/textures" } }
-        Dep { name: "xerry3d.render", source: .Path { path: "../../pkg/xerry3d/render" } }
-        Dep { name: "xerry3d.render.exact", source: .Path { path: "../../pkg/xerry3d/render/exact" } }
-        Dep { name: "xerry3d.geometry", source: .Path { path: "../../pkg/xerry3d/geometry" } }
-        Dep { name: "xerry3d.material", source: .Path { path: "../../pkg/xerry3d/material" } }
-        Dep { name: "xerry3d.resource", source: .Path { path: "../../pkg/xerry3d/resource" } }
-        Dep { name: "xerry3d.scene", source: .Path { path: "../../pkg/xerry3d/scene" } }
+        Dep { name: "cherry3d.host.native", source: .Path { path: "../../pkg/cherry3d/host.native" } }
+        Dep { name: "cherry3d.testing", source: .Path { path: "../../pkg/cherry3d/testing" } }
+        Dep { name: "cherry3d.render.cpu", source: .Path { path: "../../pkg/cherry3d/render/cpu" } }
+        Dep { name: "cherry3d.video", source: .Path { path: "../../pkg/cherry3d/video" } }
+        Dep { name: "cherry3d.loaders.gltf", source: .Path { path: "../../pkg/cherry3d/loaders/gltf" } }
+        Dep { name: "cherry3d.loaders.textures", source: .Path { path: "../../pkg/cherry3d/loaders/textures" } }
+        Dep { name: "cherry3d.render", source: .Path { path: "../../pkg/cherry3d/render" } }
+        Dep { name: "cherry3d.render.exact", source: .Path { path: "../../pkg/cherry3d/render/exact" } }
+        Dep { name: "cherry3d.geometry", source: .Path { path: "../../pkg/cherry3d/geometry" } }
+        Dep { name: "cherry3d.material", source: .Path { path: "../../pkg/cherry3d/material" } }
+        Dep { name: "cherry3d.resource", source: .Path { path: "../../pkg/cherry3d/resource" } }
+        Dep { name: "cherry3d.scene", source: .Path { path: "../../pkg/cherry3d/scene" } }
     ]
 }

@@ -1,14 +1,14 @@
-# AGENTS · xerry3d.bench
+# AGENTS · cherry3d.bench
 
-Herramienta **nativa** de medición de xerry.3d: el comparador de baselines
-(`xerry3d.bench.main`) y los micro-benchmarks que descubre `blood bench`. No es
+Herramienta **nativa** de medición de cherry.3d: el comparador de baselines
+(`cherry3d.bench.main`) y los micro-benchmarks que descubre `blood bench`. No es
 test-only (su CLI usa `std.sys`), pero tampoco entra en un bundle de producción:
 es una herramienta de desarrollo.
 
 ## Ficheros
 
-- `package.blood` — manifiesto `xerry3d.bench`, entrada `xerry3d.bench.main`,
-  deps por `.Path` a `xerry3d.core`, `xerry3d.testing` y `xerry3d.scene`.
+- `package.blood` — manifiesto `cherry3d.bench`, entrada `cherry3d.bench.main`,
+  deps por `.Path` a `cherry3d.core`, `cherry3d.testing` y `cherry3d.scene`.
 - `main.blood` — CLI: parsea `--compare BASE CAND` (compara baselines) o
   `--budgets [ID]` (valida la tabla de presupuestos o imprime una fila), y
   devuelve el exit code.
@@ -26,9 +26,9 @@ es una herramienta de desarrollo.
 - `HARDWARE.md` — hardware de referencia exacto de las mediciones.
 - `calibration.md` — acta de cambios de techo o estado y cobertura de filas.
 - `baselines/base.json` y `baselines/regressed.json` — fixtures del CLI: mismo
-  `hardware`, `blood` y `xerry3d`, una entrada `frame` con `p95_ns` 1000 y 1051.
+  `hardware`, `blood` y `cherry3d`, una entrada `frame` con `p95_ns` 1000 y 1051.
 - `baselines/m0.json` — baseline normalizado con `hardware`, `blood`,
-  `xerry3d`, `head` y `ck = raw_ck / ips` (ver `docs/performance.md`).
+  `cherry3d`, `head` y `ck = raw_ck / ips` (ver `docs/performance.md`).
 
 En la raíz, `size-budget.json` declara los techos por artefacto (hoy solo
 `B-WASM-BASE` sobre `dist/wasm-smoke.wasm`) y `tools/size-check.sh` mide su
@@ -36,7 +36,7 @@ tamaño brotli y lo compara con el techo.
 
 ## API pública
 
-Todo vive en `xerry3d.testing` (en `pkg/xerry3d/testing/bench.blood`), salvo el
+Todo vive en `cherry3d.testing` (en `pkg/cherry3d/testing/bench.blood`), salvo el
 CLI de este paquete:
 
 - `BenchOptions { warmup, samples, runs }` con los defaults del protocolo único
@@ -44,7 +44,7 @@ CLI de este paquete:
 - `BenchEntry { name, min_ns, p50_ns, p95_ns, p99_ns, rss_bytes, wasm_bytes, ck }`,
   con tiempos `f64` en ns/iteración y `ck` el checksum normalizado por
   iteración (procedencia, no gate).
-- `Baseline { version, hardware, blood, xerry3d, head, entries }`, serializable
+- `Baseline { version, hardware, blood, cherry3d, head, entries }`, serializable
   con `std.Json`; `head` es procedencia, nunca se compara.
 - `CompareLimits { time_permille, memory_permille, noise_permille }` con
   defaults 50 / 100 / 250.
@@ -54,7 +54,7 @@ CLI de este paquete:
   `BenchEntry.spread_permille(e) -> u64` y
   `Baseline.compare(base, cand, limits) -> Vec<Regression>`.
 
-En `xerry3d.bench` (budgets):
+En `cherry3d.bench` (budgets):
 
 - `GateClass` (`Dura`, `Referencia`) y `BudgetState` (`Provisional`,
   `Calibrado`, `Congelado`).
@@ -76,7 +76,7 @@ Todo item `pub` lleva doc comment `///`.
   `base * (1000 + time_permille) / 1000` con saturación, no aritmética en coma
   flotante: exactamente 5 % pasa y 5,1 % falla.
 - **El contexto se compara primero y corta.** Si `hardware`, `blood` o
-  `xerry3d` difieren, el resultado es exactamente un `Regression.Hardware`;
+  `cherry3d` difieren, el resultado es exactamente un `Regression.Hardware`;
   `head` y `ck` son procedencia y nunca gatean la comparación.
 - **La banda de ruido es por entrada.** `spread_permille = (p95 - p50) * 1000 /
   max(p50, 1)`; por encima de `noise_permille` (250 ‰ por defecto, en la base o
@@ -112,8 +112,8 @@ Todo item `pub` lleva doc comment `///`.
 ## Frontera
 
 Solo `main.blood` nombra `std.sys` (`Fs`, `Env`, `Stdio`) y lo hace dentro de
-`provide { std.sys.Host }`; `benchmarks.blood` y `xerry3d.testing` usan solo
-`std`. `xerry3d.bench` no entra en el wasm de producción.
+`provide { std.sys.Host }`; `benchmarks.blood` y `cherry3d.testing` usan solo
+`std`. `cherry3d.bench` no entra en el wasm de producción.
 
 ## Cómo probar
 
@@ -121,12 +121,12 @@ Solo `main.blood` nombra `std.sys` (`Fs`, `Env`, `Stdio`) y lo hace dentro de
 BLOOD="$HOME/.blood/bin/blood"
 
 "$BLOOD" test bench                                  # tests de la tabla de presupuestos
-"$BLOOD" test pkg/xerry3d/testing -k bench            # tests del arnés de bench
-"$BLOOD" run xerry3d.bench.main -- --compare bench/baselines/base.json bench/baselines/base.json
-"$BLOOD" run xerry3d.bench.main -- --budgets            # ok: 45 budgets valid
-"$BLOOD" run xerry3d.bench.main -- --budgets B-BENCH    # una fila
-"$BLOOD" run xerry3d.bench.main -- --compare bench/baselines/base.json bench/baselines/regressed.json
-"$BLOOD" run xerry3d.bench.main -- --measure-decode     # allocs/copies/heap del decode streaming
+"$BLOOD" test pkg/cherry3d/testing -k bench            # tests del arnés de bench
+"$BLOOD" run cherry3d.bench.main -- --compare bench/baselines/base.json bench/baselines/base.json
+"$BLOOD" run cherry3d.bench.main -- --budgets            # ok: 45 budgets valid
+"$BLOOD" run cherry3d.bench.main -- --budgets B-BENCH    # una fila
+"$BLOOD" run cherry3d.bench.main -- --compare bench/baselines/base.json bench/baselines/regressed.json
+"$BLOOD" run cherry3d.bench.main -- --measure-decode     # allocs/copies/heap del decode streaming
 "$BLOOD" bench
 "$BLOOD" lint
 tools/check-budgets.sh                                 # todas las filas medibles

@@ -3,6 +3,6 @@ Package {
     version: "0.1.0"
     entry: "wasm_smoke.main"
     deps: [
-        Dep { name: "xerry3d.core", source: .Path { path: "../../pkg/xerry3d/core" } }
+        Dep { name: "cherry3d.core", source: .Path { path: "../../pkg/cherry3d/core" } }
     ]
 }

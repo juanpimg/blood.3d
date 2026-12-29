@@ -1,0 +1,141 @@
+namespace cherry3d.loaders.textures
+
+test "m16: RGBE HDR decodes uncompressed scanlines to linear radiance" {
+    // Shared exponent 128 + 8 = 136 => scale 1.0, so RGB (2, 1, 0) => (2.0, 1.0, 0.0).
+    let hdr = std.bytes.of_str("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 2\n")
+    hdr.push(2u8); hdr.push(1u8); hdr.push(0u8); hdr.push(136u8)
+    hdr.push(0u8); hdr.push(0u8); hdr.push(0u8); hdr.push(0u8)
+    let img = decode_rgbe_hdr(hdr.view_of())?
+    assert img.width == 2u32 && img.height == 1u32
+    assert std.f32.abs(img.pixels[0u64] - 2.0f32) < 0.001f32
+    assert std.f32.abs(img.pixels[1u64] - 1.0f32) < 0.001f32
+    assert img.pixels[4u64] == 0.0f32
+}
+
+test "opt: rgbe_to_linear matches pow(2.0, e-136) bit-for-bit for every e 0..255" {
+    let e = 0u32
+    while e < 256u32 {
+        let k = e.to_i32() - 136i32
+        let bits = if e == 0u32 { 0u32 }
+            else if k >= -126i32 { ((k + 127i32).to_u32() << 23u32) }
+            else { 1u32 << ((k + 149i32).to_u32()) }
+        let scale = std.f32.from_bits(bits)
+        if e > 0u32 {
+            let pow_scale = std.f32.pow(2.0f32, e.to_f32() - 136.0f32)
+            assert std.f32.to_bits(scale) == std.f32.to_bits(pow_scale)
+        }
+        let rgb = rgbe_to_linear(255u8, 128u8, 1u8, e.to_u8())
+        assert std.f32.to_bits(rgb[0u64]) == std.f32.to_bits(255.0f32 * scale)
+        assert std.f32.to_bits(rgb[1u64]) == std.f32.to_bits(128.0f32 * scale)
+        assert std.f32.to_bits(rgb[2u64]) == std.f32.to_bits(1.0f32 * scale)
+        e += 1u32
+    }
+}
+
+test "m16: TGA decodes 24-bit bottom-up BGR and flips to RGBA8 top-down" {
+    let tga = Vec.filled(18u64, 0u8)
+    tga[2u64] = 2u8 // uncompressed true-color
+    tga[12u64] = 1u8; tga[14u64] = 2u8 // 1x2
+    tga[16u64] = 24u8
+    // Row 0 (bottom): blue (255, 0, 0) in BGR
+    tga.push(255u8); tga.push(0u8); tga.push(0u8)
+    // Row 1 (top): red (0, 0, 255) in BGR
+    tga.push(0u8); tga.push(0u8); tga.push(255u8)
+    let img = decode_tga(tga.view_of())?
+    assert img.width == 1u32 && img.height == 2u32
+    assert img.pixels[0u64] == 255u8 && img.pixels[2u64] == 0u8 // top pixel is red
+    assert img.pixels[4u64] == 0u8 && img.pixels[6u64] == 255u8 // bottom pixel is blue
+}
+
+test "m16: PPM P6 decodes and box downsample averages 2x2 to 1x1" {
+    let ppm = std.bytes.of_str("P6\n2 2\n255\n")
+    // 4 pixels: (100,0,0), (200,0,0), (0,0,0), (100,0,0) -> avg R = 100
+    ppm.push(100u8); ppm.push(0u8); ppm.push(0u8)
+    ppm.push(200u8); ppm.push(0u8); ppm.push(0u8)
+    ppm.push(0u8); ppm.push(0u8); ppm.push(0u8)
+    ppm.push(100u8); ppm.push(0u8); ppm.push(0u8)
+    let img = decode_ppm(ppm.view_of())?
+    assert img.width == 2u32 && img.height == 2u32
+    let mip = downsample_box_rgba8(img)
+    assert mip.width == 1u32 && mip.height == 1u32
+    assert mip.pixels[0u64] == 100u8
+}
+
+test "m16: TextureError codes are stable B3D-0060..0062" {
+    assert TextureError.BadHeader { offset: 0u64 }.b3d_id() == "B3D-0060"
+    assert TextureError.Truncated { wanted: 4u64, available: 2u64 }.b3d_id() == "B3D-0061"
+    assert TextureError.UnsupportedFormat.b3d_id() == "B3D-0062"
+}
+
+test "audit: HDR and PPM reject extreme dimensions and integer overflow without OOM" {
+    let hdr_huge = std.bytes.of_str("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 65535 +X 65535\n")
+    let i = 0u64
+    while i < 40u64 { hdr_huge.push(0u8); i += 1u64 }
+    let r1 = try { let _ = decode_rgbe_hdr(hdr_huge.view_of())?; "" } catch { e => e.b3d_id() }
+    assert r1 == "B3D-0061"
+
+    let hdr_ovf = std.bytes.of_str("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 99999999999999999999 +X 2\n")
+    hdr_ovf.push(0u8); hdr_ovf.push(0u8); hdr_ovf.push(0u8); hdr_ovf.push(0u8)
+    let r2 = try { let _ = decode_rgbe_hdr(hdr_ovf.view_of())?; "" } catch { e => e.b3d_id() }
+    assert r2 == "B3D-0060"
+
+    let ppm_ovf = std.bytes.of_str("P6\n99999999999999999999 2\n255\n")
+    let r3 = try { let _ = decode_ppm(ppm_ovf.view_of())?; "" } catch { e => e.b3d_id() }
+    assert r3 == "B3D-0060"
+
+    let ppm_huge = std.bytes.of_str("P6\n4294967295 4294967295\n255\n")
+    let r4 = try { let _ = decode_ppm(ppm_huge.view_of())?; "" } catch { e => e.b3d_id() }
+    assert r4 == "B3D-0061"
+}
+
+test "audit: modern RLE Radiance HDR from showcase decodes 1024x512 linear radiance" {
+    provide { std.sys.Host } {
+        let bytes = std.sys.Fs.read("films/showcase/assets/studio_small_09_1k.hdr")?
+        let img = decode_rgbe_hdr(bytes.view_of())?
+        assert img.width == 1024u32 && img.height == 512u32
+        assert img.pixels.len() == 1024u64 * 512u64 * 4u64
+        let nonzero = 0u64
+        let mx = 0.0f32
+        let i = 0u64
+        while i < img.pixels.len() {
+            let v = img.pixels[i]
+            assert std.f32.is_finite(v) && v >= 0.0f32
+            if v > 0.0f32 { nonzero += 1u64 }
+            if v > mx { mx = v }
+            i += 1u64
+        }
+        assert nonzero > 1024u64 * 512u64
+        assert mx > 1.0f32
+        // Truncating the RLE payload must be rejected as `B3D-0061`.
+        let cut = bytes.view_of()[0u64..bytes.len() - 64u64]
+        let r = try { let _ = decode_rgbe_hdr(cut)?; "" } catch { e => e.b3d_id() }
+        assert r == "B3D-0061"
+    }
+}
+
+test "audit: modern RLE scanline mixes literal and repeat runs per channel" {
+    // One 8-pixel scanline: header 02 02 00 08, then 4 channels of
+    // 2 repeat + 6 literal codes (each with 2 literal bytes: 2+2+2+2 = 8).
+    let hdr = std.bytes.of_str("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 8\n")
+    hdr.push(2u8); hdr.push(2u8); hdr.push(0u8); hdr.push(8u8)
+    // R: 130 (=2 repeats of 10), 0 (=0 literals), 6 literals 1,2,3,4,5,6
+    hdr.push(130u8); hdr.push(10u8); hdr.push(0u8)
+    hdr.push(6u8); hdr.push(1u8); hdr.push(2u8); hdr.push(3u8); hdr.push(4u8); hdr.push(5u8); hdr.push(6u8)
+    // G, B, E: 8 literals with exponent 136 (scale 1.0); G=16, B=8, E=136
+    let ch = 0u8
+    while ch < 3u8 {
+        hdr.push(8u8)
+        let x = 0u8
+        while x < 8u8 {
+            hdr.push(if ch == 0u8 { 16u8 } else if ch == 1u8 { 8u8 } else { 136u8 })
+            x += 1u8
+        }
+        ch += 1u8
+    }
+    let img = decode_rgbe_hdr(hdr.view_of())?
+    assert img.width == 8u32 && img.height == 1u32
+    assert img.pixels[0u64] == 10.0f32 && img.pixels[4u64] == 10.0f32
+    assert img.pixels[8u64] == 1.0f32 && img.pixels[28u64] == 6.0f32
+    assert img.pixels[1u64] == 16.0f32 && img.pixels[2u64] == 8.0f32
+    assert img.pixels[3u64] == 1.0f32 && img.pixels[7u64] == 1.0f32
+}

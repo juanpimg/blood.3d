@@ -48,7 +48,7 @@ try {
   new Float32Array(e.memory.buffer, vpPtr, 16).set(vp);
   const metaPtr = e.blood_alloc(16, 4) >>> 0;
   if (!metaPtr) throw new Error('blood_alloc meta failed');
-  const stash = e.xerry3d_gltf_load(ptr, glb.length, session, W, H, vpPtr, 16, metaPtr, 4) >>> 0;
+  const stash = e.cherry3d_gltf_load(ptr, glb.length, session, W, H, vpPtr, 16, metaPtr, 4) >>> 0;
   if (!stash) throw new Error('gltf load failed');
   // The browser decodes the PNG: that is what keeps the wasm small.
   const meta = new Uint32Array(e.memory.buffer, metaPtr, 3);
@@ -65,7 +65,7 @@ try {
     textured = glHost.gl_stash_texture(session, stash, bmp.width, bmp.height, data) >>> 0;
     console.log('image bytes', imgLen, 'copied', imgLen, 'textured', textured);
   }
-  const frame = () => e.xerry3d_gltf_draw(session, stash) >>> 0;
+  const frame = () => e.cherry3d_gltf_draw(session, stash) >>> 0;
 
   for (let i = 0; i < WARMUP; i++) frame();
 
@@ -119,7 +119,7 @@ try {
     lit_pixels: litPixels,
     variants,
     textured,
-    engine: 'xerry.3d',
+    engine: 'cherry.3d',
     scene: 'gltf-grid',
     asset_bytes: glb.length,
     api: 'WebGL2',

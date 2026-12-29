@@ -2,16 +2,16 @@
 
 Integración real con Khronos KTX-Software 4.4.2 (`ktx`), que incluye el
 transcodificador Basis Universal (ETC1S/BasisLZ y UASTC) y Zstd. El binario
-vive fuera del workspace y del bundle wasm: `xerry3d.loaders.textures` y
-`xerry3d.loaders.gltf` siguen sin nombrar `std.sys`; este paquete declara
+vive fuera del workspace y del bundle wasm: `cherry3d.loaders.textures` y
+`cherry3d.loaders.gltf` siguen sin nombrar `std.sys`; este paquete declara
 `needs { std.sys.Env, std.sys.Fs, std.sys.Process }`.
 
 ## Habilitar el códec
 
 ```sh
-tools/fetch-codecs.sh                 # extrae ktx/toktx en XERRY3D_CODEC_DIR
-export XERRY3D_CODEC_DIR=/tmp/opencode/codecs
-export XERRY3D_BASISU_CODEC="$XERRY3D_CODEC_DIR/ktx"   # opcional
+tools/fetch-codecs.sh                 # extrae ktx/toktx en CHERRY3D_CODEC_DIR
+export CHERRY3D_CODEC_DIR=/tmp/opencode/codecs
+export CHERRY3D_BASISU_CODEC="$CHERRY3D_CODEC_DIR/ktx"   # opcional
 ```
 
 `tools/fetch-codecs.sh` fija `KTX-Software-4.4.2-Linux-x86_64.tar.bz2`
@@ -23,10 +23,10 @@ Sin el binario, `codec_path()` devuelve `.None` y los tests emiten
 
 1. `bindings.basisu::transcode_ktx2(bytes)` (con `provide { std.sys.Host }`)
    llama a `ktx extract --raw --transcode rgba8 --stdout` y devuelve
-   `xerry3d.loaders.textures.TranscodedKtx2.Rgba8`, o `Rgba16F` para KTX2
+   `cherry3d.loaders.textures.TranscodedKtx2.Rgba8`, o `Rgba16F` para KTX2
    `VK_FORMAT_R16G16B16A16_SFLOAT` sin supercomprimir.
 2. `load_transcoded_ktx2` valida el tamaño contra la cabecera KTX2.
-3. `xerry3d.loaders.gltf.import_gltf_with_codecs` escribe los píxeles reales
+3. `cherry3d.loaders.gltf.import_gltf_with_codecs` escribe los píxeles reales
    en `ResourceStore` y conserva los bytes codificados en `ImportedScene.images[]`.
 
 Los ficheros temporales se nombran con BLAKE3 del KTX2 y

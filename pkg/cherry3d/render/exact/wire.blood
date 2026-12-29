@@ -1,0 +1,114 @@
+namespace cherry3d.render.exact
+
+// Wiring between the CPU renderer's scene data and the Q16.16 exact shading
+// kernels: extracts the per-triangle normal/material table in the same triangle
+// order as the visibility capture of `render_scene_v2_exact`.
+
+/// Per-triangle Q16.16 shading table matching the visibility `tri_id` order.
+pub struct ExactShadeTable {
+    /// 9 Q16.16 normal values per triangle (3 vertices x 3 components).
+    pub normals: Vec<i32>
+    /// 3 Q16.16 linear RGB base colors per triangle.
+    pub bases: Vec<i32>
+    /// 1 Q16.16 metallic value per triangle.
+    pub metallic: Vec<i32>
+    /// 1 Q16.16 roughness value per triangle.
+    pub roughness: Vec<i32>
+    /// 6 Q16.16 UV values per triangle (3 vertices x 2 components).
+    pub uvs: Vec<i32>
+    /// 9 Q16.16 world-space position values per triangle (3 vertices x 3 components).
+    pub positions: Vec<i32>
+    /// 9 Q16.16 world-space tangent values per triangle (3 vertices x 3 components).
+    pub tangents: Vec<i32>
+}
+
+/// Builds the per-triangle shading table from the render list, scene graph,
+/// geometry and material stores. Triangles are enumerated in the same order as
+/// the visibility capture in `render_scene_v2_exact`: render-list order, three
+/// indices per triangle from `index_start`, with world-space normals
+/// transformed by the node's normal matrix.
+pub fn exact_shade_table(list: view cherry3d.render.RenderList, scene: view cherry3d.scene.Scene,
+                         geometries: view cherry3d.geometry.GeometryStore,
+                         materials: view cherry3d.material.MaterialStore) -> ExactShadeTable {
+    let normals: Vec<i32> = Vec.new()
+    let bases: Vec<i32> = Vec.new()
+    let metallic: Vec<i32> = Vec.new()
+    let roughness: Vec<i32> = Vec.new()
+    let uvs: Vec<i32> = Vec.new()
+    let positions: Vec<i32> = Vec.new()
+    let tangents: Vec<i32> = Vec.new()
+    let k = 0u64
+    while k < list.len() {
+        let item = match list.get(k) {
+            .Some(v) => v
+            .None => break
+        }
+        let g = match geometries.get(cherry3d.geometry.GeometryId { h: item.geometry }) {
+            .Some(v) => v
+            .None => { k += 1u64; continue }
+        }
+        let m = match materials.get(cherry3d.material.MaterialId { h: item.material }) {
+            .Some(v) => v
+            .None => { k += 1u64; continue }
+        }
+        let node = match scene.node(cherry3d.scene.NodeId { index: item.node.index, generation: item.node.generation }) {
+            .Some(n) => n
+            .None => { k += 1u64; continue }
+        }
+        let nm = cherry3d.render.cpu.normal_matrix(node.world())
+        let idx = g.indices()
+        let tri = 0u64
+        while tri + 2u64 < item.index_count.to_u64() {
+            let base = item.index_start.to_u64() + tri
+            let v = 0u64
+            while v < 3u64 {
+                let vi = idx[base + v]
+                let sv = cherry3d.render.cpu.read_vertex(g.vertices(), g.layout(), vi)
+                let nn = math.Mat4.transform_vector3(nm,
+                    math.Vec3.new(sv.normal[0u64], sv.normal[1u64], sv.normal[2u64]))
+                let len = std.f32.sqrt(nn.x * nn.x + nn.y * nn.y + nn.z * nn.z)
+                let (nx, ny, nz) = if len > 0.0f32 {
+                    (nn.x / len, nn.y / len, nn.z / len)
+                } else {
+                    (0.0f32, 0.0f32, 1.0f32)
+                }
+                normals.push(q16_from_f32(nx))
+                normals.push(q16_from_f32(ny))
+                normals.push(q16_from_f32(nz))
+                let uv = sv.attr(cherry3d.render.cpu.ATTR_UV0)
+                uvs.push(q16_from_f32(uv[0u64]))
+                uvs.push(q16_from_f32(uv[1u64]))
+                let wp = cherry3d.render.cpu.transform_point(node.world(), sv.position)
+                positions.push(q16_from_f32(wp[0u64]))
+                positions.push(q16_from_f32(wp[1u64]))
+                positions.push(q16_from_f32(wp[2u64]))
+                let tan = sv.attr(cherry3d.render.cpu.ATTR_TANGENT)
+                let tw = math.Mat4.transform_vector3(nm,
+                    math.Vec3.new(tan[0u64], tan[1u64], tan[2u64]))
+                let tlen = std.f32.sqrt(tw.x * tw.x + tw.y * tw.y + tw.z * tw.z)
+                let (tx, ty, tz) = if tlen > 0.0f32 {
+                    (tw.x / tlen, tw.y / tlen, tw.z / tlen)
+                } else {
+                    (0.0f32, 0.0f32, 0.0f32)
+                }
+                tangents.push(q16_from_f32(tx))
+                tangents.push(q16_from_f32(ty))
+                tangents.push(q16_from_f32(tz))
+                v += 1u64
+            }
+            bases.push(q16_from_f32(m.color.r))
+            bases.push(q16_from_f32(m.color.g))
+            bases.push(q16_from_f32(m.color.b))
+            metallic.push(q16_from_f32(m.metalness))
+            roughness.push(q16_from_f32(m.roughness))
+            tri += 3u64
+        }
+        k += 1u64
+    }
+    ExactShadeTable { normals, bases, metallic, roughness, uvs, positions, tangents }
+}
+
+/// Number of triangles in the table.
+pub fn ExactShadeTable.len(t: ExactShadeTable) -> u64 {
+    t.roughness.len()
+}

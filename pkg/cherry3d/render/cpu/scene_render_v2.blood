@@ -1,0 +1,475 @@
+namespace cherry3d.render.cpu
+
+// Production deterministic CPU rasterizer (line L6). The v1 `render_list` and
+// `render_list_at` paths stay untouched and bit-exact. The v2 path fills a
+// deterministic G-buffer from the canonical `RenderList`, shades it with
+// multi-light PBR + IBL + shadows + 6 PBR maps, runs the L1 colour/post stack
+// and encodes to `Framebuffer`. Single-thread and tile paths read the same
+// G-buffer with the same per-pixel evaluation order, so bytes are identical.
+
+/// Caller-owned
+/// descriptor for v2...
+pub struct EnvironmentMapView {
+    /// SH9 diffuse irradiance
+    /// coefficients.
+    pub sh: [f32; 27]
+/// GGX-prefiltered
+    /// chain.
+    pub mips: CubeMipChain
+/// Split-sum BRDF...
+    pub lut: BrdfLut
+}
+
+/// Builds an
+/// and prefiltered maps.
+pub fn EnvironmentMapView.from_ibl(sh: [f32; 27], move mips: CubeMipChain,
+                                   move lut: BrdfLut) -> EnvironmentMapView {
+    EnvironmentMapView { sh, mips, lut }
+}
+
+/// Builds an
+/// L3 `EnvironmentMap`.
+pub fn EnvironmentMapView.from_scene_env(e: view cherry3d.scene.EnvironmentMap)
+    -> EnvironmentMapView {
+    let mips: Vec<CubeTexture> = Vec.with_capacity(e.mips.len())
+    for c in e.mips {
+        let data: Vec<f32> = Vec.with_capacity(c.data.len())
+        for v in c.data { data.push(v) }
+        mips.push(CubeTexture { size: c.size, data })
+    }
+    let data: Vec<f32> = Vec.with_capacity(e.brdf_lut.data.len())
+    for v in e.brdf_lut.data { data.push(v) }
+    EnvironmentMapView {
+        sh: e.sh
+        mips: CubeMipChain { mips }
+        lut: BrdfLut { size: e.brdf_lut.size, data }
+    }
+}
+
+/// Morph target
+/// one geometry.
+@derive(Copy)
+pub struct V2MorphInput {
+/// Concatenated
+    /// deltas.
+    pub deltas: [f32]
+/// Weight of each...
+    pub weights: [f32]
+}
+
+/// Optional
+/// v2 frame.
+@derive(Copy)
+pub struct V2Deform {
+/// Skin palette,
+    /// rigid meshes.
+    pub skin: Option<view cherry3d.scene.Skin>
+/// Morph input,
+    /// mesh has no morphs.
+    pub morph: Option<V2MorphInput>
+/// Use
+    /// instead of LBS.
+    pub dual_quaternion: bool
+}
+
+/// No skinning or morphs.
+pub fn V2Deform.none() -> V2Deform {
+    V2Deform { skin: .None, morph: .None, dual_quaternion: false }
+}
+
+/// Canonical span of
+/// assigned to one...
+@derive(Copy, Eq, Show)
+pub struct TileRange {
+/// First canonical...
+    pub first: u64
+/// Number of tiles in...
+    pub count: u64
+/// Chunk alignment
+    /// plan.
+    pub chunk: u64
+}
+
+/// Computes canonical
+/// of a...
+@budget(max_heap_allocs: 0)
+pub fn tile_range_for(total: u64, workers: u32, chunk: u64, slot: u64) -> Option<TileRange> {
+    if chunk == 0u64 || workers == 0u32 { return .None }
+    let chunks = total / chunk + if total % chunk > 0u64 { 1u64 } else { 0u64 }
+    let active = std.num.min(workers.to_u64(), chunks)
+    let base = chunks / active
+    let extra = chunks % active
+    let cursor = 0u64
+    let w = 0u64
+    while w < active {
+        let c = base + if w < extra { 1u64 } else { 0u64 }
+        let start = cursor * chunk
+        let remaining = total - start
+        let need = remaining / chunk + if remaining % chunk > 0u64 { 1u64 } else { 0u64 }
+        let count = if c >= need { remaining } else { c * chunk }
+        if w == slot {
+            return .Some(TileRange { first: start, count, chunk })
+        }
+        cursor += c
+        w += 1u64
+    }
+    .None
+}
+
+/// Caller-owned
+/// frame: G-buffer,
+/// composer,
+/// light accumulator...
+/// allocations in the...
+pub struct RenderV2Scratch {
+/// Supersampling factor this scratch was provisioned for, in `1..=4`.
+    pub ssaa_factor: u32
+/// Deterministic
+/// G-buffer at `width * ssaa_factor` x `height * ssaa_factor`.
+    pub gbuffer: GBuffer
+/// Linear HDR shaded
+/// buffer at the same supersampled resolution.
+    pub hdr: cherry3d.render.post.HdrBuffer
+/// Box-resolved linear HDR at output resolution (used when `ssaa_factor > 1`).
+    pub base_hdr: cherry3d.render.post.HdrBuffer
+/// Centre-sub-sampled linear depth at output resolution.
+    pub base_depth: Vec<f32>
+/// Centre-sub-sampled interleaved velocity at output resolution.
+    pub base_velocity: Vec<f32>
+/// Post-processed
+/// display-encoded...
+    pub final_hdr: cherry3d.render.post.HdrBuffer
+/// L1 post composer...
+    pub post: cherry3d.render.post.EffectComposerV2
+/// Reusable L3 light...
+    pub lights: LightAccumulator
+/// Reusable per-tile
+    /// bins.
+    pub bins: TileBinScratch
+/// Morph base positions,
+/// geometry's vertex...
+    pub base_pos: Vec<f32>
+/// Morph position...
+/// geometry's vertex...
+    pub morph_out: Vec<f32>
+}
+
+/// Allocates scratch
+/// `target` for `ssaa = 1`.
+pub fn RenderV2Scratch.new(target: cherry3d.render.FrameTarget)
+    -> RenderV2Scratch fails { cherry3d.render.RenderError } {
+    RenderV2Scratch.new_ssaa(target, 1u32)?
+}
+
+/// Allocates scratch for `target` at output size with a `ssaa` factor in `1..=4`.
+///
+/// The G-buffer and linear HDR shading buffer are sized
+/// `target.width * ssaa` x `target.height * ssaa`; the resolved HDR, depth and
+/// velocity planes plus the post composer stay at output resolution. Fails
+/// with `InvalidTarget` when `ssaa` or the scaled dimensions are out of range.
+pub fn RenderV2Scratch.new_ssaa(
+    target: cherry3d.render.FrameTarget, ssaa: u32,
+) -> RenderV2Scratch fails { cherry3d.render.RenderError } {
+    let w = if target.validate() { target.width } else { 1u32 }
+    let h = if target.validate() { target.height } else { 1u32 }
+    let s = ssaa.to_u64()
+    let rw = w.to_u64() * s
+    let rh = h.to_u64() * s
+    if ssaa < 1u32 || ssaa > 4u32
+        || rw > cherry3d.render.MAX_FRAME_TARGET_DIM.to_u64()
+        || rh > cherry3d.render.MAX_FRAME_TARGET_DIM.to_u64() {
+        fail cherry3d.render.RenderError.InvalidTarget {
+            width: rw.to_u32()
+            height: rh.to_u32()
+            samples: 1u32
+        }
+    }
+    let hi_target = cherry3d.render.FrameTarget {
+        width: rw.to_u32()
+        height: rh.to_u32()
+        ..target
+    }
+    let n = w.to_u64() * h.to_u64()
+    RenderV2Scratch {
+        ssaa_factor: ssaa
+        gbuffer: GBuffer.from_target(hi_target)?
+        hdr: cherry3d.render.post.HdrBuffer.new(rw.to_u32(), rh.to_u32())
+        base_hdr: if ssaa > 1u32 { cherry3d.render.post.HdrBuffer.new(w, h) }
+                  else { cherry3d.render.post.HdrBuffer.new(1u32, 1u32) }
+        base_depth: if ssaa > 1u32 { Vec.filled(n, 0.0f32) } else { Vec.new<f32>() }
+        base_velocity: if ssaa > 1u32 { Vec.filled(n * 2u64, 0.0f32) } else { Vec.new<f32>() }
+        final_hdr: cherry3d.render.post.HdrBuffer.new(w, h)
+        post: cherry3d.render.post.EffectComposerV2.new(target)
+        lights: LightAccumulator.new()
+        bins: TileBinScratch.new(w, h, CLUSTER_TILE_SIZE)
+        base_pos: Vec.with_capacity<f32>(16_384u64)
+        morph_out: Vec.filled(16_384u64, 0.0f32)
+    }
+}
+
+/// Effective light cap and post settings of `o`: the single quality-to-post
+/// ladder is `cherry3d.render.QualityPreset.post_settings`, overridden by an
+/// explicit `o.post`.
+@budget(max_heap_allocs: 0)
+pub fn v2_effective_config(o: cherry3d.render.RenderOptionsV2)
+    -> (u32, cherry3d.render.PostSettings) {
+    let qcap = cherry3d.render.QualityPreset.max_lights(o.quality)
+    let cap = if o.max_lights < qcap { o.max_lights } else { qcap }
+    let post = cherry3d.render.QualityPreset.post_settings(o.quality)
+    let chosen = if cherry3d.render.post.post_settings_is_off(o.post) { post } else { o.post }
+    (cap, chosen)
+}
+
+/// Shared v2 core: one `RenderV2Input` plus caller-owned scratch, single-thread
+/// or tiled, post, encode.
+@budget(max_heap_allocs: 0)
+priv fn render_v2_core(
+    mut input: RenderV2Input, mut scratch: RenderV2Scratch,
+    mut exact_cap: ExactCapture,
+) -> cherry3d.render.FrameStatsV2 {
+    let stats = input.stats0
+    let options = input.options
+    if options.backend > 1u32 || !options.validate() { return stats }
+    let s = options.ssaa
+    if s < 1u32 || s > 4u32 || scratch.ssaa_factor != s { return stats }
+    let w = input.fb.width()
+    let h = input.fb.height()
+    let rw64 = w.to_u64() * s.to_u64()
+    let rh64 = h.to_u64() * s.to_u64()
+    if rw64 > cherry3d.render.MAX_FRAME_TARGET_DIM.to_u64()
+        || rh64 > cherry3d.render.MAX_FRAME_TARGET_DIM.to_u64() { return stats }
+    let rw = rw64.to_u32()
+    let rh = rh64.to_u32()
+    if scratch.gbuffer.width() != rw || scratch.gbuffer.height() != rh
+        || scratch.hdr.width != rw || scratch.hdr.height != rh {
+        return stats
+    }
+    let (cap, post) = v2_effective_config(options)
+    let viewport = cherry3d.render.Viewport.full(cherry3d.render.RenderTarget.default(rw, rh))
+    let gstats = v2_geometry_pass(mut scratch, input.list, input.scene, input.geometries,
+        input.materials, input.textures, input.camera, viewport, input.deform,
+        input.sampler, mut exact_cap, SceneStats.new())
+    stats.draws = gstats.draws
+    stats.triangles = gstats.primitives
+    let active_lights = if cap < input.lighting.lights.len().to_u32() {
+        cap
+    } else {
+        input.lighting.lights.len().to_u32()
+    }
+    stats.lights = active_lights
+    let inv_vp = match math.Mat4.try_inverse(input.camera.view_proj) {
+        .Some(m) => m
+        .None => math.Mat4.IDENTITY
+    }
+    let settings = cherry3d.render.ShadowSettingsV2.default()
+    let csm_taken: Option<RenderV2Csm> = std.mem.take(mut input.csm)
+    let (use_csm, csm_setup, map0, map1, map2, map3) = match move csm_taken {
+        .Some(c) => (true, c.setup, c.map0, c.map1, c.map2, c.map3)
+        .None => (false, CsmSetup {
+            splits: [50.0f32; 4]
+            count: 1u32
+            near: 0.1f32
+            far: 50.0f32
+            lambda: 0.5f32
+            light_dir: [0.0f32, -1.0f32, 0.0f32]
+            map_size: 64u32
+        }, v2_empty_shadow_map(), v2_empty_shadow_map(),
+           v2_empty_shadow_map(), v2_empty_shadow_map())
+    }
+    hdr_clear(mut scratch.hdr, [0.0f32, 0.0f32, 0.0f32, 1.0f32])
+    let shaded = match input.plan {
+        .None => shade_region_v2(mut scratch.hdr, scratch.gbuffer,
+            0u32, rw - 1u32, 0u32, rh - 1u32, input.list, input.materials,
+            input.textures, input.camera, inv_vp, input.lighting, cap, input.env, settings,
+            input.shadow_map, use_csm, csm_setup,
+            map0, map1, map2, map3, input.sampler, mut scratch.lights, stats)
+        .Some(p) => {
+            let grid = cluster_tile_count(rw, rh, CLUSTER_TILE_SIZE)
+            let total = p.total()
+            let t = 0u64
+            let acc = stats
+            while t < total {
+                let tx = (t % grid[0u64].to_u64()).to_u32()
+                let ty = (t / grid[0u64].to_u64()).to_u32()
+                let r = cluster_tile_rect(tx, ty, rw, rh, CLUSTER_TILE_SIZE)
+                acc = shade_region_v2(mut scratch.hdr, scratch.gbuffer,
+                    r[0u64], r[1u64], r[2u64], r[3u64], input.list, input.materials,
+                    input.textures, input.camera, inv_vp, input.lighting, cap, input.env, settings,
+                    input.shadow_map, use_csm, csm_setup, map0, map1, map2, map3,
+                    input.sampler, mut scratch.lights, acc)
+                t += 1u64
+            }
+            acc
+        }
+    }
+    // SSAA resolves linear HDR *before* post and the color pipeline: box
+    // averaging happens in scene-linear space, auxiliary planes keep a crisp
+    // centre sub-sample, and tonemap/sRGB run exactly once at output size.
+    let ss = Supersample.new(s)
+    if s > 1u32 {
+        let ok_hdr = supersample_resolve_hdr(scratch.hdr, ss, mut scratch.base_hdr)
+        let ok_depth = supersample_resolve_aux(gbuffer_depth_data(scratch.gbuffer),
+            rw, rh, 1u32, ss, mut scratch.base_depth.view_of_mut())
+        let ok_vel = supersample_resolve_aux(gbuffer_velocity_data(scratch.gbuffer),
+            rw, rh, 2u32, ss, mut scratch.base_velocity.view_of_mut())
+        if !ok_hdr || !ok_depth || !ok_vel { return shaded }
+        if options.quality == cherry3d.render.QualityPreset.Draft
+            || cherry3d.render.post.post_settings_is_off(post) {
+            cherry3d.render.post.apply_color_pipeline(scratch.base_hdr,
+                mut scratch.final_hdr, options.color)
+        } else {
+            let _ = cherry3d.render.post.execute_post_stack(mut scratch.post,
+                scratch.base_hdr, mut scratch.final_hdr,
+                scratch.base_depth.view_of(), scratch.base_velocity.view_of(),
+                post, options.color, 0u64)
+        }
+    } else if options.quality == cherry3d.render.QualityPreset.Draft
+        || cherry3d.render.post.post_settings_is_off(post) {
+        cherry3d.render.post.apply_color_pipeline(scratch.hdr,
+            mut scratch.final_hdr, options.color)
+    } else {
+        let _ = cherry3d.render.post.execute_post_stack(mut scratch.post,
+            scratch.hdr, mut scratch.final_hdr,
+            gbuffer_depth_data(scratch.gbuffer),
+            gbuffer_velocity_data(scratch.gbuffer),
+            post, options.color, 0u64)
+    }
+    encode_hdr_to_fb(scratch.final_hdr, mut input.fb, options.color.dither)
+    if exact_cap.enabled {
+        ExactCapture.capture_hdr(mut exact_cap, scratch.final_hdr)
+    }
+    shaded.samples = rw * rh
+    shaded
+}
+
+/// Zero-allocation
+/// used when no map...
+@budget(max_heap_allocs: 0)
+priv fn v2_empty_shadow_map() -> ShadowMap {
+    ShadowMap {
+        width: 0u32
+        height: 0u32
+        depth: Vec.new<f32>()
+        light_view_proj: SHADOW_IDENTITY_MAT4
+    }
+}
+
+/// Clears a linear...
+@budget(max_heap_allocs: 0)
+priv fn hdr_clear(mut b: cherry3d.render.post.HdrBuffer, rgba: [f32; 4]) {
+    let n = b.pixels()
+    let i = 0u64
+    while i < n {
+        let x = (i % b.width.to_u64()).to_u32()
+        let y = (i / b.width.to_u64()).to_u32()
+        b.set(x, y, rgba)
+        i += 1u64
+    }
+}
+
+/// Four-cascade CSM setup and shadow maps of `RenderV2Input.csm`.
+pub struct RenderV2Csm {
+    /// Cascade splits and light direction.
+    pub setup: CsmSetup
+    /// Shadow map of cascade 0.
+    pub map0: ShadowMap
+    /// Shadow map of cascade 1.
+    pub map1: ShadowMap
+    /// Shadow map of cascade 2.
+    pub map2: ShadowMap
+    /// Shadow map of cascade 3.
+    pub map3: ShadowMap
+}
+
+/// Single input bundle of the deterministic v2 CPU renderer.
+///
+/// All stores are borrowed from the caller. `plan` selects the tiled path,
+/// `csm` the four-cascade shadow path, `deform` skinning/morph and `sampler`
+/// the PBR map filter. When `scratch` is `.None`, `render_scene_v2` provisions
+/// one for `options.ssaa` (so the call can fail with `InvalidTarget`); passing
+/// a caller-owned scratch keeps the frame at zero heap allocations.
+pub struct RenderV2Input {
+    /// RGBA8 output framebuffer.
+    pub fb: Framebuffer
+    /// Canonical render list.
+    pub list: view cherry3d.render.RenderList
+    /// Scene graph.
+    pub scene: view cherry3d.scene.Scene
+    /// Geometry store.
+    pub geometries: view cherry3d.geometry.GeometryStore
+    /// Material store.
+    pub materials: view cherry3d.material.MaterialStore
+    /// Texture store.
+    pub textures: view cherry3d.resource.ResourceStore
+    /// Camera matrices.
+    pub camera: SceneCamera
+    /// Lights and ambient term.
+    pub lighting: view cherry3d.render.LightingV2
+    /// Quality, backend, SSAA, post and color options.
+    pub options: cherry3d.render.RenderOptionsV2
+    /// Optional IBL environment view.
+    pub env: Option<view EnvironmentMapView>
+    /// Optional single-map shadow view.
+    pub shadow_map: Option<view ShadowMap>
+    /// Optional tiled parallel plan.
+    pub plan: Option<cherry3d.core.ParallelPlan>
+    /// Optional four-cascade CSM configuration.
+    pub csm: Option<RenderV2Csm>
+    /// Vertex deformation (`V2Deform.none()` when rigid).
+    pub deform: V2Deform
+    /// PBR map sampler (`SamplerState.linear()` by default).
+    pub sampler: SamplerState
+    /// Optional caller-owned scratch for zero-allocation frames.
+    pub scratch: Option<RenderV2Scratch>
+    /// Starting frame statistics.
+    pub stats0: cherry3d.render.FrameStatsV2
+}
+
+/// Renders one deterministic v2 frame described by `input` into `input.fb`.
+///
+/// Fails with `RenderError.InvalidTarget` when provisioning scratch for an
+/// invalid `options.ssaa` or an oversized scaled target.
+pub fn render_scene_v2(mut input: RenderV2Input) -> cherry3d.render.FrameStatsV2
+    fails { cherry3d.render.RenderError } {
+    if input.scratch.is_none() {
+        let target = cherry3d.render.FrameTarget {
+            width: input.fb.width()
+            height: input.fb.height()
+            format: cherry3d.render.TargetFormat.Rgba16Float
+            depth: true
+            velocity: true
+            object_id: true
+        }
+        let provisioned = RenderV2Scratch.new_ssaa(target, input.options.ssaa)?
+        input.scratch = .Some(move provisioned)
+    }
+    let taken: Option<RenderV2Scratch> = std.mem.take(mut input.scratch)
+    let .Some(scratch) = move taken else { return input.stats0 }
+    render_v2_core(mut input, mut scratch, mut ExactCapture.disabled())
+}
+
+/// Renders one deterministic v2 frame and additionally captures the exact
+/// visibility G-buffer and the Q16.16 display-linear plane into `capture`.
+/// With `capture.enabled == false` the pixels are byte-identical to
+/// `render_scene_v2`; this entry point never modifies the default path.
+pub fn render_scene_v2_exact(mut input: RenderV2Input, mut capture: ExactCapture)
+    -> cherry3d.render.FrameStatsV2 fails { cherry3d.render.RenderError } {
+    if input.scratch.is_none() {
+        let target = cherry3d.render.FrameTarget {
+            width: input.fb.width()
+            height: input.fb.height()
+            format: cherry3d.render.TargetFormat.Rgba16Float
+            depth: true
+            velocity: true
+            object_id: true
+        }
+        let provisioned = RenderV2Scratch.new_ssaa(target, input.options.ssaa)?
+        input.scratch = .Some(move provisioned)
+    }
+    let taken: Option<RenderV2Scratch> = std.mem.take(mut input.scratch)
+    let .Some(scratch) = move taken else { return input.stats0 }
+    render_v2_core(mut input, mut scratch, mut capture)
+}
+
+
+

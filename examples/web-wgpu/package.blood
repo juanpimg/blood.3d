@@ -4,11 +4,11 @@ Package {
 
     entry: "web_wgpu.main"
     deps: [
-        Dep { name: "xerry3d.host.web.wgpu", source: .Path { path: "../../pkg/xerry3d/host.web.wgpu" }, allow_ffi: true }
-        Dep { name: "xerry3d.render.gpu", source: .Path { path: "../../pkg/xerry3d/render/gpu" } }
+        Dep { name: "cherry3d.host.web.wgpu", source: .Path { path: "../../pkg/cherry3d/host.web.wgpu" }, allow_ffi: true }
+        Dep { name: "cherry3d.render.gpu", source: .Path { path: "../../pkg/cherry3d/render/gpu" } }
     ]
     ffi: Ffi {
-        symbols: ["wgpu_*", "xerry3d_*"]
+        symbols: ["wgpu_*", "cherry3d_*"]
         common: Link { ld_flags: ["--allow-undefined"] }
     }
 }

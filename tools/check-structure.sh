@@ -5,7 +5,7 @@
 #   tools/check-structure.sh [--root DIR] [--list]
 #
 # Production `.blood` files under pkg/, bench/ and tools/ (excluding
-# *_tests.blood, *_tests_*.blood, examples/*, films/* and pkg/xerry3d/spikes)
+# *_tests.blood, *_tests_*.blood, examples/*, films/* and pkg/cherry3d/spikes)
 # must stay at or below 750 LOC, and a directory at or below 25 such files.
 # Test files must not be named *_tests_*.blood nor export `pub` items.
 #

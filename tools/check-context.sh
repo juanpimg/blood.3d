@@ -70,9 +70,9 @@ if [ -f docs/llms-full.txt ]; then
 fi
 for f in docs/llms-full/*.md; do
     [ -f "$f" ] || continue
-    # Acta L1-L6: xerry3d.render.cpu.md ~71 KiB con el pipeline realista.
+    # Acta L1-L6: cherry3d.render.cpu.md ~71 KiB con el pipeline realista.
     limit=65536
-    [ "$f" = "docs/llms-full/xerry3d.render.cpu.md" ] && limit=81920
+    [ "$f" = "docs/llms-full/cherry3d.render.cpu.md" ] && limit=81920
     check_bytes "$f" "$limit" || status=1
 done
 

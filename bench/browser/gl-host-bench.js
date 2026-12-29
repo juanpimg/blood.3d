@@ -224,13 +224,13 @@ export function glHostAudit() {
 }
 
 // ---- L8a: production GLSL ES 3.00 descriptors and PBR host extension ----
-// Shaders are generated from pkg/xerry3d/host.web/gl/pbr.blood in ./shaders.js;
+// Shaders are generated from pkg/cherry3d/host.web/gl/pbr.blood in ./shaders.js;
 // re-exported here for existing harnesses (blood-material-chart.html, showcase-gpu.js).
 import { GLSL_PBR_VS, GLSL_SHADOW_FS, GLSL_PBR_FS, GLSL_POST_VS, GLSL_POST_FS }
   from './shaders.js';
 export { GLSL_PBR_VS, GLSL_SHADOW_FS, GLSL_PBR_FS, GLSL_POST_VS, GLSL_POST_FS };
 
-// Canonical byte/unit/bind layout mirrored from pkg/xerry3d/host.web.gl/pbr.blood.
+// Canonical byte/unit/bind layout mirrored from pkg/cherry3d/host.web.gl/pbr.blood.
 export const PBR_LAYOUT = {
   max_lights: 16, max_cascades: 4, max_bones: 64, max_morphs: 8,
   vertex_stride: 48, instance_stride: 64, skin_stride: 24, ubo_bytes: 1040,

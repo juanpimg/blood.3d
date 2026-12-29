@@ -5,7 +5,7 @@ Prueba mínima del puente Blood ↔ JavaScript en `wasm32`.
 ## Qué demuestra
 
 Ida: Blood llama a `js_log` y `js_now_ms` del host (imports del módulo wasm).
-Vuelta: JavaScript llama a `xerry3d_add(20, 22)` y lee `42`.
+Vuelta: JavaScript llama a `cherry3d_add(20, 22)` y lee `42`.
 
 ## Cómo se ejecuta
 
@@ -24,8 +24,8 @@ cat result.json
 Salida esperada:
 
 ```json
-{"engine":"xerry.3d wasm bridge","boot_status":0,
- "log":["xerry3d: bridge up","xerry3d: clock ok"],
+{"engine":"cherry.3d wasm bridge","boot_status":0,
+ "log":["cherry3d: bridge up","cherry3d: clock ok"],
  "js_called_blood":42,"bridge_ok":true}
 ```
 

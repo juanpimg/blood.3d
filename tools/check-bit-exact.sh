@@ -6,7 +6,7 @@
 #   tools/check-bit-exact.sh --cpu A.rgba --gl B.rgba [--wgpu C.rgba] [--require d1|d2] [--json]
 #
 # Without the fixture inputs (`--cpu`/`--gl`/`--wgpu`), frames are rendered via
-# `tools/mcp/xerry3d_mcp.py --call preview_frame` (one Chrome at a time) and
+# `tools/mcp/cherry3d_mcp.py --call preview_frame` (one Chrome at a time) and
 # compared with the CPU goldens in --cpu-dir. Exit 0 only when every requested
 # backend meets --require; a missing backend fails with exit 3 and never prints ok.
 set -eu
@@ -15,7 +15,7 @@ cd "$(dirname "$0")/.."
 frames="0,180,405,540,870"
 backend="both"
 require=""
-cpu_dir="${XERRY3D_CPU_GOLDEN_DIR:-$HOME/opencode-gpu-qa/v14/cpu_golden}"
+cpu_dir="${CHERRY3D_CPU_GOLDEN_DIR:-$HOME/opencode-gpu-qa/v14/cpu_golden}"
 json=0
 exact=0
 fixture_cpu=""
@@ -76,7 +76,7 @@ if [ -n "$fixture_cpu" ] || [ -n "$fixture_gl" ] || [ -n "$fixture_wgpu" ]; then
         name=${pair%%:*}
         file=${pair#*:}
         [ -n "$file" ] || continue
-        out=$(tools/xerry3d bit-exact "$fixture_cpu" "$file" --json ${require:+--require "$require"} 2>"$tmp/err") || status=$?
+        out=$(tools/cherry3d bit-exact "$fixture_cpu" "$file" --json ${require:+--require "$require"} 2>"$tmp/err") || status=$?
         if [ "$status" -eq 2 ]; then
             cat "$tmp/err" >&2
             echo "check-bit-exact: invalid fixture input" >&2
@@ -127,7 +127,7 @@ for frame in $(printf '%s' "$frames" | tr ',' ' '); do
             args="{\"project\":\"films/showcase\",\"frame\":$frame,\"backend\":\"$name\",\"scale\":1,\"exact\":true}"
         fi
         out_dir="$tmp/f${frame}_${name}"
-        if ! python3 tools/mcp/xerry3d_mcp.py --call preview_frame "$args" --out-dir "$out_dir" \
+        if ! python3 tools/mcp/cherry3d_mcp.py --call preview_frame "$args" --out-dir "$out_dir" \
                 >"$tmp/mcp.json" 2>"$tmp/mcp.err"; then
             echo "check-bit-exact: preview_frame failed for $name frame $frame" >&2
             cat "$tmp/mcp.err" >&2
@@ -139,7 +139,7 @@ for frame in $(printf '%s' "$frames" | tr ',' ' '); do
             exit 3
         fi
         rc=0
-        diff=$(tools/xerry3d bit-exact "$cpu" "$gpu" --json ${require:+--require "$require"} 2>"$tmp/err") || rc=$?
+        diff=$(tools/cherry3d bit-exact "$cpu" "$gpu" --json ${require:+--require "$require"} 2>"$tmp/err") || rc=$?
         if [ "$rc" -eq 2 ]; then
             cat "$tmp/err" >&2
             exit 2

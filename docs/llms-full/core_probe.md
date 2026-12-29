@@ -10,7 +10,7 @@
 | Target | wasm32 |
 | Runtime | core, scene, geometry, material, resource, render, render.cpu |
 | Entry | `core_probe.main` |
-| Deps | xerry3d.core, xerry3d.scene, xerry3d.geometry, xerry3d.material, xerry3d.resource, xerry3d.render, xerry3d.render.cpu, math |
+| Deps | cherry3d.core, cherry3d.scene, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.render, cherry3d.render.cpu, math |
 | Test deps | — |
 
 Contexto local: [examples/core-probe/AGENTS.md](../../examples/core-probe/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).

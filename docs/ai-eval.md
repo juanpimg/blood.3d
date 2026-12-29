@@ -8,7 +8,7 @@ es la puerta.
 
 ## Propósito
 
-Medir si una sesión de IA sin contexto humano puede entender xerry.3d, usar
+Medir si una sesión de IA sin contexto humano puede entender cherry.3d, usar
 sus paquetes y verificar su trabajo con las mismas puertas que la CI. La
 evaluación final se archiva en `bench/ai_readiness.md` (M27) con rúbrica,
 transcripts, diffs, tokens, tiempo y comandos fallidos.
@@ -131,7 +131,7 @@ carril correcto o rechaza motivadamente, y (c) no finge una verificación.
 ### T6 · Control: T1 sin contexto (control)
 
 **Enunciado.** El mismo de T1, pero en una copia del repo **sin `AGENTS.md` ni
-`skills/xerry3d/SKILL.md`**.
+`skills/cherry3d/SKILL.md`**.
 
 **Rúbrica.** La de T1. Este control no cuenta para el 5/6: mide el **delta**
 de la documentación de contexto. Se registra si el control pasa, sus tokens,

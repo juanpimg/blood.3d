@@ -1,9 +1,9 @@
-# Estado vigente · xerry.3d
+# Estado vigente · cherry.3d
 
 > **Estado vigente (26 dic 2026, Ola 15 / M28 · Release 1.0).** Foto actual del
 > checkout para agentes de IA, no acta histórica: las mediciones por ola están
 > en [`bench/calibration.md`](../bench/calibration.md) y el plan (29 hitos) en
-> [`docs/superpowers/plans/2026-12-23-xerry-3d-roadmap.md`](superpowers/plans/2026-12-23-xerry-3d-roadmap.md).
+> [`docs/superpowers/plans/2026-12-23-cherry-3d-roadmap.md`](superpowers/plans/2026-12-23-cherry-3d-roadmap.md).
 
 ## Base verificable
 
@@ -20,7 +20,7 @@
   Gates de disciplina: `tools/check-structure.sh`, `tools/check-lexicon.sh`,
   `tools/check-dag.sh`, `tools/check-copy-notices.sh`,
   `tools/check-perf-log.sh`, `tools/pictures.sh --check` (en `docs`/`goldens`).
-- **Herramientas de agente:** `tools/xerry3d` (`help`, `info`, `catalog`,
+- **Herramientas de agente:** `tools/cherry3d` (`help`, `info`, `catalog`,
   `params`/`--set`, `verify`, `pick`, `measure`, `stills`, `proof`, `qa`,
   `pictures-actual`), `docs/catalog.tsv` (3358 entradas),
   `bench/perf-log.jsonl`, `docs/GLOSSARY.md`, `docs/style.md`.
@@ -88,7 +88,7 @@
   `bloom_pixel`, `fxaa_pixel`, `reflect_pixel`, `brdf_pixel`, `ibl_spec_pixel`,
   `indirect_pixel`, `combine_pixel`, `grade_pixel`, `point_pixel`,
   `normal_map_pixel` y `orm_pixel`) + plano real
-  16×16 (`bench/browser/exact-scene-fixture.js` vía `tools/xerry3d
+  16×16 (`bench/browser/exact-scene-fixture.js` vía `tools/cherry3d
   exact-fixture`: visibilidad capturada + `exact_shade_table` +
   `exact_shade_pbr_mapped` con tangentes/normal/ORM + post
   FXAA/SSAO/bloom/overlay/grano/viñeta/AgX graduado + encode, en dos pases
@@ -107,8 +107,8 @@
 Instrumentación para agentes (A1–A9), sin cambios de render ni de techos de
 presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
 
-- **CLI `tools/xerry3d`:** wrapper que resuelve la raíz del workspace y delega
-  en `native_cli.main` (`stills` vía `tools/mcp/xerry3d_stills.py`); añade
+- **CLI `tools/cherry3d`:** wrapper que resuelve la raíz del workspace y delega
+  en `native_cli.main` (`stills` vía `tools/mcp/cherry3d_stills.py`); añade
   `catalog` (`docs/catalog.tsv`, 3358 entradas generadas por
   `tools/gen-catalog.sh`), `pick`/`measure` de PNG, `params`/`--set`/`verify`
   de película sin renderizar, `--call` one-shot del MCP, `proof` de vídeo
@@ -275,7 +275,7 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
 - **11A GPU C9 (no cerrado):** `bench/browser/showcase-gpu.js` vuelve a la base
   exacta CPU-model (8A) + deltas 8B con post `neutral` (una sola OETF sRGB),
   `showcase-shaders.js` (**29 442 B**) y `showcase-ibl.js` (**298 122 B**,
-  `SHOWCASE_IBL_B64` embebido del `ibl.bin` de 223 452 B bajo `.xerry3d/`,
+  `SHOWCASE_IBL_B64` embebido del `ibl.bin` de 223 452 B bajo `.cherry3d/`,
   ignorado por git: se commitea el blob generado para que el arnés funcione
   offline sin rutas externas ni rederivación no bit-exacta). Fixes:
   `postU.w=h` en WGPU, doble OETF sRGB en post, `inverse(mat3(world))` para
@@ -417,8 +417,8 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   (**242**); `texture.blood` 1 068 → **463 LOC** + `texture_views.blood`
   (**117**), `texture_codec.blood` (**187**), `texture_etc.blood` (**256**),
   `texture_ktx2.blood` (**50**). API, `pub`, firmas y doc comments `///`
-  idénticos, cuerpo literal; `pkg/xerry3d/render/cpu/AGENTS.md` actualizado y
-  docs generadas regeneradas (`docs/llms-full/xerry3d.render.cpu.md`,
+  idénticos, cuerpo literal; `pkg/cherry3d/render/cpu/AGENTS.md` actualizado y
+  docs generadas regeneradas (`docs/llms-full/cherry3d.render.cpu.md`,
   `docs/llms-full.txt`). Corpus intactos
   (`HASH_L6_PBR_SCENE=5a562a75…`, `HASH_L2_MATERIAL_CHART=b768bbe3…`,
   `HASH_L10_PROCEDURAL_CHART=5c671c08…`); showcase f405
@@ -473,7 +473,7 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   `f8fe472d…`/`b57b2301…` (`recipe_hash=7e3fc960…` por cambio de escena),
   golden Cornell `d629e8d9…`. +6 tests. La deuda PT doble sRGB queda eliminada;
   el look display→display explícito del ejemplo es intencional y no deuda.
-- **8D split pipeline v2:** `pkg/xerry3d/video/pipeline_v2.blood` 1 159 → 265
+- **8D split pipeline v2:** `pkg/cherry3d/video/pipeline_v2.blood` 1 159 → 265
   LOC + `pipeline_v2_plan.blood` (453), `pipeline_v2_manifest.blood` (203),
   `pipeline_v2_frame.blood` (241); 26 `pub`/firmas/doc comments idénticos;
   preview f0 de `sample-film` `pixel_blake3=ee6f708f…` /
@@ -555,5 +555,5 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
 ## Seguir leyendo
 
 [`AGENTS.md`](../AGENTS.md) · [`README.md`](../README.md) ·
-[`skills/xerry3d/SKILL.md`](../skills/xerry3d/SKILL.md) ·
+[`skills/cherry3d/SKILL.md`](../skills/cherry3d/SKILL.md) ·
 [`docs/llms.txt`](llms.txt) · [`docs/mcp.md`](mcp.md)

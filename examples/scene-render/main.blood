@@ -31,88 +31,88 @@ fn run() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
 
     // 1. Framebuffer, supersampled when asked (SSAA is the CPU answer to MSAA).
     let ss_arg = if args.get_view(3u64) is .Some(t) { std.num.parse_u64(t) ?? 1u64 } else { 1u64 }
-    let ss = xerry3d.render.cpu.Supersample.new(ss_arg.to_u32())
+    let ss = cherry3d.render.cpu.Supersample.new(ss_arg.to_u32())
     let (sw, sh) = ss.scaled_size(width, height)
-    let fb = xerry3d.render.cpu.Framebuffer.new(sw, sh) ?? return 1u8
+    let fb = cherry3d.render.cpu.Framebuffer.new(sw, sh) ?? return 1u8
     fb.clear([0.05f32, 0.06f32, 0.09f32, 1.0f32], 1.0f32)
 
     // 2. Geometry: a unit cube and a floor plane.
-    let cube = xerry3d.geometry.box(math.Vec3.new(1.0f32, 1.0f32, 1.0f32), 1u32, 1u32, 1u32)
-    let floor = xerry3d.geometry.plane(12.0f32, 12.0f32, 1u32, 1u32)
+    let cube = cherry3d.geometry.box(math.Vec3.new(1.0f32, 1.0f32, 1.0f32), 1u32, 1u32, 1u32)
+    let floor = cherry3d.geometry.plane(12.0f32, 12.0f32, 1u32, 1u32)
 
     // 3. Materials.
-    let orange = xerry3d.material.Material {
-        kind: xerry3d.material.MaterialKind.Pbr,
-        color: xerry3d.material.Color.linear(0.85f32, 0.35f32, 0.12f32),
+    let orange = cherry3d.material.Material {
+        kind: cherry3d.material.MaterialKind.Pbr,
+        color: cherry3d.material.Color.linear(0.85f32, 0.35f32, 0.12f32),
         roughness: 0.5f32,
         metalness: 0.0f32,
     }
-    let grey = xerry3d.material.Material {
-        kind: xerry3d.material.MaterialKind.Pbr,
-        color: xerry3d.material.Color.linear(0.16f32, 0.17f32, 0.19f32),
+    let grey = cherry3d.material.Material {
+        kind: cherry3d.material.MaterialKind.Pbr,
+        color: cherry3d.material.Color.linear(0.16f32, 0.17f32, 0.19f32),
         roughness: 0.7f32,
     }
 
     // 4. Scene nodes.
-    let scene = xerry3d.scene.Scene.new(1u32)
-    let root = xerry3d.scene.Scene.root(scene)
-    let cube_node = xerry3d.scene.Scene.add_mesh(mut scene, root, "cube",
-        xerry3d.scene.NodeDesc { local: xerry3d.scene.Trs.from_translation(
+    let scene = cherry3d.scene.Scene.new(1u32)
+    let root = cherry3d.scene.Scene.root(scene)
+    let cube_node = cherry3d.scene.Scene.add_mesh(mut scene, root, "cube",
+        cherry3d.scene.NodeDesc { local: cherry3d.scene.Trs.from_translation(
             math.Vec3.new(0.0f32, 0.9f32, 0.0f32)) }) ?? return 4u8
-    let floor_node = xerry3d.scene.Scene.add_mesh(mut scene, root, "floor",
-        xerry3d.scene.NodeDesc { local: xerry3d.scene.Trs {
+    let floor_node = cherry3d.scene.Scene.add_mesh(mut scene, root, "floor",
+        cherry3d.scene.NodeDesc { local: cherry3d.scene.Trs {
             translation: math.Vec3.new(0.0f32, 0.0f32, 0.0f32),
             rotation: math.Quat.from_rotation_x(std.f32.PI / 2.0),
             scale: math.Vec3.ONE,
         } }) ?? return 4u8
 
     // 5. Stores.
-    let geometries = xerry3d.geometry.GeometryStore.new()
-    let cube_geo = xerry3d.geometry.GeometryStore.insert(mut geometries, cube)
-    let floor_geo = xerry3d.geometry.GeometryStore.insert(mut geometries, floor)
-    let materials = xerry3d.material.MaterialStore.new()
-    let orange_mat = xerry3d.material.MaterialStore.insert(mut materials, orange)
-    let grey_mat = xerry3d.material.MaterialStore.insert(mut materials, grey)
+    let geometries = cherry3d.geometry.GeometryStore.new()
+    let cube_geo = cherry3d.geometry.GeometryStore.insert(mut geometries, cube)
+    let floor_geo = cherry3d.geometry.GeometryStore.insert(mut geometries, floor)
+    let materials = cherry3d.material.MaterialStore.new()
+    let orange_mat = cherry3d.material.MaterialStore.insert(mut materials, orange)
+    let grey_mat = cherry3d.material.MaterialStore.insert(mut materials, grey)
 
     // 6. Camera.
-    let cam = xerry3d.render.cpu.SceneCamera.perspective(
+    let cam = cherry3d.render.cpu.SceneCamera.perspective(
         0.8f32, width.to_f32() / height.to_f32(), 0.1f32, 100.0f32,
         [4.5f32, 3.4f32, 5.5f32], [0.0f32, 0.7f32, 0.0f32])
-    let _ = xerry3d.scene.Scene.update_world(mut scene)
+    let _ = cherry3d.scene.Scene.update_world(mut scene)
 
     // 7. Which node draws which geometry and material.
-    let draws = xerry3d.render.cpu.SceneDraws.new()
+    let draws = cherry3d.render.cpu.SceneDraws.new()
     draws.bind(cube_node, cube_geo, orange_mat)
     draws.bind(floor_node, floor_geo, grey_mat)
 
     // 8. Render list, culled against the camera.
-    let list = xerry3d.render.RenderList.new(1u64)
-    let _ = xerry3d.render.cpu.build_scene_list(
+    let list = cherry3d.render.RenderList.new(1u64)
+    let _ = cherry3d.render.cpu.build_scene_list(
         mut list, scene, draws, geometries, materials, cam,
-        xerry3d.render.cpu.ListOptions {})
+        cherry3d.render.cpu.ListOptions {})
 
     // 9. Render.
-    let textures = xerry3d.resource.ResourceStore.new(xerry3d.resource.MemoryBudget.new(64u64 * 1024u64 * 1024u64))
-    let stats = xerry3d.render.cpu.render_list(mut fb, list, scene,
+    let textures = cherry3d.resource.ResourceStore.new(cherry3d.resource.MemoryBudget.new(64u64 * 1024u64 * 1024u64))
+    let stats = cherry3d.render.cpu.render_list(mut fb, list, scene,
         geometries, materials, textures, cam,
-        xerry3d.render.cpu.SceneRenderOptions {
-            lighting: xerry3d.render.cpu.Lighting {
-                light: xerry3d.render.cpu.DirLight {
+        cherry3d.render.cpu.SceneRenderOptions {
+            lighting: cherry3d.render.cpu.Lighting {
+                light: cherry3d.render.cpu.DirLight {
                     direction: [0.25f32, 0.45f32, 0.85f32],
                     color: [1.0f32, 1.0f32, 1.0f32],
                     intensity: 1.0f32,
                 },
                 ambient: [0.10f32, 0.11f32, 0.14f32],
             },
-            sampler: xerry3d.render.cpu.SamplerState.linear(),
-            default_cull: xerry3d.material.Cull.Back,
-            winding: xerry3d.render.cpu.Winding.Ccw,
+            sampler: cherry3d.render.cpu.SamplerState.linear(),
+            default_cull: cherry3d.material.Cull.Back,
+            winding: cherry3d.render.cpu.Winding.Ccw,
         },
-        xerry3d.render.cpu.SceneStats.new())
+        cherry3d.render.cpu.SceneStats.new())
 
     // 10. Resolve the supersampled frame, when the factor is above one.
-    let final_fb = xerry3d.render.cpu.Framebuffer.new(width, height) ?? return 10u8
-    if !xerry3d.render.cpu.supersample_resolve(fb, ss, mut final_fb) { return 10u8 }
+    let final_fb = cherry3d.render.cpu.Framebuffer.new(width, height) ?? return 10u8
+    if !cherry3d.render.cpu.supersample_resolve(fb, ss, mut final_fb) { return 10u8 }
 
     // 11. Write the PNG.
     let img = image.Image { w: width, h: height, pixels: final_fb.pixels().to_vec() }

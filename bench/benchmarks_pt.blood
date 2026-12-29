@@ -1,71 +1,71 @@
-namespace xerry3d.bench
+namespace cherry3d.bench
 
 /// Builds a deterministic Cornell-box fixture for L7 benchmarks.
-fn pt_bench_scene() -> xerry3d.render.pt.PtScene {
-    let s = xerry3d.render.pt.PtScene.new()
-    let ext = xerry3d.material.MaterialExtV2.default()
-    let white = xerry3d.material.pbr_colored(xerry3d.material.Color.linear(0.8f32, 0.8f32, 0.8f32), 0.9f32, 0.0f32)
-    let red = xerry3d.material.pbr_colored(xerry3d.material.Color.linear(0.75f32, 0.12f32, 0.1f32), 0.9f32, 0.0f32)
-    let green = xerry3d.material.pbr_colored(xerry3d.material.Color.linear(0.12f32, 0.7f32, 0.14f32), 0.9f32, 0.0f32)
-    let m0 = xerry3d.render.pt.pt_scene_add_material(mut s, white, ext)
-    let _ = xerry3d.render.pt.pt_scene_add_material(mut s, red, ext)
-    let _ = xerry3d.render.pt.pt_scene_add_material(mut s, green, ext)
-    let em = xerry3d.material.Material {
-        emissive: xerry3d.material.Color.linear(12.0f32, 11.0f32, 10.0f32)
+fn pt_bench_scene() -> cherry3d.render.pt.PtScene {
+    let s = cherry3d.render.pt.PtScene.new()
+    let ext = cherry3d.material.MaterialExtV2.default()
+    let white = cherry3d.material.pbr_colored(cherry3d.material.Color.linear(0.8f32, 0.8f32, 0.8f32), 0.9f32, 0.0f32)
+    let red = cherry3d.material.pbr_colored(cherry3d.material.Color.linear(0.75f32, 0.12f32, 0.1f32), 0.9f32, 0.0f32)
+    let green = cherry3d.material.pbr_colored(cherry3d.material.Color.linear(0.12f32, 0.7f32, 0.14f32), 0.9f32, 0.0f32)
+    let m0 = cherry3d.render.pt.pt_scene_add_material(mut s, white, ext)
+    let _ = cherry3d.render.pt.pt_scene_add_material(mut s, red, ext)
+    let _ = cherry3d.render.pt.pt_scene_add_material(mut s, green, ext)
+    let em = cherry3d.material.Material {
+        emissive: cherry3d.material.Color.linear(12.0f32, 11.0f32, 10.0f32)
         ..white
     }
-    let _ = xerry3d.render.pt.pt_scene_add_material(mut s, em, ext)
+    let _ = cherry3d.render.pt.pt_scene_add_material(mut s, em, ext)
 
     for q in pt_bench_quad([-1.0f32, -1.0f32, -1.0f32], [1.0f32, -1.0f32, -1.0f32],
                            [1.0f32, -1.0f32, 1.0f32], [-1.0f32, -1.0f32, 1.0f32], m0) {
-        let _ = xerry3d.render.pt.pt_scene_add_triangle(mut s, q)
+        let _ = cherry3d.render.pt.pt_scene_add_triangle(mut s, q)
     }
     for q in pt_bench_quad([-1.0f32, 1.0f32, 1.0f32], [1.0f32, 1.0f32, 1.0f32],
                            [1.0f32, 1.0f32, -1.0f32], [-1.0f32, 1.0f32, -1.0f32], m0) {
-        let _ = xerry3d.render.pt.pt_scene_add_triangle(mut s, q)
+        let _ = cherry3d.render.pt.pt_scene_add_triangle(mut s, q)
     }
     for q in pt_bench_quad([-1.0f32, -1.0f32, -1.0f32], [1.0f32, -1.0f32, -1.0f32],
                            [1.0f32, 1.0f32, -1.0f32], [-1.0f32, 1.0f32, -1.0f32], m0) {
-        let _ = xerry3d.render.pt.pt_scene_add_triangle(mut s, q)
+        let _ = cherry3d.render.pt.pt_scene_add_triangle(mut s, q)
     }
     for q in pt_bench_quad([-1.0f32, -1.0f32, 1.0f32], [-1.0f32, -1.0f32, -1.0f32],
                            [-1.0f32, 1.0f32, -1.0f32], [-1.0f32, 1.0f32, 1.0f32], 1u32) {
-        let _ = xerry3d.render.pt.pt_scene_add_triangle(mut s, q)
+        let _ = cherry3d.render.pt.pt_scene_add_triangle(mut s, q)
     }
     for q in pt_bench_quad([1.0f32, -1.0f32, -1.0f32], [1.0f32, -1.0f32, 1.0f32],
                            [1.0f32, 1.0f32, 1.0f32], [1.0f32, 1.0f32, -1.0f32], 2u32) {
-        let _ = xerry3d.render.pt.pt_scene_add_triangle(mut s, q)
+        let _ = cherry3d.render.pt.pt_scene_add_triangle(mut s, q)
     }
     for q in pt_bench_quad([-0.4f32, 0.999f32, -0.4f32], [-0.4f32, 0.999f32, 0.4f32],
                            [0.4f32, 0.999f32, 0.4f32], [0.4f32, 0.999f32, -0.4f32], 3u32) {
         let t = q
         t.double_sided = true
-        let _ = xerry3d.render.pt.pt_scene_add_triangle(mut s, t)
+        let _ = cherry3d.render.pt.pt_scene_add_triangle(mut s, t)
     }
-    xerry3d.render.pt.pt_build_bvh(mut s)
+    cherry3d.render.pt.pt_build_bvh(mut s)
     s
 }
 
 fn pt_bench_quad(a: [f32; 3], b: [f32; 3], c: [f32; 3], d: [f32; 3],
-                 m: u32) -> [xerry3d.render.pt.PtTriangle; 2] {
-    [xerry3d.render.pt.PtTriangle.static_tri(a, b, c, m),
-     xerry3d.render.pt.PtTriangle.static_tri(a, c, d, m)]
+                 m: u32) -> [cherry3d.render.pt.PtTriangle; 2] {
+    [cherry3d.render.pt.PtTriangle.static_tri(a, b, c, m),
+     cherry3d.render.pt.PtTriangle.static_tri(a, c, d, m)]
 }
 
 /// Path-tracing throughput: one full 4-bounce sample per iteration.
 pub fn bench_pt_trace(mut b: std.perf.Bencher) -> u64 {
     let scene = pt_bench_scene()
-    let cam = xerry3d.render.pt.PtCamera.look_at(
+    let cam = cherry3d.render.pt.PtCamera.look_at(
         [0.0f32, 0.0f32, 3.2f32], [0.0f32, 0.0f32, -1.0f32], [0.0f32, 1.0f32, 0.0f32],
         1.15f32, 1.0f32, 0.0f32, 4.2f32, 0.0f32)
-    let lights = xerry3d.render.LightingV2.new()
-    let env = xerry3d.render.pt.PtEnv.none()
-    let scratch = xerry3d.render.pt.PtScratch.new()
-    xerry3d.render.pt.pt_prepare_scratch(mut scratch, scene, lights, env)
+    let lights = cherry3d.render.LightingV2.new()
+    let env = cherry3d.render.pt.PtEnv.none()
+    let scratch = cherry3d.render.pt.PtScratch.new()
+    cherry3d.render.pt.pt_prepare_scratch(mut scratch, scene, lights, env)
     let acc = 0u64
     let k = 0u64
     while b.step() {
-        let c = xerry3d.render.pt.pt_trace_path(scene, cam, lights, env,
+        let c = cherry3d.render.pt.pt_trace_path(scene, cam, lights, env,
                                                  [32u32, 32u32], k, 20261225u64,
                                                  4u32, mut scratch)
         acc += std.f32.to_bits(c[0u64]).to_u64()
@@ -77,21 +77,21 @@ pub fn bench_pt_trace(mut b: std.perf.Bencher) -> u64 {
 /// Steady-state 32x32 tile throughput (1 spp per tile).
 pub fn bench_pt_render_tile(mut b: std.perf.Bencher) -> u64 {
     let scene = pt_bench_scene()
-    let cam = xerry3d.render.pt.PtCamera.with_dimensions(
-        xerry3d.render.pt.PtCamera.look_at(
+    let cam = cherry3d.render.pt.PtCamera.with_dimensions(
+        cherry3d.render.pt.PtCamera.look_at(
             [0.0f32, 0.0f32, 3.2f32], [0.0f32, 0.0f32, -1.0f32], [0.0f32, 1.0f32, 0.0f32],
             1.15f32, 1.0f32, 0.0f32, 4.2f32, 0.0f32), 64u32, 64u32)
-    let lights = xerry3d.render.LightingV2.new()
-    let env = xerry3d.render.pt.PtEnv.none()
-    let scratch = xerry3d.render.pt.PtScratch.new()
-    xerry3d.render.pt.pt_prepare_scratch(mut scratch, scene, lights, env)
-    let params = xerry3d.render.pt.PtFrameParams {
+    let lights = cherry3d.render.LightingV2.new()
+    let env = cherry3d.render.pt.PtEnv.none()
+    let scratch = cherry3d.render.pt.PtScratch.new()
+    cherry3d.render.pt.pt_prepare_scratch(mut scratch, scene, lights, env)
+    let params = cherry3d.render.pt.PtFrameParams {
         spp: 1u32, workers: 1u32, denoise: false, max_bounces: 4u32, seed: 20261225u64,
     }
-    let progress = xerry3d.render.pt.PtProgress.new(64u32, 64u32)
+    let progress = cherry3d.render.pt.PtProgress.new(64u32, 64u32)
     let acc = 0u64
     while b.step() {
-        xerry3d.render.pt.pt_render_tile(mut progress, scene, cam, lights, env,
+        cherry3d.render.pt.pt_render_tile(mut progress, scene, cam, lights, env,
                                          0u64, params, mut scratch)
         acc += progress.samples[0u64].to_u64()
     }
@@ -102,14 +102,14 @@ pub fn bench_pt_render_tile(mut b: std.perf.Bencher) -> u64 {
 pub fn bench_pt_denoise(mut b: std.perf.Bencher) -> u64 {
     let w = 32u32
     let h = 32u32
-    let p = xerry3d.render.pt.PtProgress.new(w, h)
-    let scratch = xerry3d.render.pt.PtDenoiseScratch.new(w, h)
+    let p = cherry3d.render.pt.PtProgress.new(w, h)
+    let scratch = cherry3d.render.pt.PtDenoiseScratch.new(w, h)
     let y = 0u32
     while y < h {
         let x = 0u32
         while x < w {
             let v = (x.to_f32() + y.to_f32()) * 0.01f32 + 0.5f32
-            xerry3d.render.pt.pt_accumulate(mut p, [x, y], [v, v, v, 1.0f32],
+            cherry3d.render.pt.pt_accumulate(mut p, [x, y], [v, v, v, 1.0f32],
                                             [0.5f32, 0.5f32, 0.5f32],
                                             [0.0f32, 0.0f32, 1.0f32], 4.0f32)
             x += 1u32
@@ -118,10 +118,10 @@ pub fn bench_pt_denoise(mut b: std.perf.Bencher) -> u64 {
     }
     let acc = 0u64
     while b.step() {
-        xerry3d.render.pt.pt_denoise_into(mut scratch, p.sum.view_of(),
+        cherry3d.render.pt.pt_denoise_into(mut scratch, p.sum.view_of(),
                                           p.albedo.view_of(), p.normal.view_of(),
                                           p.depth.view_of(), w, h,
-                                          xerry3d.render.pt.PtDenoiseParams.default())
+                                          cherry3d.render.pt.PtDenoiseParams.default())
         acc += std.f32.to_bits(scratch.output.data[0u64]).to_u64()
     }
     acc
@@ -129,20 +129,20 @@ pub fn bench_pt_denoise(mut b: std.perf.Bencher) -> u64 {
 
 /// BVH SAH build throughput over 512 triangles.
 pub fn bench_pt_bvh_build(mut b: std.perf.Bencher) -> u64 {
-    let s = xerry3d.render.pt.PtScene.new()
+    let s = cherry3d.render.pt.PtScene.new()
     let i = 0u32
     while i < 512u32 {
         let row = (i / 32u32).to_f32()
         let col = (i % 32u32).to_f32()
-        let tri = xerry3d.render.pt.PtTriangle.static_tri([col, row, 0.0f32],
+        let tri = cherry3d.render.pt.PtTriangle.static_tri([col, row, 0.0f32],
                                                           [col + 1.0f32, row, 0.0f32],
                                                           [col + 0.5f32, row + 1.0f32, 0.0f32], 0u32)
-        let _ = xerry3d.render.pt.pt_scene_add_triangle(mut s, tri)
+        let _ = cherry3d.render.pt.pt_scene_add_triangle(mut s, tri)
         i += 1u32
     }
     let acc = 0u64
     while b.step() {
-        xerry3d.render.pt.pt_build_bvh(mut s)
+        cherry3d.render.pt.pt_build_bvh(mut s)
         acc += s.nodes.len()
     }
     acc

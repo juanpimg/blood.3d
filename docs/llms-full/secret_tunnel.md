@@ -8,9 +8,9 @@
 | Ruta | `films/secret-tunnel` |
 | Capa | app |
 | Target | nativo + wasm |
-| Runtime | xerry3d.video, render.cpu, scene |
+| Runtime | cherry3d.video, render.cpu, scene |
 | Entry | `secret_tunnel.main` |
-| Deps | xerry3d.video, xerry3d.render, xerry3d.render.cpu, xerry3d.scene, xerry3d.geometry, xerry3d.material, xerry3d.resource, math |
+| Deps | cherry3d.video, cherry3d.render, cherry3d.render.cpu, cherry3d.scene, cherry3d.geometry, cherry3d.material, cherry3d.resource, math |
 | Test deps | — |
 
 Contexto local: [films/secret-tunnel/AGENTS.md](../../films/secret-tunnel/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
@@ -22,7 +22,7 @@ API pública documentada: 1 items en 1 ficheros. Cada firma y su doc comment vie
 ### `pub fn main() -> u8`
 
 "El túnel secreto": a deterministic 4 s vertical 3D short built with the
-xerry.3d scene graph, geometry/material stores and CPU PBR render pass.
+cherry.3d scene graph, geometry/material stores and CPU PBR render pass.
 
 Three phases: a cutaway night house with a red figure upstairs, a hinged
 trapdoor opening above a ladder as a blue figure descends, and a chase

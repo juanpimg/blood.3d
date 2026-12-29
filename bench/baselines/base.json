@@ -2,7 +2,7 @@
   "version": 1,
   "hardware": "i7-12700H",
   "blood": "0.0.19",
-  "xerry3d": "0.1.0",
+  "cherry3d": "0.1.0",
   "head": "ecad852aaaaaaaaaaaa",
   "protocol": "normalized-v1",
   "entries": [

@@ -8,9 +8,9 @@
 | Ruta | `tools/mcp/sample-film` |
 | Capa | app |
 | Target | nativo + wasm |
-| Runtime | xerry3d.video, render.cpu |
+| Runtime | cherry3d.video, render.cpu |
 | Entry | `film_sample.main` |
-| Deps | xerry3d.video, xerry3d.render, xerry3d.render.cpu, xerry3d.geometry, xerry3d.core, math |
+| Deps | cherry3d.video, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.core, math |
 | Test deps | — |
 
 Contexto local: [tools/mcp/sample-film/AGENTS.md](../../tools/mcp/sample-film/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
@@ -21,8 +21,8 @@ API pública documentada: 1 items en 1 ficheros. Cada firma y su doc comment vie
 
 ### `pub fn main() -> u8`
 
-Minimal deterministic sample video for the xerry3d MCP harness.
+Minimal deterministic sample video for the cherry3d MCP harness.
 
-The contract is the standard `xerry3d.video.run(shoot)` entry point: the
+The contract is the standard `cherry3d.video.run(shoot)` entry point: the
 harness owns argv, `film.json`, frame timing, PNG/raw/stats output and all
 error codes; this file owns only the pixels.

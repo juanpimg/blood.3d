@@ -11,7 +11,7 @@ namespace showcase_pt
 pub fn main() -> u8 {
     provide { std.sys.Host } {
         provide { std.tasks.PoolTasks } {
-            xerry3d.video.run_v2(shoot)
+            cherry3d.video.run_v2(shoot)
         }
     }
 }
@@ -23,46 +23,46 @@ fn rot_y(x: f32, z: f32, a: f32) -> [f32; 2] {
     [x * c + z * s, -x * s + z * c]
 }
 
-fn shoot(time_s: f32, mut ctx: xerry3d.video.VideoFrameCtxV2) -> u8
+fn shoot(time_s: f32, mut ctx: cherry3d.video.VideoFrameCtxV2) -> u8
     needs { std.tasks.Tasks } {
     let helmet = match ctx.asset("assets/DamagedHelmet.glb") {
         .Some(b) => b
-        .None => return xerry3d.video.ERR_ASSET
+        .None => return cherry3d.video.ERR_ASSET
     }
     let fox = match ctx.asset("assets/Fox.glb") {
         .Some(b) => b
-        .None => return xerry3d.video.ERR_ASSET
+        .None => return cherry3d.video.ERR_ASSET
     }
     let hdr = match ctx.asset("assets/studio_small_09_1k.hdr") {
         .Some(b) => b
-        .None => return xerry3d.video.ERR_ASSET
+        .None => return cherry3d.video.ERR_ASSET
     }
     let seed = ctx.v2.seed + ctx.v2.frame_index * 7919u64
-    let helmet_opts = xerry3d.loaders.gltf.ImportOptions {
+    let helmet_opts = cherry3d.loaders.gltf.ImportOptions {
         texture_budget_bytes: 268_435_456u64
-        ..xerry3d.loaders.gltf.ImportOptions.default()
+        ..cherry3d.loaders.gltf.ImportOptions.default()
     }
-    let imp_helmet = xerry3d.loaders.gltf.import_gltf(
+    let imp_helmet = cherry3d.loaders.gltf.import_gltf(
         helmet, helmet_opts,
-        xerry3d.loaders.gltf.ImportedScene.new(helmet_opts))
-        ?? return xerry3d.video.ERR_ASSET
-    let fox_opts = xerry3d.loaders.gltf.ImportOptions.default()
-    let imp_fox = xerry3d.loaders.gltf.import_gltf(
-        fox, fox_opts, xerry3d.loaders.gltf.ImportedScene.new(fox_opts))
-        ?? return xerry3d.video.ERR_ASSET
-    let pbr = xerry3d.loaders.textures.ProceduralPbrSet.new()
-    xerry3d.loaders.textures.generate_pbr_set(
-        xerry3d.loaders.textures.ProceduralKind.Marble, 256u32, seed, mut pbr)
+        cherry3d.loaders.gltf.ImportedScene.new(helmet_opts))
+        ?? return cherry3d.video.ERR_ASSET
+    let fox_opts = cherry3d.loaders.gltf.ImportOptions.default()
+    let imp_fox = cherry3d.loaders.gltf.import_gltf(
+        fox, fox_opts, cherry3d.loaders.gltf.ImportedScene.new(fox_opts))
+        ?? return cherry3d.video.ERR_ASSET
+    let pbr = cherry3d.loaders.textures.ProceduralPbrSet.new()
+    cherry3d.loaders.textures.generate_pbr_set(
+        cherry3d.loaders.textures.ProceduralKind.Marble, 256u32, seed, mut pbr)
 
     let helmet_yaw = -0.95f32 + 0.22f32 * (time_s - 1.0f32)
     let (bindings, ext) = pt_showcase.helmet_setup(mut imp_helmet, helmet_yaw)
-    let scene = xerry3d.render.pt.pt_scene_from_importer_with_textures(
+    let scene = cherry3d.render.pt.pt_scene_from_importer_with_textures(
         imp_helmet.scene, imp_helmet.geometries, imp_helmet.materials,
         imp_helmet.textures, bindings.view_of(), ext.view_of())
     pt_showcase.finish_showcase_scene(mut scene, imp_fox, hdr,
         pbr.base_color.view_of(), 0.35f32 + time_s * 0.45f32,
         [0.62f32, 0.0f32, 1.40f32], 0.0098f32, 0.95f32, true, true)
-    xerry3d.render.pt.pt_build_bvh(mut scene)
+    cherry3d.render.pt.pt_build_bvh(mut scene)
 
     // Slow orbit around the hero, keeping the poster's framing and lens.
     let a = 0.13f32 * (time_s - 1.0f32)
@@ -74,7 +74,7 @@ fn shoot(time_s: f32, mut ctx: xerry3d.video.VideoFrameCtxV2) -> u8
     let spp = ctx.plan.v2.samples_spp
     let workers = if ctx.plan.workers > 1u32 { ctx.plan.workers } else { 8u32 }
     let (rgba, _ms, _kspp) = pt_showcase.render_showcase_rgba(scene, w, h, spp,
-        workers, seed, 1.70f32, xerry3d.render.Tonemap.Aces,
+        workers, seed, 1.70f32, cherry3d.render.Tonemap.Aces,
         eye, target, 0.88f32, 0.018f32, false, "tuned", 4u32)
     // `render_showcase_rgba` entrega RGBA8 display con una sola OETF sRGB;
     // el arnés v2 (`post: neutral`) conserva estos bytes en `--raw` / `--stats`

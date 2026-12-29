@@ -86,7 +86,7 @@ const cp=(v,f)=>{const a=comp(gl.VERTEX_SHADER,v);let b=null,p=null;try{b=comp(g
 function newS(){const r={progs:[],arrays:[],indices:[],textures:[],depthTargets:[],sts:[],iprog:null,vprogs:[null,null,null],dstate:null,err:'',drawCalls: 0,width:canvas.width,height:canvas.height,curProg:null,vaos:new Map(),resourceMaps:{}};for(const k of MK)r[k]=new Map();for(const k of['program','array','index','instance','texture','depth'])r.resourceMaps[k]=new Map();return r}
 const sessions=[];
 const S=x=>sessions[(x>>>0)-1]||null;
-const fail=(s,msg)=>{s.err=msg;console.error('[xerry3d.gl] ' + msg);return 0};
+const fail=(s,msg)=>{s.err=msg;console.error('[cherry3d.gl] ' + msg);return 0};
 const at=(a,h)=>a[(h>>>0)-1]||null;
 const P=(s,h)=>s?at(s.progs,h):null,A=(s,h)=>s?at(s.arrays,h):null,I=(s,h)=>s?at(s.indices,h):null;
 const T=(s,h)=>s.textureByHandle.get(h>>>0)||at(s.textures,h);

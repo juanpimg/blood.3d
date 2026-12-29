@@ -100,7 +100,7 @@ pub fn dispatch(argv: [str]) -> CatalogResult needs { std.sys.Fs } {
     }
     let q = query.trim()
     if lower_ascii(q).is_empty() {
-        return usage("catalog: usage: tools/xerry3d catalog <query> [--json] [--limit N]")
+        return usage("catalog: usage: tools/cherry3d catalog <query> [--json] [--limit N]")
     }
     search(q, limit, json)
 }
@@ -111,7 +111,7 @@ pub fn dispatch(argv: [str]) -> CatalogResult needs { std.sys.Fs } {
 pub fn search(query: str, limit: u64, out_json: bool) -> CatalogResult needs { std.sys.Fs } {
     let q = lower_ascii(query.trim())
     if q.is_empty() {
-        return usage("catalog: usage: tools/xerry3d catalog <query> [--json] [--limit N]")
+        return usage("catalog: usage: tools/cherry3d catalog <query> [--json] [--limit N]")
     }
     let content: str = try { std.sys.Fs.read_text(CATALOG_PATH)? }
         catch { _ =>

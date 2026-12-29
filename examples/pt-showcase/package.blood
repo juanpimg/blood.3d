@@ -3,19 +3,19 @@ Package {
     version: "0.1.0"
     entry: "pt_showcase.main"
     deps: [
-        Dep { name: "xerry3d.core", source: .Path { path: "../../pkg/xerry3d/core" } }
-        Dep { name: "xerry3d.scene", source: .Path { path: "../../pkg/xerry3d/scene" } }
-        Dep { name: "xerry3d.geometry", source: .Path { path: "../../pkg/xerry3d/geometry" } }
-        Dep { name: "xerry3d.material", source: .Path { path: "../../pkg/xerry3d/material" } }
-        Dep { name: "xerry3d.resource", source: .Path { path: "../../pkg/xerry3d/resource" } }
-        Dep { name: "xerry3d.render", source: .Path { path: "../../pkg/xerry3d/render" } }
-        Dep { name: "xerry3d.render.cpu", source: .Path { path: "../../pkg/xerry3d/render/cpu" } }
-        Dep { name: "xerry3d.render.post", source: .Path { path: "../../pkg/xerry3d/render/post" } }
-        Dep { name: "xerry3d.render.pt", source: .Path { path: "../../pkg/xerry3d/render/pt" } }
-        Dep { name: "xerry3d.loaders.gltf", source: .Path { path: "../../pkg/xerry3d/loaders/gltf" } }
-        Dep { name: "xerry3d.loaders.textures", source: .Path { path: "../../pkg/xerry3d/loaders/textures" } }
-        Dep { name: "xerry3d.animation", source: .Path { path: "../../pkg/xerry3d/animation" } }
-        Dep { name: "xerry3d.video", source: .Path { path: "../../pkg/xerry3d/video" } }
+        Dep { name: "cherry3d.core", source: .Path { path: "../../pkg/cherry3d/core" } }
+        Dep { name: "cherry3d.scene", source: .Path { path: "../../pkg/cherry3d/scene" } }
+        Dep { name: "cherry3d.geometry", source: .Path { path: "../../pkg/cherry3d/geometry" } }
+        Dep { name: "cherry3d.material", source: .Path { path: "../../pkg/cherry3d/material" } }
+        Dep { name: "cherry3d.resource", source: .Path { path: "../../pkg/cherry3d/resource" } }
+        Dep { name: "cherry3d.render", source: .Path { path: "../../pkg/cherry3d/render" } }
+        Dep { name: "cherry3d.render.cpu", source: .Path { path: "../../pkg/cherry3d/render/cpu" } }
+        Dep { name: "cherry3d.render.post", source: .Path { path: "../../pkg/cherry3d/render/post" } }
+        Dep { name: "cherry3d.render.pt", source: .Path { path: "../../pkg/cherry3d/render/pt" } }
+        Dep { name: "cherry3d.loaders.gltf", source: .Path { path: "../../pkg/cherry3d/loaders/gltf" } }
+        Dep { name: "cherry3d.loaders.textures", source: .Path { path: "../../pkg/cherry3d/loaders/textures" } }
+        Dep { name: "cherry3d.animation", source: .Path { path: "../../pkg/cherry3d/animation" } }
+        Dep { name: "cherry3d.video", source: .Path { path: "../../pkg/cherry3d/video" } }
         Dep { name: "math", source: .Blood }
     ]
 }

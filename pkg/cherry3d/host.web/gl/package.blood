@@ -1,0 +1,13 @@
+Package {
+    name: "cherry3d.host.web.gl"
+    version: "0.1.0"
+    ffi: Ffi {
+        symbols: ["gl_*"]
+    }
+    deps: [
+        Dep { name: "cherry3d.core", source: .Path { path: "../../core" } }
+        Dep { name: "cherry3d.render", source: .Path { path: "../../render" } }
+        Dep { name: "cherry3d.render.gpu", source: .Path { path: "../../render/gpu" } }
+        Dep { name: "math", source: .Blood }
+    ]
+}

@@ -3,7 +3,7 @@ namespace native_cli.proof_cli
 // ---------------------------------------------------------------------------
 // Decoded-video proof: `ffprobe` for geometry and `ffmpeg` streaming rgb24 for
 // a SHA-256 over every decoded RGB byte. Uses the incremental SHA-256 from
-// `xerry3d.video` so arbitrarily long videos need constant memory.
+// `cherry3d.video` so arbitrarily long videos need constant memory.
 // ---------------------------------------------------------------------------
 
 /// Stable JSON payload of `proof --json`, in declaration order.
@@ -83,7 +83,7 @@ pub fn dispatch(argv: [str]) -> ProofResult
         i += 1u64
     }
     if video.is_empty() {
-        return usage("proof: usage: tools/xerry3d proof <video> [--out slice.jpg] [--frames N] [--json]")
+        return usage("proof: usage: tools/cherry3d proof <video> [--out slice.jpg] [--frames N] [--json]")
     }
     let root = workspace_root() ?? return failure("proof: workspace root not found")
     let path = if video.starts_with("/") {
@@ -151,7 +151,7 @@ pub fn dispatch(argv: [str]) -> ProofResult
         .Ok(c) => c
         .Err(_) => return failure("proof: cannot run ffmpeg"),
     }
-    let hasher = xerry3d.video.sha256_new()
+    let hasher = cherry3d.video.sha256_new()
     let chunk = std.bytes.Bytes.with_capacity(65536u64)
     let v = stream_decode(move child, move hasher, move chunk)
     if !v.err.is_empty() {
@@ -194,7 +194,7 @@ pub fn dispatch(argv: [str]) -> ProofResult
         width: stream.width
         height: stream.height
         fps
-        decoded_rgb_sha256: xerry3d.video.sha256_finish(move v.hasher)
+        decoded_rgb_sha256: cherry3d.video.sha256_finish(move v.hasher)
     }
     if json {
         return ok("${std.json.encode<ProofJson>(payload)}\n")
@@ -203,13 +203,13 @@ pub fn dispatch(argv: [str]) -> ProofResult
 }
 
 struct Streamed {
-    hasher: xerry3d.video.Sha256
+    hasher: cherry3d.video.Sha256
     total: u64
     err: str
 }
 
 /// Streams rgb24 stdout from `child` into a fixed-size buffer and SHA-256 state.
-fn stream_decode(move child: std.sys.IoChild, move hasher: xerry3d.video.Sha256,
+fn stream_decode(move child: std.sys.IoChild, move hasher: cherry3d.video.Sha256,
                  move chunk: std.bytes.Bytes) -> Streamed
     needs { std.sys.Process } {
     let total = 0u64
@@ -223,7 +223,7 @@ fn stream_decode(move child: std.sys.IoChild, move hasher: xerry3d.video.Sha256,
             }
             .Ok(k) => {
                 if k == 0u64 { break }
-                hasher = xerry3d.video.sha256_update(move hasher, chunk.view_of())
+                hasher = cherry3d.video.sha256_update(move hasher, chunk.view_of())
                 total += k
             }
         }

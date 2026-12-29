@@ -2,13 +2,13 @@
   "version": 1,
   "hardware": "linux-x86_64 (12th Gen Intel(R) Core(TM) i7-12700H)",
   "blood": "0.0.19",
-  "xerry3d": "0.1.0",
+  "cherry3d": "0.1.0",
   "head": "2646240e8b93",
   "target": "",
   "protocol": "normalized-v1",
   "entries": [
     {
-      "name": "xerry3d.bench.bench_arena_insert_remove",
+      "name": "cherry3d.bench.bench_arena_insert_remove",
       "min_ns": 5457747.0,
       "p50_ns": 5.639210224151611,
       "p95_ns": 5.756233215332031,
@@ -22,7 +22,7 @@
       "buffer_copies": null
     },
     {
-      "name": "xerry3d.bench.bench_bvh_build",
+      "name": "cherry3d.bench.bench_bvh_build",
       "min_ns": 5683366.0,
       "p50_ns": 357184.46875,
       "p95_ns": 360945.0625,
@@ -36,7 +36,7 @@
       "buffer_copies": null
     },
     {
-      "name": "xerry3d.bench.bench_cpu_canonical_640",
+      "name": "cherry3d.bench.bench_cpu_canonical_640",
       "min_ns": 24272133.0,
       "p50_ns": 24876313.5,
       "p95_ns": 25091790.0,
@@ -50,7 +50,7 @@
       "buffer_copies": null
     },
     {
-      "name": "xerry3d.bench.bench_cube_floor_640",
+      "name": "cherry3d.bench.bench_cube_floor_640",
       "min_ns": 25943614.0,
       "p50_ns": 26021756.5,
       "p95_ns": 27775840.0,
@@ -64,7 +64,7 @@
       "buffer_copies": null
     },
     {
-      "name": "xerry3d.bench.bench_frame_cpu_submission",
+      "name": "cherry3d.bench.bench_frame_cpu_submission",
       "min_ns": 5665663.0,
       "p50_ns": 5766.8349609375,
       "p95_ns": 5946.9208984375,
@@ -78,7 +78,7 @@
       "buffer_copies": null
     },
     {
-      "name": "xerry3d.bench.bench_handle_validate",
+      "name": "cherry3d.bench.bench_handle_validate",
       "min_ns": 6367174.0,
       "p50_ns": 0.8088146448135376,
       "p95_ns": 0.8667861223220825,
@@ -92,7 +92,7 @@
       "buffer_copies": null
     },
     {
-      "name": "xerry3d.bench.bench_pick_bvh_raycast",
+      "name": "cherry3d.bench.bench_pick_bvh_raycast",
       "min_ns": 9956915.0,
       "p50_ns": 152.48624420166016,
       "p95_ns": 153.40028381347656,
@@ -106,7 +106,7 @@
       "buffer_copies": null
     },
     {
-      "name": "xerry3d.bench.bench_pick_index",
+      "name": "cherry3d.bench.bench_pick_index",
       "min_ns": 8294029.0,
       "p50_ns": 259.0420379638672,
       "p95_ns": 260.52972412109375,
@@ -120,7 +120,7 @@
       "buffer_copies": null
     },
     {
-      "name": "xerry3d.bench.bench_pick_linear_raycast",
+      "name": "cherry3d.bench.bench_pick_linear_raycast",
       "min_ns": 7764176.0,
       "p50_ns": 15400.90234375,
       "p95_ns": 15551.15625,
@@ -134,7 +134,7 @@
       "buffer_copies": null
     },
     {
-      "name": "xerry3d.bench.bench_shadow_1024",
+      "name": "cherry3d.bench.bench_shadow_1024",
       "min_ns": 5753831.0,
       "p50_ns": 90036.4765625,
       "p95_ns": 90883.8125,
@@ -148,7 +148,7 @@
       "buffer_copies": null
     },
     {
-      "name": "xerry3d.bench.bench_transform_scalar",
+      "name": "cherry3d.bench.bench_transform_scalar",
       "min_ns": 6373577.0,
       "p50_ns": 50002.0078125,
       "p95_ns": 50278.640625,
@@ -162,7 +162,7 @@
       "buffer_copies": null
     },
     {
-      "name": "xerry3d.bench.bench_transform_simd",
+      "name": "cherry3d.bench.bench_transform_simd",
       "min_ns": 8720350.0,
       "p50_ns": 68677.8984375,
       "p95_ns": 71413.140625,
@@ -176,7 +176,7 @@
       "buffer_copies": null
     },
     {
-      "name": "xerry3d.bench.bench_update_world",
+      "name": "cherry3d.bench.bench_update_world",
       "min_ns": 5661115.0,
       "p50_ns": 91138.765625,
       "p95_ns": 96556.40625,
@@ -190,7 +190,7 @@
       "buffer_copies": null
     },
     {
-      "name": "xerry3d.render.cpu.bench_raster_640x360_10k",
+      "name": "cherry3d.render.cpu.bench_raster_640x360_10k",
       "min_ns": 11987506.0,
       "p50_ns": 12794498.0,
       "p95_ns": 13492119.0,

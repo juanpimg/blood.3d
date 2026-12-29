@@ -6,18 +6,18 @@ en la rama `m1-scene-graph`, con TDD por unidad y todas las puertas en verde el
 
 ## Entregado por bloque del brief
 
-### E-1 · `xerry3d.core`
+### E-1 · `cherry3d.core`
 
-- `Arena.with_mut(mut a, h, f) -> Option<U>` en `pkg/xerry3d/core/arena.blood`:
+- `Arena.with_mut(mut a, h, f) -> Option<U>` en `pkg/cherry3d/core/arena.blood`:
   presta mutablemente el valor vivo detrás de `h` y devuelve el resultado de
   `f`; `.None` (y `f` no corre) si el handle es viejo, está fuera de rango o el
   slot está libre.
 - Test `arena: with_mut edits a live value and never runs for a stale handle`.
-- Bullet de API en `pkg/xerry3d/core/AGENTS.md`.
+- Bullet de API en `pkg/cherry3d/core/AGENTS.md`.
 
-### E-2 · `pkg/xerry3d/scene` (paquete nuevo)
+### E-2 · `pkg/cherry3d/scene` (paquete nuevo)
 
-- `package.blood`: `xerry3d.scene`, dep `.Path ../core`, `math` (`.Blood`) y
+- `package.blood`: `cherry3d.scene`, dep `.Path ../core`, `math` (`.Blood`) y
   `test_deps` `verify`; `package.lock` regenerado con `math` y `verify`
   (`test_only`).
 - `ids.blood`: `NodeId`, `MeshId`, `CameraId`, `LightId` (8 B, generacionales),
@@ -42,7 +42,7 @@ en la rama `m1-scene-graph`, con TDD por unidad y todas las puertas en verde el
   `NodeId`, altas con rollback, cierre en orden grafo → payloads → stores y
   auditoría.
 - `error.blood`: `SceneError` con `b3d_id` (`B3D-0005`..`0009`) y `describe`.
-- `wasm_probe.blood`: `xerry3d.scene.wasm_probe.main() -> u8`.
+- `wasm_probe.blood`: `cherry3d.scene.wasm_probe.main() -> u8`.
 
 ### E-3 · Tests
 
@@ -54,7 +54,7 @@ el test de modelo (`verify.spec(...).explore(...).conform(...)`).
 
 ### E-4 · Bench
 
-- `bench/package.blood` con dep `.Path` a `xerry3d.scene`.
+- `bench/package.blood` con dep `.Path` a `cherry3d.scene`.
 - `bench_update_world` en `bench/benchmarks.blood`: grafo de 10 000 nodos, warmup,
   1 000 hojas marcadas por step y suma de los nodos recalculados.
 - `bench/AGENTS.md`: deps y descripción de `benchmarks.blood`.
@@ -62,7 +62,7 @@ el test de modelo (`verify.spec(...).explore(...).conform(...)`).
 
 ### E-5 · CI wasm
 
-`tools/ci.sh wasm` compila además `xerry3d.scene.wasm_probe.main` a
+`tools/ci.sh wasm` compila además `cherry3d.scene.wasm_probe.main` a
 `dist/wasm-scene-probe.wasm`; `wasm-smoke` y su size gate no cambian.
 
 ### E-6 · Documentación
@@ -71,7 +71,7 @@ el test de modelo (`verify.spec(...).explore(...).conform(...)`).
 campos con offsets), `docs/errors.md` (B3D-0005..0009), `docs/package-meta.tsv`
 y `docs/packages.md` regenerado, `docs/m1-closure.md`, `docs/parity-status.json`
 (`test_id` en M-17, O-01, O-02, O-03, O-13 y O-15; estado `pending` y
-`example_id` vacío) con el inventario regenerado, `pkg/xerry3d/scene/AGENTS.md`
+`example_id` vacío) con el inventario regenerado, `pkg/cherry3d/scene/AGENTS.md`
 (129 líneas) y el `AGENTS.md` raíz actualizado con el paquete.
 
 ## Evidencia TDD (RED → GREEN)
@@ -80,24 +80,24 @@ Cada corte es un commit; los comandos se corrieron desde la raíz con
 `export PATH="$HOME/.blood/bin:$PATH"`.
 
 1. **core with_mut** (`d5ffbf9`)
-   - RED: `blood test pkg/xerry3d/core -k with_mut` →
+   - RED: `blood test pkg/cherry3d/core -k with_mut` →
      `refused ... [check] rejected dot_call: with_mut`.
    - GREEN: `ok listed=0 picked=1 executed=1 passed=1 failed=0`.
 2. **ids + Node + flags + layers + desc** (`ab36c8d`)
-   - RED: `blood test pkg/xerry3d/scene -k node` →
+   - RED: `blood test pkg/cherry3d/scene -k node` →
      `[load] rejected unbound_name: Trs` (y `Node`, `Layers`,
      `NODE_FLAGS_NONE`, `NodeDesc`).
    - GREEN: `ok ... picked=5 executed=5 passed=5 failed=0`.
 3. **Store y records** (`ae658b5`)
-   - RED: `blood test pkg/xerry3d/scene -k stores` →
+   - RED: `blood test pkg/cherry3d/scene -k stores` →
      `[load] rejected unbound_name: Store`.
    - GREEN: `ok ... picked=3 executed=3 passed=3 failed=0`.
 4. **Trs → Mat4 / from_mat4** (dentro de `1dc3164`)
-   - RED: `blood test pkg/xerry3d/scene -k "trs to mat4"` →
-     `[check] rejected trait_impl: no trait impl providing to_mat4 for xerry3d.scene.Trs`.
+   - RED: `blood test pkg/cherry3d/scene -k "trs to mat4"` →
+     `[check] rejected trait_impl: no trait impl providing to_mat4 for cherry3d.scene.Trs`.
    - GREEN: `ok ... picked=1 executed=1 passed=1 failed=0`.
 5. **SceneGraph** (`1dc3164`)
-   - RED: `blood test pkg/xerry3d/scene -k graph` →
+   - RED: `blood test pkg/cherry3d/scene -k graph` →
      `[load] rejected unbound_name: SceneError`.
    - Primera implementación: 7 fallos de 12 (`assert Node.parent(an) == r`
      porque `add` no fijaba `parent`; `reparent into a descendant` colgaba por
@@ -111,7 +111,7 @@ Cada corte es un commit; los comandos se corrieron desde la raíz con
      rangos de raíz se duplicaban al reasignar, y `reparent` al mismo padre debía
      ser no-op como el SUT. Final: `ok ... picked=1 passed=1`.
 6. **Scene completa** (`49b639f`)
-   - RED: `blood test pkg/xerry3d/scene -k scene` →
+   - RED: `blood test pkg/cherry3d/scene -k scene` →
      `[load] rejected unbound_name: Scene`.
    - Dos fallos iniciales de test, no de código: la expectativa de
      `transform_revision` en `look_at` no contaba el update previo (el brief lo
@@ -162,12 +162,12 @@ Cada corte es un commit; los comandos se corrieron desde la raíz con
 | Allocs de `update_world` tras warmup | 0 | heap allocs (`@budget`) |
 | Suite completa | 105 tests en 2,6 | s nativo |
 | `dist/wasm-scene-probe.wasm` | 13 330 | B |
-| `pkg/xerry3d/scene/AGENTS.md` | 129 | líneas (≤ 200) |
+| `pkg/cherry3d/scene/AGENTS.md` | 129 | líneas (≤ 200) |
 
 ## Ficheros cambiados
 
-- `pkg/xerry3d/core/`: `arena.blood`, `arena_tests.blood`, `AGENTS.md`.
-- `pkg/xerry3d/scene/` (nuevo): `package.blood`, `ids.blood`, `node.blood`,
+- `pkg/cherry3d/core/`: `arena.blood`, `arena_tests.blood`, `AGENTS.md`.
+- `pkg/cherry3d/scene/` (nuevo): `package.blood`, `ids.blood`, `node.blood`,
   `transform.blood`, `graph.blood`, `stores.blood`, `scene.blood`,
   `error.blood`, `wasm_probe.blood`, `AGENTS.md` y los siete `*_tests.blood`.
 - `bench/`: `package.blood`, `benchmarks.blood`, `AGENTS.md`.

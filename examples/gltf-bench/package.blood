@@ -2,6 +2,6 @@ Package {
     name: "gltf_bench"
     version: "0.1.0"
     deps: [
-        Dep { name: "xerry3d.loaders.gltf", source: .Path { path: "../../pkg/xerry3d/loaders/gltf" } }
+        Dep { name: "cherry3d.loaders.gltf", source: .Path { path: "../../pkg/cherry3d/loaders/gltf" } }
     ]
 }

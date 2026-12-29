@@ -1,4 +1,4 @@
-namespace xerry3d.bench
+namespace cherry3d.bench
 
 /// Exit code: the candidate has no regression.
 const EXIT_OK: u8 = 0u8
@@ -9,17 +9,17 @@ const EXIT_USAGE: u8 = 2u8
 
 /// Usage line of the comparator.
 fn usage() -> str {
-    "usage: xerry3d.bench.main --compare <base.json> <cand.json> | --budgets [ID] | --measure-decode"
+    "usage: cherry3d.bench.main --compare <base.json> <cand.json> | --budgets [ID] | --measure-decode"
 }
 
 /// Reads and decodes one baseline, or `.None` when the file is unreadable or
 /// is not a valid `Baseline`.
-fn load(path: str) -> Option<xerry3d.testing.Baseline> needs { std.sys.Fs } {
+fn load(path: str) -> Option<cherry3d.testing.Baseline> needs { std.sys.Fs } {
     let text = try { std.sys.Fs.read_text(path)? } catch {
         std.sys.IoError { .. } => return .None,
         std.Malformed { .. } => return .None,
     }
-    try { .Some(std.json.decode<xerry3d.testing.Baseline>(text)?) }
+    try { .Some(std.json.decode<cherry3d.testing.Baseline>(text)?) }
     catch { std.json.Bad { .. } => .None }
 }
 
@@ -44,21 +44,21 @@ fn percent(permille: u64) -> str {
 }
 
 /// One human-readable line for `r`.
-fn describe(r: xerry3d.testing.Regression) -> str {
+fn describe(r: cherry3d.testing.Regression) -> str {
     match r {
-        xerry3d.testing.Regression.Time { name, base_ns, cand_ns } => {
+        cherry3d.testing.Regression.Time { name, base_ns, cand_ns } => {
             let p = growth_permille(base_ns, cand_ns)
             "regression: time $name +${percent(p)}% ($base_ns -> $cand_ns ns)"
         }
-        xerry3d.testing.Regression.Memory { name, base_bytes, cand_bytes } => {
+        cherry3d.testing.Regression.Memory { name, base_bytes, cand_bytes } => {
             let p = growth_permille(base_bytes.to_f64(), cand_bytes.to_f64())
             "regression: memory $name +${percent(p)}% ($base_bytes -> $cand_bytes B)"
         }
-        xerry3d.testing.Regression.Noisy { name, spread_permille } =>
+        cherry3d.testing.Regression.Noisy { name, spread_permille } =>
             "regression: noisy $name spread ${spread_permille}/1000"
-        xerry3d.testing.Regression.MissingMetric { name } =>
+        cherry3d.testing.Regression.MissingMetric { name } =>
             "regression: missing metric $name"
-        xerry3d.testing.Regression.Hardware { base, cand } =>
+        cherry3d.testing.Regression.Hardware { base, cand } =>
             "regression: hardware $base -> $cand"
     }
 }
@@ -160,8 +160,8 @@ fn compare_main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
             return EXIT_USAGE
         }
     }
-    let regressions = xerry3d.testing.Baseline.compare(
-        base, cand, xerry3d.testing.CompareLimits {})
+    let regressions = cherry3d.testing.Baseline.compare(
+        base, cand, cherry3d.testing.CompareLimits {})
     if regressions.len() == 0u64 {
         write_line("ok: no regressions")
         return EXIT_OK
@@ -172,7 +172,7 @@ fn compare_main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
     EXIT_REGRESSION
 }
 
-/// Entry point of the comparator: `blood run xerry3d.bench.main --
+/// Entry point of the comparator: `blood run cherry3d.bench.main --
 /// --compare <base.json> <cand.json>`.
 ///
 /// Exit 0 without regressions, 1 with one printed line per regression and 2 on

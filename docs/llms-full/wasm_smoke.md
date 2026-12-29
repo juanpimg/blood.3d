@@ -8,9 +8,9 @@
 | Ruta | `examples/wasm-smoke` |
 | Capa | app |
 | Target | wasm32 |
-| Runtime | xerry3d.core |
+| Runtime | cherry3d.core |
 | Entry | `wasm_smoke.main` |
-| Deps | xerry3d.core |
+| Deps | cherry3d.core |
 | Test deps | — |
 
 Contexto local: [examples/wasm-smoke/AGENTS.md](../../examples/wasm-smoke/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).

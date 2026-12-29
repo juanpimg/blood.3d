@@ -96,9 +96,9 @@ case "$gate" in
         # The golden hash is the same in --dev, --release and --release --guard:
         # a contraction or an overflow that behaves differently per mode shows
         # up here (roadmap §5.2).
-        step goldens-dev "$BLOOD" test pkg/xerry3d/testing -k golden --dev
-        step goldens-release "$BLOOD" test pkg/xerry3d/testing -k golden --release
-        step goldens-guard "$BLOOD" test pkg/xerry3d/testing -k golden --release --guard
+        step goldens-dev "$BLOOD" test pkg/cherry3d/testing -k golden --dev
+        step goldens-release "$BLOOD" test pkg/cherry3d/testing -k golden --release
+        step goldens-guard "$BLOOD" test pkg/cherry3d/testing -k golden --release --guard
         step pictures-check tools/pictures.sh --check
         finish
         ;;
@@ -115,9 +115,9 @@ case "$gate" in
         finish
         ;;
     no-gpu)
-        step goldens-dev "$BLOOD" test pkg/xerry3d/testing -k golden --dev
-        step goldens-release "$BLOOD" test pkg/xerry3d/testing -k golden --release
-        step goldens-guard "$BLOOD" test pkg/xerry3d/testing -k golden --release --guard
+        step goldens-dev "$BLOOD" test pkg/cherry3d/testing -k golden --dev
+        step goldens-release "$BLOOD" test pkg/cherry3d/testing -k golden --release
+        step goldens-guard "$BLOOD" test pkg/cherry3d/testing -k golden --release --guard
         step docs tools/check-docs.sh
         step ai-eval sha256_check tools/ai-eval.sha256
         if [ "$skip_test" -eq 0 ]; then
@@ -127,7 +127,7 @@ case "$gate" in
         finish
         ;;
     bench)
-        step bench-hierarchy "$BLOOD" run xerry3d.bench.main -- --budgets
+        step bench-hierarchy "$BLOOD" run cherry3d.bench.main -- --budgets
         step bench "$BLOOD" bench
         step check-budgets tools/check-budgets.sh
         finish

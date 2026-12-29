@@ -50,7 +50,7 @@ pub struct ImageResult {
 /// `measure <a.png> <b.png> [--json]` from `argv` (subcommand first).
 pub fn dispatch(argv: [str]) -> ImageResult needs { std.sys.Fs } {
     if argv.is_empty() {
-        return usage("image: usage: tools/xerry3d pick|measure ...")
+        return usage("image: usage: tools/cherry3d pick|measure ...")
     }
     if argv[0u64] == "pick" {
         return pick_args(argv)
@@ -82,7 +82,7 @@ fn pick_args(argv: [str]) -> ImageResult needs { std.sys.Fs } {
         i += 1u64
     }
     if path.is_empty() || coord.is_empty() {
-        return usage("pick: usage: tools/xerry3d pick <png> <x,y> [--json]")
+        return usage("pick: usage: tools/cherry3d pick <png> <x,y> [--json]")
     }
     let xy = coord.split(",")
     if xy.len() != 2u64 {
@@ -138,7 +138,7 @@ fn measure_args(argv: [str]) -> ImageResult needs { std.sys.Fs } {
         i += 1u64
     }
     if left.is_empty() || right.is_empty() {
-        return usage("measure: usage: tools/xerry3d measure <a.png> <b.png> [--json]")
+        return usage("measure: usage: tools/cherry3d measure <a.png> <b.png> [--json]")
     }
     let a = load_png(left) ?? return bad_png("measure", left)
     defer release_image(mut a)
@@ -147,7 +147,7 @@ fn measure_args(argv: [str]) -> ImageResult needs { std.sys.Fs } {
     if a.width != b.width || a.height != b.height {
         return usage("measure: size mismatch: ${a.width}x${a.height} vs ${b.width}x${b.height}")
     }
-    // PSNR and 8x8-window SSIM match `pkg/xerry3d/testing/perceptual_tests.blood`
+    // PSNR and 8x8-window SSIM match `pkg/cherry3d/testing/perceptual_tests.blood`
     // and `bench/compare-material-chart.py`: f64 RGB MSE and Rec.601 luma with
     // C1=650.25, C2=5852.25, clamped edge windows divided by their pixel count.
     let psnr = psnr_rgb(a.pixels.view_of(), b.pixels.view_of())
@@ -175,18 +175,18 @@ fn measure_args(argv: [str]) -> ImageResult needs { std.sys.Fs } {
 }
 
 /// Decodes a PNG into an owned RGBA8 plane, validating the container through
-/// `xerry3d.loaders.textures` before running the toolchain `image` decoder.
-fn load_png(path: str) -> Option<xerry3d.loaders.textures.Rgba8Image> needs { std.sys.Fs } {
+/// `cherry3d.loaders.textures` before running the toolchain `image` decoder.
+fn load_png(path: str) -> Option<cherry3d.loaders.textures.Rgba8Image> needs { std.sys.Fs } {
     let bytes: Vec<u8> = try { std.sys.Fs.read(path)? } catch { _ => return .None }
-    if xerry3d.loaders.textures.detect_format(bytes.view_of()) != .Some(.Png) {
+    if cherry3d.loaders.textures.detect_format(bytes.view_of()) != .Some(.Png) {
         return .None
     }
     let out = Vec.new<u8>()
     let header: image.Header = try { image.decode_into(bytes, image.Caps.default(), mut out)? }
         catch { _ => return .None }
     if header.w == 0u32 || header.h == 0u32 { return .None }
-    let r: Result<xerry3d.loaders.textures.Rgba8Image, xerry3d.loaders.textures.LoadError> =
-        try { .Ok(xerry3d.loaders.textures.load_data(header.w, header.h, out.view_of())?) }
+    let r: Result<cherry3d.loaders.textures.Rgba8Image, cherry3d.loaders.textures.LoadError> =
+        try { .Ok(cherry3d.loaders.textures.load_data(header.w, header.h, out.view_of())?) }
         catch { _ => return .None }
     match r {
         .Ok(img) => .Some(img)
@@ -195,7 +195,7 @@ fn load_png(path: str) -> Option<xerry3d.loaders.textures.Rgba8Image> needs { st
 }
 
 /// Explicitly releases a decoded image buffer (paired with `defer`).
-fn release_image(mut img: xerry3d.loaders.textures.Rgba8Image) {
+fn release_image(mut img: cherry3d.loaders.textures.Rgba8Image) {
     img.pixels.clear()
 }
 

@@ -1,6 +1,6 @@
 # Blood
 .blood/
-.xerry3d/
+.cherry3d/
 *.o
 __pycache__/
 *.pyc

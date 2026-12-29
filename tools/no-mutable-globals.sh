@@ -1,7 +1,7 @@
 #!/bin/sh
 # no-mutable-globals: the core has no hidden mutable state (roadmap §1).
 # Fails if a `static mut` / `global mut` declaration appears under
-# pkg/xerry3d: services are explicit (`needs`), owners are visible and
+# pkg/cherry3d: services are explicit (`needs`), owners are visible and
 # caches are declared.
 #
 #   tools/no-mutable-globals.sh [--extra FILE]
@@ -21,7 +21,7 @@ if [ -n "$extra" ] && [ ! -f "$extra" ]; then
     exit 2
 fi
 
-files=$(find pkg/xerry3d -type f -name '*.blood' -not -path '*/.blood/*' | sort)
+files=$(find pkg/cherry3d -type f -name '*.blood' -not -path '*/.blood/*' | sort)
 if [ -n "$extra" ]; then
     files="$files
 $extra"

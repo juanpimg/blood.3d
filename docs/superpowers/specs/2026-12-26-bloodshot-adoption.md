@@ -1,8 +1,8 @@
-# Adopción selectiva de Bloodshot en xerry.3d
+# Adopción selectiva de Bloodshot en cherry.3d
 
 **Fecha:** 26 dic 2026
 **Fuente analizada:** `anomalyco/bloodshot` @ `6d06c60` (MIT, Anomaly, 2026)
-**Estado base xerry.3d:** `a0d8d5c` · Blood `0.0.23` · 50 paquetes (`pkg/`+ejemplos,
+**Estado base cherry.3d:** `a0d8d5c` · Blood `0.0.23` · 50 paquetes (`pkg/`+ejemplos,
 51.º manifiesto `films/showcase-pt`) · 17 apps · 1466 tests · MCP 46/46 ·
 328/328 paridad three.js r188 (52 huecos) · 51 presupuestos `B-*` ·
 `web-gltf` 40 554 B brotli · C9 v9 en WebGL2/WebGPU (mín. 32,897 dB / 0,9706 y
@@ -10,7 +10,7 @@
 
 ## Objetivo
 
-Adoptar de Bloodshot lo que refuerza los cinco ejes de xerry.3d —**ligereza,
+Adoptar de Bloodshot lo que refuerza los cinco ejes de cherry.3d —**ligereza,
 simplicidad, facilidad para agentes IA, fidelidad visual y «mejor que three.js
 r188»**— sin convertir la biblioteca en un estudio de cine completo ni perder
 su ventaja diferencial: **engine 3D portátil, wasm/browser, raster CPU
@@ -25,13 +25,13 @@ adopción es **selectiva, opt-in y medible**.
 ## Qué copiamos y con qué licencia
 
 - Bloodshot es **MIT** (`Copyright (c) 2026 Anomaly`). Podemos copiar código y
-  tests **adaptándolos** a `xerry3d.*`, nuestra toolchain 0.0.23 y nuestras
+  tests **adaptándolos** a `cherry3d.*`, nuestra toolchain 0.0.23 y nuestras
   convenciones (doc comments `///`, sin globales mutables, errores `B3D`,
   inglés en código, prosa en español).
 - Todo fichero con código adaptado lleva cabecera:
   `// Adapted from bloodshot <ruta-original> (MIT, Anomaly, commit 6d06c60)`.
 - `THIRD-PARTY-NOTICES.md` (nuevo) reproduce la licencia MIT de Bloodshot y una
-  tabla `fichero xerry.3d ← fichero bloodshot` para trazabilidad. `tools/check-copy-notices.sh`
+  tabla `fichero cherry.3d ← fichero bloodshot` para trazabilidad. `tools/check-copy-notices.sh`
   verifica que toda cabecera `Adapted from bloodshot` tiene su entrada.
 - **No se copia** el `pkg/` fijado de Bloodshot (`pkg/ui`, `audio`, `sfx`,
   `materials`, `color`, `math`, `noise`, `timeline`, `motion`): son paquetes
@@ -44,7 +44,7 @@ adopción es **selectiva, opt-in y medible**.
 ## Principios de diseño
 
 1. **Añadir sin engordar el núcleo**: features nuevas opt-in en paquetes
-   propios (`xerry3d.cli`, `xerry3d.qa`, `xerry3d.stage`, `xerry3d.audio`)
+   propios (`cherry3d.cli`, `cherry3d.qa`, `cherry3d.stage`, `cherry3d.audio`)
    con dependencias explícitas; `core`/`scene` no ganan FFI ni I/O.
 2. **wasm primero**: todo paquete de biblioteca debe compilar para
    `wasm32-unknown-unknown` o quedar fuera del bundle wasm; cada feature con
@@ -66,7 +66,7 @@ adopción es **selectiva, opt-in y medible**.
 
 | Fase | Plan | Resultado verificable |
 |---|---|---|
-| 1 · Herramientas de agente y gates | `plans/2026-12-26-agent-tooling-and-gates.md` | CLI `tools/xerry3d` (`catalog`, `params`, `stills`, `pick`, `verify`, `measure`, `qa`, `proof`), gates de estructura/lexicon/DAG/copias, `pictures --approve`, bitácora de perf y `docs/GLOSSARY.md` |
+| 1 · Herramientas de agente y gates | `plans/2026-12-26-agent-tooling-and-gates.md` | CLI `tools/cherry3d` (`catalog`, `params`, `stills`, `pick`, `verify`, `measure`, `qa`, `proof`), gates de estructura/lexicon/DAG/copias, `pictures --approve`, bitácora de perf y `docs/GLOSSARY.md` |
 | 2 · Fidelidad cinematográfica | `plans/2026-12-26-cinematic-fidelity.md` | DOF y motion blur deterministas, grading film-stock/AgX, placas EXR lineales, adaptador OpenPBR + SSS/hair opt-in, backend Metal/RT opcional macOS |
 | 3 · Audio, 2D y distribución | `plans/2026-12-26-audio-2d-and-distribution.md` | Síntesis/mezcla/mastering BS.1770-4, stage 2D con capas/tipografía, dedup de frames + farm por chunks, CLI standalone instalable, QA de vídeo/audio |
 
@@ -78,7 +78,7 @@ generadas al integrarse.
 
 ## No-objetivos
 
-- Convertir xerry.3d en un NLE/estudio completo (editing, tracking óptico,
+- Convertir cherry.3d en un NLE/estudio completo (editing, tracking óptico,
   lip-sync, proyecto JSON, simulación de fluidos/tela/fractura/humo/pelo): si se
   hace algo de simulación será un paquete externo opt-in, no el núcleo.
 - Igualar MaterialX o TSL/grafo de nodos (decisiones D-05/D-01 mantenidas).
@@ -89,7 +89,7 @@ generadas al integrarse.
 
 ## Criterios de aceptación de la adopción
 
-- `tools/xerry3d catalog "shadow" --json` devuelve firmas con fuente y summary
+- `tools/cherry3d catalog "shadow" --json` devuelve firmas con fuente y summary
   en <200 ms en caliente; `params --json` y `--set` no recompilan ni mutan el
   proyecto; `pick`/`measure` devuelven JSON estable.
 - `tools/check-structure.sh`, `check-lexicon.sh`, `check-dag.sh` y

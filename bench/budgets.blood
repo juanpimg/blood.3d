@@ -1,4 +1,4 @@
-namespace xerry3d.bench
+namespace cherry3d.bench
 
 /// Which CI lane a budget belongs to.
 @derive(Copy, Eq, Show)
@@ -225,7 +225,7 @@ pub const BUDGETS: [Budget; 51] = [
              primary: 40000u64, secondary: 8u64,
              gate: .Dura, since: "M28", state: .Provisional },
     // B-ALLOC-DECODE: buffer copies, heap allocs and heap bytes of one
-    // streaming-window decode of `grid.glb` (`xerry3d.bench.main -- --measure-decode`).
+    // streaming-window decode of `grid.glb` (`cherry3d.bench.main -- --measure-decode`).
     Budget { id: "B-ALLOC-DECODE", unit: "copies, allocs, bytes/decode",
              primary: 8u64, secondary: 800u64, tertiary: 600000u64,
              gate: .Dura, since: "M28", ordered: true, state: .Provisional },

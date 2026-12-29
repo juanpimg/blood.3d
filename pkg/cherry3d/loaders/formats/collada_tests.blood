@@ -1,0 +1,26 @@
+namespace cherry3d.loaders.formats
+
+test "m21: Collada parses POSITION float_array and triangles" {
+    let xml = "<COLLADA><library_geometries><geometry id=\"g\"><mesh><source id=\"p\"><float_array id=\"p-array\" count=\"12\">0 0 0 1 0 0 1 1 0 0 1 0</float_array><technique_common><accessor source=\"#p-array\" count=\"4\" stride=\"3\"><param name=\"X\" type=\"float\"/></accessor></technique_common></source><vertices id=\"v\"><input semantic=\"POSITION\" source=\"#p\"/></vertices><triangles count=\"2\"><input semantic=\"VERTEX\" source=\"#v\" offset=\"0\"/><p>0 1 2 0 2 3</p></triangles></mesh></geometry></library_geometries></COLLADA>"
+    let mesh = parse_collada(xml)?
+    assert mesh.vertex_count() == 4u64
+    assert mesh.triangle_count() == 2u64
+    assert std.f32.abs(mesh.positions[3u64] - 1.0f32) < 0.0001f32
+    assert mesh.indices[0u64] == 0u32
+    assert mesh.indices[1u64] == 1u32
+    assert mesh.indices[2u64] == 2u32
+}
+
+test "m21: Collada parses polylist with fan triangulation and rejects bad input" {
+    let xml = "<COLLADA><library_geometries><geometry><mesh><float_array>0 0 0 1 0 0 1 1 0 0 1 0</float_array><polylist count=\"1\"><vcount>4</vcount><p>0 1 2 3</p></polylist></mesh></geometry></library_geometries></COLLADA>"
+    let mesh = parse_collada(xml)?
+    assert mesh.vertex_count() == 4u64
+    assert mesh.triangle_count() == 2u64
+
+    let r1 = try { parse_collada("no xml here")?; false } catch { _ => true }
+    assert r1
+
+    let bad = "<float_array>0 0 0</float_array><triangles><p>0 1 5</p></triangles>"
+    let r2 = try { parse_collada(bad)?; false } catch { _ => true }
+    assert r2
+}

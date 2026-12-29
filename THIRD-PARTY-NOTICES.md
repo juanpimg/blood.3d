@@ -1,6 +1,6 @@
 # Third-party notices
 
-xerry.3d incluye código adaptado de [Bloodshot](https://github.com/anomalyco/bloodshot)
+cherry.3d incluye código adaptado de [Bloodshot](https://github.com/anomalyco/bloodshot)
 (`6d06c60`), distribuido bajo la licencia MIT. Todo fichero adaptado lleva la
 cabecera `// Adapted from bloodshot <ruta-original> (MIT, Anomaly, commit 6d06c60)`
 y figura en la tabla de trazabilidad siguiente.
@@ -31,5 +31,5 @@ SOFTWARE.
 
 ## Adapted files
 
-| fichero xerry.3d | fichero bloodshot | commit |
+| fichero cherry.3d | fichero bloodshot | commit |
 | --- | --- | --- |

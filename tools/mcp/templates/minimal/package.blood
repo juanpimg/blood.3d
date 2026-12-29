@@ -1,10 +1,10 @@
 Package {
-    name: "xerry3d_film"
+    name: "cherry3d_film"
     version: "0.1.0"
     entry: "film.main"
     deps: [
-        Dep { name: "xerry3d.video", source: .Path { path: "__WORKSPACE_ROOT__/pkg/xerry3d/video" } }
-        Dep { name: "xerry3d.core", source: .Path { path: "__WORKSPACE_ROOT__/pkg/xerry3d/core" } }
+        Dep { name: "cherry3d.video", source: .Path { path: "__WORKSPACE_ROOT__/pkg/cherry3d/video" } }
+        Dep { name: "cherry3d.core", source: .Path { path: "__WORKSPACE_ROOT__/pkg/cherry3d/core" } }
         Dep { name: "math", source: .Blood }
     ]
 }

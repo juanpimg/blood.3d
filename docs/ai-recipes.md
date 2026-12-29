@@ -1,6 +1,6 @@
 # Recetas de tareas
 
-Recetas para una sesión de IA (o un humano con prisa) que trabaja en xerry.3d.
+Recetas para una sesión de IA (o un humano con prisa) que trabaja en cherry.3d.
 Cada receta tiene tres partes: **checklist** (qué hacer, en orden), **ejemplo
 canónico** (código real del repo, no inventado) y **validación** (el comando o
 la puerta que demuestra que está bien). Si un comando de esta página no existe,
@@ -38,24 +38,24 @@ backends `cpu_raster`/`cpu_pt`/`webgl2`/`webgpu`.
 **Checklist**
 
 1. Lee el contexto mínimo (en este orden): `AGENTS.md` raíz (268 líneas),
-   `SKILL.md` del proyecto (`skills/xerry3d/SKILL.md`, 242 líneas) y
+   `SKILL.md` del proyecto (`skills/cherry3d/SKILL.md`, 242 líneas) y
    `docs/llms.txt` (índice generado de APIs, 24,2 KiB). Añade el `AGENTS.md` del paquete
    o proyecto que vas a tocar.
 2. Comprueba la toolchain pinneada y ejecuta una puerta corta antes de tocar nada.
-3. Ubica la pieza: `pkg/xerry3d/<paquete>/` (biblioteca), `bench/` (presupuestos
+3. Ubica la pieza: `pkg/cherry3d/<paquete>/` (biblioteca), `bench/` (presupuestos
    y comparativas), `tools/` (puertas, generadores, MCP), `examples/`
    (apps nativas/wasm), `films/showcase` (showcase PBR), `docs/llms-full/`
    (API pública por paquete), `docs/mcp.md` (contrato del servidor de vídeo).
 4. Nunca inventes una API: `blood map --sig <path>`, `blood show --sig <sym>`,
    `blood show --docs <sym>`, `blood guide std` o
-   `tools/xerry3d catalog "<término>" --json` (receta 12).
+   `tools/cherry3d catalog "<término>" --json` (receta 12).
 
 **Ejemplo canónico**
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
 blood --version                        # blood 0.0.23 (#304e45c1, ...)
-blood test pkg/xerry3d/core -k arena   # un paquete, filtro rápido
+blood test pkg/cherry3d/core -k arena   # un paquete, filtro rápido
 blood run data_smoke.main              # 0 si recursos/geometría/cámara/luz OK
 blood run geometry_gallery.main        # 0 si todos los builders OK
 tools/check-docs.sh                    # B3D, ///, contexto, docs generadas
@@ -88,7 +88,7 @@ tools/ai-gates.sh no-gpu
    cambió una firma, el diff lo dice.
 
 **Ejemplo canónico** — así está escrito `Arena.insert` en
-`pkg/xerry3d/core/arena.blood`, con su test en `arena_tests.blood`:
+`pkg/cherry3d/core/arena.blood`, con su test en `arena_tests.blood`:
 
 ```blood
 /// Inserts `value` and returns its handle. Reuses the most recently freed
@@ -114,7 +114,7 @@ propiedad, `assert` de la propiedad (no del mecanismo) y un caso negativo
 **Validación**
 
 ```sh
-blood test pkg/xerry3d/core -k arena
+blood test pkg/cherry3d/core -k arena
 blood check
 blood lint
 tools/ai-gates.sh no-gpu
@@ -126,18 +126,18 @@ tools/gen-docs.sh --check
 ## 2 · Añadir un loader
 
 El registro de loaders es **cerrado** por MIME y extensión (roadmap §2): un
-loader nuevo es un paquete nuevo `xerry3d.loaders.<formato>` más su fila en el
+loader nuevo es un paquete nuevo `cherry3d.loaders.<formato>` más su fila en el
 registro y su corpus.
 
 **Checklist**
 
-1. Crea `pkg/xerry3d/loaders/<formato>/` con su `package.blood` (namespace
+1. Crea `pkg/cherry3d/loaders/<formato>/` con su `package.blood` (namespace
    igual al nombre del paquete), su `AGENTS.md` (≤ 200 líneas) y `test_deps`
    con `verify`.
 2. La detección no se inventa: el loader se registra en el registro cerrado de
-   `xerry3d.loaders` con su MIME y sus extensiones. Un formato no registrado se
+   `cherry3d.loaders` con su MIME y sus extensiones. Un formato no registrado se
    rechaza con un error del dueño, no con un `panic`.
-3. Los bytes entran como `ByteSource` (interfaz de `xerry3d.assets`); el
+3. Los bytes entran como `ByteSource` (interfaz de `cherry3d.assets`); el
    loader **no** abre ficheros. Abrir ficheros es de `loaders.io` (host) o del
    proveedor del host, y solo `host/*`, `bindings/*`, `loaders.io` y las apps
    pueden nombrar `std.sys`.
@@ -148,25 +148,25 @@ registro y su corpus.
 6. Añade el budget de tamaño si el formato suma al bundle (receta 4).
 
 **Ejemplo canónico** — el borde host/loader ya existe con la escena canónica:
-`xerry3d.testing` lee un JSON con `std.sys` en un **test** (permitido: es
+`cherry3d.testing` lee un JSON con `std.sys` en un **test** (permitido: es
 test-only), y la descripción de escena no toca el sistema.
 
 ```blood
-// pkg/xerry3d/testing/scene_tests.blood
+// pkg/cherry3d/testing/scene_tests.blood
 provide { std.sys.Host } {
     ...
 }
 ```
 
 ```blood
-// pkg/xerry3d/testing/scene.blood — el tipo de dominio no nombra std.sys
+// pkg/cherry3d/testing/scene.blood — el tipo de dominio no nombra std.sys
 pub fn SceneDesc.decode(text: str) -> SceneDesc fails { std.json.Bad, SceneError }
 ```
 
 **Validación**
 
 ```sh
-blood test pkg/xerry3d/loaders/<formato>
+blood test pkg/cherry3d/loaders/<formato>
 tools/gen-packages.sh --check
 tools/deps-check.sh
 tools/ai-gates.sh no-gpu
@@ -191,7 +191,7 @@ tools/ai-gates.sh no-gpu
 5. Primero RED: corre el test y comprueba que falla por la razón correcta.
 
 **Ejemplo canónico** — el test de layout y el de código estable de
-`pkg/xerry3d/core/error_tests.blood`:
+`pkg/cherry3d/core/error_tests.blood`:
 
 ```blood
 test "error: every code has a stable B3D id" {
@@ -209,7 +209,7 @@ test "error: POD layout stays small" {
 **Validación**
 
 ```sh
-blood test pkg/xerry3d/core -k error
+blood test pkg/cherry3d/core -k error
 blood test
 ```
 
@@ -297,7 +297,7 @@ afectados, exacta en enteros.
    por qué es correcto) y verifica las tres modalidades.
 
 **Ejemplo canónico** — la regla exacta del 0,1 %, en
-`pkg/xerry3d/testing/golden_tests.blood`:
+`pkg/cherry3d/testing/golden_tests.blood`:
 
 ```blood
 test "golden: the 0.1% pixel rule is exact" {
@@ -311,8 +311,8 @@ test "golden: the 0.1% pixel rule is exact" {
 ```
 
 **Ejemplo canónico** — flujo «diff → razón → approve» (los PNG actuales los
-genera `xerry3d.testing.build_fixture` a través del subcomando interno
-`tools/xerry3d pictures-actual`; el decodificador y la imagen ×8 son Python
+genera `cherry3d.testing.build_fixture` a través del subcomando interno
+`tools/cherry3d pictures-actual`; el decodificador y la imagen ×8 son Python
 stdlib, puente transitorio hasta la Fase 3):
 
 ```sh
@@ -332,7 +332,7 @@ tools/ai-gates.sh goldens --json          # 19/19 ×3 + pictures --check
 
 ```sh
 sh tools/tests/pictures_test.sh
-blood test pkg/xerry3d/testing -k golden
+blood test pkg/cherry3d/testing -k golden
 tools/ai-gates.sh goldens
 ```
 
@@ -359,7 +359,7 @@ ni se renumera.
    (emitido ↔ registrado) y `tools/check-docs.sh` (doc comments).
 
 **Ejemplo canónico** — variante, `b3d_id` y `describe` en
-`pkg/xerry3d/core/error.blood`:
+`pkg/cherry3d/core/error.blood`:
 
 ```blood
 /// POD error of the core: small, copyable and mapped to a stable `B3D-XXXX`
@@ -384,7 +384,7 @@ pub fn CoreError.b3d_id(e: CoreError) -> str {
 
 ```sh
 tools/check-b3d.sh
-blood test pkg/xerry3d/core -k error
+blood test pkg/cherry3d/core -k error
 tools/ai-gates.sh docs
 ```
 
@@ -413,7 +413,7 @@ demuestra.
 
 ## 8 · Crear y validar un proyecto de vídeo con MCP
 
-El servidor `python3 tools/mcp/xerry3d_mcp.py` habla MCP sobre stdio con
+El servidor `python3 tools/mcp/cherry3d_mcp.py` habla MCP sobre stdio con
 JSON-RPC 2.0 de líneas delimitadas (stdlib, sin `pip`). Config de cliente y
 contrato v2 en [`docs/mcp.md`](mcp.md); vista resumida en
 [`docs/agent-quickstart.md`](agent-quickstart.md).
@@ -426,7 +426,7 @@ contrato v2 en [`docs/mcp.md`](mcp.md); vista resumida en
    → crea `<workspace>/films/<name>/` (no sobrescribe). Los proyectos viven
    bajo `films/` para mantener el confinamiento.
 3. Edita `film.json` y `scene.blood`. `scene.blood` solo puede
-   `provide { std.sys.Host }` y llamar a `xerry3d.video.run` / `run_v2`: sin
+   `provide { std.sys.Host }` y llamar a `cherry3d.video.run` / `run_v2`: sin
    `std.sys.*` adicionales, reloj, azar ni red (se rechaza antes de compilar).
 4. `project_assets` (inventario y confinamiento) y `project_validate` (esquema
    v1+v2, política, `blood build`, `recipe_hash`); **ninguno renderiza**.
@@ -444,7 +444,7 @@ import json, subprocess, sys
 def mcp(name, arguments=None):
     req = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
            "params": {"name": name, "arguments": arguments or {}}}
-    p = subprocess.run([sys.executable, "tools/mcp/xerry3d_mcp.py"],
+    p = subprocess.run([sys.executable, "tools/mcp/cherry3d_mcp.py"],
                        input=json.dumps(req) + "\n", text=True,
                        capture_output=True, check=True)
     return json.loads(p.stdout)["result"]["structuredContent"]
@@ -495,7 +495,7 @@ import json, subprocess, sys
 def mcp(name, arguments=None):
     req = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
            "params": {"name": name, "arguments": arguments or {}}}
-    p = subprocess.run([sys.executable, "tools/mcp/xerry3d_mcp.py"],
+    p = subprocess.run([sys.executable, "tools/mcp/cherry3d_mcp.py"],
                        input=json.dumps(req) + "\n", text=True,
                        capture_output=True, check=True)
     return json.loads(p.stdout)["result"]["structuredContent"]
@@ -510,14 +510,14 @@ Salida real de `verify_artifact`:
 `{"ok": true, "checked_frames": [0, 12, 23], "mismatches": [], "recipe_hash": "b87725609a62c666dcc7465f8c3a10cedf152ddfd29581d376d49f9eabe91eed", "backend": "cpu_raster", "policy": "bit-exact", "tolerance": null}`.
 
 ```sh
-ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,r_frame_rate,nb_frames -of default=noprint_wrappers=1 tools/mcp/sample-film/.xerry3d/cache/b87725609a62c666dcc7465f8c3a10cedf152ddfd29581d376d49f9eabe91eed/film.mp4
+ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,r_frame_rate,nb_frames -of default=noprint_wrappers=1 tools/mcp/sample-film/.cherry3d/cache/b87725609a62c666dcc7465f8c3a10cedf152ddfd29581d376d49f9eabe91eed/film.mp4
 ```
 
 Devuelve `codec_name=h264`, `width=320`, `height=180`, `r_frame_rate=24/1`,
 `nb_frames=24`.
 
 Para GPU, añade `"backend": "webgl2"` (o `"webgpu"`) a `render_video` o a
-`film.json`; con `XERRY3D_MCP_GPU_FLAGS` se eligen los flags de Chrome
+`film.json`; con `CHERRY3D_MCP_GPU_FLAGS` se eligen los flags de Chrome
 (SwiftShader/Vulkan por defecto, ANGLE GL para adaptador real). Sin adaptador,
 el MCP devuelve `gpu_error` tipado en lugar de inventar píxeles.
 
@@ -559,7 +559,7 @@ req = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
            "project": "films/showcase", "start_frame": 0, "end_frame": 899,
            "workers": 4, "format": "mp4",
            "out": "films/showcase/out/showcase30.mp4"}}}
-p = subprocess.run([sys.executable, "tools/mcp/xerry3d_mcp.py"],
+p = subprocess.run([sys.executable, "tools/mcp/cherry3d_mcp.py"],
                    input=json.dumps(req) + "\n", text=True, capture_output=True, check=True)
 res = json.loads(p.stdout)["result"]["structuredContent"]
 print("video_sha256", res["video_sha256"], "audio_sha256", res["audio_sha256"])
@@ -579,21 +579,21 @@ tools/check-docs.sh
 
 | Síntoma | Diagnóstico y arreglo |
 |---|---|
-| `unknown blood command` o `missing script` en docs | Un comando citado no existe: comprueba `blood map --help`, `blood test --help` y corrige el doc. La puerta es `tools/check-doc-commands.sh AGENTS.md skills/xerry3d/SKILL.md docs/llms.txt docs/ai-recipes.md docs/agent-quickstart.md` |
-| Test rojo | Primero confirma RED con `blood test pkg/xerry3d/<paquete> -k <filtro>` y que falla por la razón esperada; luego cambio mínimo y GREEN. Caso negativo: afirma la variante concreta del error, no `is_err` |
+| `unknown blood command` o `missing script` en docs | Un comando citado no existe: comprueba `blood map --help`, `blood test --help` y corrige el doc. La puerta es `tools/check-doc-commands.sh AGENTS.md skills/cherry3d/SKILL.md docs/llms.txt docs/ai-recipes.md docs/agent-quickstart.md` |
+| Test rojo | Primero confirma RED con `blood test pkg/cherry3d/<paquete> -k <filtro>` y que falla por la razón esperada; luego cambio mínimo y GREEN. Caso negativo: afirma la variante concreta del error, no `is_err` |
 | Golden rojo | Mira `max_abs_diff` y `changed_pixels` en `target/pictures/<name>.json` tras `tools/pictures.sh --check` (diff ×8 en `.diff.png`); regresión → arregla código, cambio visual correcto → `tools/pictures.sh --approve --reason "<motivo>" <name>`. Nunca subas tolerancia ni toques el comparador; valida con `tools/ai-gates.sh goldens` |
 | Presupuesto `B-*` o brotli roto | Mide antes de tocar el techo: `blood bench`, `tools/check-budgets.sh`, `tools/size-check.sh dist/wasm-smoke.wasm`. Cambiar `calibrado`/`congelado` exige PR con acta en `bench/calibration.md` |
 | `tools/gen-docs.sh --check` falla | `docs/llms*`, `docs/llms-full/*.md` o `docs/packages.md` son generados: regenera con `tools/gen-docs.sh --write` (o `tools/gen-packages.sh --write`) y nunca los edites a mano |
-| `ENOSPC` / timeout de 60 s por frame en GPU | `/tmp` es tmpfs (~7,7 GiB): usa `TMPDIR=/tmp/opencode`, `XERRY3D_CODEC_DIR=/tmp/opencode/codecs` y `XERRY3D_MCP_WORKSPACE` fuera de `/tmp`; `df -h /tmp` para confirmar |
-| Adapter GPU ausente (`--ozone-platform=wayland is not compatible with Vulkan`) | Configura `XERRY3D_MCP_GPU_FLAGS` según `docs/mcp.md`: SwiftShader/Vulkan por defecto o `--use-angle=gl --ignore-gpu-blocklist` para GPU real. Sin adaptador, `verify_artifact` reporta `gpu_error` |
+| `ENOSPC` / timeout de 60 s por frame en GPU | `/tmp` es tmpfs (~7,7 GiB): usa `TMPDIR=/tmp/opencode`, `CHERRY3D_CODEC_DIR=/tmp/opencode/codecs` y `CHERRY3D_MCP_WORKSPACE` fuera de `/tmp`; `df -h /tmp` para confirmar |
+| Adapter GPU ausente (`--ozone-platform=wayland is not compatible with Vulkan`) | Configura `CHERRY3D_MCP_GPU_FLAGS` según `docs/mcp.md`: SwiftShader/Vulkan por defecto o `--use-angle=gl --ignore-gpu-blocklist` para GPU real. Sin adaptador, `verify_artifact` reporta `gpu_error` |
 | `preview_frame` no coincide con el vídeo | `comparable: false`: usa `scale: 1`, backend `cpu_raster`/`cpu_pt` y sin overrides de calidad/backend/spp/post |
 | `verify_artifact`: `pass project or a manifest under…` | Pasa `project` junto al `manifest_path` devuelto por `render_video` (ruta relativa al workspace) |
 
 ---
 
-## 12 · Descubrir APIs e inspeccionar PNG/vídeo con `tools/xerry3d`
+## 12 · Descubrir APIs e inspeccionar PNG/vídeo con `tools/cherry3d`
 
-`tools/xerry3d` es el entry point de agente: resuelve la raíz del workspace
+`tools/cherry3d` es el entry point de agente: resuelve la raíz del workspace
 desde cualquier subdirectorio, exporta `$HOME/.blood/bin` y delega en
 `blood run --release native_cli.main -- "$@"` (`stills` vía el puente MCP
 one-shot). Los subcomandos de inspección **no renderizan ni escriben
@@ -617,15 +617,15 @@ one-shot). Los subcomandos de inspección **no renderizan ni escriben
 **Ejemplo canónico**
 
 ```sh
-tools/xerry3d help
-tools/xerry3d catalog "shadow" --json --limit 3
-tools/xerry3d params films/showcase --json --set ssaa=1 --set samples_spp=4
-tools/xerry3d verify films/showcase --json
-tools/xerry3d pick examples/native-cli/fixtures/pick_2x2.png 0,0 --json
-tools/xerry3d measure examples/native-cli/fixtures/pick_2x2.png examples/native-cli/fixtures/pick_2x2.png --json
-tools/xerry3d stills tools/mcp/sample-film --at f0,f1 --dry-run --json
-tools/xerry3d proof /tmp/opencode/sample.mp4 --json
-tools/xerry3d qa /tmp/opencode/sample.mp4 --json
+tools/cherry3d help
+tools/cherry3d catalog "shadow" --json --limit 3
+tools/cherry3d params films/showcase --json --set ssaa=1 --set samples_spp=4
+tools/cherry3d verify films/showcase --json
+tools/cherry3d pick examples/native-cli/fixtures/pick_2x2.png 0,0 --json
+tools/cherry3d measure examples/native-cli/fixtures/pick_2x2.png examples/native-cli/fixtures/pick_2x2.png --json
+tools/cherry3d stills tools/mcp/sample-film --at f0,f1 --dry-run --json
+tools/cherry3d proof /tmp/opencode/sample.mp4 --json
+tools/cherry3d qa /tmp/opencode/sample.mp4 --json
 ```
 
 **Validación**

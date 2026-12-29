@@ -4,15 +4,15 @@ Package {
 
     entry: "web_probe.main"
     deps: [
-        Dep { name: "xerry3d.host.web", source: .Path { path: "../../pkg/xerry3d/host.web" }, allow_ffi: true }
-        Dep { name: "xerry3d.core", source: .Path { path: "../../pkg/xerry3d/core" } }
-        Dep { name: "xerry3d.render", source: .Path { path: "../../pkg/xerry3d/render" } }
-        Dep { name: "xerry3d.render.cpu", source: .Path { path: "../../pkg/xerry3d/render/cpu" } }
+        Dep { name: "cherry3d.host.web", source: .Path { path: "../../pkg/cherry3d/host.web" }, allow_ffi: true }
+        Dep { name: "cherry3d.core", source: .Path { path: "../../pkg/cherry3d/core" } }
+        Dep { name: "cherry3d.render", source: .Path { path: "../../pkg/cherry3d/render" } }
+        Dep { name: "cherry3d.render.cpu", source: .Path { path: "../../pkg/cherry3d/render/cpu" } }
         Dep { name: "math", source: .Blood }
         Dep { name: "image", source: .Blood }
     ]
     ffi: Ffi {
-        symbols: ["js_log", "js_now_ms", "xerry3d_*"]
+        symbols: ["js_log", "js_now_ms", "cherry3d_*"]
         common: Link { ld_flags: ["--allow-undefined"] }
     }
 }

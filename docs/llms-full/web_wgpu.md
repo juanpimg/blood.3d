@@ -10,7 +10,7 @@
 | Target | wasm32 |
 | Runtime | host.web.wgpu, render.gpu, math |
 | Entry | `web_wgpu.main` |
-| Deps | xerry3d.host.web.wgpu, xerry3d.render.gpu |
+| Deps | cherry3d.host.web.wgpu, cherry3d.render.gpu |
 | Test deps | — |
 
 Contexto local: [examples/web-wgpu/AGENTS.md](../../examples/web-wgpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).

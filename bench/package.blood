@@ -1,20 +1,20 @@
 Package {
-    name: "xerry3d.bench"
+    name: "cherry3d.bench"
     version: "0.1.0"
-    entry: "xerry3d.bench.main"
+    entry: "cherry3d.bench.main"
     deps: [
-        Dep { name: "xerry3d.core", source: .Path { path: "../pkg/xerry3d/core" } }
-        Dep { name: "xerry3d.testing", source: .Path { path: "../pkg/xerry3d/testing" } }
-        Dep { name: "xerry3d.scene", source: .Path { path: "../pkg/xerry3d/scene" } }
-        Dep { name: "xerry3d.geometry", source: .Path { path: "../pkg/xerry3d/geometry" } }
-        Dep { name: "xerry3d.material", source: .Path { path: "../pkg/xerry3d/material" } }
-        Dep { name: "xerry3d.resource", source: .Path { path: "../pkg/xerry3d/resource" } }
-        Dep { name: "xerry3d.render", source: .Path { path: "../pkg/xerry3d/render" } }
-        Dep { name: "xerry3d.render.cpu", source: .Path { path: "../pkg/xerry3d/render/cpu" } }
-        Dep { name: "xerry3d.loaders.gltf", source: .Path { path: "../pkg/xerry3d/loaders/gltf" } }
-        Dep { name: "xerry3d.loaders.io", source: .Path { path: "../pkg/xerry3d/loaders/io" } }
+        Dep { name: "cherry3d.core", source: .Path { path: "../pkg/cherry3d/core" } }
+        Dep { name: "cherry3d.testing", source: .Path { path: "../pkg/cherry3d/testing" } }
+        Dep { name: "cherry3d.scene", source: .Path { path: "../pkg/cherry3d/scene" } }
+        Dep { name: "cherry3d.geometry", source: .Path { path: "../pkg/cherry3d/geometry" } }
+        Dep { name: "cherry3d.material", source: .Path { path: "../pkg/cherry3d/material" } }
+        Dep { name: "cherry3d.resource", source: .Path { path: "../pkg/cherry3d/resource" } }
+        Dep { name: "cherry3d.render", source: .Path { path: "../pkg/cherry3d/render" } }
+        Dep { name: "cherry3d.render.cpu", source: .Path { path: "../pkg/cherry3d/render/cpu" } }
+        Dep { name: "cherry3d.loaders.gltf", source: .Path { path: "../pkg/cherry3d/loaders/gltf" } }
+        Dep { name: "cherry3d.loaders.io", source: .Path { path: "../pkg/cherry3d/loaders/io" } }
         Dep { name: "math", source: .Blood }
-        Dep { name: "xerry3d.pick", source: .Path { path: "../pkg/xerry3d/pick" } }
-        Dep { name: "xerry3d.render.post", source: .Path { path: "../pkg/xerry3d/render/post" } }
+        Dep { name: "cherry3d.pick", source: .Path { path: "../pkg/cherry3d/pick" } }
+        Dep { name: "cherry3d.render.post", source: .Path { path: "../pkg/cherry3d/render/post" } }
     ]
 }

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Reproduces the pixel-equal xerry.3d vs three.js r188 glTF comparison without
+# Reproduces the pixel-equal cherry.3d vs three.js r188 glTF comparison without
 # vendoring any three.js code into the repository.
 #
 # Run from the workspace root:

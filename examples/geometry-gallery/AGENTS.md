@@ -1,8 +1,8 @@
 # AGENTS · examples/geometry-gallery
 
-App de workspace que recorre **todos** los builders de `xerry3d.geometry` sin
+App de workspace que recorre **todos** los builders de `cherry3d.geometry` sin
 renderizar. `package.blood` declara `entry: "geometry_gallery.main"` y depende por
-ruta de `xerry3d.core`, `xerry3d.geometry` y `math`.
+ruta de `cherry3d.core`, `cherry3d.geometry` y `math`.
 
 ## Qué comprueba
 

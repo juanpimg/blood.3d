@@ -5,13 +5,13 @@
 scales with the autocalibrated `ips` (iterations per sample), so two quiet runs
 of the same build fail with `CHECKSUM_MISMATCH`. This tool converts either
 `blood bench --format=json` or `blood bench --save` NDJSON into the `Baseline`
-shape consumed by `blood run xerry3d.bench.main -- --compare BASE CAND`:
+shape consumed by `blood run cherry3d.bench.main -- --compare BASE CAND`:
 
   * `ck = raw_ck // ips` — per-iteration work checksum, independent of ips;
   * `p50_ns`, `p95_ns`, `p99_ns`, `min_ns` as float ns/iteration;
   * `rss_bytes = 0` — process peak RSS is too noisy across runs (memory is
     gated via allocs/heap in `tools/check-budgets.sh`);
-  * `hardware`, `blood`, `xerry3d`, `head`, `target` — provenance. `head` and
+  * `hardware`, `blood`, `cherry3d`, `head`, `target` — provenance. `head` and
     `ck` are recorded but never gate the comparison.
 
 See `docs/performance.md` ("Protocolo de comparación normalizada").
@@ -134,16 +134,16 @@ def collect(args):
         except (OSError, subprocess.CalledProcessError):
             blood = "unknown"
 
-    xerry3d = args.xerry3d
-    if not xerry3d:
+    cherry3d = args.cherry3d
+    if not cherry3d:
         try:
             with open("bench/package.blood", encoding="utf-8") as f:
                 m = re.search(r'version:\s*"([^"]+)"', f.read())
-                xerry3d = m.group(1) if m else "0.1.0"
+                cherry3d = m.group(1) if m else "0.1.0"
         except OSError:
-            xerry3d = "0.1.0"
+            cherry3d = "0.1.0"
 
-    return hardware, blood, xerry3d, args.head or git("rev-parse", "--short=12", "HEAD")
+    return hardware, blood, cherry3d, args.head or git("rev-parse", "--short=12", "HEAD")
 
 
 def main():
@@ -152,7 +152,7 @@ def main():
     ap.add_argument("-o", "--output", help="write the normalized Baseline here (default: stdout)")
     ap.add_argument("--hardware", help="override the hardware identifier")
     ap.add_argument("--blood", help="override the Blood toolchain version")
-    ap.add_argument("--xerry3d", help="override the xerry3d version")
+    ap.add_argument("--cherry3d", help="override the cherry3d version")
     ap.add_argument("--head", help="override the git HEAD provenance")
     ap.add_argument("--blood-bin", default=os.environ.get("BLOOD", os.path.expanduser("~/.blood/bin/blood")))
     args = ap.parse_args()
@@ -163,12 +163,12 @@ def main():
         diag = data.get("diagnostics") or []
         hint = ("; first diagnostic: " + str(diag[0]).splitlines()[0]) if diag else ""
         raise SystemExit(f"bench-baseline: no benchmark rows in {args.input} (did `blood bench` fail?{hint})")
-    hardware, blood, xerry3d, head = collect(args)
+    hardware, blood, cherry3d, head = collect(args)
     out = {
         "version": 1,
         "hardware": hardware,
         "blood": blood,
-        "xerry3d": xerry3d,
+        "cherry3d": cherry3d,
         "head": head,
         "target": data.get("target", ""),
         "protocol": "normalized-v1",

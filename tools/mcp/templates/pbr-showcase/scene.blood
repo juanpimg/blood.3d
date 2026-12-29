@@ -2,18 +2,18 @@ namespace film
 
 /// PBR showcase template (v2): procedural studio IBL, two analytic lights,
 /// metallic-roughness spheres with GGX specular and a cinematic post preset.
-/// Rendered through `xerry3d.video.run_v2`; every pixel is a pure function of
+/// Rendered through `cherry3d.video.run_v2`; every pixel is a pure function of
 /// `(t, ctx.seed, ctx.settings)` with no wall clock or system RNG.
 pub fn main() -> u8 {
-    provide { std.sys.Host } { return xerry3d.video.run_v2(shoot) }
+    provide { std.sys.Host } { return cherry3d.video.run_v2(shoot) }
 }
 
-fn shoot(t: f32, mut ctx: xerry3d.video.VideoFrameCtxV2) -> u8 {
+fn shoot(t: f32, mut ctx: cherry3d.video.VideoFrameCtxV2) -> u8 {
     // v2 settings come from film.json (quality: final, post: cinematic, ...).
     let settings = ctx.v2.settings
-    let _ = xerry3d.video.post_preset_name(settings.post)
-    let w = xerry3d.render.cpu.Framebuffer.width(ctx.fb)
-    let h = xerry3d.render.cpu.Framebuffer.height(ctx.fb)
+    let _ = cherry3d.video.post_preset_name(settings.post)
+    let w = cherry3d.render.cpu.Framebuffer.width(ctx.fb)
+    let h = cherry3d.render.cpu.Framebuffer.height(ctx.fb)
     let wf = w.to_f32()
     let hf = h.to_f32()
     let phase = 6.2831853f32 * t

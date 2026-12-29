@@ -158,7 +158,7 @@ PUB_DECL = re.compile(
 def nested_dirs(package, packages):
     """Directories of packages nested *inside* this package's directory.
 
-    `pkg/xerry3d/render` contains `pkg/xerry3d/render/cpu`, a package of its own:
+    `pkg/cherry3d/render` contains `pkg/cherry3d/render/cpu`, a package of its own:
     its files belong to that package's page, never to the parent's."""
     out = []
     for other in packages:
@@ -199,7 +199,7 @@ def load_apis(packages):
     # Mirror per-package `blood map` attribution: a sig belongs to the package
     # owning its source directory, plus the package of its longest namespace
     # prefix when that directory encloses the file (e.g. the pub layer
-    # xerry3d.render.Renderer.Cpu defined under pkg/xerry3d/render/cpu).
+    # cherry3d.render.Renderer.Cpu defined under pkg/cherry3d/render/cpu).
     by_dir = sorted(packages, key=lambda p: len(p["dir"]), reverse=True)
     by_ns = sorted(packages, key=lambda p: len(p["name"]), reverse=True)
     by_module = {}
@@ -218,7 +218,7 @@ def load_apis(packages):
 def public_api(package, packages, by_module, docs):
     """Documented `pub` items of one package, as the compiler sees them.
 
-    Symbols of a nested package are dropped: `xerry3d.render.cpu` has its own
+    Symbols of a nested package are dropped: `cherry3d.render.cpu` has its own
     page and its own budget."""
     inner = [other["name"] + "." for other in packages
              if other is not package and other["dir"].startswith(package["dir"] + "/")]
@@ -330,7 +330,7 @@ def milestone():
 
 def render_index(packages, apis):
     lines = [
-        "# xerry.3d · índice para IA",
+        "# cherry.3d · índice para IA",
         "",
         HEADER,
         "",
@@ -348,8 +348,8 @@ def render_index(packages, apis):
         "",
         "**%s** (declarado en [`README.md`](../README.md)); estado vigente y "
         "deudas en [`docs/state.md`](state.md); roadmap (29 hitos) en "
-        "[`docs/superpowers/plans/2026-12-23-xerry-3d-roadmap.md`]"
-        "(../docs/superpowers/plans/2026-12-23-xerry-3d-roadmap.md); mapa y "
+        "[`docs/superpowers/plans/2026-12-23-cherry-3d-roadmap.md`]"
+        "(../docs/superpowers/plans/2026-12-23-cherry-3d-roadmap.md); mapa y "
         "convenciones en [`AGENTS.md`](../AGENTS.md)." % milestone(),
         "",
         "## Paquetes",
@@ -391,10 +391,10 @@ def render_index(packages, apis):
         "blood check            # typecheck y ownership de todo el workspace",
         "blood test             # tests de todos los miembros",
         "blood lint             # 0 findings en código propio",
-        "blood test pkg/xerry3d/core -k arena     # un paquete o un filtro",
+        "blood test pkg/cherry3d/core -k arena     # un paquete o un filtro",
         "",
-        "blood map --sig pkg/xerry3d/core         # firmas de un paquete",
-        "blood show --docs xerry3d.core.Arena     # el doc comment de un símbolo",
+        "blood map --sig pkg/cherry3d/core         # firmas de un paquete",
+        "blood show --docs cherry3d.core.Arena     # el doc comment de un símbolo",
         "blood guide std                          # la std real de 0.0.23",
         "```",
         "",
@@ -454,7 +454,7 @@ def render_index(packages, apis):
         "| errores y diagnósticos | [`docs/errors.md`](errors.md) |",
         "| evaluar la IA | [`docs/ai-eval.md`](ai-eval.md) |",
         "| paridad con three.js | [`docs/parity-inventory.md`](parity-inventory.md), [`docs/parity-decisions.md`](parity-decisions.md) |",
-        "| el plan | [`docs/superpowers/plans/2026-12-23-xerry-3d-roadmap.md`](superpowers/plans/2026-12-23-xerry-3d-roadmap.md) |",
+        "| el plan | [`docs/superpowers/plans/2026-12-23-cherry-3d-roadmap.md`](superpowers/plans/2026-12-23-cherry-3d-roadmap.md) |",
         "",
     ]
     return "\n".join(lines)
@@ -479,7 +479,7 @@ def b3d_rows():
 
 def render_full_index(packages, apis, sizes):
     lines = [
-        "# xerry.3d · índice de `llms-full/`",
+        "# cherry.3d · índice de `llms-full/`",
         "",
         HEADER,
         "",

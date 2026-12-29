@@ -1,0 +1,265 @@
+namespace cherry3d.video
+
+// ---------------------------------------------------------------------------
+// L12a · pipeline de vídeo v2 en Blood puro (contrato C7).
+//
+// `film.json` v1 permanece intacto y admite claves opcionales con defaults
+// compatibles. `run` v1 no se modifica: el camino v1 sigue usando exactamente
+// `frame.blood` y `encode.blood` sin cambios de bits. `execute_v2` / `run_v2`
+// añaden assets declarados, calidad, backend, post v2, overlays, audio, EXR y
+// manifiesto determinista sin marcas de tiempo.
+// ---------------------------------------------------------------------------
+
+/// Escribe PNG, RAW y stats usando exactamente el camino de `frame.blood` v1.
+fn write_v2_base_outputs(
+    args: JobArgs, fb: cherry3d.render.cpu.Framebuffer, png: Vec<u8>,
+    hash: str, plan: FramePlan,
+) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    write_outputs(args, fb, png, hash, plan)?
+}
+
+/// Ejecuta `frame` con argumentos explícitos y una sesión GPU opcional.
+///
+/// Devuelve `ERR_OK`, un `ERR_*` del arnés o el código no nulo del callback.
+/// Las claves adicionales de `--stats` nunca se mezclan con las 6 de v1.
+pub fn execute_v2_session(
+    args: VideoJobV2, frame: (f32, mut VideoFrameCtxV2) -> u8,
+    session: Option<HostedBackendSession>,
+) -> u8 needs { std.sys.Fs } {
+    let film_path = std.path.join(args.base.film_dir, "film.json")
+    let raw: Result<Vec<u8>, std.sys.IoError> = try std.sys.Fs.read(film_path)
+    let bytes = match raw {
+        .Ok(v) => v
+        .Err(_) => return ERR_IO
+    }
+    let text: Result<str, std.Malformed> = try std.text.from_utf8_slice(bytes.view_of())
+    let film_text = match text {
+        .Ok(v) => v
+        .Err(_) => return ERR_JSON
+    }
+    let decoded: Result<FilmSpec, std.json.Bad> = try std.json.decode<FilmSpec>(film_text)
+    let film = match decoded {
+        .Ok(v) => v
+        .Err(_) => return ERR_JSON
+    }
+    let v2dec: Result<FilmSpecV2, u8> = try {
+        .Ok(decode_film_v2(film_text)?)
+    } catch {
+        std.json.Bad => .Err(ERR_JSON)
+        _ => .Err(ERR_JSON)
+    }
+    let v2 = match v2dec {
+        .Ok(v) => v
+        .Err(code) => return code
+    }
+    let resolved: Result<VideoPlanV2, u8> = try {
+        .Ok(resolve_plan_v2(film, v2, args)?)
+    } catch {
+        _ => .Err(ERR_LIMIT)
+    }
+    let plan0 = match resolved {
+        .Ok(p) => p
+        .Err(code) => return code
+    }
+    let assets = match AssetTable.load(args.base.film_dir, film.clone()) {
+        .Some(t) => t
+        .None => return ERR_ASSET
+    }
+    if !plan0.v2.backend.is_bit_exact() {
+        match backend_frame_dispatch(plan0.v2.backend, session) {
+            .Ok(.Hosted { .. }) => ()
+            _ => return ERR_BACKEND
+        }
+    }
+    let ssaa = plan0.v2.ssaa
+    let out_w = plan0.base.width
+    let out_h = plan0.base.height
+    let rw = out_w.to_u64() * ssaa.to_u64()
+    let rh = out_h.to_u64() * ssaa.to_u64()
+    if rw > cherry3d.render.MAX_FRAME_TARGET_DIM.to_u64()
+        || rh > cherry3d.render.MAX_FRAME_TARGET_DIM.to_u64()
+        || (ssaa > 1u32 && !plan0.v2.backend.is_bit_exact()) {
+        return ERR_LIMIT
+    }
+    let render_w = rw.to_u32()
+    let render_h = rh.to_u32()
+    let created: Result<cherry3d.render.cpu.Framebuffer, cherry3d.render.RenderError> =
+        try cherry3d.render.cpu.Framebuffer.new(render_w, render_h)
+    let fb = match created {
+        .Ok(v) => v
+        .Err(_) => return ERR_RENDER
+    }
+    let hdr = cherry3d.render.post.HdrBuffer.new(render_w, render_h)
+    let asset_index = 0u32
+    let i = 0u64
+    while i < film.assets.len() {
+        if v2.environment == film.assets[i] { plan0.settings.env = asset_index + 1u32 }
+        if v2.audio is .Asset { name } && name == film.assets[i] {
+            plan0.settings.audio_asset = asset_index + 1u32
+        }
+        asset_index += 1u32
+        i += 1u64
+    }
+    let ctx_v2 = FrameCtxV2 {
+        width: render_w
+        height: render_h
+        time_s: plan0.base.time_s
+        frame_index: plan0.base.frame_index
+        seed: plan0.base.seed
+        settings: plan0.settings
+    }
+    let frame_time = plan0.base.time_s.to_f32()
+    let ctx = VideoFrameCtxV2 {
+        v2: ctx_v2
+        plan: plan0
+        fb: fb
+        hdr: hdr
+        assets: assets
+        film_dir: args.base.film_dir.clone()
+    }
+    let rc = frame(frame_time, mut ctx)
+    if rc != 0u8 { return rc }
+    // Harness-level SSAA: the scene callback rendered at ssaa x output size
+    // using its own resolution-independent camera and pipeline. Resolve the
+    // per-sample plane to output size *before* the harness post/color stack so
+    // tonemap and sRGB encoding happen exactly once. When the scene filled the
+    // linear HDR plane, resolve in linear space; otherwise resolve its RGBA8
+    // plane (already display-ready per the scene's own ColorPipeline).
+    if ssaa > 1u32 {
+        let sup = cherry3d.render.cpu.Supersample.new(ssaa)
+        let low_created: Result<cherry3d.render.cpu.Framebuffer, cherry3d.render.RenderError> =
+            try cherry3d.render.cpu.Framebuffer.new(out_w, out_h)
+        let low_fb = match low_created {
+            .Ok(v) => v
+            .Err(_) => return ERR_RENDER
+        }
+        if hdr_has_data(ctx.hdr) {
+            let low_hdr = cherry3d.render.post.HdrBuffer.new(out_w, out_h)
+            if !cherry3d.render.cpu.supersample_resolve_hdr(ctx.hdr, sup, mut low_hdr) {
+                return ERR_RENDER
+            }
+            ctx.hdr = low_hdr
+        } else if !cherry3d.render.cpu.supersample_resolve(ctx.fb, sup, mut low_fb) {
+            return ERR_RENDER
+        }
+        ctx.fb = low_fb
+    }
+    let plan = ctx.plan.clone()
+    let exr_requested = match args.exr_out {
+        .Some(_) => true
+        .None => plan.v2.exr
+    }
+    let exr_bytes: Vec<u8> = Vec.new<u8>()
+    if plan_is_v1_compatible(plan) {
+        if exr_requested {
+            let linear = hdr_from_rgba8(ctx.fb.pixels(), plan.base.width, plan.base.height)
+            exr_bytes = cherry3d.render.post.encode_exr_bytes(
+                linear, cherry3d.render.FrameTarget.new(plan.base.width, plan.base.height, .Rgba16Float))
+        }
+    } else {
+        let input = if hdr_has_data(ctx.hdr) { ctx.hdr }
+                    else { hdr_from_rgba8(ctx.fb.pixels(), plan.base.width, plan.base.height) }
+        if exr_requested {
+            exr_bytes = cherry3d.render.post.encode_exr_bytes(input, plan.target)
+        }
+        let output = cherry3d.render.post.HdrBuffer.new(plan.base.width, plan.base.height)
+        let composer = cherry3d.render.post.EffectComposerV2.new(plan.target)
+        // Una sola transformación de color: `apply_color_pipeline` (directo o
+        // al final de `execute_post_stack`) aplica exposición, balance, tonemap
+        // y codificación sRGB; `rgba8_from_hdr` solo cuantiza el plano display.
+        if cherry3d.render.post.post_settings_is_off(plan.post) {
+            cherry3d.render.post.apply_color_pipeline(input, mut output, plan.color)
+        } else {
+            let empty: [f32] = []
+            cherry3d.render.post.execute_post_stack(
+                mut composer, input, mut output, empty, empty,
+                plan.post, plan.color, plan.base.frame_index)
+        }
+        let rgba8 = rgba8_from_hdr(output)
+        let dst = ctx.fb.color_pixels_mut()
+        let i = 0u64
+        while i < dst.len() {
+            dst[i] = rgba8[i]
+            i += 1u64
+        }
+    }
+    if plan.v2.overlays.len() > 0u64 {
+        apply_overlays(mut ctx.fb, plan.v2.overlays.view_of(), plan.base.time_s)
+    }
+    let hash = hex_blake3(ctx.fb.pixels())
+    let encoded: Result<Vec<u8>, image.Error> = try png_bytes(ctx.fb)
+    let png = match encoded {
+        .Ok(v) => v
+        .Err(_) => return ERR_IMAGE
+    }
+    let wav_bytes = match audio_bytes_for_spec(plan.v2.audio, plan.film.duration_s, ctx.assets) {
+        .Some(v) => v
+        .None => Vec.new<u8>()
+    }
+    let audio_path = match args.audio_out {
+        .Some(p) => p
+        .None => plan.v2.audio_out
+    }
+    if audio_path.len() > 0u64 {
+        let wr: Result<(), std.sys.IoError> = try std.sys.Fs.write(audio_path, wav_bytes)
+        match wr {
+            .Ok(()) => ()
+            .Err(_) => return ERR_IO
+        }
+    }
+    let exr_path = match args.exr_out {
+        .Some(p) => p
+        .None => if plan.v2.exr { "${args.base.out_path}.exr" } else { "" }
+    }
+    if exr_path.len() > 0u64 {
+        let wr: Result<(), std.sys.IoError> = try std.sys.Fs.write(exr_path, exr_bytes)
+        match wr {
+            .Ok(()) => ()
+            .Err(_) => return ERR_IO
+        }
+    }
+    let written: Result<(), std.sys.IoError> =
+        try write_v2_base_outputs(args.base, ctx.fb, png, hash, plan.base)
+    match written {
+        .Ok(()) => ()
+        .Err(_) => return ERR_IO
+    }
+    if args.manifest_out is .Some(mpath) {
+        let manifest = manifest_v2_json(
+            plan, hash, sha256_hex(wav_bytes.view_of()), sha256_hex(exr_bytes.view_of()))
+        let wr: Result<(), std.sys.IoError> = try std.sys.write_text(mpath, manifest)
+        match wr {
+            .Ok(()) => ()
+            .Err(_) => return ERR_IO
+        }
+    }
+    ERR_OK
+}
+
+/// Ejecuta `execute_v2_session` sin sesión GPU (binario nativo).
+pub fn execute_v2(args: VideoJobV2, frame: (f32, mut VideoFrameCtxV2) -> u8) -> u8
+    needs { std.sys.Fs } {
+    execute_v2_session(args, frame, .None)
+}
+
+/// Entry point v2 con sesión GPU explícita (para un host WebGL2/WebGPU real).
+///
+/// Lee `std.os.args()`, delega en `execute_v2_session` y devuelve `ERR_OK` o
+/// un `ERR_*` estable; nunca imprime nada no determinista.
+pub fn run_v2_with_session(
+    frame: (f32, mut VideoFrameCtxV2) -> u8, session: Option<HostedBackendSession>,
+) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
+    let argv = std.os.args()
+    let parsed: Result<VideoJobV2, JobError> = try parse_args_v2(argv.view_of())
+    let args = match parsed {
+        .Ok(v) => v
+        .Err(_) => return ERR_ARG
+    }
+    execute_v2_session(args, frame, session)
+}
+
+/// Entry point v2 de un `scene.blood` nativo; CLI v1 intacto más opciones v2.
+pub fn run_v2(frame: (f32, mut VideoFrameCtxV2) -> u8) -> u8
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
+    run_v2_with_session(frame, .None)
+}

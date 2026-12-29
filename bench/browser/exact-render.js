@@ -1,5 +1,5 @@
 // Reusable exact-mode renderer: given a fixture with captured visibility and
-// the Q16.16 shade table (see `tools/xerry3d exact-fixture`), renders the
+// the Q16.16 shade table (see `tools/cherry3d exact-fixture`), renders the
 // scene + post-processing + encode on CPU (reference), WebGL2 and WebGPU.
 // All three paths execute the same integer operations from exact-tables.js.
 
@@ -66,7 +66,7 @@ export function compileGL(gl, type, src) {
 
 // ---------------------------------------------------------------------------
 // End-to-end multi-pixel scene probe: real captured visibility + shade table
-// from `tools/xerry3d exact-fixture`, shaded + post-processed + encoded.
+// from `tools/cherry3d exact-fixture`, shaded + post-processed + encoded.
 // ---------------------------------------------------------------------------
 
 export function sceneBytesJs(fx) {

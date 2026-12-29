@@ -1,0 +1,101 @@
+namespace cherry3d.host.web.gl
+
+/// Regression guard on the WebGL2 JS host: sessions are cleared on destroy,
+/// depth handles are monotonic and separate from logical ids, caches include
+/// content without growing per frame, uniform locations and active programs
+/// are cached per session, bad programs return 0, and depth-pass state is
+/// saved and restored completely.
+test "gl-host: JS host upholds the resource lifecycle audit invariants" {
+    provide { std.sys.Host } {
+        let js = std.sys.Fs.read_text("bench/browser/gl-host.js") ?? return
+        // Sessions and per-session draw-call counters.
+        assert js.contains("sessions.length = 0")
+        assert js.contains("drawCalls: 0")
+        assert js.contains("s.drawCalls = 0")
+        assert js.contains("gl_draw_calls(session)")
+        // Monotonic depth handles; logical -> handle and handle -> target maps.
+        assert js.contains("const depthAt = (s, h) => s.depthTargets[(h >>> 0) - 1] || null")
+        assert js.contains("const handle = prevHandle || (s.depthTargets.length + 1)")
+        assert js.contains("s.resourceMaps.depth.set(logical, handle)")
+        assert js.contains("s.depthByKey.set(cacheKey, handle)")
+        assert js.contains("if (rb) gl.deleteRenderbuffer(rb)")
+        assert js.contains("if (fbo) gl.deleteFramebuffer(fbo)")
+        assert js.contains("if (tex) gl.deleteTexture(tex)")
+        // Content-aware caches: early return on hit, slot reuse on miss.
+        assert js.contains("function hashBytes(bytes)")
+        assert js.contains("hashBytes(data)")
+        assert js.contains("s.bufferByKey.get(")
+        assert js.contains("s.programByKey.get(")
+        assert js.contains("s.textureByKey.get(")
+        assert js.contains("const handle = prevHandle || (list.length + 1)")
+        // Bad shader or link failure logs and returns 0, never throws.
+        assert js.contains("return fail(s, msg)")
+        assert js.contains("console.error('[cherry3d.gl] ' + msg)")
+        // Full depth-pass state save and restore.
+        assert js.contains("clearDepth: gl.getParameter(gl.DEPTH_CLEAR_VALUE)")
+        assert js.contains("blendSrcAlpha: gl.getParameter(gl.BLEND_SRC_ALPHA)")
+        assert js.contains("gl.blendFuncSeparate(st.blendSrcRGB, st.blendDstRGB,")
+        assert js.contains("gl.blendEquationSeparate(st.blendEquationRGB, st.blendEquationAlpha)")
+        assert js.contains("gl.clearDepth(st.clearDepth)")
+        assert js.contains("gl.activeTexture(st.activeTexture)")
+        // Uniform location cache per program+name and active program tracking.
+        assert js.contains("const use=(s,p)=>{if(curProg!==p){gl.useProgram(p);curProg=p}s.curProg=p}")
+        assert js.contains("const loc=(s,p,n)=>{let m=s.locs.get(p)")
+        assert js.contains("l=p?gl.getUniformLocation(p,n):null;m.set(n,l)")
+        assert js.contains("s.locs.delete(old)")
+        assert js.contains("gl.uniformMatrix4fv(loc(s,p,'view_proj'),false,x.vp)")
+        // Reusable 4-byte readback scratch and nested VAO key (no string concat).
+        assert js.contains("const dec=new TextDecoder(),px4=new Uint8Array(4);let mem=null,curProg=null")
+        assert js.contains("gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px4)")
+        assert js.contains("let m1=s.vaos.get(v)")
+        assert js.contains("let m2=m1.get(i)")
+        // Runtime audit helper for browser test harnesses lives in the bench module.
+        let bench = std.sys.Fs.read_text("bench/browser/gl-host-bench.js") ?? return
+        assert bench.contains("export function glHostAudit()")
+        assert bench.contains("export function attachBenchHelpers(host)")
+        // Incremental GPU updates: bufferSubData / texSubImage2D on resident
+        // resources, with CPU shadow copies keeping the content caches exact.
+        assert js.contains("gl.bufferSubData(tgt,off,")
+        assert js.contains("gl.texSubImage2D(gl.TEXTURE_2D,0,x0,y0,w0,h0,gl.RGBA,gl.UNSIGNED_BYTE,d.subarray(0,w0*h0*4))")
+        assert js.contains("gl_update_buffer(")
+        assert js.contains("gl_update_texture(")
+        assert js.contains("s.bufShadow")
+        assert js.contains("s.texShadow")
+        assert js.contains("s.texSize")
+        assert js.contains("s.bufShadow.set(handle,")
+        assert js.contains("s.texShadow.set(handle,")
+        assert js.contains("s.bufferByKey.delete(")
+        assert js.contains("s.textureByKey.delete(")
+        // Timestamp queries live in the bench module, never in the frozen glue.
+        assert bench.contains("EXT_disjoint_timer_query_webgl2")
+        assert bench.contains("export function attachGpuTimer(gl)")
+        assert !js.contains("EXT_disjoint_timer_query_webgl2")
+    }
+}
+
+/// The `Gl` ABI is one-to-one: every `= "gl_*"` import declared in `gl.blood`
+/// has a matching method in `gl-host.js`, the shader literal count is frozen,
+/// and the JS glue stays inside the `B-JS-GLUE` budget.
+test "gl-host: ABI imports, shader variants and B-JS-GLUE stay coherent" {
+    provide { std.sys.Host } {
+        let abi = std.sys.Fs.read_text("pkg/cherry3d/host.web/gl/gl.blood") ?? return
+        let js = std.sys.Fs.read_text("bench/browser/gl-host.js") ?? return
+        let parts = abi.split("= \"gl_")
+        // 29 original imports + 2 incremental-update imports = 31 separators.
+        assert parts.len() == 32u64
+        let i = 1u64
+        while i < parts.len() {
+            let tail = parts[i]
+            let end = tail.find("\"") ?? return
+            let name = "gl_${tail[0u64..end]}"
+            assert js.contains("${name}(")
+            i += 1u64
+        }
+        assert js.split("#version 300 es").len() == 6u64
+        assert js.len() <= 20480u64
+        assert abi.contains("fn update_buffer(session: u32, kind: u32, id: u32, offset: u32,")
+        assert abi.contains("data: [u8]) -> u32 = \"gl_update_buffer\";")
+        assert abi.contains("fn update_texture(session: u32, id: u32, x: u32, y: u32, w: u32, h: u32,")
+        assert abi.contains("data: [u8]) -> u32 = \"gl_update_texture\";")
+    }
+}

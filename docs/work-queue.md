@@ -1,4 +1,4 @@
-# Cola de trabajo · xerry.3d
+# Cola de trabajo · cherry.3d
 
 Alcance: **A** (ver `docs/superpowers/plans/2026-12-24-cleanup-and-completion.md`).
 

@@ -2,7 +2,7 @@ namespace native_cli
 
 /// Pinned Blood toolchain of this workspace.
 pub const TOOLCHAIN: str = "0.0.23"
-/// Release version of xerry.3d.
+/// Release version of cherry.3d.
 pub const VERSION: str = "1.0.0"
 /// Agent-facing subcommands advertised by `info --json`.
 pub const COMMANDS: [str; 8] = [
@@ -79,7 +79,7 @@ pub fn dispatch(argv: [str]) -> CliResponse needs { std.sys.Fs, std.sys.Env, std
             return CliResponse {
                 status: 3u8,
                 stdout: "",
-                stderr: "xerry3d: command '${cmd}' is not implemented yet\n",
+                stderr: "cherry3d: command '${cmd}' is not implemented yet\n",
             }
         }
         i += 1u64
@@ -87,7 +87,7 @@ pub fn dispatch(argv: [str]) -> CliResponse needs { std.sys.Fs, std.sys.Env, std
     CliResponse {
         status: 2u8,
         stdout: "",
-        stderr: "xerry3d: unknown command '${cmd}' (try 'tools/xerry3d help')\n",
+        stderr: "cherry3d: unknown command '${cmd}' (try 'tools/cherry3d help')\n",
     }
 }
 
@@ -115,7 +115,7 @@ fn has_flag(args: [str], flag: str) -> bool {
 fn info_json() -> str {
     let payload = InfoJson {
         toolchain: TOOLCHAIN,
-        workspace: "xerry.3d",
+        workspace: "cherry.3d",
         version: VERSION,
         commands: COMMANDS.to_vec(),
     }
@@ -124,11 +124,11 @@ fn info_json() -> str {
 }
 
 fn info_text() -> str {
-    "xerry.3d ${VERSION} (blood ${TOOLCHAIN})\n"
+    "cherry.3d ${VERSION} (blood ${TOOLCHAIN})\n"
 }
 
 fn help_text() -> str {
-    let text = "usage: tools/xerry3d <command> [args...]\n\ncommands:\n"
+    let text = "usage: tools/cherry3d <command> [args...]\n\ncommands:\n"
     let i = 0u64
     while i < COMMANDS.len() {
         text = "${text}  ${COMMANDS[i]}\n"

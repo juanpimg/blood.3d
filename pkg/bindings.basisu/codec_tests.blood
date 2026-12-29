@@ -44,8 +44,8 @@ fn hex_val(c: u8) -> u8 {
 test "codec: KTX2 headers of UASTC+Zstd and ETC1S fixtures parse" {
     let u = from_hex(UASTC_ZSTD_HEX)
     let e = from_hex(ETC1S_HEX)
-    let hu = xerry3d.loaders.textures.parse_ktx2_header(u.view_of())?
-    let he = xerry3d.loaders.textures.parse_ktx2_header(e.view_of())?
+    let hu = cherry3d.loaders.textures.parse_ktx2_header(u.view_of())?
+    let he = cherry3d.loaders.textures.parse_ktx2_header(e.view_of())?
     assert hu.width == 4u32 && hu.height == 4u32
     assert hu.supercompression_scheme == 2u32 // Zstd
     assert hu.vk_format == 0u32 // VK_FORMAT_UNDEFINED + DFD UASTC
@@ -57,7 +57,7 @@ test "codec: ktx transcodes UASTC+Zstd KTX2 to exact RGBA8 pixels" {
     provide { std.sys.Host } {
         if !is_available() {
             std.sys.Stdio.eprintln(
-                "SKIP bindings.basisu: ktx unavailable; run tools/fetch-codecs.sh or set XERRY3D_BASISU_CODEC")
+                "SKIP bindings.basisu: ktx unavailable; run tools/fetch-codecs.sh or set CHERRY3D_BASISU_CODEC")
             return ()
         }
         let data = from_hex(UASTC_ZSTD_HEX)
@@ -70,7 +70,7 @@ test "codec: ktx transcodes UASTC+Zstd KTX2 to exact RGBA8 pixels" {
                     assert px[i] == CHECKER_REF[i]
                     i += 1u64
                 }
-                let img = xerry3d.loaders.textures.load_transcoded_ktx2(
+                let img = cherry3d.loaders.textures.load_transcoded_ktx2(
                     data.view_of(), .Rgba8(px.clone()))?
                 assert img.dimensions() == (4u32, 4u32)
             }
@@ -83,7 +83,7 @@ test "codec: ktx transcodes ETC1S BasisLZ KTX2 within documented lossy tolerance
     provide { std.sys.Host } {
         if !is_available() {
             std.sys.Stdio.eprintln(
-                "SKIP bindings.basisu: ktx unavailable; run tools/fetch-codecs.sh or set XERRY3D_BASISU_CODEC")
+                "SKIP bindings.basisu: ktx unavailable; run tools/fetch-codecs.sh or set CHERRY3D_BASISU_CODEC")
             return ()
         }
         let data = from_hex(ETC1S_HEX)
@@ -166,11 +166,11 @@ test "codec: KTX2 GLB import fills images[] and ResourceStore with decoded pixel
         let ktx2 = from_hex(UASTC_ZSTD_HEX)
         let glb = build_ktx2_glb(ktx2.view_of())
         let pixels = transcode_ktx2(ktx2.view_of())?
-        let ktx_list: [Option<xerry3d.loaders.textures.TranscodedKtx2>; 1] = [.Some(pixels)]
-        let opts = xerry3d.loaders.gltf.ImportOptions.default()
-        let scene = xerry3d.loaders.gltf.import_gltf_with_codecs(
+        let ktx_list: [Option<cherry3d.loaders.textures.TranscodedKtx2>; 1] = [.Some(pixels)]
+        let opts = cherry3d.loaders.gltf.ImportOptions.default()
+        let scene = cherry3d.loaders.gltf.import_gltf_with_codecs(
             glb.view_of(), [], ktx_list, opts,
-            move xerry3d.loaders.gltf.ImportedScene.new(opts))?
+            move cherry3d.loaders.gltf.ImportedScene.new(opts))?
         assert scene.images.len() == 1u64
         assert scene.images[0u64].bytes.len() == 285u64
         assert scene.imported_textures.len() == 1u64

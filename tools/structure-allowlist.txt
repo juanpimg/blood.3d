@@ -1,9 +1,9 @@
 # Pre-existing structure exceptions; this allowlist is a decreasing ratchet.
 # Each entry is "path max" (LOC for files, file count for dirs, pub count for tests).
 # Entries whose value meets the gate limit are stale and must be removed or lowered.
-# pkg/xerry3d/render/cpu pasa de 42 a 43 por el split literal de renderer.blood (A8);
+# pkg/cherry3d/render/cpu pasa de 42 a 43 por el split literal de renderer.blood (A8);
 # el numero de excepciones baja de 16 a 10 y los 6 ficheros-split quedan fuera.
 # ratchet entries=3
-pkg/xerry3d/render/cpu/raster_bench_tests.blood	1
-pkg/xerry3d/render/cpu/scene_render_v2_tests.blood	2
-pkg/xerry3d/testing/frame_golden_tests.blood	1
+pkg/cherry3d/render/cpu/raster_bench_tests.blood	1
+pkg/cherry3d/render/cpu/scene_render_v2_tests.blood	2
+pkg/cherry3d/testing/frame_golden_tests.blood	1

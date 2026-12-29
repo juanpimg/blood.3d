@@ -4,20 +4,20 @@ namespace film
 /// Time comes exclusively from the harness (`t = frame_index / fps`); there is
 /// no wall clock, no system randomness and no direct host I/O.
 pub fn main() -> u8 {
-    provide { std.sys.Host } { return xerry3d.video.run(shoot) }
+    provide { std.sys.Host } { return cherry3d.video.run(shoot) }
 }
 
-fn shoot(t: f32, mut ctx: xerry3d.video.FrameCtx) -> u8 {
+fn shoot(t: f32, mut ctx: cherry3d.video.FrameCtx) -> u8 {
     let w = ctx.width
     let h = ctx.height
     let mut px = ctx.pixels_mut()
     let wf = w.to_f32()
     let hf = h.to_f32()
     let phase = 6.2831853f32 * t
-    let cx0 = (0.34f32 + 0.16f32 * xerry3d.core.mathdet.sin(phase)) * wf
+    let cx0 = (0.34f32 + 0.16f32 * cherry3d.core.mathdet.sin(phase)) * wf
     let cy0 = 0.5f32 * hf
-    let cx1 = (0.66f32 - 0.16f32 * xerry3d.core.mathdet.sin(phase)) * wf
-    let cy1 = (0.5f32 + 0.18f32 * xerry3d.core.mathdet.cos(phase)) * hf
+    let cx1 = (0.66f32 - 0.16f32 * cherry3d.core.mathdet.sin(phase)) * wf
+    let cy1 = (0.5f32 + 0.18f32 * cherry3d.core.mathdet.cos(phase)) * hf
     let r0 = 0.22f32 * hf
     let r1 = 0.14f32 * hf
     let mut y: u32 = 0u32

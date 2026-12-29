@@ -1,4 +1,4 @@
-# Plan · Motor de render realista xerry.3d «x100»
+# Plan · Motor de render realista cherry.3d «x100»
 
 Sin calendario ni sprints: **líneas paralelas** con contratos congelados, trenes
 de integración y criterios de aceptación medibles. Cada línea es un ámbito de
@@ -31,7 +31,7 @@ goldens y benchmarks):
 | Paridad/calidad | Sin referencia visual rica | Suite perceptual vs three.js r188 (ΔE < 2, SSIM > 0,97 en material/light chart) + galería de goldens; **corto de escaparate 1080×1920, 30 s** con personaje, IBL, sombras, post, títulos y audio, renderizado por MCP y verificado |
 | MCP/video | `FrameCtx` sin assets; solo CPU; sin post | `FrameCtxV2` con assets/glTF/entorno/post/calidades/backend/spp; edición multi-shot, audio, títulos, EXR/PNG/MP4, render en paralelo y verificación |
 
-**Anti-metas:** no convertir xerry.3d en un editor; no depender de servicios
+**Anti-metas:** no convertir cherry.3d en un editor; no depender de servicios
 externos; no sacrificar determinismo (cada modo declara su nivel); no romper la
 frontera núcleo/hosts ni los techos `B-*` sin acta; no inflar wasm sin
 presupuesto.
@@ -77,8 +77,8 @@ pasa por ACES/AgX y LUT de grading opcional.
 ## 2. Contratos congelados (L0, se mergean ANTES de abrir líneas)
 
 Ninguna línea cambia estos tipos por su cuenta; las ampliaciones pasan por L0
-con acta y tests. Los ficheros de contrato viven en `pkg/xerry3d/render`,
-`pkg/xerry3d/material`, `pkg/xerry3d/render.gpu`, `pkg/xerry3d/video`.
+con acta y tests. Los ficheros de contrato viven en `pkg/cherry3d/render`,
+`pkg/cherry3d/material`, `pkg/cherry3d/render.gpu`, `pkg/cherry3d/video`.
 
 - **C1 · Color/HDR** (`render/frame_target.blood`, `render/post`):
   `TargetFormat { Rgba8, Rgba16Float, R32Float }`, `FrameTarget { color,
@@ -105,14 +105,14 @@ con acta y tests. Los ficheros de contrato viven en `pkg/xerry3d/render`,
   depth, normal, albedo, velocity, env, shadow_map) y dependencias validadas
   por `PassGraph`.
 - **C5 · AssetScene** (`loaders/gltf/scene_import.blood` + nuevo
-  `pkg/xerry3d/scene/importer.blood` o `loaders.io`):
+  `pkg/cherry3d/scene/importer.blood` o `loaders.io`):
   `ImportedScene { scene, geometries, materials, textures, skeletons, clips,
   cameras, lights, diagnostics, content_hash }`; `import_gltf(bytes, options,
   mut out) -> ImportedScene`; `instance_in_scene(imported, scene)`.
 - **C6 · Backend** (`render/backend.blood`): interfaz de grabado/ejecución
   común `RenderBackend` con `begin_frame(target)`, `submit(RenderGraph)`,
   `read_rgba/exr`, `capabilities`; implementaciones CPU, WebGL2, WebGPU.
-- **C7 · Video/MCP v2** (`pkg/xerry3d/video/frame.blood`, `video/pipeline.blood`):
+- **C7 · Video/MCP v2** (`pkg/cherry3d/video/frame.blood`, `video/pipeline.blood`):
   `FrameCtxV2` añade `asset(name) -> [u8]`, `load_gltf(asset_name) ->
   GltfHandle`, `environment(asset_or_preset)`, `post_preset(id)`,
   `quality(QualityPreset)`, `backend`, `spp`, `camera_rig`; helpers de
@@ -134,9 +134,9 @@ contrato, lo pide a L0. Cada línea entrega código + tests + goldens + bench +
 docs `///` + `AGENTS.md` de su ámbito + acta de presupuesto si aplica.
 
 ### L0 · Contratos, esqueleto y verdad de color *(bloqueante inicial; dueño: integrador)*
-- **Ficheros:** `pkg/xerry3d/render/{frame_target,options,lighting,backend}.blood`
-  (nuevos), ampliaciones de `material/material.blood`, `pkg/xerry3d/render.gpu/**`,
-  `pkg/xerry3d/video/frame.blood` (tipos), `docs/architecture.md`,
+- **Ficheros:** `pkg/cherry3d/render/{frame_target,options,lighting,backend}.blood`
+  (nuevos), ampliaciones de `material/material.blood`, `pkg/cherry3d/render.gpu/**`,
+  `pkg/cherry3d/video/frame.blood` (tipos), `docs/architecture.md`,
   `docs/determinism.md`, `docs/layouts.md`.
 - **Entregables:** structs/enums de C1–C9 compilando con stubs; tests de
   contrato y sizes; `AGENTS.md` con mapa de propiedad; plantilla de golden
@@ -145,8 +145,8 @@ docs `///` + `AGENTS.md` de su ámbito + acta de presupuesto si aplica.
   tocar ficheros compartidos.
 
 ### L1 · Pipeline HDR, color y post-proceso
-- **Ficheros:** `pkg/xerry3d/render/post/**`, `pkg/xerry3d/render/cpu/{color,framebuffer,renderer}.blood`,
-  nuevo `pkg/xerry3d/render/post/grade.blood`, `render/post/tonemap.blood`.
+- **Ficheros:** `pkg/cherry3d/render/post/**`, `pkg/cherry3d/render/cpu/{color,framebuffer,renderer}.blood`,
+  nuevo `pkg/cherry3d/render/post/grade.blood`, `render/post/tonemap.blood`.
 - **Entregables:** target RGBA16F lineal; `apply_color_pipeline` (exposición,
   white balance, ACES, AgX, LUT 3D, dithering, sRGB); `EffectComposer` v2 sobre
   `RenderGraph`; bloom piramidal (ya existe) integrado; DOF con CoC desde depth;
@@ -158,7 +158,7 @@ docs `///` + `AGENTS.md` de su ámbito + acta de presupuesto si aplica.
   propio); paridad visual con `OutputPass`/`UnrealBloomPass` de three.js.
 
 ### L2 · Materiales PBR v2 y BRDF
-- **Ficheros:** `pkg/xerry3d/material/**`, `pkg/xerry3d/render/cpu/{shading,shade,materials_ext,brdf}.blood`,
+- **Ficheros:** `pkg/cherry3d/material/**`, `pkg/cherry3d/render/cpu/{shading,shade,materials_ext,brdf}.blood`,
   nuevo `render/cpu/pbr.blood`, `render/cpu/tex_sample.blood`.
 - **Entregables:** BRDF Cook-Torrance completo (GGX, Smith-GGX correlacionado,
   Schlick, multiscatter), diffuse Lambert, clearcoat, sheen, transmission/IOR,
@@ -173,8 +173,8 @@ docs `///` + `AGENTS.md` de su ámbito + acta de presupuesto si aplica.
   con PSNR/SSIM/ΔE vs three.js; `B-SW-*` sin regresión >5 % o acta.
 
 ### L3 · Iluminación multi-luz, IBL y atmósfera
-- **Ficheros:** `pkg/xerry3d/render/cpu/{lighting,ibl}.blood`,
-  `pkg/xerry3d/scene/{light,light_shadow,features_p2}.blood`,
+- **Ficheros:** `pkg/cherry3d/render/cpu/{lighting,ibl}.blood`,
+  `pkg/cherry3d/scene/{light,light_shadow,features_p2}.blood`,
   nuevo `render/cpu/atmosphere.blood`, `scene/environment.blood`.
 - **Entregables:** hasta 16 luces de los 5 tipos con unidades físicas,
   atenuación, spot, hemisphere; culling de luces por tiles (CPU/GPU); SH9 +
@@ -187,7 +187,7 @@ docs `///` + `AGENTS.md` de su ámbito + acta de presupuesto si aplica.
   `MAX_LIGHTS` con culling.
 
 ### L4 · Sombras cinematográficas
-- **Ficheros:** `pkg/xerry3d/render/cpu/{shadow,p2_shadows}.blood`, nuevo
+- **Ficheros:** `pkg/cherry3d/render/cpu/{shadow,p2_shadows}.blood`, nuevo
   `render/cpu/csm.blood`, `scene/light_shadow.blood`.
 - **Entregables:** sombreado de sombra integrado en el BRDF (no post); CSM
   4 cascadas estabilizadas con texel snapping y transición suave; PCF 3×3/5×5
@@ -199,9 +199,9 @@ docs `///` + `AGENTS.md` de su ámbito + acta de presupuesto si aplica.
   presupuesto; sombra activa en `render_list` unificado.
 
 ### L5 · Importador glTF 2.0 → escena/render + tangentes + texturas comprimidas
-- **Ficheros:** `pkg/xerry3d/loaders/gltf/**`, `pkg/xerry3d/loaders/io/**`,
-  `pkg/xerry3d/loaders/textures/**`, nuevo `loaders/gltf/scene_import.blood`,
-  `geometry/p3.blood` (tangentes), `pkg/xerry3d/scene/**` (store de clips/skins).
+- **Ficheros:** `pkg/cherry3d/loaders/gltf/**`, `pkg/cherry3d/loaders/io/**`,
+  `pkg/cherry3d/loaders/textures/**`, nuevo `loaders/gltf/scene_import.blood`,
+  `geometry/p3.blood` (tangentes), `pkg/cherry3d/scene/**` (store de clips/skins).
 - **Entregables:** `import_gltf(bytes, options, mut out) -> ImportedScene`:
   materiales PBR completos con mapas (base/normal/orm/emisivo/occlusion/alpha),
   sRGB/lineal correcto, factor/UV transform/UV2/vertex color; geometrías con
@@ -217,7 +217,7 @@ docs `///` + `AGENTS.md` de su ámbito + acta de presupuesto si aplica.
   y pico de memoria en `B-ASSET-*`; round-trip export cuando aplique.
 
 ### L6 · Rasterizador CPU de producción (HDR, PBR, tiling, SIMD, multihilo)
-- **Ficheros:** `pkg/xerry3d/render/cpu/{draw,raster,pipeline,clip,band,scene_render,deform}.blood`,
+- **Ficheros:** `pkg/cherry3d/render/cpu/{draw,raster,pipeline,clip,band,scene_render,deform}.blood`,
   nuevos `render/cpu/gbuffer.blood`, `render/cpu/cluster.blood`, `render/cpu/simd_shade.blood`.
 - **Entregables:** pipeline HDR forward+ o deferred híbrido (G-buffer: albedo,
   normal, ORM, emissivo, depth, velocity, objectId) con shading PBR; tiling
@@ -231,7 +231,7 @@ docs `///` + `AGENTS.md` de su ámbito + acta de presupuesto si aplica.
   preview ≤ 0,5 s; `B-FRAME-CPU`, `B-SW-*` documentados.
 
 ### L7 · Path tracer offline progresivo determinista (calidad cine)
-- **Ficheros:** nuevo `pkg/xerry3d/render/pt/**` (bvh_scene, integrator,
+- **Ficheros:** nuevo `pkg/cherry3d/render/pt/**` (bvh_scene, integrator,
   sampling, denoise, film) + adaptación de `geometry/p3.blood` (tangentes) y
   `pick/bvh` como base reutilizada.
 - **Entregables:** escena BVH SAH (triángulos con UV/normal/tangente/material/
@@ -249,8 +249,8 @@ docs `///` + `AGENTS.md` de su ámbito + acta de presupuesto si aplica.
 
 ### L8 · Backends GPU de producción WebGL2 y WebGPU
 - **Ficheros:** `bench/browser/{gl-host.js,gl-host-bench.js,wgpu-host.js}`,
-  `pkg/xerry3d/host.web/gl/**`, `pkg/xerry3d/host.web.wgpu/**`,
-  `pkg/xerry3d/render/gpu/**`, nuevos shaders GLSL/WGSL compartidos/generados.
+  `pkg/cherry3d/host.web/gl/**`, `pkg/cherry3d/host.web.wgpu/**`,
+  `pkg/cherry3d/render/gpu/**`, nuevos shaders GLSL/WGSL compartidos/generados.
 - **Entregables:** generador único de shaders PBR (GLSL ES 3.00 + WGSL) con
   todas las variantes (mapas, luces, sombras CSM/PCSS, IBL, skinning, morphs,
   instancing, transparencia); pipeline HDR RGBA16F + G-buffer/TBDR y post GPUs
@@ -264,8 +264,8 @@ docs `///` + `AGENTS.md` de su ámbito + acta de presupuesto si aplica.
   pruebas en Chrome real documentadas.
 
 ### L9 · Animación realista, personajes y cámara virtual
-- **Ficheros:** `pkg/xerry3d/animation/**`, `pkg/xerry3d/scene/{deform*,stores}.blood`,
-  `pkg/xerry3d/render/cpu/deform.blood`, nuevo `pkg/xerry3d/animation/{blend_tree,camera_rig,secondary}.blood`.
+- **Ficheros:** `pkg/cherry3d/animation/**`, `pkg/cherry3d/scene/{deform*,stores}.blood`,
+  `pkg/cherry3d/render/cpu/deform.blood`, nuevo `pkg/cherry3d/animation/{blend_tree,camera_rig,secondary}.blood`.
 - **Entregables:** runtime de esqueleto (LBS 4 influencias + dual-quat
   opcional), morph targets ponderados, muestreo de curvas step/linear/cubic/
   bezier; PoseMixer con blend trees y state machine, crossfade, capas
@@ -278,7 +278,7 @@ docs `///` + `AGENTS.md` de su ámbito + acta de presupuesto si aplica.
   goldens de pose y benchmark de skinning.
 
 ### L10 · Texturas procedurales, riqueza superficial y compresión
-- **Ficheros:** `pkg/xerry3d/loaders/textures/**`, nuevo
+- **Ficheros:** `pkg/cherry3d/loaders/textures/**`, nuevo
   `loaders/textures/procedural.blood`, `render/cpu/texture.blood`,
   `render/cpu/aniso.blood`.
 - **Entregables:** generadores deterministas tileables: ruido/FBM/Worley,
@@ -291,7 +291,7 @@ docs `///` + `AGENTS.md` de su ámbito + acta de presupuesto si aplica.
   cerca; paridad sRGB/lineal; memory/VRAM budgets; goldens de close-ups.
 
 ### L11 · Composición, títulos, audio y edición determinista
-- **Ficheros:** nuevo `pkg/xerry3d/video/{compose,text,audio,timeline}.blood`,
+- **Ficheros:** nuevo `pkg/cherry3d/video/{compose,text,audio,timeline}.blood`,
   `host.web.audio` como base de síntesis, `render/post` overlays.
 - **Entregables:** compositor 2D determinista (formas, degradados, sprites,
   máscaras, letterbox, subtítulos); render de texto vectorial/SDF (fuente
@@ -303,8 +303,8 @@ docs `///` + `AGENTS.md` de su ámbito + acta de presupuesto si aplica.
   bit a bit (hashes); goldens de texto/overlays; sin reloj real/azar.
 
 ### L12 · MCP/video v2, corpus, QA visual y benchmarks
-- **Ficheros:** `pkg/xerry3d/video/**`, `tools/mcp/**`, `docs/mcp.md`,
-  `bench/**`, `pkg/xerry3d/testing/**`, `tools/{check-budgets,ci,ai-gates}.sh`,
+- **Ficheros:** `pkg/cherry3d/video/**`, `tools/mcp/**`, `docs/mcp.md`,
+  `bench/**`, `pkg/cherry3d/testing/**`, `tools/{check-budgets,ci,ai-gates}.sh`,
   ejemplos/corpus `films/**`.
 - **Entregables:** `FrameCtxV2` con assets/glTF/entorno/post/calidad/backend/
   spp/timeline/audio/títulos; MCP con `project_assets`, preview con
@@ -321,7 +321,7 @@ docs `///` + `AGENTS.md` de su ámbito + acta de presupuesto si aplica.
   no-gpu` verde y lane GPU documentada; showcase verificado con `verify_artifact`.
 
 ### L13 · Plataforma, rendimiento, memoria y determinismo
-- **Ficheros:** `pkg/xerry3d/core/**` (scheduling/arenas), `render/gpu/**`,
+- **Ficheros:** `pkg/cherry3d/core/**` (scheduling/arenas), `render/gpu/**`,
   `host.*`, `tools/{bench-baseline,measure-*}.sh`, `docs/performance.md`,
   `bench/`.
 - **Entregables:** job system determinista (tiles/frames por hilos con
@@ -393,7 +393,7 @@ L0 contratos
    animado (skinning + morph + IK), arquitectura/objetos con materiales PBR y
    texturas/normal maps, entorno IBL, 8+ luces con sombras CSM/PCSS, lente con
    DOF y motion blur, bloom/tonemap/grading, títulos y música; renderizado con
-   `xerry3d-mcp` en backend CPU bit-exacto y en GPU (WebGL2/WebGPU), verificado
+   `cherry3d-mcp` en backend CPU bit-exacto y en GPU (WebGL2/WebGPU), verificado
    con `verify_artifact`.
 2. Suite QA con material chart, light rig, shadow rig, Cornell box, escena HDR,
    personaje y cámara: goldens y métricas perceptuales vs three.js r188 dentro

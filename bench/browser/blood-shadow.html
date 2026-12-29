@@ -6,7 +6,7 @@
 <body>
 <canvas id="c" width="640" height="360"></canvas>
 <script type="module">
-// The many-draws scene on xerry.3d's WebGL2 host: 900 cubes, one uploaded
+// The many-draws scene on cherry.3d's WebGL2 host: 900 cubes, one uploaded
 // geometry, per-node matrices. This is where resource management shows up.
 import { createGlHost } from './gl-host.js';
 
@@ -32,7 +32,7 @@ try {
   if (!session) throw new Error('no WebGL2 session');
 
   const frame = () => {
-    const r = instance.exports.xerry3d_gl_shadow(COUNT, COLS, session, W, H) >>> 0;
+    const r = instance.exports.cherry3d_gl_shadow(COUNT, COLS, session, W, H) >>> 0;
     if (r === 0) {
       const gl = canvas.getContext('webgl2');
       console.log('frame returned 0; gl error', gl.getError(),
@@ -62,7 +62,7 @@ try {
     if (Math.abs(px[i] - 13) > 6 || Math.abs(px[i + 1] - 15) > 6 || Math.abs(px[i + 2] - 23) > 6) lit_pixels++;
 
   report({
-    engine: 'xerry.3d',
+    engine: 'cherry.3d',
     scene: 'textured-shadowed',
     objects: COUNT,
     api: 'WebGL2',

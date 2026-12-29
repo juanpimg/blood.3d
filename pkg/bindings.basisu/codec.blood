@@ -11,16 +11,16 @@ pub enum BasisuCodecError {
 
 /// Path of the configured KTX2 transcoder (`ktx`), or `.None` when absent.
 ///
-/// `XERRY3D_BASISU_CODEC` overrides the path; otherwise the executable is
-/// looked up in `XERRY3D_CODEC_DIR` (default `/tmp/opencode/codecs`).
+/// `CHERRY3D_BASISU_CODEC` overrides the path; otherwise the executable is
+/// looked up in `CHERRY3D_CODEC_DIR` (default `/tmp/opencode/codecs`).
 pub fn codec_path() -> Option<str>
     needs { std.sys.Env, std.sys.Fs } {
-    let explicit = std.sys.Env.var("XERRY3D_BASISU_CODEC")
+    let explicit = std.sys.Env.var("CHERRY3D_BASISU_CODEC")
     if explicit is .Some(p) && p.len() > 0u64 {
         let found = try { std.sys.Fs.exists(p)? } catch { _ => false }
         if found { return .Some(p) }
     }
-    let dir = std.sys.Env.var("XERRY3D_CODEC_DIR") ?? "/tmp/opencode/codecs"
+    let dir = std.sys.Env.var("CHERRY3D_CODEC_DIR") ?? "/tmp/opencode/codecs"
     let path = std.path.join(dir, "ktx")
     let found = try { std.sys.Fs.exists(path)? } catch { _ => false }
     if found { .Some(path) } else { .None }
@@ -40,11 +40,11 @@ pub fn is_available() -> bool
 /// (`TranscodedKtx2.Rgba16F`). The input file name is a BLAKE3 digest of the
 /// bytes: no real clock or RNG is used.
 pub fn transcode_ktx2(bytes: [u8])
-    -> xerry3d.loaders.textures.TranscodedKtx2
+    -> cherry3d.loaders.textures.TranscodedKtx2
     needs { std.sys.Env, std.sys.Fs, std.sys.Process }
     fails { BasisuCodecError } {
-    let hdr: Option<xerry3d.loaders.textures.Ktx2Header> = try {
-        .Some(xerry3d.loaders.textures.parse_ktx2_header(bytes)?)
+    let hdr: Option<cherry3d.loaders.textures.Ktx2Header> = try {
+        .Some(cherry3d.loaders.textures.parse_ktx2_header(bytes)?)
     } catch { _ => .None }
     let hdr = hdr ?? fail BasisuCodecError.Failed
     if hdr.width == 0u32 || hdr.height == 0u32 || hdr.levels.len() == 0u64 {
@@ -55,7 +55,7 @@ pub fn transcode_ktx2(bytes: [u8])
     let supercompressed = hdr.vk_format == 0u32 || hdr.supercompression_scheme != 0u32
     if !hdr_float && !hdr_rgba8 && !supercompressed { fail BasisuCodecError.Failed }
     let exe = codec_path() ?? fail BasisuCodecError.Unavailable
-    let dir = std.sys.Env.var("XERRY3D_CODEC_DIR") ?? "/tmp/opencode/codecs"
+    let dir = std.sys.Env.var("CHERRY3D_CODEC_DIR") ?? "/tmp/opencode/codecs"
     let (pid, nonce) = std.sys.Fs.temp_seed("b3d_ktx2")
     let tag = "b3d_ktx2_${hex_of(bytes)}_${pid}_${nonce}"
     let in_path = std.path.join(dir, "${tag}.ktx2")
@@ -98,10 +98,10 @@ pub fn transcode_ktx2(bytes: [u8])
             floats.push(half_to_f32(lo | (hi << 8u16)))
             i += 1u64
         }
-        xerry3d.loaders.textures.TranscodedKtx2.Rgba16F(move floats)
+        cherry3d.loaders.textures.TranscodedKtx2.Rgba16F(move floats)
     } else {
         if out.stdout.len() != pixels { fail BasisuCodecError.Failed }
-        xerry3d.loaders.textures.TranscodedKtx2.Rgba8(out.stdout)
+        cherry3d.loaders.textures.TranscodedKtx2.Rgba8(out.stdout)
     }
 }
 

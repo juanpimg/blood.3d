@@ -1,0 +1,4 @@
+Package {
+    name: "cherry3d.render"
+    version: "0.1.0"
+}

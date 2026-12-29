@@ -3,11 +3,11 @@ Package {
     version: "0.1.0"
     entry: "data_smoke.main"
     deps: [
-        Dep { name: "xerry3d.core", source: .Path { path: "../../pkg/xerry3d/core" } }
-        Dep { name: "xerry3d.geometry", source: .Path { path: "../../pkg/xerry3d/geometry" } }
-        Dep { name: "xerry3d.material", source: .Path { path: "../../pkg/xerry3d/material" } }
-        Dep { name: "xerry3d.resource", source: .Path { path: "../../pkg/xerry3d/resource" } }
-        Dep { name: "xerry3d.scene", source: .Path { path: "../../pkg/xerry3d/scene" } }
+        Dep { name: "cherry3d.core", source: .Path { path: "../../pkg/cherry3d/core" } }
+        Dep { name: "cherry3d.geometry", source: .Path { path: "../../pkg/cherry3d/geometry" } }
+        Dep { name: "cherry3d.material", source: .Path { path: "../../pkg/cherry3d/material" } }
+        Dep { name: "cherry3d.resource", source: .Path { path: "../../pkg/cherry3d/resource" } }
+        Dep { name: "cherry3d.scene", source: .Path { path: "../../pkg/cherry3d/scene" } }
         Dep { name: "math", source: .Blood }
     ]
 }

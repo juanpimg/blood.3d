@@ -65,7 +65,7 @@ pub fn dispatch(argv: [str]) -> BitExactResult needs { std.sys.Fs } {
         i += 1u64
     }
     if left.is_empty() || right.is_empty() {
-        return usage("bit-exact: usage: tools/xerry3d bit-exact <a.rgba|png> <b.rgba|png> [--json] [--require d1|d2]")
+        return usage("bit-exact: usage: tools/cherry3d bit-exact <a.rgba|png> <b.rgba|png> [--json] [--require d1|d2]")
     }
     if require != "" && require != "d1" && require != "d2" {
         return usage("bit-exact: invalid requirement '${require}' (expected d1 or d2)")
@@ -176,13 +176,13 @@ fn percentile(hist: [u64; 256], count: u64, pct: u64) -> u8 {
 
 fn load_rgba(path: str) -> Option<Vec<u8>> needs { std.sys.Fs } {
     let bytes: Vec<u8> = try { std.sys.Fs.read(path)? } catch { _ => return .None }
-    if xerry3d.loaders.textures.detect_format(bytes.view_of()) == .Some(.Png) {
+    if cherry3d.loaders.textures.detect_format(bytes.view_of()) == .Some(.Png) {
         let out = Vec.new<u8>()
         let header: image.Header = try { image.decode_into(bytes, image.Caps.default(), mut out)? }
             catch { _ => return .None }
         if header.w == 0u32 || header.h == 0u32 { return .None }
-        let img: xerry3d.loaders.textures.Rgba8Image =
-            try { xerry3d.loaders.textures.load_data(header.w, header.h, out.view_of())? }
+        let img: cherry3d.loaders.textures.Rgba8Image =
+            try { cherry3d.loaders.textures.load_data(header.w, header.h, out.view_of())? }
             catch { _ => return .None }
         .Some(img.pixels)
     } else {

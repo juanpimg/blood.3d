@@ -11,7 +11,7 @@
 #    docs/llms-full/*.md are exactly what tools/gen-docs.sh produces from the
 #    doc comments (stale = fail), and their relative links resolve.
 # 4. Context budgets: AGENTS.md line limits and llms.* sizes.
-# 5. Cited commands: every command in AGENTS.md, the xerry3d skill, the
+# 5. Cited commands: every command in AGENTS.md, the cherry3d skill, the
 #    generated index and the recipes exists.
 # 6. Documented figures: published test counts, package count and frozen
 #    layout sizes match the code (test declarations, package.blood manifests
@@ -78,7 +78,7 @@ awk -F '\t' '
         printf "ok: catalog rows (%d entries)\n", rows
     }
 ' docs/catalog.tsv
-tools/check-doc-commands.sh AGENTS.md skills/xerry3d/SKILL.md docs/llms.txt docs/ai-recipes.md
+tools/check-doc-commands.sh AGENTS.md skills/cherry3d/SKILL.md docs/llms.txt docs/ai-recipes.md
 
 # Every tools/*.sh path cited anywhere in AGENTS.md must exist and be
 # executable (catches dangling references left by retired scripts).
@@ -179,7 +179,7 @@ overhead_re = re.compile(
 overhead_link_re = re.compile(
     r"assert\s+(?:[A-Za-z0-9_]+\.)*([A-Za-z_][A-Za-z0-9_]*)\.overhead_bytes\(\)\s*==\s*std\.mem\.size_of<")
 code_sizes = {}
-for path in sorted(sources("pkg/xerry3d", "_tests.blood")):
+for path in sorted(sources("pkg/cherry3d", "_tests.blood")):
     text = path.read_text(encoding="utf-8", errors="replace")
     for m in size_of_re.finditer(text):
         code_sizes.setdefault(m.group(1).split(".")[-1], set()).add(int(m.group(2)))
@@ -208,7 +208,7 @@ PY
 
 # 7. Single source of truth for GLSL/WGSL shaders: the generated browser module
 #    must match the `.blood` literals byte for byte, with no inline copies.
-python3 tools/mcp/xerry3d_mcp.py --check-shaders
+python3 tools/mcp/cherry3d_mcp.py --check-shaders
 
 # 8. Structure, lexicon and DAG gates (Ola 15 / Task A8), plus their fixture tests;
 #    the visual-golden diff/approve workflow (Task A9) has its own fixture test.

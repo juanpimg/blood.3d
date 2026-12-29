@@ -65,15 +65,15 @@ corridas tranquilas del mismo build fallaban con
 `CHECKSUM_MISMATCH ... baseline expected=<ck> got=<ck>`, no por una regresión.
 
 - Evidencia histórica (2026-12-23, `linux-x64`, Blood 0.0.19):
-  `CHECKSUM_MISMATCH xerry3d.bench.bench_handle_validate baseline
+  `CHECKSUM_MISMATCH cherry3d.bench.bench_handle_validate baseline
   expected=334845269 got=167073109`.
 - Resolución (Lote 3, 2026-12-24): `tools/bench-baseline.py` normaliza cada
   `ck` dividiéndolo por `ips` (`ck = raw_ck / ips`, checksum por iteración) y
-  escribe un `Baseline` con `hardware`, `blood`, `xerry3d`, `head`, `target` y
+  escribe un `Baseline` con `hardware`, `blood`, `cherry3d`, `head`, `target` y
   `entries` en ns/iteración (`f64`), con `rss_bytes = 0` (RSS de proceso
   demasiado ruidoso). `bench/baselines/m0.json` y `bench/baselines/ci.json`
-  usan ese formato; `xerry3d.bench.main -- --compare BASE CAND` compara `hardware`,
-  `blood` y `xerry3d` primero, ignora `head`/`ck` como procedencia y aplica la
+  usan ese formato; `cherry3d.bench.main -- --compare BASE CAND` compara `hardware`,
+  `blood` y `cherry3d` primero, ignora `head`/`ck` como procedencia y aplica la
   banda de ruido de 250 ‰ más el umbral de +5 % en p95. Protocolo completo en
   `docs/performance.md`.
 - `B-BENCH` permanece `Calibrado` (no se cambia su techo); la comparación de
@@ -191,7 +191,7 @@ Blood 0.0.19, gobernador `powersave`.
 |---|---|---|---:|---|
 | `B-NATIVE-VIEWER` | **477 KiB** (489 192 B) | `blood build examples/native-viewer --release -o /tmp/opencode/native-viewer`; `native-viewer --out frame.png` → 0, PNG 1 755 B | 4 096 KiB | `Congelado` |
 | `B-NATIVE-CLI` | **478 KiB** (490 152 B) | `blood build examples/native-cli --release -o /tmp/opencode/native-cli`; `native-cli bench` → 0 | 5 120 KiB | `Congelado` |
-| `B-SIMD` | **1 102 ‰** (1,102×; scalar 0,0355 ms, SIMD 0,0322 ms sobre 65 536 vértices) | `blood bench -k bench_transform --samples 30`; igualdad bit a bit en `pkg/xerry3d/render/cpu/simd_tests.blood` | **2 000 → 1 000 ‰** (secundario 4 000 → 2 000 ‰) | `Calibrado` |
+| `B-SIMD` | **1 102 ‰** (1,102×; scalar 0,0355 ms, SIMD 0,0322 ms sobre 65 536 vértices) | `blood bench -k bench_transform --samples 30`; igualdad bit a bit en `pkg/cherry3d/render/cpu/simd_tests.blood` | **2 000 → 1 000 ‰** (secundario 4 000 → 2 000 ‰) | `Calibrado` |
 | `B-ASSET-PEAK` | **6 139 ‰** (1 571,7 MiB pico sobre GLB de 256 MiB, 3 corridas) | `python3` + `/tmp/opencode/asset-peak /tmp/opencode/big.glb` con `resource.getrusage(RUSAGE_CHILDREN).ru_maxrss` | **1 250 → 6 500 ‰** | `Calibrado` |
 
 **Cambios de techo con medición:**
@@ -217,7 +217,7 @@ Hardware: Intel Iris Xe (Mesa ES 3.2) y NVIDIA RTX 4060 Laptop, accesibles en
 Chrome 159 headless con `--ignore-gpu-blocklist --use-gl=angle --use-angle=gl
 --enable-unsafe-webgpu --enable-features=Vulkan`. Reproducible con
 `tools/measure-gpu-budgets.sh` y `bench/browser/webgpu-replay.html`.
-Validación: mismos 58 344 píxeles en WebGL2 (xerry.3d y three.js r188) y el
+Validación: mismos 58 344 píxeles en WebGL2 (cherry.3d y three.js r188) y el
 mismo `grid.glb`/cámara en el replay WebGPU; la lectura de píxeles del canvas
 WebGPU falla en este driver headless (`mapAsync` → device lost), así que el
 gate de cobertura se toma del render WebGL2 de idénticos buffers.
@@ -312,12 +312,12 @@ Ningún techo existente cambia: **42 → 45 presupuestos** (31 congelados,
 | ID | Estado | Medición | Comando exacto | Techo |
 |---|---|---|---|---|
 | `B-ALLOC-LIST` | `.Provisional` | **30 528 B, 8 allocs/iter** (`bench_frame_cpu_submission`) | `blood bench --samples 20 --format=json` → `heap_bytes_per_iter`, `allocs_per_iter` | 40 000 B, 8 allocs |
-| `B-ALLOC-DECODE` | `.Provisional` | **4 copies, 370 allocs, 316 178 B/decode** (`grid.glb`, 15 088 B, ventana 1 MiB) | `blood run xerry3d.bench.main -- --measure-decode` | 8 copies, 800 allocs, 600 000 B |
+| `B-ALLOC-DECODE` | `.Provisional` | **4 copies, 370 allocs, 316 178 B/decode** (`grid.glb`, 15 088 B, ventana 1 MiB) | `blood run cherry3d.bench.main -- --measure-decode` | 8 copies, 800 allocs, 600 000 B |
 | `B-GLUE-LOADER` | `.Provisional` | **1 399 B** (`bench/browser/blood-loader.js`) | `wc -c bench/browser/blood-loader.js` | 2 048 B |
 | `B-READBACK` | `.Calibrado` (enforced) | **1 `readPixels` de 1×1 px por frame** en `gl-host.js` y `gl-host-bench.js` | recuento estático de la ruta por frame en `tools/check-budgets.sh` | 1 readback/frame |
 
-`B-ALLOC-DECODE` mide el camino de streaming real (`xerry3d.loaders.io.decode_file`)
-sobre una copia temporal de `pkg/xerry3d/loaders/gltf/corpus/grid.glb`, tras una
+`B-ALLOC-DECODE` mide el camino de streaming real (`cherry3d.loaders.io.decode_file`)
+sobre una copia temporal de `pkg/cherry3d/loaders/gltf/corpus/grid.glb`, tras una
 decodificación de calentamiento; los contadores son `std.perf.heap_allocs()`,
 `std.perf.buffer_copies()` y `std.perf.heap_bytes()` (con el número de draws
 sumado para impedir eliminación de código muerto). Es determinista y no depende
@@ -371,7 +371,7 @@ sRGB (`0.4166666865`) solo paga una comparación adicional.
 | `-1` | `narrow(1/ax)` con signo impar | ≤ 1 | ≤ 1 | ≤ 2 |
 | `-2` | `narrow((1/ax)²)` | ≤ 1 | ≤ 1 | ≤ 2 |
 
-Medición: `pkg/xerry3d/core/mathdet_tests.blood` · `mathdet: specialized pow
+Medición: `pkg/cherry3d/core/mathdet_tests.blood` · `mathdet: specialized pow
 exponents sweep within 1 ULP of the oracle`, **82 198 pares** verificados con
 `compared == 82_198u64` (señal propia contra barridos vacíos): barrido
 geométrico `2^-126..3.4e38` con cuatro mantisas y ambos signos, barrido lineal
@@ -416,23 +416,23 @@ Los goldens PNG de M3 (`m3_triangle.png`, `m3_cube.png`), los hashes congelados
 `M3_TRIANGLE_HASH`/`M3_CUBE_HASH`, la tabla BRDF y los fixtures canónicos
 **no cambian** (el encode sRGB usa `y = 0.4166666865`, que permanece en la ruta
 genérica): no se ha modificado ningún fichero bajo
-`pkg/xerry3d/testing/goldens/**` ni `canonical_tests.blood`.
+`pkg/cherry3d/testing/goldens/**` ni `canonical_tests.blood`.
 
 ```sh
-blood check pkg/xerry3d/core pkg/xerry3d/testing                     # ok: check
-BLOOD_NO_VERDICT_CACHE=1 blood test pkg/xerry3d/core pkg/xerry3d/testing pkg/xerry3d/render
+blood check pkg/cherry3d/core pkg/cherry3d/testing                     # ok: check
+BLOOD_NO_VERDICT_CACHE=1 blood test pkg/cherry3d/core pkg/cherry3d/testing pkg/cherry3d/render
                                                                      # ok picked=396 passed=396 failed=0
-blood test pkg/xerry3d/core pkg/xerry3d/render --release --guard     # ok picked=353 passed=353 failed=0
-blood test pkg/xerry3d/testing -k golden --dev                       # ok picked=18 passed=18 failed=0 (6 ejecutados, 12 cacheados)
-blood test pkg/xerry3d/testing -k golden --release                   # ok picked=18 passed=18 failed=0
-blood test pkg/xerry3d/testing -k golden --release --guard           # ok picked=18 passed=18 failed=0
-blood test pkg/xerry3d/testing -k canonical                         # ok picked=5 passed=5 failed=0
+blood test pkg/cherry3d/core pkg/cherry3d/render --release --guard     # ok picked=353 passed=353 failed=0
+blood test pkg/cherry3d/testing -k golden --dev                       # ok picked=18 passed=18 failed=0 (6 ejecutados, 12 cacheados)
+blood test pkg/cherry3d/testing -k golden --release                   # ok picked=18 passed=18 failed=0
+blood test pkg/cherry3d/testing -k golden --release --guard           # ok picked=18 passed=18 failed=0
+blood test pkg/cherry3d/testing -k canonical                         # ok picked=5 passed=5 failed=0
 tools/no-mutable-globals.sh                                          # ok: no mutable globals in core packages
 ```
 
 ## Cierre del Lote 3 · Servicio Wgpu ejecutable desde wasm (2026-12-24)
 
-`pkg/xerry3d/host.web.wgpu` declara `extern service Wgpu` (18 imports `wgpu_*`)
+`pkg/cherry3d/host.web.wgpu` declara `extern service Wgpu` (18 imports `wgpu_*`)
 y `bench/browser/wgpu-host.js` los implementa con la API real de WebGPU:
 `requestAdapter`/`requestDevice`, shaders WGSL, render pipeline, buffers,
 bind groups, render pass offscreen con depth, `copyTextureToBuffer` +
@@ -445,7 +445,7 @@ Hardware: NVIDIA RTX 4060 Laptop (Lovelace), Chrome headless con
 `--enable-unsafe-webgpu --enable-features=Vulkan`, 640×360, 30 frames:
 
 ```json
-{"engine":"xerry.3d wasm WebGPU","api":"WebGPU","wasm_bytes":16671,
+{"engine":"cherry.3d wasm WebGPU","api":"WebGPU","wasm_bytes":16671,
  "adapter":{"vendor":"nvidia","architecture":"lovelace","features":1,
             "is_fallback_adapter":false},
  "frames":30,"p50_ms":2.8,"p95_ms":3.3,"gpu_p50_ms":0.004,"gpu_p95_ms":0.005,
@@ -460,7 +460,7 @@ idénticas en píxeles y tiempo GPU. Nota de driver: `copyTextureToTexture` al
 canvas WebGPU headless provoca `device lost` en este entorno, por eso el
 target offscreen es la autoridad y se lee de vuelta.
 
-Tests nativos (`pkg/xerry3d/host.web.wgpu`, 3): coherencia ABI ↔ host JS
+Tests nativos (`pkg/cherry3d/host.web.wgpu`, 3): coherencia ABI ↔ host JS
 (18/18 imports, API real, error scopes, timestamp-query, `mapAsync`, sin
 `Math.random`), `parse_device_info` (cabecera, strings, truncado, UTF-8
 inválido, sin adaptador) y helpers de tape. `examples/web-wgpu` se compila como
@@ -468,7 +468,7 @@ probe adicional en `tools/ci.sh wasm`.
 
 ### Acta de contexto (L1-L6)
 
-El paquete `xerry3d.render.cpu` pasa de 64 KiB a ~71 KiB en `docs/llms-full/`
+El paquete `cherry3d.render.cpu` pasa de 64 KiB a ~71 KiB en `docs/llms-full/`
 al integrar G-buffer, PBR v2, CSM/PCSS/VSM, IBL y tiling; se eleva el techo de
 contexto de ese único fichero a 80 KiB (generador) / 81920 B (`check-context.sh`)
 con esta acta. Todos los demas ficheros generados mantienen 64 KiB.
@@ -490,7 +490,7 @@ valida las cuatro relaciones `subset_of` nuevas:
 | `B-RENDER-CPU-640` | `.Provisional` | p50 **53,040 ms**, p95 **53,376 ms** (`bench_showcase_render_scene_v2`, 640×360, PBR 6 mapas, 2 luces, IBL y sombra; 0 allocs/copies) | `blood bench -k showcase --samples 20` | ≤ 500 ms/frame (objetivo L6: preview ≤ 0,5 s) |
 | `B-RENDER-CPU-1080` | `.Provisional` | p50 **220,937 ms**, p95 **223,041 ms** (`bench_scene_v2_1080p`; referencia del plan 225,63 ms; el escenario de escaparate completo `bench_showcase_render_scene_v2_1080p` mide 481,581 / 483,135 ms) | `blood bench -k scene_v2 --samples 20` | ≤ 2000 ms/frame (L6: ≤ 2 s/frame) |
 | `B-PT-SPP` | `.Provisional` | p50 **5,083 ms**, p95 **5,254 ms** para Cornell 64×64 × 1 spp = **749,6–805,8 kspp/s (0,75–0,81 Mspp/s)** en tres corridas (`bench_showcase_pt_render_frame`; referencia L7 0,79 Mspp/s) | `blood bench -k pt_render_frame --samples 20` | ≥ 700 kspp/s (**suelo**, gated con `>=` en `tools/check-budgets.sh`; absorbe el ruido de runner compartido) |
-| `B-MATERIAL-CHART` | `.Provisional` | `bench_showcase_material_chart` p50 **1,784 ms**, p95 **1,788 ms**; ruido controlado ±1 en la carta de 12 muestras: ΔE < 2, SSIM > 0,97, PSNR ≥ 30 dB (`perceptual_tests`, 5/5) | `blood test pkg/xerry3d/testing -k perceptual` | ≤ 2000 ΔE permille (ΔE 2,0) + SSIM > 0,970 |
+| `B-MATERIAL-CHART` | `.Provisional` | `bench_showcase_material_chart` p50 **1,784 ms**, p95 **1,788 ms**; ruido controlado ±1 en la carta de 12 muestras: ΔE < 2, SSIM > 0,97, PSNR ≥ 30 dB (`perceptual_tests`, 5/5) | `blood test pkg/cherry3d/testing -k perceptual` | ≤ 2000 ΔE permille (ΔE 2,0) + SSIM > 0,970 |
 | `B-SHADOW-V2` | `.Provisional` | p50 **0,253 ms**, p95 **0,256 ms** (`bench_showcase_shadow_v2`, PCSS 64×64, 0 allocs/copies) | `blood bench -k shadow_v2 --samples 20` | ≤ 100 ms/frame |
 | `B-POST-V2` | `.Provisional` | p50 **12,206 ms**, p95 **12,258 ms** (`bench_showcase_post_v2`, pila `cinematic` 320×180, 0 allocs/copies) | `blood bench -k post_v2 --samples 20` | ≤ 200 ms/frame |
 
@@ -503,7 +503,7 @@ en el bench para que `blood bench` los descubra sin `std.sys.Fs` y el test
 `showcase corpus: embedded grid and skinned GLB fixtures import through L5`
 verifica que L5 los importa sin errores.
 
-### Métricas perceptuales y goldens congelados (`pkg/xerry3d/testing/perceptual_tests.blood`)
+### Métricas perceptuales y goldens congelados (`pkg/cherry3d/testing/perceptual_tests.blood`)
 
 `psnr` (MSE RGB, ∞ si idénticas), `ssim` (ventanas 8×8 no solapadas, bordes
 recortados, C1=650,25 / C2=5852,25), `delta_e_cie76` (sRGB→XYZ D65→Lab) y
@@ -518,12 +518,12 @@ comprueba cada uno contra el test que lo originó:
 
 | Fixture | BLAKE3 | Origen |
 |---|---|---|
-| Carta de materiales L2 (384×96) | `b768bbe39cc2b2c70f32202ece3f9136c72ac220dae7deb54715105708817d31` | `pkg/xerry3d/render/cpu/pbr_tests.blood` |
-| Carta procedural L10 | `5c671c084a758bb5fdf5a15b3919f2cb799dfd31912c9275527daaba8b1c2e3a` | `pkg/xerry3d/loaders/textures/procedural_tests.blood` |
-| Cornell box L7 (RGBA16F) | `d629e8d9a2ef360c7fefba7b21ba2fcc454b0daf282cee60ad259ddb3b055cf8` | `pkg/xerry3d/render/pt/denoise_tests.blood` |
-| Escena PBR L6 | `5a562a7528593faf0aa3e1f749f322f5259f765e0e67a7cbd81fea9eac364d7c` | `pkg/xerry3d/render/cpu/scene_render_v2_tests.blood` |
-| Título L11 | `53652cfcef9259f434b0b699f5db0161dcc885ce0dc67b216d0f1a70741f8a09` | `pkg/xerry3d/video/compose_tests.blood` |
-| WAV sintetizado L11 | `3a02849fc7b13204e462f1a63a2548c0a69bd3039bb7e0c092a3f2cecc78c62f` | `pkg/xerry3d/video/audio_tests.blood` |
+| Carta de materiales L2 (384×96) | `b768bbe39cc2b2c70f32202ece3f9136c72ac220dae7deb54715105708817d31` | `pkg/cherry3d/render/cpu/pbr_tests.blood` |
+| Carta procedural L10 | `5c671c084a758bb5fdf5a15b3919f2cb799dfd31912c9275527daaba8b1c2e3a` | `pkg/cherry3d/loaders/textures/procedural_tests.blood` |
+| Cornell box L7 (RGBA16F) | `d629e8d9a2ef360c7fefba7b21ba2fcc454b0daf282cee60ad259ddb3b055cf8` | `pkg/cherry3d/render/pt/denoise_tests.blood` |
+| Escena PBR L6 | `5a562a7528593faf0aa3e1f749f322f5259f765e0e67a7cbd81fea9eac364d7c` | `pkg/cherry3d/render/cpu/scene_render_v2_tests.blood` |
+| Título L11 | `f8e9ee54a66a8ea5e9088b199ee500746da619132ac49eb7fe77173e2a57db2c` | `pkg/cherry3d/video/compose_tests.blood` |
+| WAV sintetizado L11 | `3a02849fc7b13204e462f1a63a2548c0a69bd3039bb7e0c092a3f2cecc78c62f` | `pkg/cherry3d/video/audio_tests.blood` |
 
 ### Cobertura de las seis filas nuevas en `tools/check-budgets.sh`
 
@@ -533,12 +533,12 @@ JSON de `blood bench --samples 20`; `B-PT-SPP` se calcula como
 como suelo `>=`; `B-MATERIAL-CHART` ejecuta la suite perceptual y la cruz de
 los seis hashes. Las cuatro filas `.Provisional` se publican y no bloquean CI
 hasta su calibración con acta y PR; `tools/ci.sh native` ejecuta además
-`blood test pkg/xerry3d/testing -k perceptual`.
+`blood test pkg/cherry3d/testing -k perceptual`.
 
 ### Corto de escaparate (`films/showcase`)
 
 «El taller del faro», 1080×1920, 8 s a 24 fps (192 frames), `quality: final`,
-`backend: cpu_raster`, `post: cinematic`, `xerry3d.video.run_v2`. Assets
+`backend: cpu_raster`, `post: cinematic`, `cherry3d.video.run_v2`. Assets
 procedurales deterministas (SHA-256 en `films/showcase/AGENTS.md`):
 `fresnel_lantern.glb` (211 052 B, `b781e183…`), `keeper.glb` (46 112 B,
 `c80af568…`) y `workshop_theme.wav` (705 644 B, `ee3a7264…`). QA visual
@@ -585,7 +585,7 @@ abre las dos páginas en Chrome headless con `--ignore-gpu-blocklist --use-gl=an
 | Luces | 3 direccionales (key 2.4, fill 1.0, rim 1.6) con direcciones/colores idénticos |
 | IBL | HDRI analítico determinista (cara de 64², RGBA8 lineal); PMREM en three.js, cubemap + SH9 + LUT Karis en blood |
 | Cadena de color | `ACESFilmicToneMapping` + `outputColorSpace=SRGBColorSpace` idénticos (en blood se sustituye la función `aces` de Narkowicz y el gamma `1/2.2` de L8a por r188 ACES + sRGB exacto, documentado en la página) |
-| Backend blood | **WebGL2 L8a real**, 12 draws: `GLSL_PBR_VS`/`GLSL_PBR_FS` de `pkg/xerry3d/host.web.gl/pbr.blood` importados desde `bench/browser/gl-host.js` + `gl-host-bench.js`; no se usa raster CPU porque el host WebGL2 sí presenta los 12 materiales |
+| Backend blood | **WebGL2 L8a real**, 12 draws: `GLSL_PBR_VS`/`GLSL_PBR_FS` de `pkg/cherry3d/host.web.gl/pbr.blood` importados desde `bench/browser/gl-host.js` + `gl-host-bench.js`; no se usa raster CPU porque el host WebGL2 sí presenta los 12 materiales |
 
 Nota de driver: la ruta HDR `RGBA16F` del host de bench
 (`gl_create_hdr_target`/`gl_begin_hdr_frame`) dibuja una banda corrupta con
@@ -598,7 +598,7 @@ verbatim salvo la cadena de color alineada.
 Máscara analítica idéntica para ambos PNG (discos inscritos de las 12 esferas
 proyectadas, `0.90·r_in − 2 px`, sin bordes ni UI); SSIM de ventanas 8×8
 completamente dentro de la máscara; constantes `C1=650,25`, `C2=5852,25`,
-luma Rec. 601 y ΔE CIE76 D65 iguales a `pkg/xerry3d/testing/perceptual_tests.blood`.
+luma Rec. 601 y ΔE CIE76 D65 iguales a `pkg/cherry3d/testing/perceptual_tests.blood`.
 
 | Métrica | Valor | Umbral del plan C9 |
 |---|---:|---|
@@ -751,7 +751,7 @@ Evidencia: `bench/out/material-chart/{three,blood,diff,side-by-side}.png` y
 - **Streaming MCP**: `render_farm`/`render_video` eliminan `.rgba`/`.png`
   intermedios tras hashear y alimentan ffmpeg por `stdin` en orden canónico;
   caché de 900 frames 1080×1920 pasa de ~7,47 GB (raw) a 1,6 GB (PNG), con
-  `project_files_hashes` estable frente a `.blood/`/`.xerry3d/`/`__pycache__/`.
+  `project_files_hashes` estable frente a `.blood/`/`.cherry3d/`/`__pycache__/`.
 
 > **Vigencia histórica (Ola 7 / 7B, superada por 9B):** en su momento el
 > **render final vigente** fue el de 7B
@@ -866,7 +866,7 @@ La referencia determinista bit-exacta histórica de la película de 30 s es
 acta Ola 6 al final).
 
 **Ola 4A · bug WGSL corregido y arnés alineado (2026-12-25).** Se corrigió el
-especular indirecto metálico en `pkg/xerry3d/host.web.wgpu/pbr.blood`
+especular indirecto metálico en `pkg/cherry3d/host.web.wgpu/pbr.blood`
 (`f0` en lugar de `albedo*(1-metal)`), se regeneró `bench/browser/shaders.js`
 y se alineó `bench/browser/showcase-gpu.js` (cilindro `open-ended`,
 `EXPOSURE_SCALE 0,35`, `SPEC_BOOST 3,0`). Comparación de los cinco mismos
@@ -919,7 +919,7 @@ El escalar ya se autovectoriza con LLVM `-O3` a YMM de 8 lanes. La ruta
 usa `std.simd.f32x8` (8 lanes, `store_slice`, **sin FMA** ni reasociación):
 mediana **1 017 ‰** (rango **711–1 112 ‰** bajo carga de 8 workers de
 `render_farm`), frente a 856 ‰ antes. La igualdad bit a bit con el escalar
-está fijada en `pkg/xerry3d/render/cpu/simd_tests.blood`. `B-SIMD` sigue
+está fijada en `pkg/cherry3d/render/cpu/simd_tests.blood`. `B-SIMD` sigue
 `Calibrado` con suelo 1 000 ‰ y **no se hard-gatea** en
 `tools/check-budgets.sh` (publicado como `info:`) porque el margen es más
 estrecho que el ruido de corrida en CI compartida.
@@ -947,7 +947,7 @@ de cada worker en orden canónico y es **bit-exacto** al camino secuencial.
 Medido en `DamagedHelmet` + `Fox` deformado, 360×640 × 8 spp con 8 workers:
 **3,0–4,7× speedup**, 0 palabras f32 distintas; demo **5,74 s** con 8
 workers. Sin mapas el render es idéntico y el golden Cornell box conserva su
-BLAKE3 `d629e8d9…`. `render.pt` pasa a **33 tests** (y `xerry3d.resource` en
+BLAKE3 `d629e8d9…`. `render.pt` pasa a **33 tests** (y `cherry3d.resource` en
 su manifiesto). `pt_render_frame` sin `needs` solo particiona tiles y **no**
 produce speedup.
 
@@ -971,7 +971,7 @@ Medición reproducible con `blood build examples/web-gltf --emit cdylib --releas
 | `B-WASM-GLTF` techo | 409 600 B | **98 304 B** (1,29× three.js) | −311 296 B |
 
 **Por debajo de three.js r188 en 18 758 B (−24,6 %)**. Recortes atribuidos:
-escáner JSON RFC 8259 propio en `pkg/xerry3d/loaders/gltf/json_scan.blood`
+escáner JSON RFC 8259 propio en `pkg/cherry3d/loaders/gltf/json_scan.blood`
 (−23,2 KB brotli frente a `std.json.Cursor`) y eliminación de dependencias de
 `std.text.find_from`/`starts_with` en `raw_json.blood` (−2,8 KB). `wasm-smoke`
 sigue en 6 596 B (sin cambios), `B-WASM-GLTF-EXT` (921 600 B) y
@@ -981,7 +981,7 @@ pasa **1419/1419**.
 
 ### Path tracer · IBL GGX, NEE emisores texturizados y póster hero
 
-`pkg/xerry3d/render/pt/pt_ibl.blood` añade HDRI equirect f32, mips GGX
+`pkg/cherry3d/render/pt/pt_ibl.blood` añade HDRI equirect f32, mips GGX
 prefiltrados, LUT split-sum 32×32 y SH9; `PtScene` y `pt_scene_set_ibl` lo
 integran y suplen la NEE de entorno. `integrator.blood` añade IBL indirecta y
 fondo HDR; `bvh_scene.blood` acota NEE a ≤ 24 emisores texturizados con
@@ -1064,7 +1064,7 @@ antes de volver a evaluar C9. La carta C9 sigue intacta en sus otras mediciones
 
 ### (b) PT 5B · `cpu_pt` en pipeline, cono filtrado y corto de demostración
 
-`pkg/xerry3d/render/pt` añade `pt_scene_enable_mipmaps` (cadenas box de 6
+`pkg/cherry3d/render/pt` añade `pt_scene_enable_mipmaps` (cadenas box de 6
 niveles + aniso 4× en `pt_textures.blood`), `pt_uv_footprint` y
 `pt_hit_surface_filtered` (`bvh_scene.blood`), y derivadas de cono por rebote
 en `integrator.blood`; `filter_maps=false` por defecto mantiene el golden
@@ -1072,15 +1072,15 @@ Cornell (`d629e8d9…`) y el de `scene_render_v2` (`5a562a75…`) bit-exactos.
 A/B a 180×320: **PSNR 30,245 → 30,397 dB**, **SSIM 0,9640 → 0,9653**,
 +13 % coste y +0,34 s de mips/frame.
 
-`xerry3d.video` integra `cpu_pt` en `render_video`/`render_farm`/
+`cherry3d.video` integra `cpu_pt` en `render_video`/`render_farm`/
 `preview_frame`/`verify_artifact` y `examples/pt-showcase/scene_setup.blood`
 comparte la construcción de escena con el nuevo `films/showcase-pt`
 (360×640, 60 frames, 30 fps, 2 spp, 8 workers): demo
 `/home/jp/opencode-pt/film_pt.mp4` en **38,2 s**,
 `verify_artifact full 60/60 bit-exacto`, `video_sha256=79d4a962…`.
-Tests: `render.pt` 42, `xerry3d.video` 117.
+Tests: `render.pt` 42, `cherry3d.video` 117.
 
-**Deuda documentada (resuelta en 8C)**: `pkg/xerry3d/video/pipeline_v2.blood:1052-1072`
+**Deuda documentada (resuelta en 8C)**: `pkg/cherry3d/video/pipeline_v2.blood:1052-1072`
 codificaba sRGB dos veces; `films/showcase-pt/scene.blood` lo compensaba con
 `linear_u8(srgb_decode_u8(d))` para `post: neutral`. No se tocó el pipeline
 compartido para no invalidar los goldens de `showcase`. Tras el split 8D el
@@ -1092,9 +1092,9 @@ sola OETF y elimina la compensación.
 `films/showcase/scene.blood`: look AgX exposición `1,28` + WB
 `[1,05, 1,0, 0,94]`, key/fill `2,30/0,16`, fondo y suelo más oscuros,
 bloom `0,18`, viñeta `0,36`; zorro más lento (frame 540 `x_max` 1078 → 962,
-margen 118 px) y dos decals PBR. `pkg/xerry3d/video/assets.blood` añade
+margen 118 px) y dos decals PBR. `pkg/cherry3d/video/assets.blood` añade
 `AssetTable.recipe_key` y `RecipeAssetCache`/`RecipeCacheIo`, con directorio
-`.xerry3d/asset-cache/<recipe_key>/`: setup de assets **0,22–0,31 s →
+`.cherry3d/asset-cache/<recipe_key>/`: setup de assets **0,22–0,31 s →
 0,019–0,034 s**, frame 180 **3,13 → 2,95–2,99 s**; `pixel_blake3` idéntico
 antes del cambio de look. Nueva receta
 `d8a0a35625db17eb98c98e242432082c25c420d90a509d8e46f8700a94d785f6`.
@@ -1104,7 +1104,7 @@ Previews en `/home/jp/opencode-showcase-v5/iter7b/`.
 
 ### (d) Wasm 5D · `web-gltf` por debajo de three.js y migración 0.0.23
 
-Parser decimal `u128` y recortes en `pkg/xerry3d/loaders/gltf/{accessor,decode,
+Parser decimal `u128` y recortes en `pkg/cherry3d/loaders/gltf/{accessor,decode,
 json_scan,raw_json}.blood`: **40 247 B brotli** bajo Blood 0.0.19 (raw
 141 707 B, CODE 137 697 B, DATA 2 881 B; −47,1 % frente a three.js
 r188 76 116 B). Bajo **Blood 0.0.23** la medición real con
@@ -1161,7 +1161,7 @@ queda declarado pendiente.
 
 ### (a) 6E · corrección de bobinado en el rasterizador CPU (fix crítico)
 
-`pkg/xerry3d/render/cpu/scene_render_v2.blood` cambia `Winding.Ccw` →
+`pkg/cherry3d/render/cpu/scene_render_v2.blood` cambia `Winding.Ccw` →
 `Winding.Cw` en `v2_clip_triangle` (tras el split 9C, el código vive en
 `scene_render_v2_gbuffer.blood:317-318`): `keep_face` evalúa el **área firmada en
 ventana Y-abajo**, y las caras frontales CCW de glTF/builders proyectan a NDC
@@ -1234,18 +1234,18 @@ audio `415cebdcad4984c3f77ee2aae19740d0900b37e275a933931165f12412d6d39a`,
 
 ### (d) 6C · MCP modular y documentación IA; 6D · TGA y paridad
 
-- **6C:** `tools/mcp/xerry3d_mcp.py` reducido a entrypoint de 50 LOC con
-  reexports y `tools/mcp/xerry3d_mcp_lib/` de **15 módulos ≤ 578 LOC**; se
+- **6C:** `tools/mcp/cherry3d_mcp.py` reducido a entrypoint de 50 LOC con
+  reexports y `tools/mcp/cherry3d_mcp_lib/` de **15 módulos ≤ 578 LOC**; se
   conservan CLI/JSON-RPC, recetas, `MAX_LIVE=1` y cierre de Chrome; **46/46**
   tests MCP (44 de contrato + 2 de layout). Añadido `docs/state.md` (foto del
   estado vigente, separada de las actas), flujo JSON-RPC copiable en
-  `skills/xerry3d/SKILL.md`, `bench/ai_readiness.md` honesto (T1–T6 sin
+  `skills/cherry3d/SKILL.md`, `bench/ai_readiness.md` honesto (T1–T6 sin
   ejecutar, sin estimaciones) y enlaces en `AGENTS.md`, `README.md`,
   `agent-quickstart.md`, `ai-recipes.md`, `docs/mcp.md`, `tools/mcp/README.md`.
   `tools/gen-docs.sh` baja `INDEX_MAX` a 26 KiB y regenera `docs/llms.txt` de
   31 356 → **24 716 B**; `--emit-shaders`, `check-context.sh` y
   `gen-docs.sh --check` en verde.
-- **6D:** `detect_format` en `pkg/xerry3d/loaders/textures` reconoce TGA 24/32-bit
+- **6D:** `detect_format` en `pkg/cherry3d/loaders/textures` reconoce TGA 24/32-bit
   mediante `is_tga_header` y `load_image` llega a `decode_tga` (RED→GREEN con
   `load_tests.blood`); `ld-02` cubre `TGALoader` con API real. Paridad
   **318/318** y **huecos 75 → 69** (`docs/parity-gaps.md`,
@@ -1273,13 +1273,13 @@ pendiente. Estado vigente en `docs/state.md`.
 ### (a) 7C · muestreo bilineal de cubemap IBL (fix del rectángulo del suelo)
 
 Causa real del rectángulo claro acotado en el suelo del showcase tras 6E:
-`CubeTexture.sample` en `pkg/xerry3d/render/cpu/ibl.blood` hacía **nearest**
+`CubeTexture.sample` en `pkg/cherry3d/render/cpu/ibl.blood` hacía **nearest**
 sobre los mips GGX de 16²/32², de modo que la reflexión IBL del suelo/fondo
 proyectaba texels como paralelogramos con saltos ~30/255 entre celdas.
 Fix: **interpolación bilineal determinista intra-cara** (4 taps en orden fijo,
 `tx`/`ty` y mezcla por canal en bucle acotado, `s == 0` seguro, 0 allocs), sin
 cambiar layouts congelados ni introducir globales. Test nuevo
-`pkg/xerry3d/render/cpu/ibl_tests.blood`: salto < 0,08 en borde de texel
+`pkg/cherry3d/render/cpu/ibl_tests.blood`: salto < 0,08 en borde de texel
 (RED 0,25 → GREEN).
 
 Hashes del showcase (`cpu_raster ssaa:1`), frames 180 / 405 / 870:
@@ -1297,7 +1297,7 @@ de la luz y los materiales de la escena, no de este artefacto.
 
 ### (b) 7D · transformación de color display una sola vez
 
-`pkg/xerry3d/video/pipeline_v2.blood` aplica exposición, balance, tonemap y
+`pkg/cherry3d/video/pipeline_v2.blood` aplica exposición, balance, tonemap y
 OETF sRGB **una sola vez** en `apply_color_pipeline` (directo o al final de
 `execute_post_stack`); `rgba8_from_hdr` solo cuantiza el plano ya display con
 `linear_u8`, sin segundo `encode_rgba8`, y mantiene el alfa lineal. Se elimina
@@ -1305,11 +1305,11 @@ la compensación `linear_u8(srgb_decode_u8(d))` de
 `films/showcase-pt/scene.blood` (escribe display directo) y se deja explícita
 en `films/showcase/scene.blood` una curva display→display solo sobre RGB para
 preservar bit a bit el look congelado sin tocar receta, cámara ni overlays.
-Tests nuevos `pkg/xerry3d/video/color_pipeline_tests.blood`: gris 0,5 → 188
+Tests nuevos `pkg/cherry3d/video/color_pipeline_tests.blood`: gris 0,5 → 188
 (no 223), roundtrip bit-exacto de los 256 códigos y OETF única tras ACES/AgX.
 
 Hashes idénticos antes/después: showcase f180 `ed165be0…`, f405 `9b112c19…`;
-showcase-pt f0 `f8fe472d…`. Documentado en `pkg/xerry3d/video/AGENTS.md` y
+showcase-pt f0 `f8fe472d…`. Documentado en `pkg/cherry3d/video/AGENTS.md` y
 `films/showcase-pt/AGENTS.md`.
 
 > **Deuda abierta fuera de alcance:** `render.pt.exr.pt_rgba8_from_hdr` sigue
@@ -1318,7 +1318,7 @@ showcase-pt f0 `f8fe472d…`. Documentado en `pkg/xerry3d/video/AGENTS.md` y
 
 ### (c) 7E · split de `scene_import.blood`
 
-`pkg/xerry3d/loaders/gltf/scene_import.blood` (1244 LOC, 17 `pub`) partido en
+`pkg/cherry3d/loaders/gltf/scene_import.blood` (1244 LOC, 17 `pub`) partido en
 `scene_import.blood` (336 LOC), `scene_import_materials.blood` (264),
 `scene_import_geometry.blood` (235) y `scene_import_hierarchy.blood` (412):
 todos ≤ 600 LOC, los mismos 17 `pub`, doc comments y namespace, código copiado
@@ -1342,7 +1342,7 @@ three.js r188 sigue intacta (55,833 dB / 0,999985 / ΔE 0,0957).
 
 Integración en `main` de la copia aislada 7A (4 ficheros, commit
 `b05a28a`): `bench/browser/showcase-gpu.js`, `bench/browser/wgpu-host.js`,
-`bench/browser/shaders.js` y `pkg/xerry3d/host.web.wgpu/pbr.blood`. Sustituye
+`bench/browser/shaders.js` y `pkg/cherry3d/host.web.wgpu/pbr.blood`. Sustituye
 **todas las métricas preliminares de 6A** (goldens pre-6E y pre-7C), que quedan
 obsoletas y solo conservan valor histórico de diagnóstico.
 
@@ -1355,7 +1355,7 @@ Cambios medidos frente a los goldens CPU vigentes post-6E/7C/7D:
   `srgb(srgb(clamp(agx(...))))` en WGSL (`k == 3`), porque el CPU codifica dos
   veces (`films/showcase/scene.blood` + `rgba8_from_hdr`); verificado en
   `pbr.blood` y `wgpu-host.js`, y `shaders.js` verificado con
-  `python3 tools/mcp/xerry3d_mcp.py --check-shaders`.
+  `python3 tools/mcp/cherry3d_mcp.py --check-shaders`.
 - **Albedo sRGB-decodeado:** backdrop y base procedural del mármol decodifican
   con `SRGB_TO_LINEAR` antes de multiplicar por `tint` para igualar la textura
   sRGB-marked del CPU.
@@ -1534,13 +1534,13 @@ de 7B** (`25d776fb…` / `ab89cdf9…`) y todos los anteriores.
 
 ### (c) 8C · una sola OETF sRGB en el path tracer (deuda resuelta)
 
-`pt_rgba8_from_hdr` y `pt_frame_to_rgba8` en `pkg/xerry3d/render/pt/exr.blood`
+`pt_rgba8_from_hdr` y `pt_frame_to_rgba8` en `pkg/cherry3d/render/pt/exr.blood`
 aplican **una sola OETF sRGB** (0,5 → 188) y cuantizan el plano ya display con
 `linear_u8`, eliminando la doble codificación heredada. `films/showcase-pt` no
 compensa nada; `examples/pt-showcase` declara explícitamente
 `frozen_showcase_look` (curva display→display solo sobre RGB, necesaria para
 conservar bit a bit el look congelado del póster, **no una deuda**). +6 tests,
-incluido uno end-to-end en `pkg/xerry3d/video/color_pipeline_tests.blood`.
+incluido uno end-to-end en `pkg/cherry3d/video/color_pipeline_tests.blood`.
 
 Hashes bit-exactos: póster `sha256=4ccb2b2bb…` / `fnv64=2428148059911948417`,
 showcase-pt f0 `f8fe472d…` / `b57b2301…` (`recipe_hash=7e3fc960…` por cambio
@@ -1549,11 +1549,11 @@ de escena), golden Cornell `d629e8d9…`. La deuda de doble sRGB PT queda
 
 ### (d) 8D · split de `pipeline_v2.blood`
 
-`pkg/xerry3d/video/pipeline_v2.blood` pasa de 1 159 → 265 LOC y se reparte en
+`pkg/cherry3d/video/pipeline_v2.blood` pasa de 1 159 → 265 LOC y se reparte en
 `pipeline_v2_plan.blood` (453), `pipeline_v2_manifest.blood` (203) y
 `pipeline_v2_frame.blood` (241), todos ≤ 600 LOC. Los mismos **26 `pub`**,
-firmas y doc comments `///` en `namespace xerry3d.video`;
-`pkg/xerry3d/video/AGENTS.md` actualizado. Preview f0 de `tools/mcp/sample-film`
+firmas y doc comments `///` en `namespace cherry3d.video`;
+`pkg/cherry3d/video/AGENTS.md` actualizado. Preview f0 de `tools/mcp/sample-film`
 idéntico: `pixel_blake3=ee6f708f…`, `video_sha256=bf3fb503…`
 (`recipe_hash=b8772560…`, equivalente en 0.0.23).
 
@@ -1637,9 +1637,9 @@ Validado en la copia aislada: `blood check`, host.web/wgpu **27/27**,
 | | | `texture_ktx2.blood` | 50 |
 
 Mismos `pub`, firmas, doc comments `///` y cuerpos literales en
-`namespace xerry3d.render.cpu`; `pkg/xerry3d/render/cpu/AGENTS.md` actualizado y
+`namespace cherry3d.render.cpu`; `pkg/cherry3d/render/cpu/AGENTS.md` actualizado y
 docs generadas regeneradas con `tools/gen-docs.sh --write`
-(`docs/llms-full/xerry3d.render.cpu.md`, `docs/llms-full.txt`; `gen-packages.sh
+(`docs/llms-full/cherry3d.render.cpu.md`, `docs/llms-full.txt`; `gen-packages.sh
 --check` y `--check-shaders` sin diff). `blood check`, **1438/1438** tests,
 `render/cpu` **317/317**, goldens **19/19 ×3**, lint 0. Corpus intactos:
 `HASH_L6_PBR_SCENE=5a562a75…`, `HASH_L2_MATERIAL_CHART=b768bbe3…`,
@@ -1868,10 +1868,10 @@ mismos goldens CPU post-8B de 9A/10A (`recipe_hash=91a580ca…`, `ssaa:1`,
 `b59cb116…`). Ficheros nuevos: `bench/browser/showcase-shaders.js` (**29 442 B**,
 GLSL/WGSL PBR y post exactos, sin copias en línea) y
 `bench/browser/showcase-ibl.js` (**298 122 B**, `SHOWCASE_IBL_B64`): el blob
-exacto de `films/showcase/.xerry3d/asset-cache/…/ibl.bin` (**223 452 B**;
+exacto de `films/showcase/.cherry3d/asset-cache/…/ibl.bin` (**223 452 B**;
 SH9 convolucionada, 3 mips GGX prefiltrados y LUT BRDF 16×16) serializado por
 `films/showcase/scene.blood::serialize_ibl`. **Decisión sobre `showcase-ibl.js`:**
-el blob fuente vive bajo `.xerry3d/`, ignorado por `.gitignore`, así que no
+el blob fuente vive bajo `.cherry3d/`, ignorado por `.gitignore`, así que no
 puede referenciarse desde el checkout ni desde un servidor estático; se
 commitea la representación base64 generada para que el arnés funcione **offline
 y sin rutas externas**, sin rederivar IBL en runtime (que no sería bit-exacto
@@ -1948,7 +1948,7 @@ Integrado desde `/home/jp/opencode-gpu-v12/ws`: únicamente el arnés
 tocaron shaders de producción, layouts ni presupuestos.** `gl-host.js`
 **18 996 B ≤ 20 480 B** y `wgpu-host.js` **24 516 B ≤ 24 576 B** intactos.
 `showcase-decal.js` debe viajar junto a `showcase-gpu.js`: el servidor del MCP
-(`tools/mcp/xerry3d_mcp_lib/gpu_harness.py`) sirve automáticamente cualquier
+(`tools/mcp/cherry3d_mcp_lib/gpu_harness.py`) sirve automáticamente cualquier
 `.js` de primer nivel bajo `bench/browser/`, así que no se requirió cambio en
 el MCP; `--check-shaders` en verde (`ok: shaders.js matches Blood literals;
 no inline shader copies`).
@@ -2028,7 +2028,7 @@ en `docs/state.md`.
 ### (a) 13B · Acabado visual v9 del showcase (`cpu_raster`)
 
 Tres correcciones de fidelidad en `films/showcase` (`CACHE_TAG="showcase-v9-02"`),
-`pkg/xerry3d/render/post/p2_passes.blood` y `pkg/xerry3d/loaders/gltf/**`
+`pkg/cherry3d/render/post/p2_passes.blood` y `pkg/cherry3d/loaders/gltf/**`
 (+3 tests: `smooth_normals_tests.blood` ×2, `grain_tests.blood` ×1):
 
 1. **Facetas del zorro:** `Fox.glb` no incluye `NORMAL` y es no indexado (1728
@@ -2060,7 +2060,7 @@ de 9B (`video_sha256=ab2a6963…` / `recipe_hash=aaf92982…`, look 8B) queda
 invalidado por v9**: no hay `video_sha256` de v9 aún (render pendiente de
 Ola 14).
 
-### (b) 13C · Path tracer de producción (`pkg/xerry3d/render/pt/**`)
+### (b) 13C · Path tracer de producción (`pkg/cherry3d/render/pt/**`)
 
 `pt_scene_enable_stochastic_env` (en `PtScene`, desactivado por defecto para no
 alterar goldens) sustituye SH9/split-sum/AO analítico por NEE sobre la CDF de
@@ -2289,10 +2289,10 @@ render (solo los splits literales de A8) ni en los layouts congelados**: ni un
 techo ni un estado de presupuesto se ha bajado o modificado, y ningún hash de
 goldens, corpus, paridad o showcase cambia.
 
-### (a) CLI de agente `tools/xerry3d`, catálogo y bitácora (A2–A7)
+### (a) CLI de agente `tools/cherry3d`, catálogo y bitácora (A2–A7)
 
-- `tools/xerry3d` resuelve la raíz desde el cwd, exporta `$HOME/.blood/bin` y
-  delega en `blood run --release native_cli.main -- "$@"` (`XERRY3D_BIN` lo
+- `tools/cherry3d` resuelve la raíz desde el cwd, exporta `$HOME/.blood/bin` y
+  delega en `blood run --release native_cli.main -- "$@"` (`CHERRY3D_BIN` lo
   sustituye); `stills` se desvía al puente MCP one-shot. Comandos: `help`,
   `info --json`, `catalog`, `params` (`--set`), `verify`, `pick`, `measure`,
   `stills`, `proof`, `qa`, `pictures-actual` y los heredados `render`/`bench`.
@@ -2301,7 +2301,7 @@ goldens, corpus, paridad o showcase cambia.
   `docs/ai-recipes.md` por `tools/gen-catalog.sh`); `pick`/`measure` decodifican
   PNG a RGBA8 con PSNR/SSIM de ventanas 8×8; `params`/`verify` aplican overrides
   y comprueban esquema, assets y `plan_v2` sin renderizar ni tocar `film.json`.
-- MCP: `--call` one-shot, `tools/mcp/xerry3d_stills.py` y `proof_cli.blood`
+- MCP: `--call` one-shot, `tools/mcp/cherry3d_stills.py` y `proof_cli.blood`
   para prueba del MP4 decodificado; `qa_cli.blood` (flash/loop/clipping en
   streaming); `bench/perf-log.jsonl` append-only con baseline Ola 14 y
   `tools/check-perf-log.sh` en `tools/ai-gates.sh docs`.
@@ -2335,12 +2335,12 @@ ni los doc comments; LOC del fichero original → par resultante:
 
 | Fichero original | Antes | Después |
 |---|---:|---|
-| `pkg/xerry3d/host.web.wgpu/pbr.blood` | 1046 | `pbr.blood` 422 + `pbr_wgsl.blood` 626 |
-| `pkg/xerry3d/loaders/gltf/decode.blood` | 870 | `decode.blood` 428 + `decode_readers.blood` 444 |
-| `pkg/xerry3d/loaders/gltf/raw_json.blood` | 1185 | `raw_json.blood` 618 + `raw_json_doc.blood` 569 |
-| `pkg/xerry3d/render/cpu/renderer.blood` | 943 | `renderer.blood` 491 + `renderer_hdr.blood` 454 |
-| `pkg/xerry3d/render/pt/bvh_scene.blood` | 1223 | `bvh_scene.blood` 600 + `bvh_build.blood` 625 |
-| `pkg/xerry3d/video/text.blood` | 922 | `text.blood` 479 + `text_draw.blood` 445 |
+| `pkg/cherry3d/host.web.wgpu/pbr.blood` | 1046 | `pbr.blood` 422 + `pbr_wgsl.blood` 626 |
+| `pkg/cherry3d/loaders/gltf/decode.blood` | 870 | `decode.blood` 428 + `decode_readers.blood` 444 |
+| `pkg/cherry3d/loaders/gltf/raw_json.blood` | 1185 | `raw_json.blood` 618 + `raw_json_doc.blood` 569 |
+| `pkg/cherry3d/render/cpu/renderer.blood` | 943 | `renderer.blood` 491 + `renderer_hdr.blood` 454 |
+| `pkg/cherry3d/render/pt/bvh_scene.blood` | 1223 | `bvh_scene.blood` 600 + `bvh_build.blood` 625 |
+| `pkg/cherry3d/video/text.blood` | 922 | `text.blood` 479 + `text_draw.blood` 445 |
 
 ### (d) Ratchet y vigencia
 
@@ -2434,7 +2434,7 @@ ni los doc comments; LOC del fichero original → par resultante:
   `fxaa_pixel`, `reflect_pixel`, `brdf_pixel`, `ibl_spec_pixel`, `indirect_pixel`
   `combine_pixel`, `grade_pixel`, `point_pixel`, `normal_map_pixel` y
   `orm_pixel`) + plano real 16×16
-  (`exact-scene-fixture.js` vía `tools/xerry3d exact-fixture`): **CPU Blood ==
+  (`exact-scene-fixture.js` vía `tools/cherry3d exact-fixture`): **CPU Blood ==
   CPU JS == WebGL2 == WebGPU, 0 mismatches** (Chrome 159);
   `exact-render.js` + `exact-scene.html` + `showcase-gpu.js?exact=1` (ruta
   `exactMain`) renderizan el fixture en GPU con bytes idénticos a Blood.
