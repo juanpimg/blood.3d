@@ -1,8 +1,8 @@
 namespace web_runtime
 
 // Writes glTF primitives into the staging byte slice in the PBR vertex layout:
-// position(12), normal(12), uv(8), joints(16 as floats), weights(16) and up to
-// four morph target delta pairs (24 bytes each).
+// position(12), normal(12), uv0(8), joints(16 as floats), weights(16), uv1(8)
+// and up to four morph target delta pairs (24 bytes each).
 
 fn put_u32_le(mut db: [u8], at: u64, v: u32) {
     db[at] = (v & 255u32).to_u8()
@@ -124,7 +124,7 @@ pub fn gltf_write_primitive(mut db: [u8], mut cursor: u64,
     if vcount == 0u64 || icount == 0u64 { return 80u32 }
     if p.morph_targets.len() > MAX_GLTF_MORPHS.to_u64() { return 80u32 }
     let morph_n = p.morph_targets.len().to_u32()
-    let stride = 64u64 + morph_n.to_u64() * 24u64
+    let stride = 72u64 + morph_n.to_u64() * 24u64
     let voff = align4(cursor)
     let vbytes = vcount * stride
     let ioff = align4(voff + vbytes)
@@ -158,6 +158,13 @@ pub fn gltf_write_primitive(mut db: [u8], mut cursor: u64,
             put_f32_le(mut db, at + 24u64, 0.0f32)
             put_f32_le(mut db, at + 28u64, 0.0f32)
         }
+        if p.uvs1.len() >= ub + 2u64 {
+            put_f32_le(mut db, at + 64u64, p.uvs1[ub])
+            put_f32_le(mut db, at + 68u64, p.uvs1[ub + 1u64])
+        } else {
+            put_f32_le(mut db, at + 64u64, 0.0f32)
+            put_f32_le(mut db, at + 68u64, 0.0f32)
+        }
         let jb = vi * 4u64
         let jc = 0u64
         while jc < 4u64 {
@@ -174,7 +181,7 @@ pub fn gltf_write_primitive(mut db: [u8], mut cursor: u64,
         let mk = 0u64
         while mk < morph_n.to_u64() {
             let mt = p.morph_targets[mk]
-            let mo = at + 64u64 + mk * 24u64
+            let mo = at + 72u64 + mk * 24u64
             let c = 0u64
             while c < 3u64 {
                 let pv = if mt.positions.len() >= b + 3u64 {

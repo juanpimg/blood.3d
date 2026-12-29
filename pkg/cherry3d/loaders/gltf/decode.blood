@@ -114,7 +114,7 @@ pub fn decode_materials(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
         for m in ms {
             let rgb = [1.0f32, 1.0f32, 1.0f32]
             let alpha = 1.0f32
-            let metal = 0.0f32
+            let metal = 1.0f32
             let rough = 1.0f32
             let transforms: [UvTransform; 6] = [UV_TRANSFORM_IDENTITY, UV_TRANSFORM_IDENTITY,
                 UV_TRANSFORM_IDENTITY, UV_TRANSFORM_IDENTITY, UV_TRANSFORM_IDENTITY, UV_TRANSFORM_IDENTITY]

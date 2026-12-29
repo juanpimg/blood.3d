@@ -30,8 +30,13 @@ fn emit_upload_ref(mut out: [u32], p: u64, kind: u32, slot: u32,
 }
 
 fn emit_texture_bind(mut out: [u32], p: u64, unit: u32, image_id: u32,
-                     srgb: u32) -> u64 {
-    emit_cmd(mut out, p, OP_TEXTURE_BIND, unit, image_id, srgb, 0u32)
+                     srgb: u32, sampler: u32) -> u64 {
+    emit_cmd(mut out, p, OP_TEXTURE_BIND, unit, image_id, srgb, sampler)
+}
+
+fn emit_vec4_ref(mut out: [u32], p: u64, loc: u32, count: u32,
+                 slice: u32, df_off: u32) -> u64 {
+    emit_cmd(mut out, p, OP_UNIFORM_VEC4_N, loc, count, slice, df_off)
 }
 
 fn emit_mat4_ref(mut out: [u32], p: u64, loc: u32, count: u32,
@@ -88,25 +93,134 @@ pub fn build_gltf_frame(sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
     out[CMD_DRAWS] = total
     out[CMD_OPAQUE] = opaque_count
     let p = CMD_FIRST
+    let ld = math.Vec3.new(sf[F_LDIR_X], sf[F_LDIR_Y], sf[F_LDIR_Z]).normalize_or_zero()
+    if ld.length() < 1.0e-6f32 { ld = math.Vec3.new(0.0f32, 1.0f32, 0.0f32) }
+    let center = math.Vec3.new(sf[F_BOUNDS_CX], sf[F_BOUNDS_CY], sf[F_BOUNDS_CZ])
+    let r = sf[F_BOUNDS_R]
+    if !(r > 0.0f32) { r = 1.0f32 }
+    let dist = r * 2.5f32 + 0.5f32
+    let eye = center.add(ld.scale(dist))
+    let up = if std.f32.abs(ld.y) > 0.99f32 { math.Vec3.new(1.0f32, 0.0f32, 0.0f32) }
+        else { math.Vec3.new(0.0f32, 1.0f32, 0.0f32) }
+    let lview = math.Mat4.look_at_rh(eye, center, up)
+    let ext = r * 1.15f32 + 0.05f32
+    let lnear = if dist - r * 1.6f32 > 0.01f32 { dist - r * 1.6f32 } else { 0.01f32 }
+    let lfar = dist + r * 1.6f32 + 0.1f32
+    let lproj = math.Mat4.orthographic_rh_zo(-ext, ext, -ext, ext, lnear, lfar)
+    let lvp = math.Mat4.mul(lproj, lview)
+    if si[I_GLTF_PBR_READY] == 0u32 {
+        p = emit_program_def(mut out, p, 1u32, si[I_GLTF_VS_OFF], si[I_GLTF_VS_LEN],
+            si[I_GLTF_FS_OFF], si[I_GLTF_FS_LEN])
+        p = emit_program_def(mut out, p, 2u32, si[I_GLTF_VS_OFF], si[I_GLTF_VS_LEN],
+            si[I_SHADOW_FS_OFF], si[I_SHADOW_FS_LEN])
+        si[I_GLTF_PBR_READY] = 1u32
+    }
+    if si[I_SHADOW_UPLOADED] == 0u32 {
+        p = emit_cmd(mut out, p, OP_SHADOW_INIT, SHADOW_SIZE, 0u32, 0u32, 0u32)
+        si[I_SHADOW_UPLOADED] = 1u32
+    }
+    // Shadow depth pass: skinned and morphed vertices are already in place.
+    p = emit_cmd(mut out, p, OP_BIND_SHADOW_FBO, 1u32, 0u32, 0u32, 0u32)
+    p = emit_state_full(mut si, mut out, p, 0u32, 1u32, 1u32, 1u32)
+    p = emit_cmd(mut out, p, OP_CLEAR, std.f32.to_bits(0.0f32), 0u32, 0u32,
+        std.f32.to_bits(1.0f32))
+    if si[I_GL_PROGRAM] != 2u32 {
+        p = emit_cmd(mut out, p, OP_PROGRAM, 2u32, 0u32, 0u32, 0u32)
+        si[I_GL_PROGRAM] = 2u32
+    }
+    p = emit_mat4(mut out, p, U_VIEW_PROJ, lvp)
+    let sk = 0u64
+    while sk < total.to_u64() {
+        let rec = draws[sk]
+        let d = rec.id.to_u64()
+        let doff = DU_DRAW_BASE + d * DU_DRAW_STRIDE
+        let node = du[doff].to_u64()
+        let prim = du[doff + 1u64].to_u64()
+        let skin = du[doff + 2u64]
+        let mat = du[doff + 3u64].to_u64()
+        let mf = DF_MAT_BASE + mat * DF_MAT_STRIDE
+        let cull = if df[mf + 15u64] > 0.5f32 { 0u32 } else { 1u32 }
+        p = emit_state_full(mut si, mut out, p, 0u32, 1u32, cull, 1u32)
+        let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
+        let vcount = du[po + 1u64]
+        let icount = du[po + 2u64]
+        let voff = du[po + 3u64]
+        let ioff = du[po + 4u64]
+        let stride = du[po + 5u64]
+        let layout = du[po + 7u64]
+        if si[I_GLTF_UPLOADED_BASE + prim] == 0u32 {
+            p = emit_upload_ref(mut out, p, 1u32, 1000u32 + prim.to_u32() * 2u32,
+                vcount * stride, voff)
+            p = emit_upload_ref(mut out, p, 2u32, 1001u32 + prim.to_u32() * 2u32,
+                icount * 4u32, ioff)
+            si[I_GLTF_UPLOADED_BASE + prim] = 1u32
+        }
+        let slot_a = 1000u32 + prim.to_u32() * 2u32
+        let key = slot_a * 16u32 + layout
+        if si[I_GL_VAO] != key {
+            si[I_GL_VAO] = key
+            p = emit_cmd(mut out, p, OP_BIND, slot_a, slot_a + 1u32, stride, layout)
+        }
+        let world = if skin == u32.MAX { df_get_mat4(df, DF_NODE_WORLD + node * 16u64) }
+            else { math.Mat4.IDENTITY }
+        let m3 = math.Mat3.from_mat4(world)
+        let inv = math.Mat3.try_inverse(m3) ?? math.Mat3.IDENTITY
+        let normal = math.Mat3.transpose(inv)
+        p = emit_mat4(mut out, p, U_MODEL, world)
+        p = emit_mat3(mut out, p, U_NORMAL, [
+            normal.x_axis.x, normal.x_axis.y, normal.x_axis.z,
+            normal.y_axis.x, normal.y_axis.y, normal.y_axis.z,
+            normal.z_axis.x, normal.z_axis.y, normal.z_axis.z,
+        ])
+        if skin != u32.MAX {
+            let jc = du[DU_SKIN_INFO + skin.to_u64()]
+            let off = DF_SKIN_MAT + skin.to_u64() * DU_SKIN_JOINTS_STRIDE * 16u64
+            p = emit_mat4_ref(mut out, p, U_BONES, jc, 1u32, off.to_u32())
+            p = emit_1f(mut out, p, U_SKIN_FLAG, 1.0f32)
+        } else {
+            p = emit_1f(mut out, p, U_SKIN_FLAG, 0.0f32)
+        }
+        let mo = DF_MORPH_CUR + d * DF_MORPH_STRIDE
+        p = emit_vec4(mut out, p, U_MORPH_WEIGHTS, [df[mo], df[mo + 1u64],
+            df[mo + 2u64], df[mo + 3u64]])
+        p = emit_cmd(mut out, p, OP_DRAW, icount, 0u32, 1u32, 0u32)
+        sk += 1u64
+    }
+    p = emit_cmd(mut out, p, OP_BIND_SHADOW_FBO, 0u32, 0u32, 0u32, 0u32)
     p = emit_state_full(mut si, mut out, p, 0u32, 1u32, 1u32, 1u32)
     p = emit_cmd(mut out, p, OP_CLEAR, std.f32.to_bits(sf[F_CLEAR_R]),
         std.f32.to_bits(sf[F_CLEAR_G]), std.f32.to_bits(sf[F_CLEAR_B]),
         std.f32.to_bits(1.0f32))
-    if si[I_GLTF_PBR_READY] == 0u32 {
-        p = emit_program_def(mut out, p, 1u32, si[I_GLTF_VS_OFF], si[I_GLTF_VS_LEN],
-            si[I_GLTF_FS_OFF], si[I_GLTF_FS_LEN])
-        si[I_GLTF_PBR_READY] = 1u32
-    }
     if si[I_GL_PROGRAM] != 1u32 {
         p = emit_cmd(mut out, p, OP_PROGRAM, 1u32, 0u32, 0u32, 0u32)
         si[I_GL_PROGRAM] = 1u32
     }
     p = emit_mat4(mut out, p, U_VIEW_PROJ, vp)
-    let ld = math.Vec3.new(sf[F_LDIR_X], sf[F_LDIR_Y], sf[F_LDIR_Z]).normalize_or_zero()
+    p = emit_mat4(mut out, p, U_LIGHT_VP, lvp)
+    p = emit_vec4(mut out, p, U_SHADOW_PARAMS, [0.0015f32, 1.0f32, 1.0f32, 1.0f32])
+    p = emit_cmd(mut out, p, OP_BIND_SHADOW_TEX, 8u32, 0u32, 0u32, 0u32)
     p = emit_vec3(mut out, p, U_LIGHT_DIR, [ld.x, ld.y, ld.z])
     p = emit_vec3(mut out, p, U_LIGHT_COLOR, [sf[F_LCOL_R], sf[F_LCOL_G], sf[F_LCOL_B]])
     p = emit_vec3(mut out, p, U_AMBIENT, [sf[F_AMB_R], sf[F_AMB_G], sf[F_AMB_B]])
     p = emit_vec3(mut out, p, U_CAMERA_POS, [cam[0u64], cam[1u64], cam[2u64]])
+    let use_ibl = if si[I_ENV_READY] != 0u32 { 1.0f32 } else { 0.0f32 }
+    let max_lod = if si[I_ENV_READY] != 0u32 {
+        (si[I_ENV_LEVELS] - 1u32).to_f32()
+    } else { 0.0f32 }
+    p = emit_vec4(mut out, p, U_IBL_PARAMS,
+        [use_ibl, sf[F_ENV_INTENSITY], max_lod, 0.0f32])
+    if si[I_ENV_READY] != 0u32 && si[I_ENV_UPLOADED] == 0u32 {
+        p = emit_cmd(mut out, p, OP_ENV_CUBE, si[I_ENV_CUBE_OFF],
+            si[I_ENV_SIZE], si[I_ENV_LEVELS], 0u32)
+        si[I_ENV_UPLOADED] = 1u32
+    }
+    if si[I_LUT_UPLOADED] == 0u32 {
+        p = emit_cmd(mut out, p, OP_ENV_LUT, si[I_ENV_LUT_OFF],
+            si[I_ENV_LUT_SIZE], 0u32, 0u32)
+        si[I_LUT_UPLOADED] = 1u32
+    }
+    p = emit_cmd(mut out, p, OP_BIND_ENV, 0u32, 0u32, 0u32, 0u32)
+    p = emit_cmd(mut out, p, OP_BIND_ENV, 1u32, 0u32, 0u32, 0u32)
     let k = 0u64
     while k < total.to_u64() {
         let rec = draws[k]
@@ -177,9 +291,10 @@ pub fn build_gltf_frame(sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
         let ha = if du[to + 4u64] != 0u32 { 1.0f32 } else { 0.0f32 }
         let hp = if du[to + 5u64] != 0u32 { 1.0f32 } else { 0.0f32 }
         p = emit_vec4(mut out, p, U_MAP_FLAGS, [hb, hn, ho, he])
-        p = emit_vec4(mut out, p, U_MAP_FLAGS2, [ha, hp, 0.0f32, 0.0f32])
-        p = emit_vec4(mut out, p, U_UV_PARAMS, [df[mf + 16u64], df[mf + 17u64],
-            df[mf + 18u64], df[mf + 19u64]])
+        let flat = if du[po + 14u64] != 0u32 { 1.0f32 } else { 0.0f32 }
+        p = emit_vec4(mut out, p, U_MAP_FLAGS2, [ha, hp, flat, 0.0f32])
+        p = emit_vec4_ref(mut out, p, U_UV_XFORM, 6u32, 1u32, (mf + 16u64).to_u32())
+        p = emit_vec4_ref(mut out, p, U_UV_META, 6u32, 1u32, (mf + 40u64).to_u32())
         let mo = DF_MORPH_CUR + d * DF_MORPH_STRIDE
         p = emit_vec4(mut out, p, U_MORPH_WEIGHTS, [df[mo], df[mo + 1u64],
             df[mo + 2u64], df[mo + 3u64]])
@@ -188,7 +303,8 @@ pub fn build_gltf_frame(sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
             let image_id = du[to + s]
             if image_id != 0u32 {
                 let srgb = if s == 0u64 || s == 3u64 { 1u32 } else { 0u32 }
-                p = emit_texture_bind(mut out, p, s.to_u32(), image_id, srgb)
+                let smp = du[DU_MAT_SAMPLER_BASE + mat * DU_MAT_SAMPLER_STRIDE + s]
+                p = emit_texture_bind(mut out, p, s.to_u32(), image_id, srgb, smp)
             }
             s += 1u64
         }

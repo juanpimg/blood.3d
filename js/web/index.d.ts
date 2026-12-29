@@ -17,5 +17,7 @@ export interface Bridge {
   dispose(): void;
 }
 
-/** Carga el wasm, opcionalmente un GLB, y arranca el bucle de render. */
-export function mount(canvas: HTMLCanvasElement, wasmUrl: string | URL, gltfUrl?: string | URL): Promise<Bridge>;
+/** Carga el wasm, opcionalmente un GLB y un HDR equirectangular, y arranca el bucle de render.
+ *  `canvas.dataset.aniso` solicita anisotropía (por defecto 1, como three.js). */
+export function mount(canvas: HTMLCanvasElement, wasmUrl: string | URL, gltfUrl?: string | URL,
+  envUrl?: string | URL): Promise<Bridge>;

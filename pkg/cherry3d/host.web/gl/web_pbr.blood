@@ -1,13 +1,14 @@
 namespace cherry3d.host.web.gl
 
 /// GLSL ES 3.00 vertex shader of the web runtime PBR pipeline: morph targets,
-/// linear-blend skinning, normal matrix and world-space varyings.
+/// linear-blend skinning, normal matrix, UV0/UV1 and world-space varyings.
 pub const GLSL_WEB_PBR_VS: str = """
 #version 300 es
 precision highp float;
 layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 normal;
-layout(location = 2) in vec2 uv;
+layout(location = 2) in vec2 uv0;
+layout(location = 13) in vec2 uv1;
 layout(location = 3) in vec4 joints;
 layout(location = 4) in vec4 weights;
 layout(location = 5) in vec3 morph0_pos;
@@ -18,131 +19,267 @@ layout(location = 9) in vec3 morph2_pos;
 layout(location = 10) in vec3 morph2_nrm;
 layout(location = 11) in vec3 morph3_pos;
 layout(location = 12) in vec3 morph3_nrm;
-uniform mat4 view_proj;
-uniform mat4 model;
-uniform mat3 normal_matrix;
-uniform mat4 bones[64];
-uniform vec4 morph_weights;
-uniform float skin_flag;
+uniform mat4 vp;
+uniform mat4 um;
+uniform mat3 unm;
+uniform mat4 bn[64];
+uniform vec4 mw;
+uniform float sf;
 out vec3 v_world_pos;
 out vec3 v_normal;
-out vec2 v_uv;
+out vec2 v_uv0;
+out vec2 v_uv1;
 void main() {
-    vec3 p = position + morph0_pos * morph_weights.x + morph1_pos * morph_weights.y
-           + morph2_pos * morph_weights.z + morph3_pos * morph_weights.w;
-    vec3 n = normal + morph0_nrm * morph_weights.x + morph1_nrm * morph_weights.y
-           + morph2_nrm * morph_weights.z + morph3_nrm * morph_weights.w;
-    mat4 m = model;
-    if (skin_flag > 0.5) {
-        mat4 sk = bones[int(joints.x)] * weights.x + bones[int(joints.y)] * weights.y
-                + bones[int(joints.z)] * weights.z + bones[int(joints.w)] * weights.w;
-        m = model * sk;
+    vec3 p = position + morph0_pos * mw.x + morph1_pos * mw.y
+           + morph2_pos * mw.z + morph3_pos * mw.w;
+    vec3 n = normal + morph0_nrm * mw.x + morph1_nrm * mw.y
+           + morph2_nrm * mw.z + morph3_nrm * mw.w;
+    mat4 m = um;
+    if (sf > 0.5) {
+        mat4 sk = bn[int(joints.x)] * weights.x + bn[int(joints.y)] * weights.y
+                + bn[int(joints.z)] * weights.z + bn[int(joints.w)] * weights.w;
+        m = um * sk;
         v_normal = mat3(m) * n;
     } else {
-        v_normal = normal_matrix * n;
+        v_normal = unm * n;
     }
     vec4 world = m * vec4(p, 1.0);
     v_world_pos = world.xyz;
-    v_uv = uv;
-    gl_Position = view_proj * world;
+    v_uv0 = uv0;
+    v_uv1 = uv1;
+    gl_Position = vp * world;
 }
 """
 
 /// GLSL ES 3.00 fragment shader of the web runtime PBR pipeline: metallic-
-/// roughness GGX, directional light, hemisphere IBL, six maps, alpha modes,
-/// emissive and sRGB output.
+/// roughness GGX, split-sum IBL with prefiltered cubemap mips + BRDF LUT,
+/// hemisphere fallback, six glTF maps with per-slot UV transforms, alpha modes,
+/// double-sided normal orientation, em, AO and sRGB output.
 pub const GLSL_WEB_PBR_FS: str = """
 #version 300 es
 precision highp float;
 in vec3 v_world_pos;
 in vec3 v_normal;
-in vec2 v_uv;
-uniform vec3 camera_pos;
-uniform vec3 light_dir;
-uniform vec3 light_color;
-uniform vec3 ambient;
-uniform vec4 base_color;
-uniform vec4 pbr_params;
-uniform vec4 alpha_params;
-uniform vec4 emissive;
-uniform vec4 map_flags;
-uniform vec4 map_flags2;
-uniform vec4 uv_params;
-uniform sampler2D base_map;
-uniform sampler2D normal_map;
-uniform sampler2D orm_map;
-uniform sampler2D emissive_map;
-uniform sampler2D ao_map;
-uniform sampler2D alpha_map;
+in vec2 v_uv0;
+in vec2 v_uv1;
+uniform vec3 cp;
+uniform vec3 ld;
+uniform vec3 lc;
+uniform vec3 amb;
+uniform vec4 bc;
+uniform vec4 pp;
+uniform vec4 ap;
+uniform vec4 em;
+uniform vec4 mf;
+uniform vec4 mf2;
+uniform vec4 ipar;
+uniform vec4 uvx[6];
+uniform vec4 uvm[6];
+uniform sampler2D bmap;
+uniform sampler2D nmap;
+uniform sampler2D omap;
+uniform sampler2D emap;
+uniform sampler2D amap;
+uniform sampler2D pmap;
+uniform samplerCube icube;
+uniform sampler2D blut;
+uniform mat4 lvp;
+uniform sampler2D smap;
+uniform vec4 spar;
 out vec4 out_color;
-const float PI = 3.14159265359;
+const float PI = 3.141592653589793;
+const float RECIPROCAL_PI = 0.3183098861837907;
+const float EPSILON = 1e-6;
+
 vec3 srgb(vec3 c) {
-    return mix(1.055 * pow(max(c, vec3(0.0)), vec3(0.41666667)) - 0.055,
+    return mix(1.055 * pow(max(c, vec3(0.0)), vec3(0.4166666667)) - 0.055,
                c * 12.92, vec3(lessThanEqual(c, vec3(0.0031308))));
 }
+vec3 F_Schlick(vec3 f0, float f90, float dotVH) {
+    float fresnel = exp2((-5.55473 * dotVH - 6.98316) * dotVH);
+    return f0 * (1.0 - fresnel) + vec3(f90 * fresnel);
+}
+float V_GGX_SmithCorrelated(float alpha, float dotNL, float dotNV) {
+    float a2 = alpha * alpha;
+    float gv = dotNL * sqrt(a2 + (1.0 - a2) * dotNV * dotNV);
+    float gl = dotNV * sqrt(a2 + (1.0 - a2) * dotNL * dotNL);
+    return 0.5 / max(gv + gl, EPSILON);
+}
+float D_GGX(float alpha, float dotNH) {
+    float a2 = alpha * alpha;
+    float denom = dotNH * dotNH * (a2 - 1.0) + 1.0;
+    return RECIPROCAL_PI * a2 / max(denom * denom, 1e-12);
+}
+vec3 BRDF_GGX(vec3 L, vec3 V, vec3 N, vec3 f0, float f90, float rough) {
+    float alpha = rough * rough;
+    vec3 H = normalize(L + V);
+    float dotNL = clamp(dot(N, L), 0.0, 1.0);
+    float dotNV = clamp(dot(N, V), 0.0, 1.0);
+    float dotNH = clamp(dot(N, H), 0.0, 1.0);
+    float dotVH = clamp(dot(V, H), 0.0, 1.0);
+    vec3 F = F_Schlick(f0, f90, dotVH);
+    return F * (V_GGX_SmithCorrelated(alpha, dotNL, dotNV) * D_GGX(alpha, dotNH));
+}
+void computeMultiscattering(vec2 fab, vec3 specColor, float f90,
+                            inout vec3 single, inout vec3 multi) {
+    vec3 FssEss = specColor * fab.x + vec3(f90 * fab.y);
+    float Ess = fab.x + fab.y;
+    float Ems = 1.0 - Ess;
+    vec3 Favg = specColor + (vec3(1.0) - specColor) * 0.047619;
+    vec3 Fms = FssEss * Favg / max(vec3(1.0) - Ems * Favg, vec3(1e-6));
+    single += FssEss;
+    multi += Fms * Ems;
+}
+float computeSpecularOcclusion(float dotNV, float ao, float rough) {
+    return clamp(pow(dotNV + ao, exp2(-16.0 * rough - 1.0)) - 1.0 + ao, 0.0, 1.0);
+}
+vec3 computeMultiBounceOcclusion(float visibility, vec3 albedo) {
+    vec3 a = 2.0404 * albedo - 0.3324;
+    vec3 b = -4.7951 * albedo + 0.6417;
+    vec3 c = 2.7552 * albedo + 0.6903;
+    return max(vec3(visibility), ((visibility * a + b) * visibility + c) * visibility);
+}
+float get_shadow(vec3 world_pos, vec3 n, vec3 L) {
+    if (spar.w < 0.5) return 1.0;
+    vec4 sp = lvp * vec4(world_pos, 1.0);
+    vec3 sc = sp.xyz / sp.w * 0.5 + 0.5;
+    if (sc.x <= 0.0 || sc.x >= 1.0 || sc.y <= 0.0 || sc.y >= 1.0 || sc.z > 1.0) return 1.0;
+    float ndl = max(dot(n, L), 0.0);
+    float bias = max(spar.x * (1.0 - ndl), spar.x * 0.25);
+    vec2 texel = 1.0 / vec2(textureSize(smap, 0));
+    float sum = 0.0;
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            float d = texture(smap, sc.xy + vec2(float(x), float(y)) * texel * spar.y).r;
+            sum += (sc.z - bias <= d) ? 1.0 : 0.0;
+        }
+    }
+    return sum / 9.0;
+}
+vec2 slot_uv(int slot) {
+    vec2 uv = (uvm[slot].y > 0.5) ? v_uv1 : v_uv0;
+    vec4 xf = uvx[slot];
+    float c = cos(uvm[slot].x);
+    float s = sin(uvm[slot].x);
+    return vec2(xf.z * c * uv.x + xf.z * s * uv.y + xf.x,
+                -xf.w * s * uv.x + xf.w * c * uv.y + xf.y);
+}
+mat3 getTangentFrame(vec3 eye_pos, vec3 surf_norm, vec2 uv) {
+    vec3 q0 = dFdx(eye_pos);
+    vec3 q1 = dFdy(eye_pos);
+    vec2 st0 = dFdx(uv);
+    vec2 st1 = dFdy(uv);
+    vec3 N = surf_norm;
+    vec3 q1perp = cross(q1, N);
+    vec3 q0perp = cross(N, q0);
+    vec3 T = q1perp * st0.x + q0perp * st1.x;
+    vec3 B = q1perp * st0.y + q0perp * st1.y;
+    float det = max(dot(T, T), dot(B, B));
+    float scale = (det == 0.0) ? 0.0 : inversesqrt(det);
+    return mat3(T * scale, B * scale, N);
+}
 void main() {
-    vec2 tuv = v_uv * uv_params.zw + uv_params.xy;
-    vec4 base = base_color;
-    if (map_flags.x > 0.5) base *= texture(base_map, tuv);
-    float alpha = base.a;
-    if (map_flags2.y > 0.5) alpha *= texture(alpha_map, tuv).a;
-    int mode = int(alpha_params.y + 0.5);
-    if (mode == 1 && alpha < alpha_params.x) discard;
+    vec4 diffuseColor = bc;
+    if (mf.x > 0.5) diffuseColor *= texture(bmap, slot_uv(0));
+    float alpha = diffuseColor.a;
+    if (mf2.y > 0.5) alpha *= texture(pmap, slot_uv(5)).a;
+    int mode = int(ap.y + 0.5);
+    if (mode == 1 && alpha < ap.x) discard;
     if (mode == 0) alpha = 1.0;
-    if (alpha_params.z > 0.5) {
-        out_color = vec4(srgb(clamp(base.rgb, 0.0, 1.0)), alpha);
+    if (ap.z > 0.5) {
+        out_color = vec4(srgb(clamp(diffuseColor.rgb, 0.0, 1.0)), alpha);
         return;
     }
-    vec3 nn = normalize(v_normal);
-    vec3 n = nn;
-    if (map_flags.y > 0.5) {
-        vec3 dp1 = dFdx(v_world_pos);
-        vec3 dp2 = dFdy(v_world_pos);
-        vec2 duv1 = dFdx(v_uv);
-        vec2 duv2 = dFdy(v_uv);
-        float det = duv1.x * duv2.y - duv1.y * duv2.x;
-        vec3 t = normalize(det != 0.0
-            ? (dp1 * duv2.y - dp2 * duv1.y) * sign(det)
-            : vec3(1.0, 0.0, 0.0));
-        vec3 b = normalize(cross(n, t));
-        t = normalize(cross(b, n));
-        vec3 tn = texture(normal_map, tuv).xyz * 2.0 - 1.0;
-        tn.xy *= pbr_params.z;
-        n = normalize(mat3(t, b, n) * tn);
+    float faceDirection = gl_FrontFacing ? 1.0 : -1.0;
+    vec3 normal = normalize(v_normal);
+    if (mf2.z > 0.5) {
+        normal = normalize(cross(dFdx(v_world_pos), dFdy(v_world_pos)));
+    } else if (ap.w > 0.5) {
+        normal *= faceDirection;
+    }
+    vec3 nonPerturbedNormal = normal;
+    if (mf.y > 0.5) {
+        vec2 nuv = slot_uv(1);
+        mat3 tbn = getTangentFrame(v_world_pos, normal, nuv);
+        if (ap.w > 0.5) { tbn[0] *= faceDirection; tbn[1] *= faceDirection; }
+        vec3 mapN = texture(nmap, nuv).xyz * 2.0 - 1.0;
+        mapN.xy *= vec2(pp.z, -pp.z);
+        normal = normalize(tbn * mapN);
     }
     vec3 orm = vec3(1.0);
-    if (map_flags.z > 0.5) orm = texture(orm_map, tuv).rgb;
-    float metallic = clamp(orm.b * pbr_params.x, 0.0, 1.0);
-    float rough = clamp(orm.g * pbr_params.y, 0.045, 1.0);
-    float ao = (map_flags2.x > 0.5) ? texture(ao_map, tuv).r * pbr_params.w : 1.0;
-    vec3 diffuse = base.rgb * (1.0 - metallic);
-    vec3 f0 = mix(vec3(0.04), base.rgb, metallic);
-    vec3 v = normalize(camera_pos - v_world_pos);
-    float ndv = max(dot(n, v), 0.001);
-    vec3 l = normalize(light_dir);
-    float ndl = max(dot(n, l), 0.0);
-    vec3 h = normalize(l + v);
-    float ndh = max(dot(n, h), 0.0);
-    float vdh = max(dot(v, h), 0.0);
-    float a = rough * rough;
-    float a2 = a * a;
-    float denom = ndh * ndh * (a2 - 1.0) + 1.0;
-    float d = a2 / max(PI * denom * denom, 1e-6);
-    float k = (rough + 1.0) * (rough + 1.0) / 8.0;
-    float g = (ndl / (ndl * (1.0 - k) + k)) * (ndv / (ndv * (1.0 - k) + k));
-    vec3 f = f0 + (vec3(1.0) - f0) * pow(clamp(1.0 - vdh, 0.0, 1.0), 5.0);
-    vec3 spec = d * g * f / max(4.0 * ndl * ndv, 0.001);
-    vec3 direct = (diffuse / PI + spec) * light_color * ndl;
-    vec3 sky = ambient * 1.25;
-    vec3 ground = ambient * 0.45;
-    vec3 irradiance = mix(ground, sky, n.y * 0.5 + 0.5);
-    vec3 rdir = reflect(-v, n);
-    vec3 env = mix(ground, sky, rdir.y * 0.5 + 0.5);
-    vec3 fr = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(clamp(1.0 - ndv, 0.0, 1.0), 5.0);
-    vec3 indirect = diffuse * irradiance + env * fr * (1.0 - rough * 0.6) * ao;
-    vec3 em = emissive.rgb;
-    if (map_flags.w > 0.5) em *= texture(emissive_map, tuv).rgb;
-    vec3 color = direct + indirect * ao + em;
-    out_color = vec4(srgb(clamp(color, 0.0, 1.0)), alpha);
+    if (mf.z > 0.5) orm = texture(omap, slot_uv(2)).rgb;
+    float roughnessFactor = orm.g * pp.y;
+    float metalnessFactor = orm.b * pp.x;
+    vec3 dxy = max(abs(dFdx(nonPerturbedNormal)), abs(dFdy(nonPerturbedNormal)));
+    float geometryRoughness = max(max(dxy.x, dxy.y), dxy.z);
+    float rough = min(max(roughnessFactor, 0.045) + geometryRoughness, 1.0);
+    vec3 diffuseContribution = diffuseColor.rgb * (1.0 - metalnessFactor);
+    vec3 specularColor = vec3(0.04);
+    vec3 specularColorBlended = mix(specularColor, diffuseColor.rgb, metalnessFactor);
+    float specularF90 = 1.0;
+    vec3 totalEmissiveRadiance = em.rgb;
+    if (mf.w > 0.5) totalEmissiveRadiance *= texture(emap, slot_uv(3)).rgb;
+    vec3 geometryNormal = normal;
+    vec3 geometryViewDir = normalize(cp - v_world_pos);
+    float dotNV = clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0);
+    vec2 dfg = textureLod(blut, vec2(dotNV, rough), 0.0).rg;
+    float EssMs = dfg.x + dfg.y;
+    vec3 multiScatteringCompensation = 1.0 + specularColorBlended * (1.0 / max(EssMs, 1e-4) - 1.0);
+    vec3 L = normalize(ld);
+    float dotNL = clamp(dot(geometryNormal, L), 0.0, 1.0);
+    float shadow = get_shadow(v_world_pos, geometryNormal, L);
+    vec3 directIrradiance = dotNL * lc * shadow;
+    vec3 specularBRDF = BRDF_GGX(L, geometryViewDir, geometryNormal,
+        specularColorBlended, specularF90, rough);
+    vec3 directSpecular = directIrradiance * specularBRDF * multiScatteringCompensation;
+    vec3 halfDir = normalize(L + geometryViewDir);
+    float dotVH = clamp(dot(geometryViewDir, halfDir), 0.0, 1.0);
+    vec3 F = F_Schlick(specularColor, specularF90, dotVH);
+    vec3 directDiffuse = directIrradiance * (diffuseContribution * RECIPROCAL_PI) * (1.0 - F);
+    vec3 irradiance;
+    vec3 radiance;
+    if (ipar.x > 0.5) {
+        float maxLod = ipar.z;
+        vec3 envDiff = textureLod(icube, geometryNormal, maxLod).rgb;
+        irradiance = PI * envDiff * ipar.y;
+        vec3 reflectVec = reflect(-geometryViewDir, geometryNormal);
+        reflectVec = normalize(mix(reflectVec, geometryNormal, pow(rough, 4.0)));
+        float lod = maxLod * rough * (2.0 - rough);
+        radiance = textureLod(icube, reflectVec, lod).rgb * ipar.y;
+    } else {
+        vec3 sky = amb * 1.25;
+        vec3 ground = amb * 0.45;
+        irradiance = mix(ground, sky, geometryNormal.y * 0.5 + 0.5) * PI;
+        vec3 reflectVec = reflect(-geometryViewDir, geometryNormal);
+        reflectVec = normalize(mix(reflectVec, geometryNormal, pow(rough, 4.0)));
+        radiance = mix(ground, sky, reflectVec.y * 0.5 + 0.5);
+    }
+    vec3 singleD = vec3(0.0), multiD = vec3(0.0);
+    vec3 singleM = vec3(0.0), multiM = vec3(0.0);
+    computeMultiscattering(dfg, specularColor, specularF90, singleD, multiD);
+    computeMultiscattering(dfg, diffuseColor.rgb, specularF90, singleM, multiM);
+    vec3 single = mix(singleD, singleM, metalnessFactor);
+    vec3 multi = mix(multiD, multiM, metalnessFactor);
+    vec3 indirectDiffuse = irradiance * (diffuseContribution * RECIPROCAL_PI) * (1.0 - single - multi);
+    vec3 indirectSpecular = radiance * (single + multi);
+    if (mf2.x > 0.5) {
+        float aoTex = texture(amap, slot_uv(4)).r;
+        float ambOcclusion = (aoTex - 1.0) * pp.w + 1.0;
+        indirectDiffuse *= computeMultiBounceOcclusion(ambOcclusion, diffuseContribution);
+        float specularOcclusion = computeSpecularOcclusion(dotNV, ambOcclusion, rough);
+        indirectSpecular *= computeMultiBounceOcclusion(specularOcclusion, specularColorBlended);
+    }
+    vec3 outgoing = directDiffuse + directSpecular + indirectDiffuse + indirectSpecular
+                  + totalEmissiveRadiance;
+    out_color = vec4(srgb(clamp(outgoing, 0.0, 1.0)), alpha);
 }
+"""
+
+/// GLSL ES 3.00 fragment shader of the depth-only shadow pass (the PBR vertex
+/// shader supplies morph/skinning and positions).
+pub const GLSL_WEB_SHADOW_FS: str = """
+#version 300 es
+precision highp float;
+out vec4 out_color;
+void main() { out_color = vec4(1.0); }
 """

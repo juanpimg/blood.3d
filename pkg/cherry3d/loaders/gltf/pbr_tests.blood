@@ -67,3 +67,16 @@ test "pbr: a texture source past the image list is refused" {
     let got: Option<GltfError> = try { let _ = decode(glb.view_of())?; .None } catch { e => .Some(e) }
     if got is .Some(e) { assert e.c3d_id() == "C3D-0042" } else { assert false }
 }
+
+test "pbr: omitted metallicFactor defaults to 1.0 per glTF 2.0" {
+    let bin: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < 9u64 { push_f32_le(mut bin, 0.0f32); i += 1u64 }
+    let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"material\":0,\"mode\":4}]}],\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.5,0.5,0.5,1.0]}}],\"buffers\":[{\"byteLength\":36}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[0,0,0]}]}"
+    let glb = pack_glb(json, bin.view_of())
+    let g = decode(glb.view_of())?
+    let m = g.materials[0u64]
+    assert std.f32.abs(m.metallic - 1.0f32) < 0.0001f32
+    let core = to_blood_material(m)
+    assert std.f32.abs(core.metalness - 1.0f32) < 0.0001f32
+}

@@ -214,3 +214,21 @@ test "l3: IBL diffuse and specular sampling allocates zero bytes" {
     let lut = ggx_brdf_lut(16u32, 32u32)
     assert alloc_free_ibl_v2(sh, mips, lut) > 0.0f32
 }
+
+test "l3: PMREM-compatible mip chain halves sizes and preserves constants" {
+    let cube = CubeTexture.solid(8u32, [0.5f32, 0.25f32, 0.75f32, 1.0f32])
+    let mips = prefilter_ggx_cube_mips(cube, 8u32, 4u32, 16u32)
+    assert mips.len() == 4u64
+    assert mips[0u64].size == 8u32
+    assert mips[1u64].size == 4u32
+    assert mips[2u64].size == 2u32
+    assert mips[3u64].size == 1u32
+    let i = 0u64
+    while i < mips.len() {
+        let c = mips[i].sample([0.3f32, 0.8f32, -0.5f32])
+        assert std.f32.abs(c[0u64] - 0.5f32) < 0.01f32
+        assert std.f32.abs(c[1u64] - 0.25f32) < 0.01f32
+        assert std.f32.abs(c[2u64] - 0.75f32) < 0.01f32
+        i += 1u64
+    }
+}

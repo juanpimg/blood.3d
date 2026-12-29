@@ -1,0 +1,73 @@
+namespace web_runtime
+
+// Prepares an equirectangular Radiance HDR environment in Blood: RGBE decode,
+// equirectangular-to-cube, PMREM-compatible GGX mip chain and BRDF LUT. The
+// resulting linear f32 buffers are staged in `db` for the JS bridge to upload.
+
+fn tex_err_code(e: cherry3d.loaders.textures.TextureError) -> u32 {
+    match e {
+        .BadHeader { .. } => 60u32,
+        .Truncated { .. } => 61u32,
+        .UnsupportedFormat => 62u32,
+    }
+}
+
+/// Loads and prefilter an HDR environment; returns 0 or a C3D code (60..62, 80).
+pub fn gltf_load_env(mut si: [u32], mut db: [u8], bytes: [u8]) -> u32 {
+    if bytes.len() == 0u64 { return 60u32 }
+    if si[I_GLTF_FS_LEN] == 0u32 { gltf_init_shaders(mut si, mut db) }
+    let decoded: Result<cherry3d.loaders.textures.HdrImage,
+        cherry3d.loaders.textures.TextureError> =
+        try { .Ok(cherry3d.loaders.textures.decode_rgbe_hdr(bytes)?) }
+        catch { e => .Err(e) }
+    let img = match decoded {
+        .Err(e) => return tex_err_code(e),
+        .Ok(v) => v,
+    }
+    let base_size = 128u32
+    let levels = 6u32
+    let samples = 64u32
+    let cube = cherry3d.render.cpu.equirect_to_cube_bilinear(img.pixels.view_of(),
+        img.width, img.height, base_size)
+    let mips = cherry3d.render.cpu.prefilter_ggx_cube_mips(cube, base_size, levels, samples)
+    let lut = cherry3d.render.cpu.ggx_brdf_lut(16u32, 64u32)
+    let cursor = align4(si[I_GLTF_DB_USED].to_u64())
+    let cube_off = cursor
+    let m = 0u64
+    while m < mips.len() {
+        let d = mips[m].data.view_of()
+        if cursor + d.len() * 4u64 > DB_LEN { return 80u32 }
+        let i = 0u64
+        while i < d.len() {
+            put_f32_le(mut db, cursor, d[i])
+            cursor += 4u64
+            i += 1u64
+        }
+        m += 1u64
+    }
+    let lut_off = align4(cursor)
+    cursor = lut_off
+    let texels = lut.size.to_u64() * lut.size.to_u64()
+    if cursor + texels * 16u64 > DB_LEN { return 80u32 }
+    let t = 0u64
+    while t < texels {
+        let at = t * 2u64
+        put_f32_le(mut db, cursor, lut.data[at])
+        put_f32_le(mut db, cursor + 4u64, lut.data[at + 1u64])
+        put_f32_le(mut db, cursor + 8u64, 0.0f32)
+        put_f32_le(mut db, cursor + 12u64, 1.0f32)
+        cursor += 16u64
+        t += 1u64
+    }
+    if cursor > DB_LEN { return 80u32 }
+    si[I_ENV_CUBE_OFF] = cube_off.to_u32()
+    si[I_ENV_SIZE] = base_size
+    si[I_ENV_LEVELS] = levels
+    si[I_ENV_LUT_OFF] = lut_off.to_u32()
+    si[I_ENV_LUT_SIZE] = lut.size
+    si[I_ENV_READY] = 1u32
+    si[I_ENV_UPLOADED] = 0u32
+    si[I_LUT_UPLOADED] = 0u32
+    si[I_GLTF_DB_USED] = cursor.to_u32()
+    0u32
+}

@@ -461,3 +461,259 @@ pub fn encode_f16(v: f32) -> u16 {
     }
     sign.to_u16()
 }
+
+/// Resamples `cube` into a new cube map of edge `size` using bilinear sampling.
+fn resample_cube_ibl(cube: CubeTexture, size: u32) -> CubeTexture {
+    let s = if size == 0u32 { 1u32 } else { size }
+    if s == cube.size { return CubeTexture { size: cube.size, data: cube.data.clone() } }
+    let ratio = if s > 0u32 && cube.size >= s && cube.size % s == 0u32 {
+        cube.size / s
+    } else { 1u32 }
+    let data: Vec<f32> = Vec.with_capacity<f32>(6u64 * s.to_u64() * s.to_u64() * 4u64)
+    let face = 0u64
+    while face < 6u64 {
+        let y = 0u64
+        while y < s.to_u64() {
+            let x = 0u64
+            while x < s.to_u64() {
+                let acc = [0.0f32; 3]
+                let sy = 0u64
+                while sy < ratio.to_u64() {
+                    let fy = (y.to_f32() + (sy.to_f32() + 0.5f32) / ratio.to_f32())
+                        / s.to_f32() * 2.0f32 - 1.0f32
+                    let sx = 0u64
+                    while sx < ratio.to_u64() {
+                        let fx = (x.to_f32() + (sx.to_f32() + 0.5f32) / ratio.to_f32())
+                            / s.to_f32() * 2.0f32 - 1.0f32
+                        let c = cube.sample(face_dir_ibl(face, fx, fy))
+                        acc[0u64] += c[0u64]; acc[1u64] += c[1u64]; acc[2u64] += c[2u64]
+                        sx += 1u64
+                    }
+                    sy += 1u64
+                }
+                let inv = 1.0f32 / (ratio.to_f32() * ratio.to_f32())
+                data.push(acc[0u64] * inv); data.push(acc[1u64] * inv)
+                data.push(acc[2u64] * inv); data.push(1.0f32)
+                x += 1u64
+            }
+            y += 1u64
+        }
+        face += 1u64
+    }
+    CubeTexture { size: s, data }
+}
+
+fn prefilter_vndf_level_ibl(cube: CubeTexture, size: u32, rough: f32,
+                            samples: u32) -> CubeTexture {
+    let n_samples = if samples == 0u32 { 1u32 } else { samples }
+    let alpha = rough * rough
+    let alpha2 = alpha * alpha
+    let data: Vec<f32> = Vec.with_capacity<f32>(6u64 * size.to_u64() * size.to_u64() * 4u64)
+    let face = 0u64
+    while face < 6u64 {
+        let y = 0u64
+        while y < size.to_u64() {
+            let v = (y.to_f32() + 0.5f32) / size.to_f32() * 2.0f32 - 1.0f32
+            let x = 0u64
+            while x < size.to_u64() {
+                let u = (x.to_f32() + 0.5f32) / size.to_f32() * 2.0f32 - 1.0f32
+                let n = face_dir_ibl(face, u, v)
+                let up = if std.f32.abs(n[2u64]) < 0.999f32 {
+                    [0.0f32, 0.0f32, 1.0f32]
+                } else { [1.0f32, 0.0f32, 0.0f32] }
+                let t = norm3_ibl([up[1u64] * n[2u64] - up[2u64] * n[1u64],
+                                   up[2u64] * n[0u64] - up[0u64] * n[2u64],
+                                   up[0u64] * n[1u64] - up[1u64] * n[0u64]])
+                let b = [n[1u64] * t[2u64] - n[2u64] * t[1u64],
+                         n[2u64] * t[0u64] - n[0u64] * t[2u64],
+                         n[0u64] * t[1u64] - n[1u64] * t[0u64]]
+                let acc = [0.0f32; 3]
+                let wsum = 0.0f32
+                let k = 0u64
+                while k < n_samples.to_u64() {
+                    let hu = k.to_f32() / n_samples.to_f32()
+                    let hv = radical_inverse_2_ibl(k)
+                    let inv_q = 1.0f32 / (1.0f32 - hu + alpha2 * hu)
+                    let ndl = (1.0f32 - hu - alpha2 * hu) * inv_q
+                    if ndl > 0.0f32 {
+                        let phi = 2.0f32 * std.f32.PI * hv
+                        let sin_t = 2.0f32 * alpha * std.f32.sqrt(hu * (1.0f32 - hu)) * inv_q
+                        let cp = mathdet.cos(phi)
+                        let sp = mathdet.sin(phi)
+                        let l = norm3_ibl([
+                            n[0u64] * ndl + (t[0u64] * cp + b[0u64] * sp) * sin_t,
+                            n[1u64] * ndl + (t[1u64] * cp + b[1u64] * sp) * sin_t,
+                            n[2u64] * ndl + (t[2u64] * cp + b[2u64] * sp) * sin_t,
+                        ])
+                        let c = cube.sample(l)
+                        acc[0u64] += c[0u64] * ndl
+                        acc[1u64] += c[1u64] * ndl
+                        acc[2u64] += c[2u64] * ndl
+                        wsum += ndl
+                    }
+                    k += 1u64
+                }
+                let inv = if wsum > 0.0f32 { 1.0f32 / wsum } else { 0.0f32 }
+                data.push(acc[0u64] * inv); data.push(acc[1u64] * inv)
+                data.push(acc[2u64] * inv); data.push(1.0f32)
+                x += 1u64
+            }
+            y += 1u64
+        }
+        face += 1u64
+    }
+    CubeTexture { size, data }
+}
+
+fn prefilter_integration_level_ibl(src: CubeTexture, size: u32, rough: f32) -> CubeTexture {
+    let alpha = rough * rough
+    let alpha2 = alpha * alpha
+    let src_size = src.size.to_u64()
+    let texel_size = 2.0f32 / src_size.to_f32()
+    let data: Vec<f32> = Vec.with_capacity<f32>(6u64 * size.to_u64() * size.to_u64() * 4u64)
+    let face = 0u64
+    while face < 6u64 {
+        let y = 0u64
+        while y < size.to_u64() {
+            let v = (y.to_f32() + 0.5f32) / size.to_f32() * 2.0f32 - 1.0f32
+            let x = 0u64
+            while x < size.to_u64() {
+                let u = (x.to_f32() + 0.5f32) / size.to_f32() * 2.0f32 - 1.0f32
+                let n = face_dir_ibl(face, u, v)
+                let acc = [0.0f32; 3]
+                let wsum = 0.0f32
+                let sf = 0u64
+                while sf < 3u64 {
+                    let sy = 0u64
+                    while sy < src_size {
+                        let uy = (sy.to_f32() + 0.5f32) * texel_size - 1.0f32
+                        let sx = 0u64
+                        while sx < src_size {
+                            let ux = (sx.to_f32() + 0.5f32) * texel_size - 1.0f32
+                            let dir = if sf == 0u64 { [1.0f32, ux, uy] }
+                                else if sf == 1u64 { [ux, 1.0f32, uy] }
+                                else { [ux, uy, 1.0f32] }
+                            let d2 = 1.0f32 + ux * ux + uy * uy
+                            let inv_d = 1.0f32 / std.f32.sqrt(d2)
+                            let raw = dot3_ibl(n, dir)
+                            let neg = raw < 0.0f32
+                            let ndl = std.f32.abs(raw) * inv_d
+                            let td = if neg { [-dir[0u64], -dir[1u64], -dir[2u64]] } else { dir }
+                            let denom = 1.0f32 + alpha2 + (alpha2 - 1.0f32) * ndl
+                            let w = ndl * inv_d * inv_d * inv_d / (denom * denom)
+                            let c = src.sample(norm3_ibl(td))
+                            acc[0u64] += c[0u64] * w
+                            acc[1u64] += c[1u64] * w
+                            acc[2u64] += c[2u64] * w
+                            wsum += w
+                            sx += 1u64
+                        }
+                        sy += 1u64
+                    }
+                    sf += 1u64
+                }
+                let inv = if wsum > 0.0f32 { 1.0f32 / wsum } else { 0.0f32 }
+                data.push(acc[0u64] * inv); data.push(acc[1u64] * inv)
+                data.push(acc[2u64] * inv); data.push(1.0f32)
+                x += 1u64
+            }
+            y += 1u64
+        }
+        face += 1u64
+    }
+    CubeTexture { size, data }
+}
+
+/// Builds a PMREM-compatible prefiltered GGX cube mip chain: level `l` has
+/// size `max(base_size >> l, 1)` and roughness `1 - sqrt(1 - l / (levels - 1))`,
+/// matching three.js r188 PMREM sampling (`roughnessToMip = maxLod*r*(2-r)`).
+pub fn prefilter_ggx_cube_mips(cube: CubeTexture, base_size: u32, levels: u32,
+                               samples: u32) -> Vec<CubeTexture> {
+    let n_levels = if levels < 2u32 { 2u32 } else { levels }
+    let max_lod = n_levels - 1u32
+    let base = if base_size == 0u32 { 1u32 } else { base_size }
+    let src = resample_cube_ibl(cube, 16u32)
+    let out: Vec<CubeTexture> = Vec.with_capacity<CubeTexture>(n_levels.to_u64())
+    let l = 0u32
+    let size = base
+    while l < n_levels {
+        let rough = if l == 0u32 { 0.0f32 } else {
+            1.0f32 - std.f32.sqrt(clamp01_ibl(1.0f32 - l.to_f32() / max_lod.to_f32()))
+        }
+        if l == 0u32 {
+            out.push(resample_cube_ibl(cube, size))
+        } else if l > max_lod - 3u32 {
+            out.push(prefilter_integration_level_ibl(src, size, rough))
+        } else {
+            out.push(prefilter_vndf_level_ibl(cube, size, rough, samples))
+        }
+        size = if size > 1u32 { size / 2u32 } else { 1u32 }
+        l += 1u32
+    }
+    out
+}
+
+/// Converts a 2:1 equirectangular linear HDR image to a cubemap using bilinear
+/// sampling with horizontal wrap and vertical clamp, matching browser linear
+/// texture filtering of the source HDR.
+pub fn equirect_to_cube_bilinear(equirect: [f32], width: u32, height: u32,
+                                 face_size: u32) -> CubeTexture {
+    let s = if face_size == 0u32 { 1u32 } else { face_size }
+    if width == 0u32 || height == 0u32 || equirect.len() < width.to_u64() * height.to_u64() * 4u64 {
+        return CubeTexture.solid(s, [0.0f32; 4])
+    }
+    let data: Vec<f32> = Vec.with_capacity<f32>(6u64 * s.to_u64() * s.to_u64() * 4u64)
+    let w = width.to_f32()
+    let h = height.to_f32()
+    let face = 0u64
+    while face < 6u64 {
+        let y = 0u64
+        while y < s.to_u64() {
+            let v = (y.to_f32() + 0.5f32) / s.to_f32() * 2.0f32 - 1.0f32
+            let x = 0u64
+            while x < s.to_u64() {
+                let u = (x.to_f32() + 0.5f32) / s.to_f32() * 2.0f32 - 1.0f32
+                let d = face_dir_ibl(face, u, v)
+                let phi = std.f32.atan2(d[2u64], d[0u64])
+                let ny = if d[1u64] < -1.0f32 { -1.0f32 }
+                    else if d[1u64] > 1.0f32 { 1.0f32 } else { d[1u64] }
+                let theta = std.f32.acos(ny)
+                let eu = phi / (2.0f32 * std.f32.PI) + 0.5f32
+                let ev = theta / std.f32.PI
+                let tx = eu * w - 0.5f32
+                let ty = ev * h - 0.5f32
+                let x0f = std.f32.floor(tx)
+                let y0f = std.f32.floor(ty)
+                let fx = tx - x0f
+                let fy = ty - y0f
+                let x0 = ((x0f.to_i64() % width.to_i64()) + width.to_i64()).to_u64() % width.to_u64()
+                let x1 = (x0 + 1u64) % width.to_u64()
+                let y0 = clamp_u64(y0f.to_i64(), height)
+                let y1 = clamp_u64(y0f.to_i64() + 1i64, height)
+                let out = [0.0f32; 4]
+                let ch = 0u64
+                while ch < 4u64 {
+                    let c00 = equirect[(y0 * width.to_u64() + x0) * 4u64 + ch]
+                    let c10 = equirect[(y0 * width.to_u64() + x1) * 4u64 + ch]
+                    let c01 = equirect[(y1 * width.to_u64() + x0) * 4u64 + ch]
+                    let c11 = equirect[(y1 * width.to_u64() + x1) * 4u64 + ch]
+                    let a = c00 + (c10 - c00) * fx
+                    let b = c01 + (c11 - c01) * fx
+                    out[ch] = a + (b - a) * fy
+                    ch += 1u64
+                }
+                data.push(out[0u64]); data.push(out[1u64]); data.push(out[2u64]); data.push(1.0f32)
+                x += 1u64
+            }
+            y += 1u64
+        }
+        face += 1u64
+    }
+    CubeTexture { size: s, data }
+}
+
+fn clamp_u64(v: i64, h: u32) -> u64 {
+    if v < 0i64 { 0u64 }
+    else if v >= h.to_i64() { (h - 1u32).to_u64() }
+    else { v.to_u64() }
+}

@@ -15,16 +15,23 @@ python3 -m http.server 8000   # desde la raíz del repo
 Abre `http://localhost:8000/js/web/examples/cube.html`. El HTML solo declara
 un `<canvas data-cherry3d data-wasm="...">` y carga `../index.js`: cero líneas
 de JavaScript de aplicación. `js/web/examples/gltf.html` hace lo mismo con
-`data-gltf="..."` y carga `films/showcase/assets/Fox.glb` (CC0 1.0).
+`data-gltf="..."` y `data-env="..."` y carga `films/showcase/assets/Fox.glb`
+(CC0 1.0) con el HDR `studio_small_09_1k.hdr` (CC0 1.0). `data-aniso="4"`
+solicita anisotropía (por defecto 1, como three.js).
 
 ## Qué funciona
 
 - Cubo girando, esfera transparente y plano con luz ambiente y direccional.
 - GLB 2.0 en wasm: jerarquía, mallas multi-primitiva, PBR metálico-rugoso con
   mapas, alpha OPAQUE/MASK/BLEND, doble cara, animación de nodos, skinning en
-  GPU y morph targets. El navegador solo decodifica PNG/JPEG con
-  `createImageBitmap` y ejecuta el búfer de comandos GL; el reloj entra como
-  parámetro del frame (`frame(segundos)`).
+  GPU y morph targets. Samplers glTF completos (wrap, filtro, mipmaps,
+  anisotropía opcional), `KHR_texture_transform` y `texCoord` por slot.
+- IBL HDR real preparado en Blood (RGBE → cubo equirectangular → mips GGX
+  compatibles con PMREM de three.js + BRDF LUT) con fallback hemisférico;
+  sombras direccionales PCF 3×3 (también en skinning y morph).
+- El navegador solo decodifica PNG/JPEG con `createImageBitmap` y ejecuta el
+  búfer de comandos GL; el reloj entra como parámetro del frame
+  (`frame(segundos)`).
 - Órbita con ratón o un dedo, zoom con rueda o pellizco, paneo con botón derecho.
 - Picking por clic (resultado en `si[I_LAST_PICK]` dentro de wasm).
 - Culling por frustum, opacos antes que transparentes y transparentes de atrás

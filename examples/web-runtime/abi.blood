@@ -278,6 +278,7 @@ pub fn state_init(mut sf: [f32], mut si: [u32], width: u32, height: u32) {
     sf[F_CLEAR_R] = 0.05f32
     sf[F_CLEAR_G] = 0.06f32
     sf[F_CLEAR_B] = 0.09f32
+    sf[F_ENV_INTENSITY] = 1.0f32
 }
 
 /// Writes the orbit camera pose.

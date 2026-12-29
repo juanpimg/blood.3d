@@ -8,7 +8,7 @@ pub const DF_LEN: u64 = 131072u64
 /// Length in u32 words of the persistent GLB metadata slice.
 pub const DU_LEN: u64 = 65536u64
 /// Length in bytes of the staging slice (shaders, encoded images, geometry).
-pub const DB_LEN: u64 = 8388608u64
+pub const DB_LEN: u64 = 25165824u64
 /// Maximum number of glTF nodes supported.
 pub const MAX_GLTF_NODES: u32 = 256u32
 /// Maximum number of glTF primitives supported.
@@ -44,16 +44,16 @@ pub const DF_SKIN_INV: u64 = 9216u64
 pub const DF_SKIN_MAT: u64 = 17408u64
 /// Base of the material parameter table in `df`.
 pub const DF_MAT_BASE: u64 = 25600u64
-/// f32 words per material entry in `df`.
-pub const DF_MAT_STRIDE: u64 = 24u64
+/// f32 words per material entry in `df` (params, 6 UV transforms, 6 UV metadata).
+pub const DF_MAT_STRIDE: u64 = 64u64
 /// Base of the default morph weights per draw in `df`.
-pub const DF_MORPH_BASE: u64 = 27136u64
+pub const DF_MORPH_BASE: u64 = 29696u64
 /// Base of the current morph weights per draw in `df`.
-pub const DF_MORPH_CUR: u64 = 28160u64
+pub const DF_MORPH_CUR: u64 = 30720u64
 /// f32 words per draw morph weights entry.
 pub const DF_MORPH_STRIDE: u64 = 8u64
 /// Base of the animation times and values in `df`.
-pub const DF_ANIM_BASE: u64 = 29184u64
+pub const DF_ANIM_BASE: u64 = 31744u64
 
 /// Node parent table (u32, `u32.MAX` for roots) in `du`.
 pub const DU_NODE_PARENT: u64 = 0u64
@@ -89,6 +89,10 @@ pub const DU_CLIP_STRIDE: u64 = 4u64
 pub const DU_CHAN_BASE: u64 = 5064u64
 /// u32 words per channel entry.
 pub const DU_CHAN_STRIDE: u64 = 12u64
+/// Per-material packed glTF sampler codes (6 slots) in `du`.
+pub const DU_MAT_SAMPLER_BASE: u64 = 8448u64
+/// u32 words per material sampler table entry.
+pub const DU_MAT_SAMPLER_STRIDE: u64 = 6u64
 
 /// GLB node count in `si`.
 pub const I_GLTF_NODE_COUNT: u64 = 8192u64
@@ -120,12 +124,46 @@ pub const I_GLTF_FS_OFF: u64 = 8204u64
 pub const I_GLTF_FS_LEN: u64 = 8205u64
 /// Flag set once the PBR program definition was emitted for this GL context.
 pub const I_GLTF_PBR_READY: u64 = 8206u64
+/// Byte offset of the shadow fragment shader source in `db`.
+pub const I_SHADOW_FS_OFF: u64 = 8207u64
+/// Byte length of the shadow fragment shader source.
+pub const I_SHADOW_FS_LEN: u64 = 8208u64
 /// Per-primitive GPU upload flags in `si`.
 pub const I_GLTF_UPLOADED_BASE: u64 = 8448u64
 /// Per-image metadata table in `si`: kind, db offset, db length, spare.
 pub const I_GLTF_IMG_BASE: u64 = 12288u64
 /// u32 words per image metadata entry.
 pub const I_GLTF_IMG_STRIDE: u64 = 4u64
+/// Flag set to 1 when an HDR environment was prepared.
+pub const I_ENV_READY: u64 = 8210u64
+/// Byte offset of the prefiltered cubemap mip chain in `db`.
+pub const I_ENV_CUBE_OFF: u64 = 8211u64
+/// Edge size of the environment cubemap level 0.
+pub const I_ENV_SIZE: u64 = 8212u64
+/// Number of cubemap mip levels.
+pub const I_ENV_LEVELS: u64 = 8213u64
+/// Byte offset of the BRDF LUT in `db`.
+pub const I_ENV_LUT_OFF: u64 = 8214u64
+/// Edge size of the BRDF LUT.
+pub const I_ENV_LUT_SIZE: u64 = 8215u64
+/// Flag set once the environment cubemap was uploaded for this GL context.
+pub const I_ENV_UPLOADED: u64 = 8216u64
+/// Flag set once the BRDF LUT was uploaded for this GL context.
+pub const I_LUT_UPLOADED: u64 = 8217u64
+/// Flag set once the shadow render target was created for this GL context.
+pub const I_SHADOW_UPLOADED: u64 = 8220u64
+/// Edge size of the directional shadow map.
+pub const SHADOW_SIZE: u32 = 1024u32
+/// f32 state offset: environment intensity multiplier.
+pub const F_ENV_INTENSITY: u64 = 29u64
+/// f32 state offset: scene bounds centre X.
+pub const F_BOUNDS_CX: u64 = 32u64
+/// f32 state offset: scene bounds centre Y.
+pub const F_BOUNDS_CY: u64 = 33u64
+/// f32 state offset: scene bounds centre Z.
+pub const F_BOUNDS_CZ: u64 = 34u64
+/// f32 state offset: scene bounds radius.
+pub const F_BOUNDS_R: u64 = 35u64
 
 /// Command opcode: upload a buffer slice referenced in `db`.
 pub const OP_UPLOAD_REF: u32 = 12u32
@@ -135,6 +173,20 @@ pub const OP_PROGRAM_DEF: u32 = 13u32
 pub const OP_TEXTURE_BIND: u32 = 14u32
 /// Command opcode: upload a matrix array referenced in `df`.
 pub const OP_UNIFORM_MAT4_N: u32 = 15u32
+/// Command opcode: upload the prefiltered environment cubemap mip chain.
+pub const OP_ENV_CUBE: u32 = 16u32
+/// Command opcode: upload the environment BRDF LUT.
+pub const OP_ENV_LUT: u32 = 17u32
+/// Command opcode: bind the environment cubemap (0) or LUT (1).
+pub const OP_BIND_ENV: u32 = 18u32
+/// Command opcode: upload a vec4 array referenced in `df`.
+pub const OP_UNIFORM_VEC4_N: u32 = 19u32
+/// Command opcode: create the shadow depth render target.
+pub const OP_SHADOW_INIT: u32 = 20u32
+/// Command opcode: bind the shadow FBO (1) or the default framebuffer (0).
+pub const OP_BIND_SHADOW_FBO: u32 = 21u32
+/// Command opcode: bind the shadow depth texture to a texture unit.
+pub const OP_BIND_SHADOW_TEX: u32 = 22u32
 
 /// Uniform location index of `camera_pos` (vec3).
 pub const U_CAMERA_POS: u32 = 7u32
@@ -156,6 +208,22 @@ pub const U_MORPH_WEIGHTS: u32 = 14u32
 pub const U_SKIN_FLAG: u32 = 15u32
 /// Uniform location index of `bones[0]` (mat4 array).
 pub const U_BONES: u32 = 22u32
+/// Uniform location index of `ibl_cube` (samplerCube).
+pub const U_IBL_CUBE: u32 = 23u32
+/// Uniform location index of `brdf_lut` (sampler2D).
+pub const U_BRDF_LUT: u32 = 24u32
+/// Uniform location index of `ibl_params` (vec4: use, intensity, maxLod, spare).
+pub const U_IBL_PARAMS: u32 = 25u32
+/// Uniform location index of `uv_xform[0]` (vec4 array).
+pub const U_UV_XFORM: u32 = 26u32
+/// Uniform location index of `uv_meta[0]` (vec4 array).
+pub const U_UV_META: u32 = 27u32
+/// Uniform location index of `light_view_proj` (mat4).
+pub const U_LIGHT_VP: u32 = 28u32
+/// Uniform location index of `shadow_map` (sampler2D).
+pub const U_SHADOW_MAP: u32 = 29u32
+/// Uniform location index of `shadow_params` (vec4).
+pub const U_SHADOW_PARAMS: u32 = 30u32
 
 /// Material texture slot order: base colour.
 pub const SLOT_BASE: u64 = 0u64

@@ -1,36 +1,33 @@
-// Minimal WebGL2 bridge for the cherry3d Blood wasm runtime.
-// Only browser-mandated work lives here: fetch/instantiate wasm, createImageBitmap
-// for glTF images, GL command execution, raw DOM events, rAF and context recovery.
+// Minimal WebGL2 bridge: fetch wasm/images, execute GL commands, DOM events, rAF.
 
 const SF_LEN = 12288, SI_LEN = 16384, EV_LEN = 2048, CMD_LEN = 16384;
-const DF_LEN = 131072, DU_LEN = 65536, DB_LEN = 8388608;
-const U_NAMES = ['view_proj', 'model', 'normal_matrix', 'base_color',
-  'light_dir', 'light_color', 'ambient', 'camera_pos', 'pbr_params',
-  'alpha_params', 'emissive', 'map_flags', 'map_flags2', 'uv_params',
-  'morph_weights', 'skin_flag', 'base_map', 'normal_map', 'orm_map',
-  'emissive_map', 'ao_map', 'alpha_map', 'bones[0]'];
+const DF_LEN = 131072, DU_LEN = 65536, DB_LEN = 25165824;
+const WRAPS = [10497, 33071, 33648], MAGS = [9729, 9728], MINS = [9987, 9728, 9729, 9984, 9985, 9986];
+const U_NAMES = ['vp', 'um', 'unm', 'bc', 'ld', 'lc', 'amb', 'cp', 'pp', 'ap', 'em', 'mf', 'mf2', 'x13', 'mw', 'sf', 'bmap', 'nmap', 'omap', 'emap', 'amap', 'pmap', 'bn[0]', 'icube', 'blut', 'ipar', 'uvx[0]', 'uvm[0]', 'lvp', 'smap', 'spar'];
 const VS = `#version 300 es
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
-uniform mat4 view_proj, model;
-uniform mat3 normal_matrix;
+uniform mat4 vp, um;
+uniform mat3 unm;
 out vec3 v_normal;
-void main(){vec4 w=model*vec4(position,1.0);v_normal=normalize(normal_matrix*normal);gl_Position=view_proj*w;}`;
+void main(){vec4 w=um*vec4(position,1.0);v_normal=normalize(unm*normal);gl_Position=vp*w;}`;
 const FS = `#version 300 es
 precision highp float;
 in vec3 v_normal;
-uniform vec4 base_color;
-uniform vec3 light_dir, light_color, ambient;
+uniform vec4 bc;
+uniform vec3 ld, lc, amb;
 out vec4 out_color;
-void main(){vec3 n=normalize(v_normal);float d=max(dot(n,normalize(light_dir)),0.0);
-out_color=vec4(clamp(base_color.rgb*(ambient+light_color*d),0.0,1.0),base_color.a);}`;
+void main(){vec3 n=normalize(v_normal);float d=max(dot(n,normalize(ld)),0.0);
+out_color=vec4(clamp(bc.rgb*(amb+lc*d),0.0,1.0),bc.a);}`;
 
-export async function mount(canvas, wasmUrl, gltfUrl) {
+export async function mount(canvas, wasmUrl, gltfUrl, envUrl) {
   const fb = new Float32Array(4), ub = new Uint32Array(fb.buffer);
   const fbits = v => { fb[0] = v; return ub[0]; };
   const dec = new TextDecoder();
   let mem = null, U8, F32, O32, EV32, gl = null, cur = null, progs = new Map();
   let bufs = [], vaos, texs, decoded = [], dbPtr = 0, dfOff = 0;
+  let envCube = null, envLut = null, aniso = null, maxAniso = 1;
+  let shadowTex = null, shadowFbo = null, shadowSize = 0;
   let lastBind = -1, stateKey = -1, lost = false, raf = 0, dpr = 0;
   const views = e => {
     if (mem === e.memory.buffer) return;
@@ -54,6 +51,9 @@ export async function mount(canvas, wasmUrl, gltfUrl) {
     const loc = U_NAMES.map(n => gl.getUniformLocation(p, n));
     gl.useProgram(p);
     for (let i = 0; i < 6; i++) if (loc[16 + i]) gl.uniform1i(loc[16 + i], i);
+    if (loc[23]) gl.uniform1i(loc[23], 6);
+    if (loc[24]) gl.uniform1i(loc[24], 7);
+    if (loc[29]) gl.uniform1i(loc[29], 8);
     return { p, loc };
   }
 
@@ -61,15 +61,32 @@ export async function mount(canvas, wasmUrl, gltfUrl) {
     gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: true, preserveDrawingBuffer: true });
     if (!gl) throw new Error('webgl2 unavailable');
     progs = new Map(); cur = null; bufs = []; vaos = new Map(); texs = new Map();
-    lastBind = -1; stateKey = -1;
+    lastBind = -1; stateKey = -1; decoded = decoded || [];
+    shadowTex = null; shadowFbo = null; shadowSize = 0;
+    aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+    const aq = +(canvas.dataset.aniso || 1);
+    maxAniso = aniso ? Math.max(1, Math.min(aq, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT))) : 1;
+    envCube = gl.createTexture(); gl.bindTexture(gl.TEXTURE_CUBE_MAP, envCube);
+    for (let f = 0; f < 6; f++) gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + f, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE);
+    envLut = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, envLut);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 0, 255]));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     progs.set(0, makeProg(VS, FS, true));
     cur = progs.get(0); gl.useProgram(cur.p);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.BACK);
   }
 
-  function textureFor(id, srgb) {
-    const k = id * 2 + srgb;
+  function textureFor(id, srgb, sampler) {
+    const k = ((id * 2 + srgb) * 256 + sampler);
     let t = texs.get(k);
     if (t) return t;
     t = gl.createTexture(); texs.set(k, t);
@@ -78,15 +95,16 @@ export async function mount(canvas, wasmUrl, gltfUrl) {
     if (img) {
       const d = new Uint8Array(img.d.buffer, img.d.byteOffset, img.d.byteLength);
       gl.texImage2D(gl.TEXTURE_2D, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, img.w, img.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, d);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     } else {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     }
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    const min = MINS[(sampler >> 5) & 7] || gl.LINEAR_MIPMAP_LINEAR;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, MAGS[(sampler >> 4) & 1]);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, WRAPS[sampler & 3]);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, WRAPS[(sampler >> 2) & 3]);
+    if (img && ((sampler >> 5) & 7) !== 1 && ((sampler >> 5) & 7) !== 2) gl.generateMipmap(gl.TEXTURE_2D);
+    if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, maxAniso);
     return t;
   }
 
@@ -132,8 +150,8 @@ export async function mount(canvas, wasmUrl, gltfUrl) {
           const p = (l, n, o) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, c, o); };
           p(0, 3, 0); p(1, 3, 12);
           if (d > 0) {
-            p(2, 2, 24); p(3, 4, 32); p(4, 4, 48);
-            for (let m = 0; m < d - 1; m++) { p(5 + m * 2, 3, 64 + m * 24); p(6 + m * 2, 3, 76 + m * 24); }
+            p(2, 2, 24); p(13, 2, 64); p(3, 4, 32); p(4, 4, 48);
+            for (let m = 0; m < d - 1; m++) { p(5 + m * 2, 3, 72 + m * 24); p(6 + m * 2, 3, 84 + m * 24); }
           }
           gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufs[b]);
         } else gl.bindVertexArray(v);
@@ -150,9 +168,61 @@ export async function mount(canvas, wasmUrl, gltfUrl) {
       progs.set(a, makeProg(vs, fs, false));
     } else if (op === 14) {
       gl.activeTexture(gl.TEXTURE0 + a);
-      gl.bindTexture(gl.TEXTURE_2D, textureFor(b, c));
+      gl.bindTexture(gl.TEXTURE_2D, textureFor(b, c, d));
     } else if (op === 15) {
       gl.uniformMatrix4fv(cur.loc[a], false, F32, dfOff + d, b * 16);
+    } else if (op === 16) {
+      if (envCube) gl.deleteTexture(envCube);
+      envCube = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + 6); gl.bindTexture(gl.TEXTURE_CUBE_MAP, envCube);
+      let off = (dbPtr >>> 2) + (a >>> 2);
+      for (let l = 0; l < c; l++) {
+        const sz = Math.max(b >> l, 1), len = sz * sz * 4;
+        for (let f = 0; f < 6; f++) {
+          gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + f, l, gl.RGBA16F, sz, sz, 0, gl.RGBA, gl.FLOAT, F32.subarray(off, off + len));
+          off += len;
+        }
+      }
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAX_LEVEL, c - 1);
+    } else if (op === 17) {
+      if (envLut) gl.deleteTexture(envLut);
+      envLut = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + 7); gl.bindTexture(gl.TEXTURE_2D, envLut);
+      const off = (dbPtr >>> 2) + (a >>> 2), len = b * b * 4;
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, b, b, 0, gl.RGBA, gl.FLOAT, F32.subarray(off, off + len));
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    } else if (op === 18) {
+      gl.activeTexture(gl.TEXTURE0 + (a ? 7 : 6));
+      if (a) gl.bindTexture(gl.TEXTURE_2D, envLut);
+      else gl.bindTexture(gl.TEXTURE_CUBE_MAP, envCube);
+    } else if (op === 19) {
+      gl.uniform4fv(cur.loc[a], F32, dfOff + d, b * 4);
+    } else if (op === 20) {
+      if (shadowTex) gl.deleteTexture(shadowTex);
+      if (shadowFbo) gl.deleteFramebuffer(shadowFbo);
+      shadowSize = a; shadowTex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + 8); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, a, a, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      shadowFbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowTex, 0);
+      gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    } else if (op === 21) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, a ? shadowFbo : null);
+      if (a) gl.viewport(0, 0, shadowSize, shadowSize);
+      else gl.viewport(0, 0, canvas.width, canvas.height);
+    } else if (op === 22) {
+      gl.activeTexture(gl.TEXTURE0 + a);
+      gl.bindTexture(gl.TEXTURE_2D, shadowTex);
     }
   }
 
@@ -231,6 +301,15 @@ export async function mount(canvas, wasmUrl, gltfUrl) {
     }
   }
 
+  async function loadEnv(url) {
+    const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
+    const p = ex.blood_alloc(bytes.length, 16) >>> 0;
+    views(ex); U8.set(bytes, p);
+    const code = ex.cherry3d_sdk_load_env(si, SI_LEN, db, DB_LEN, p, bytes.length) >>> 0;
+    ex.blood_free(p, bytes.length);
+    if (code) throw new Error(`cherry3d: invalid HDR environment (C3D-00${code})`);
+  }
+
   const onDown = e => push(1, e.pointerId, e.button, fbits(e.offsetX), fbits(e.offsetY));
   const onMove = e => push(2, e.pointerId, 0, fbits(e.offsetX), fbits(e.offsetY));
   const onUp = e => push(3, e.pointerId, e.button, fbits(e.offsetX), fbits(e.offsetY));
@@ -245,6 +324,7 @@ export async function mount(canvas, wasmUrl, gltfUrl) {
   canvas.addEventListener('webglcontextlost', onLost);
   canvas.addEventListener('webglcontextrestored', onRestored);
 
+  if (envUrl) await loadEnv(envUrl);
   if (gltfUrl) await loadGltf(gltfUrl);
 
   function frame(t) {
@@ -289,6 +369,10 @@ export async function mount(canvas, wasmUrl, gltfUrl) {
         for (const v of vaos.values()) gl.deleteVertexArray(v);
         for (const b of bufs) if (b) gl.deleteBuffer(b);
         for (const t of texs.values()) gl.deleteTexture(t);
+        if (envCube) gl.deleteTexture(envCube);
+        if (envLut) gl.deleteTexture(envLut);
+        if (shadowTex) gl.deleteTexture(shadowTex);
+        if (shadowFbo) gl.deleteFramebuffer(shadowFbo);
         for (const pr of progs.values()) gl.deleteProgram(pr.p);
       }
       ex.blood_free(sf, SF_LEN * 4); ex.blood_free(si, SI_LEN * 4);
@@ -302,6 +386,7 @@ export async function mount(canvas, wasmUrl, gltfUrl) {
 if (typeof document !== 'undefined') {
   for (const c of document.querySelectorAll('canvas[data-cherry3d][data-wasm]')) {
     mount(c, new URL(c.dataset.wasm, location.href),
-      c.dataset.gltf ? new URL(c.dataset.gltf, location.href) : undefined).catch(console.error);
+      c.dataset.gltf ? new URL(c.dataset.gltf, location.href) : undefined,
+      c.dataset.env ? new URL(c.dataset.env, location.href) : undefined).catch(console.error);
   }
 }
