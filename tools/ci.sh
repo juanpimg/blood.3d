@@ -8,6 +8,9 @@ set -eu
 cd "$(dirname "$0")/.."
 BLOOD="${BLOOD:-$HOME/.blood/bin/blood}"
 mkdir -p dist bench/out
+# A fresh clone has no verified package.lock dependencies: `blood check` refuses
+# to run until they are fetched. No-op when they are already cached.
+"$BLOOD" pkg fetch
 
 wait_all() {
     status=0

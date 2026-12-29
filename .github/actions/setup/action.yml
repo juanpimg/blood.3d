@@ -1,5 +1,5 @@
 name: Setup Blood toolchain
-description: Shared setup for every CI lane: cache ~/.blood, install deps, bootstrap and pin Blood 0.0.23.
+description: "Shared setup for every CI lane: cache ~/.blood, install deps, bootstrap and pin Blood 0.0.23."
 inputs:
   brotli:
     description: Install brotli and lld in addition to clang (wasm size gate)
@@ -18,9 +18,9 @@ runs:
       run: |
         sudo apt-get update
         if [ "${{ inputs.brotli }}" = "true" ]; then
-          sudo apt-get install -y brotli clang lld
+          sudo apt-get install -y brotli clang ffmpeg lld
         else
-          sudo apt-get install -y clang
+          sudo apt-get install -y clang ffmpeg
         fi
     - name: Bootstrap Blood
       # Installer pinned to commit f3fc22c (tag v0.0.23 of anomalyco/blood)
