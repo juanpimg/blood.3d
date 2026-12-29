@@ -163,7 +163,8 @@ class ServerEncodeMixin:
     def _finish_encode(self, proc: subprocess.Popen[bytes], video_path: Path) -> str:
         assert proc.stdin is not None
         try:
-            proc.stdin.close()
+            # communicate() flushes and closes stdin; closing it first raises
+            # "flush of closed file" on older Python 3 releases.
             _, stderr = proc.communicate(timeout=self.cfg.compile_timeout_s)
         except subprocess.TimeoutExpired as exc:
             proc.kill()
