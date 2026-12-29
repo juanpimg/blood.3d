@@ -57,8 +57,7 @@ at `yaw`. Caller then builds its `PtScene` with
 
 ### `pub fn load_showcase_assets(root: str) -> Result<(blood3d.loaders.gltf.ImportedScene, blood3d.loaders.gltf.ImportedScene, Vec<u8>), u8> needs { std.sys.Fs }`
 
-Reads the three showcase assets from `root` (falling back to the canonical
-`films/showcase/assets` path) and returns `(helmet, fox, hdr)`.
+Reads the three showcase assets from `root` and returns `(helmet, fox, hdr)`.
 
 ### `pub fn ms_since(t0: u64) -> f64`
 

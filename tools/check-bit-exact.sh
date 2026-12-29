@@ -15,7 +15,7 @@ cd "$(dirname "$0")/.."
 frames="0,180,405,540,870"
 backend="both"
 require=""
-cpu_dir="/home/jp/opencode-gpu-qa/v14/cpu_golden"
+cpu_dir="${BLOOD3D_CPU_GOLDEN_DIR:-$HOME/opencode-gpu-qa/v14/cpu_golden}"
 json=0
 exact=0
 fixture_cpu=""
@@ -59,7 +59,7 @@ if [ -n "$require" ] && [ "$require" != "d1" ] && [ "$require" != "d2" ]; then
     usage; exit 2
 fi
 
-tmp=$(mktemp -d /home/jp/opencode-bit-exact.XXXXXX)
+tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 if [ -n "$fixture_cpu" ] || [ -n "$fixture_gl" ] || [ -n "$fixture_wgpu" ]; then

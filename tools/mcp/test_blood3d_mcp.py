@@ -490,7 +490,7 @@ class RealHarnessIntegrationTests(unittest.TestCase):
         env = {
             "BLOOD3D_MCP_WORKSPACE": str(ROOT),
             "BLOOD": str(Path.home() / ".blood/bin/blood"),
-            "BLOOD3D_MCP_FFMPEG": "/usr/bin/ffmpeg",
+            "BLOOD3D_MCP_FFMPEG": shutil.which("ffmpeg") or "/usr/bin/ffmpeg",
         }
         c = RpcClient(env)
         try:
@@ -929,7 +929,7 @@ class V2RealHarnessStatusTests(unittest.TestCase):
         c = RpcClient({
             "BLOOD3D_MCP_WORKSPACE": str(ROOT),
             "BLOOD": str(Path.home() / ".blood/bin/blood"),
-            "BLOOD3D_MCP_FFMPEG": "/usr/bin/ffmpeg",
+            "BLOOD3D_MCP_FFMPEG": shutil.which("ffmpeg") or "/usr/bin/ffmpeg",
         })
         try:
             created = tool_payload(c.tool("project_create", {"name": "v2_real_smoke", "template": "pbr-showcase"}))

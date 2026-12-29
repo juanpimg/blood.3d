@@ -11,7 +11,7 @@
 set -eu
 root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 checker="$root/tools/check-bit-exact.sh"
-tmp=$(mktemp -d /home/jp/opencode-bit-exact-test.XXXXXX)
+tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 python3 - "$tmp" << 'PY'

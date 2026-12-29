@@ -1,13 +1,13 @@
 ---
 name: blood3d
-description: Trabajar en blood.3d (biblioteca de gráficos 3D en Blood 0.0.23, M28 · Release 1.0, 50 paquetes, wasm y nativa). Úsala para localizar paquetes y símbolos, escribir código con TDD, añadir tests/budgets/goldens, crear y verificar vídeos con el MCP v2, y verificar con las puertas de CI.
+description: Trabajar en blood.3d (biblioteca de gráficos 3D en Blood 0.0.23, M28 · Release 1.0, 52 paquetes, wasm y nativa). Úsala para localizar paquetes y símbolos, escribir código con TDD, añadir tests/budgets/goldens, crear y verificar vídeos con el MCP v2, y verificar con las puertas de CI.
 ---
 
 # blood3d · skill de agente
 
-Estado vigente: **M28 · Release 1.0**, 50 paquetes (+ 51.º manifiesto
-`films/showcase-pt`), 1501 tests, 51 presupuestos `B-*`, 75 códigos `B3D`,
-328/328 familias de paridad con three.js r188 (52 huecos), deudas en
+Estado vigente: **M28 · Release 1.0**, 52 paquetes (incluido
+`films/showcase-pt`), 1547 tests, 51 presupuestos `B-*`, 78 códigos `B3D`,
+330/330 familias de paridad con three.js r188 (43 huecos), deudas en
 [`docs/state.md`](../../docs/state.md).
 Toolchain **Blood 0.0.23** pinneada (`workspace.blood`), en `~/.blood/bin/blood`
 (no está en `PATH`). Arranca siempre con `export PATH="$HOME/.blood/bin:$PATH"`.
@@ -89,7 +89,7 @@ y `stills` en el puente one-shot del MCP (`docs/mcp.md`). Referencia completa:
 ```sh
 tools/blood3d help
 tools/blood3d info --json
-tools/blood3d catalog "shadow" --json --limit 3   # 3358 entradas de docs/catalog.tsv
+tools/blood3d catalog "shadow" --json --limit 3   # 3486 entradas de docs/catalog.tsv
 tools/blood3d params films/showcase --json --set ssaa=1
 tools/blood3d verify films/showcase --json         # esquema, assets y plan_v2, sin renderizar
 tools/blood3d pick examples/native-cli/fixtures/pick_2x2.png 0,0 --json

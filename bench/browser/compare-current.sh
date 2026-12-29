@@ -13,6 +13,7 @@
 set -eu
 cd "$(dirname "$0")/../.."
 ROOT=$(pwd)
+mkdir -p /tmp/opencode
 WORK=$(mktemp -d /tmp/opencode/bench-current.XXXXXX)
 SRV=
 BLOOD="${BLOOD:-$HOME/.blood/bin/blood}"

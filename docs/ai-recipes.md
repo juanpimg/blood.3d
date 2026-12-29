@@ -11,7 +11,7 @@ deudas), [`AGENTS.md`](../AGENTS.md) raíz, el `AGENTS.md` del paquete que vas a
 tocar y [`docs/llms.txt`](llms.txt) para saber qué hay. Para una puerta de
 entrada de 5 minutos, [`docs/agent-quickstart.md`](agent-quickstart.md).
 
-Estado: **M28 · Release 1.0**, 50 paquetes, 1501 tests, 51 presupuestos `B-*`, 75 códigos
+Estado: **M28 · Release 1.0**, 52 paquetes, 1547 tests, 51 presupuestos `B-*`, 78 códigos
 `B3D`, 330/330 familias de paridad con three.js r188 (43 huecos), MCP de vídeo v2 y
 backends `cpu_raster`/`cpu_pt`/`webgl2`/`webgpu`.
 
@@ -601,7 +601,7 @@ one-shot). Los subcomandos de inspección **no renderizan ni escriben
 
 **Checklist**
 
-1. Descubre símbolos con `catalog` sobre `docs/catalog.tsv` (3358 entradas de
+1. Descubre símbolos con `catalog` sobre `docs/catalog.tsv` (3486 entradas de
    6 columnas generadas desde `docs/llms-full/*.md` y `docs/ai-recipes.md` con
    `tools/gen-catalog.sh --write`); confirma la firma exacta con
    `blood show --sig <sym>` antes de escribir código.

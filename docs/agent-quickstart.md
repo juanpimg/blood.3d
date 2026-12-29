@@ -9,8 +9,8 @@ está verificado contra el estado **M28 · Release 1.0**.
    paridad funcional con three.js r188 (330/330 familias cubiertas, 43 huecos).
 2. Corre nativa en Linux/macOS y compilada a `wasm32-unknown-unknown` para
    navegador; sin GC ni asignaciones en el camino caliente.
-3. 50 paquetes (+ 51.º manifiesto `films/showcase-pt`), 1501 tests,
-   51 presupuestos `B-*`, 75 códigos `B3D`, 34 layouts, determinismo bit-exacto
+3. 52 paquetes (incluido `films/showcase-pt`), 1547 tests,
+   51 presupuestos `B-*`, 78 códigos `B3D`, 34 layouts, determinismo bit-exacto
    (timestep fijo, semilla fija, sin reloj real ni azar del sistema); estado
    vigente (Ola 15) y deudas en [`state.md`](state.md).
 4. Render CPU (`cpu_raster`, `cpu_pt`) y GPU real (`webgl2`, `webgpu`), con
@@ -25,7 +25,7 @@ está verificado contra el estado **M28 · Release 1.0**.
 | 1 | [`state.md`](state.md) | 485 líneas / 32,0 KiB | estado vigente (Ola 15) y deudas abiertas |
 | 2 | [`../AGENTS.md`](../AGENTS.md) | 268 líneas / 13,2 KiB | mapa, convenciones duras, comandos exactos |
 | 3 | [`../skills/blood3d/SKILL.md`](../skills/blood3d/SKILL.md) | 242 líneas / 13,0 KiB | skill operativa: paquetes, CLI `tools/blood3d`, flujo JSON-RPC del MCP, pitfalls |
-| 4 | [`llms.txt`](llms.txt) | 221 líneas / 24,2 KiB (techo 26 KiB) | índice generado de 50 paquetes y comandos |
+| 4 | [`llms.txt`](llms.txt) | 221 líneas / 24,2 KiB (techo 26 KiB) | índice generado de 60 paquetes y comandos |
 | 5 | `AGENTS.md` del paquete/proyecto que toques | ≤ 200 líneas | API, invariantes y cómo probar |
 | 6 | [`ai-recipes.md`](ai-recipes.md), [`mcp.md`](mcp.md) | bajo demanda | recetas verificadas y contrato del MCP |
 
@@ -52,6 +52,7 @@ generados: no los edites a mano.**
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
 blood --version                        # blood 0.0.23 (#304e45c1, store vintage #ce5d0f30)
+blood pkg fetch                        # primera vez: dependencias de package.lock
 blood check                            # typecheck y ownership
 blood test                             # toda la suite
 blood test pkg/blood3d/core -k arena   # un paquete, un filtro
@@ -79,7 +80,7 @@ tools/ci.sh wasm                # builds wasm + size-check.sh
 ```
 
 CLI de agente (`tools/blood3d`, ver `examples/native-cli/AGENTS.md`):
-`catalog` busca en `docs/catalog.tsv` (3358 entradas), `params`/`verify`
+`catalog` busca en `docs/catalog.tsv` (3486 entradas), `params`/`verify`
 inspeccionan y precomprueban una película sin renderizar, `pick`/`measure`
 operan sobre PNG, `stills`/`proof`/`qa` cubren frames y vídeo decodificado:
 

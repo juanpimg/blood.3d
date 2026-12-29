@@ -934,20 +934,16 @@ pub fn finish_showcase_scene(
     }
 }
 
-/// Reads the three showcase assets from `root` (falling back to the canonical
-/// `films/showcase/assets` path) and returns `(helmet, fox, hdr)`.
+/// Reads the three showcase assets from `root` and returns `(helmet, fox, hdr)`.
 pub fn load_showcase_assets(root: str)
     -> Result<(blood3d.loaders.gltf.ImportedScene,
                blood3d.loaders.gltf.ImportedScene, Vec<u8>), u8>
     needs { std.sys.Fs } {
     let helmet_bytes = std.sys.Fs.read("${root}DamagedHelmet.glb")
-        ?? std.sys.Fs.read("/home/jp/Escritorio/Proyectos/blood.3d/films/showcase/assets/DamagedHelmet.glb")
         ?? return .Err(1u8)
     let fox_bytes = std.sys.Fs.read("${root}Fox.glb")
-        ?? std.sys.Fs.read("/home/jp/Escritorio/Proyectos/blood.3d/films/showcase/assets/Fox.glb")
         ?? return .Err(2u8)
     let hdr_bytes = std.sys.Fs.read("${root}studio_small_09_1k.hdr")
-        ?? std.sys.Fs.read("/home/jp/Escritorio/Proyectos/blood.3d/films/showcase/assets/studio_small_09_1k.hdr")
         ?? return .Err(3u8)
     let opts = blood3d.loaders.gltf.ImportOptions {
         texture_budget_bytes: 268_435_456u64

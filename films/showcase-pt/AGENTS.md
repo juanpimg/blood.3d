@@ -44,7 +44,7 @@ import json, subprocess, sys
 req = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
        "params": {"name": "render_video", "arguments": {
            "project": "films/showcase-pt", "format": "mp4",
-           "workers": 4, "out": "/home/jp/opencode-pt/film_pt.mp4"}}}
+           "workers": 4, "out": "/tmp/film_pt.mp4"}}}
 p = subprocess.run([sys.executable, "tools/mcp/blood3d_mcp.py"],
                    input=json.dumps(req) + "\n", text=True,
                    capture_output=True, check=True)
@@ -56,7 +56,7 @@ import json, subprocess, sys
 mp = "<manifest_path del paso anterior>"
 req = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
        "params": {"name": "verify_artifact", "arguments": {
-           "manifest": mp, "video_path": "/home/jp/opencode-pt/film_pt.mp4"}}}
+           "manifest": mp, "video_path": "/tmp/film_pt.mp4"}}}
 p = subprocess.run([sys.executable, "tools/mcp/blood3d_mcp.py"],
                    input=json.dumps(req) + "\n", text=True,
                    capture_output=True, check=True)
