@@ -10,12 +10,12 @@
 | Target | wasm32 |
 | Runtime | geometry, controls, pick, scene, render, math |
 | Entry | `web_runtime.main` |
-| Deps | cherry3d.host.web.gl, cherry3d.loaders.gltf, cherry3d.material, cherry3d.geometry, cherry3d.controls, cherry3d.pick, cherry3d.scene, cherry3d.render, math |
+| Deps | cherry3d.host.web.gl, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.render.cpu, cherry3d.material, cherry3d.geometry, cherry3d.controls, cherry3d.pick, cherry3d.scene, cherry3d.render, math |
 | Test deps | — |
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 231 items en 13 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 267 items en 14 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -580,7 +580,7 @@ Base of the material parameter table in `df`.
 
 ### `pub const DF_MAT_STRIDE: u64`
 
-f32 words per material entry in `df`.
+f32 words per material entry in `df` (params, 6 UV transforms, 6 UV metadata).
 
 ### `pub const DF_MORPH_BASE: u64`
 
@@ -646,6 +646,14 @@ u32 words per draw instance.
 
 Length in u32 words of the persistent GLB metadata slice.
 
+### `pub const DU_MAT_SAMPLER_BASE: u64`
+
+Per-material packed glTF sampler codes (6 slots) in `du`.
+
+### `pub const DU_MAT_SAMPLER_STRIDE: u64`
+
+u32 words per material sampler table entry.
+
 ### `pub const DU_MAT_TEX_BASE: u64`
 
 Material texture image table (image index + 1, 0 for none) in `du`.
@@ -689,6 +697,54 @@ Skin joint node indices in `du`.
 ### `pub const DU_SKIN_JOINTS_STRIDE: u64`
 
 u32 words per skin joint table entry.
+
+### `pub const F_BOUNDS_CX: u64`
+
+f32 state offset: scene bounds centre X.
+
+### `pub const F_BOUNDS_CY: u64`
+
+f32 state offset: scene bounds centre Y.
+
+### `pub const F_BOUNDS_CZ: u64`
+
+f32 state offset: scene bounds centre Z.
+
+### `pub const F_BOUNDS_R: u64`
+
+f32 state offset: scene bounds radius.
+
+### `pub const F_ENV_INTENSITY: u64`
+
+f32 state offset: environment intensity multiplier.
+
+### `pub const I_ENV_CUBE_OFF: u64`
+
+Byte offset of the prefiltered cubemap mip chain in `db`.
+
+### `pub const I_ENV_LEVELS: u64`
+
+Number of cubemap mip levels.
+
+### `pub const I_ENV_LUT_OFF: u64`
+
+Byte offset of the BRDF LUT in `db`.
+
+### `pub const I_ENV_LUT_SIZE: u64`
+
+Edge size of the BRDF LUT.
+
+### `pub const I_ENV_READY: u64`
+
+Flag set to 1 when an HDR environment was prepared.
+
+### `pub const I_ENV_SIZE: u64`
+
+Edge size of the environment cubemap level 0.
+
+### `pub const I_ENV_UPLOADED: u64`
+
+Flag set once the environment cubemap was uploaded for this GL context.
 
 ### `pub const I_GLTF_CLIP: u64`
 
@@ -762,6 +818,22 @@ Byte length of the PBR vertex shader source.
 
 Byte offset of the PBR vertex shader source in `db`.
 
+### `pub const I_LUT_UPLOADED: u64`
+
+Flag set once the BRDF LUT was uploaded for this GL context.
+
+### `pub const I_SHADOW_FS_LEN: u64`
+
+Byte length of the shadow fragment shader source.
+
+### `pub const I_SHADOW_FS_OFF: u64`
+
+Byte offset of the shadow fragment shader source in `db`.
+
+### `pub const I_SHADOW_UPLOADED: u64`
+
+Flag set once the shadow render target was created for this GL context.
+
 ### `pub const MAX_GLTF_BONES: u32`
 
 Maximum number of bones per skin supported by the shader.
@@ -802,9 +874,33 @@ Maximum number of glTF primitives supported.
 
 Maximum number of glTF skins supported.
 
+### `pub const OP_BIND_ENV: u32`
+
+Command opcode: bind the environment cubemap (0) or LUT (1).
+
+### `pub const OP_BIND_SHADOW_FBO: u32`
+
+Command opcode: bind the shadow FBO (1) or the default framebuffer (0).
+
+### `pub const OP_BIND_SHADOW_TEX: u32`
+
+Command opcode: bind the shadow depth texture to a texture unit.
+
+### `pub const OP_ENV_CUBE: u32`
+
+Command opcode: upload the prefiltered environment cubemap mip chain.
+
+### `pub const OP_ENV_LUT: u32`
+
+Command opcode: upload the environment BRDF LUT.
+
 ### `pub const OP_PROGRAM_DEF: u32`
 
 Command opcode: define a GL program from two shader sources in `db`.
+
+### `pub const OP_SHADOW_INIT: u32`
+
+Command opcode: create the shadow depth render target.
 
 ### `pub const OP_TEXTURE_BIND: u32`
 
@@ -814,9 +910,17 @@ Command opcode: bind a decoded image to a texture unit.
 
 Command opcode: upload a matrix array referenced in `df`.
 
+### `pub const OP_UNIFORM_VEC4_N: u32`
+
+Command opcode: upload a vec4 array referenced in `df`.
+
 ### `pub const OP_UPLOAD_REF: u32`
 
 Command opcode: upload a buffer slice referenced in `db`.
+
+### `pub const SHADOW_SIZE: u32`
+
+Edge size of the directional shadow map.
 
 ### `pub const SLOT_ALPHA: u64`
 
@@ -850,6 +954,10 @@ Uniform location index of `alpha_params` (vec4).
 
 Uniform location index of `bones[0]` (mat4 array).
 
+### `pub const U_BRDF_LUT: u32`
+
+Uniform location index of `brdf_lut` (sampler2D).
+
 ### `pub const U_CAMERA_POS: u32`
 
 Uniform location index of `camera_pos` (vec3).
@@ -857,6 +965,18 @@ Uniform location index of `camera_pos` (vec3).
 ### `pub const U_EMISSIVE: u32`
 
 Uniform location index of `emissive` (vec4).
+
+### `pub const U_IBL_CUBE: u32`
+
+Uniform location index of `ibl_cube` (samplerCube).
+
+### `pub const U_IBL_PARAMS: u32`
+
+Uniform location index of `ibl_params` (vec4: use, intensity, maxLod, spare).
+
+### `pub const U_LIGHT_VP: u32`
+
+Uniform location index of `light_view_proj` (mat4).
 
 ### `pub const U_MAP_FLAGS: u32`
 
@@ -874,13 +994,29 @@ Uniform location index of `morph_weights` (vec4).
 
 Uniform location index of `pbr_params` (vec4).
 
+### `pub const U_SHADOW_MAP: u32`
+
+Uniform location index of `shadow_map` (sampler2D).
+
+### `pub const U_SHADOW_PARAMS: u32`
+
+Uniform location index of `shadow_params` (vec4).
+
 ### `pub const U_SKIN_FLAG: u32`
 
 Uniform location index of `skin_flag` (float).
 
+### `pub const U_UV_META: u32`
+
+Uniform location index of `uv_meta[0]` (vec4 array).
+
 ### `pub const U_UV_PARAMS: u32`
 
 Uniform location index of `uv_params` (vec4).
+
+### `pub const U_UV_XFORM: u32`
+
+Uniform location index of `uv_xform[0]` (vec4 array).
 
 ### `pub enum WebGltfError`
 
@@ -916,6 +1052,12 @@ Writes a column-major `Mat4` into `df` at float offset `off`.
 
 Samples the active clip at `sf[F_TIME]`, updates node locals, morph weights,
 node world matrices and skin palette matrices.
+
+## `examples/web-runtime/gltf_env.blood`
+
+### `pub fn gltf_load_env(mut si: [u32], mut db: [u8], bytes: [u8]) -> u32`
+
+Loads and prefilter an HDR environment; returns 0 or a C3D code (60..62, 80).
 
 ## `examples/web-runtime/gltf_frame.blood`
 
@@ -966,6 +1108,10 @@ culling and GL commands.
 ### `pub fn sdk_init(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], mut du: [u32], mut db: [u8], width: u32, height: u32) -> u32`
 
 Initializes the state block and runs the app's Blood setup; returns 1.
+
+### `pub fn sdk_load_env(mut si: [u32], mut db: [u8], bytes: [u8]) -> u32`
+
+Loads an HDR environment into the runtime; returns 0 or a numeric C3D code.
 
 ### `pub fn sdk_load_glb(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32`
 

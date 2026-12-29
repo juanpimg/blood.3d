@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/cherry3d/render/cpu/AGENTS.md](../../pkg/cherry3d/render/cpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 530 items en 23 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 532 items en 23 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/cherry3d/render/cpu/clip.blood`
 
@@ -2697,6 +2697,12 @@ Decodes texel `at`...
 
 Converts a finite
 
+### `pub fn equirect_to_cube_bilinear(equirect: [f32], width: u32, height: u32, face_size: u32) -> CubeTexture`
+
+Converts a 2:1 equirectangular linear HDR image to a cubemap using bilinear
+sampling with horizontal wrap and vertical clamp, matching browser linear
+texture filtering of the source HDR.
+
 ### `pub fn generate_mips(mut bytes: [u8], desc: cherry3d.resource.TextureDesc) -> u32`
 
 Generates the mip...
@@ -2735,6 +2741,12 @@ Byte offset of mip...
 ### `pub fn level_width(desc: cherry3d.resource.TextureDesc, level: u32) -> u32`
 
 Width of mip `level`,
+
+### `pub fn prefilter_ggx_cube_mips(cube: CubeTexture, base_size: u32, levels: u32, samples: u32) -> Vec<CubeTexture>`
+
+Builds a PMREM-compatible prefiltered GGX cube mip chain: level `l` has
+size `max(base_size >> l, 1)` and roughness `1 - sqrt(1 - l / (levels - 1))`,
+matching three.js r188 PMREM sampling (`roughnessToMip = maxLod*r*(2-r)`).
 
 ### `pub fn sample(tex: view cherry3d.resource.Texture, state: SamplerState, u: f32, v: f32) -> [f32; 4]`
 
