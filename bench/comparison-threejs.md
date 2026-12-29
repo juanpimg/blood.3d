@@ -807,3 +807,71 @@ y no se usa para decidir ganador.
   memoria GPU real (solo estimación de buffers/texturas + heap JS y wasm) y
   ejecución de wasm bajo un runtime (0.0.23 no lo instala; decisión Q-12 en
   `docs/spikes.md`).
+
+## Corrección de las tres derrotas (2026-12-29, mismas 5 cargas × 5 lotes)
+
+Tres commits sobre esta rama, uno por arreglo (`5471b067`, `84463489`,
+`95dabde1`), TDD y entradas en `bench/perf-log.jsonl`. Raw de las dos
+ejecuciones completas posteriores:
+[`raw-after1.json`](browser/out/threejs-suite/raw-after1.json) y
+[`raw-after2.json`](browser/out/threejs-suite/raw-after2.json).
+**Errata del acta anterior:** three.js r188 `PCFShadowMap` usa **5 taps Vogel**
+sobre `sampler2DShadow` (`three.module.js:473`), no 9; la comparación previa
+era aún más desfavorable a cherry3d de lo documentado.
+
+| Escenario | antes c3d / r188 (ms) | antes ratio | después c3d / r188 (ms) | después ratio | gana | píxeles exactos |
+|---|---:|---:|---:|---:|---|---:|
+| `shadow_directional_900` | 1,3154 / 0,9000 | 1,462× (r188) | 0,1400 / 0,2925 · 0,1100 / 0,2125 | 2,089× · 1,932× | cherry3d | 84,14 % → 93,09 % (Δ 12,23 → 1,37) |
+| `instanced_1000` | 0,3158 / 0,3000 | 1,053× (r188) | 0,1025 / 0,1375 · 0,1000 / 0,1275 | 1,341× · 1,275× | cherry3d | 100 % → 100 % |
+| `gltf_textured_first_frame` (frame) | 0,2692 / 0,3100 | 1,152× (c3d) | 0,0600 / 0,0925 · 0,0575 / 0,0975 | 1,542× · 1,696× | cherry3d | 100 % → 100 % |
+| `gltf_textured_first_frame` (carga+1er frame) | 59,9 / 42,0 | 1,426× (r188) | 15,5 / 14,9 · 23,3 / 17,2 | 1,040× · 1,355× (r188) | **r188 (residual)** | 100 % |
+
+`ratio` = más lento / más rápido; los dos valores «después» son `raw-after1.json`
+y `raw-after2.json` (5 cargas × 5 lotes cada uno). **No hay regresiones** en los
+12 escenarios restantes: todos siguen ganando cherry3d con ratios 1,14–4,76×
+(detalle en los dos ficheros raw).
+
+### Desglose por fase de la carga de glTF (mediana de 5 cargas, ms)
+
+| Fase | cherry3d antes | cherry3d después | three.js r188 |
+|---|---:|---:|---:|
+| instanciación / setup | 7,6 | 4,9–5,4 | 6,2–6,8 |
+| copia GLB + decode y subida | 10,5 | 5,4–6,0 | 7,4–7,4 (`GLTFLoader.parse`) |
+| decodificación de imagen + textura | 5,2 | 1,3–1,7 | 0,4–0,5 (en lote) |
+| primer draw + sync | 8,0 | 3,8–5,3 | 4,0–5,3 |
+| **total carga + primer frame** | **28,6** | **15,5–23,3** | **14,9–17,2** |
+
+Antes: dos recorridos del GLB (`decode` + `first_image_range`),
+`hashBytes` sobre tres búferes y `createImageBitmap` → canvas 2D →
+`getImageData` → `gl_stash_texture`. Después: `cherry3d_gltf_load_fast`
+reutiliza `g.images` del único `decode`, `gl_upload_once` sube los tres
+búferes sin hash y `gl_stash_texture_bitmap` (`gl-host-bench.js`) sube el
+`ImageBitmap` directo con `texImage2D`. three.js conserva `GLTFLoader.parse`
+sin cambios.
+
+### Cambios y causas
+
+- `5471b067`: `FRAG_LIT` (`pkg/cherry3d/host.web/gl/lit.blood:65`) replica los
+  5 taps Vogel + `sampler2DShadow` + IGN + 1/PI de `PCFShadowMap` (r188),
+  `lit.blood:183` alinea `shadow_bias = -0,002`, `gl_create_depth_target`
+  activa `COMPARE_REF_TO_TEXTURE`/`LEQUAL`, `gl-host.js` rastrea el estado GL
+  en `s.state` (0 `gl.getParameter` por pasada) y `gl_shadow_frame` fusiona
+  las dos pasadas en **1 cruce wasm→JS** (antes 28) con un bloque de 47 f32
+  preparado en `examples/web-shadow/main.blood`. B-JS-GLUE sigue congelado
+  en 20 477 B (≤ 20 480 B).
+- `84463489`: `cherry3d_gltf_load_fast`
+  (`examples/web-gltf/main.blood:166`), `gl_upload_once` y
+  `gl_stash_texture_bitmap`; cero `parse_glb`/`decode_json` extra y cero hash
+  de búferes en la carga.
+- `95dabde1`: `suite_inst_frame` (`examples/web-instanced/main.blood:193`)
+  guarda en un estado explícito de 21 f32 los handles y la última `view_proj`;
+  en régimen estable no resuelve `map_resource` ni resube uniforms
+  (14 → 4 cruces/frame, 5 → 0 subidas de uniform).
+
+### Derrota residual y no verificado
+
+- **Carga+primer frame de glTF**: cherry3d recortó su tiempo absoluto de
+  59,9 a 15,5–23,3 ms y gana el frame estacionario 1,54–1,70×, pero
+  `GLTFLoader` sigue siendo 0,6–6,1 ms más rápido en la carga fría
+  (1,04–1,36× en las dos ejecuciones); no se ha eliminado por completo.
+- Sin cambios en WebGPU, backend nativo ni `js/web` / `examples/web-runtime`.
