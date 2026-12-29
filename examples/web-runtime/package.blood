@@ -1,0 +1,16 @@
+Package {
+    name: "web_runtime"
+    version: "0.1.0"
+    entry: "web_runtime.main"
+    deps: [
+        Dep { name: "cherry3d.geometry", source: .Path { path: "../../pkg/cherry3d/geometry" } }
+        Dep { name: "cherry3d.controls", source: .Path { path: "../../pkg/cherry3d/controls" } }
+        Dep { name: "cherry3d.pick", source: .Path { path: "../../pkg/cherry3d/pick" } }
+        Dep { name: "cherry3d.scene", source: .Path { path: "../../pkg/cherry3d/scene" } }
+        Dep { name: "cherry3d.render", source: .Path { path: "../../pkg/cherry3d/render" } }
+        Dep { name: "math", source: .Blood }
+    ]
+    ffi: Ffi {
+        symbols: ["cherry3d_sdk_*", "sdk_gl_*"]
+    }
+}

@@ -1,0 +1,171 @@
+namespace web_runtime
+
+fn test_event(mut ev: [u32], kind: u32, a: u32, b: u32, c: f32, d: f32) {
+    let n = ev[0u64]
+    let o = 8u64 + n.to_u64() * EV_WORDS
+    ev[o] = kind
+    ev[o + 1u64] = a
+    ev[o + 2u64] = b
+    ev[o + 3u64] = std.f32.to_bits(c)
+    ev[o + 4u64] = std.f32.to_bits(d)
+    ev[0u64] = n + 1u32
+}
+
+fn word_at(out: [u32], index: u32, field: u64) -> u32 {
+    out[OUT_DRAWS + index.to_u64() * DRAW_STRIDE + field]
+}
+
+fn float_at(out: [u32], index: u32, field: u64) -> f32 {
+    std.f32.from_bits(word_at(out, index, field))
+}
+
+// TDD: the ABI, geometry, frame and pick contracts of the web runtime.
+
+test "web_runtime: state init sets defaults and validates magic" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    assert !state_valid(sf.view_of(), si.view_of())
+    state_init(mut sf, mut si, 640u32, 360u32)
+    assert state_valid(sf.view_of(), si.view_of())
+    assert si[I_MESH_COUNT] == 0u32
+    assert sf[F_CAM_DIST] > 0.0f32
+    assert sf[F_FOV] > 0.0f32
+    assert sf[F_CLEAR_B] > 0.0f32
+}
+
+test "web_runtime: geometry box, sphere and plane produce interleaved pos+normal" {
+    let verts = Vec.filled<f32>(4096u64, 0.0f32)
+    let vlen = 0u64
+    let idx = Vec.filled<u32>(4096u64, 0u32)
+    let ilen = 0u64
+    let box_n = geometry_box(mut verts, mut vlen, mut idx, mut ilen, [1.0f32, 1.0f32, 1.0f32])
+    assert box_n == 36u32
+    assert vlen == 24u64 * 6u64
+    assert ilen == 36u64
+    let n0 = math.Vec3.new(verts[3u64], verts[4u64], verts[5u64])
+    assert n0.length() > 0.9f32
+    let sphere_n = geometry_sphere(mut verts, mut vlen, mut idx, mut ilen, 0.5f32, 8u32, 6u32)
+    assert sphere_n > 0u32
+    assert ilen - 36u64 == sphere_n.to_u64()
+    let plane_n = geometry_plane(mut verts, mut vlen, mut idx, mut ilen, 2.0f32, 3.0f32)
+    assert plane_n == 6u32
+}
+
+test "web_runtime: frame sorts opaques first and transparents back-to-front" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 640u32, 360u32)
+    let _ = state_add_geometry(mut sf, mut si, 0u32, 1.0f32, 1.0f32, 1.0f32, 0.0f32, Vec.new<f32>(), 0u64, Vec.new<u32>(), 0u64)
+    // Camera at +Z looking at origin.
+    state_camera(mut sf, 0.0f32, 0.0f32, 6.0f32, 0.0f32, 0.0f32, 0.0f32)
+    let m_opaque = state_add_material(mut sf, mut si, [1.0f32, 0.0f32, 0.0f32, 1.0f32])
+    let m_glass = state_add_material(mut sf, mut si, [0.0f32, 1.0f32, 1.0f32, 0.5f32])
+    let g = 0u32
+    // Opaque first, then a near and a far transparent (added far-to-near).
+    let mesh_opaque = state_add_mesh(mut sf, mut si, g, m_opaque)
+    state_set_matrix(mut sf, mesh_opaque, math.Mat4.from_translation(math.Vec3.new(0.0f32, 0.0f32, 0.0f32)))
+    let mesh_far = state_add_mesh(mut sf, mut si, g, m_glass)
+    state_set_matrix(mut sf, mesh_far, math.Mat4.from_translation(math.Vec3.new(0.0f32, 0.0f32, -1.0f32)))
+    let mesh_near = state_add_mesh(mut sf, mut si, g, m_glass)
+    state_set_matrix(mut sf, mesh_near, math.Mat4.from_translation(math.Vec3.new(0.0f32, 0.0f32, 1.0f32)))
+    let draws = build_frame(mut sf, mut si, mut ev, mut out)
+    assert draws == 3u32
+    assert out[OUT_OPAQUE_COUNT] == 1u32
+    let of = out.view_of()
+    let first = word_at(of, 0u32, D_MESH_ID)
+    assert first == mesh_opaque
+    let second = word_at(of, 1u32, D_MESH_ID)
+    let third = word_at(of, 2u32, D_MESH_ID)
+    assert second == mesh_far
+    assert third == mesh_near
+    assert word_at(of, 1u32, D_BLEND) == 1u32
+}
+
+test "web_runtime: normal matrix is inverse-transpose under non-uniform scale" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 640u32, 360u32)
+    let _ = state_add_geometry(mut sf, mut si, 0u32, 1.0f32, 1.0f32, 1.0f32, 0.0f32, Vec.new<f32>(), 0u64, Vec.new<u32>(), 0u64)
+    let m = state_add_material(mut sf, mut si, [1.0f32, 1.0f32, 1.0f32, 1.0f32])
+    let mesh = state_add_mesh(mut sf, mut si, 0u32, m)
+    let model = math.Mat4.from_scale(math.Vec3.new(2.0f32, 0.5f32, 1.0f32))
+    state_set_matrix(mut sf, mesh, model)
+    let _ = build_frame(mut sf, mut si, mut ev, mut out)
+    let of = out.view_of()
+    // Column-major mat3: (0.5, 0, 0), (0, 2, 0), (0, 0, 1).
+    assert std.f32.abs(float_at(of, 0u32, D_NORMAL) - 0.5f32) < 0.0001f32
+    assert std.f32.abs(float_at(of, 0u32, D_NORMAL + 4u64) - 2.0f32) < 0.0001f32
+    assert std.f32.abs(float_at(of, 0u32, D_NORMAL + 8u64) - 1.0f32) < 0.0001f32
+}
+
+test "web_runtime: frustum cull drops off-screen mesh" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 640u32, 360u32)
+    let _ = state_add_geometry(mut sf, mut si, 0u32, 1.0f32, 1.0f32, 1.0f32, 0.0f32, Vec.new<f32>(), 0u64, Vec.new<u32>(), 0u64)
+    state_camera(mut sf, 0.0f32, 0.0f32, 5.0f32, 0.0f32, 0.0f32, 0.0f32)
+    let m = state_add_material(mut sf, mut si, [1.0f32, 1.0f32, 1.0f32, 1.0f32])
+    let a = state_add_mesh(mut sf, mut si, 0u32, m)
+    state_set_matrix(mut sf, a, math.Mat4.IDENTITY)
+    let b = state_add_mesh(mut sf, mut si, 0u32, m)
+    state_set_matrix(mut sf, b, math.Mat4.from_translation(math.Vec3.new(100.0f32, 0.0f32, 0.0f32)))
+    assert build_frame(mut sf, mut si, mut ev, mut out) == 1u32
+}
+
+test "web_runtime: orbit input turns drag and wheel into camera motion" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 640u32, 360u32)
+    let yaw0 = sf[F_CAM_YAW]
+    let dist0 = sf[F_CAM_DIST]
+    test_event(mut ev, EV_POINTER_DOWN, 1u32, 0u32, 320.0f32, 180.0f32)
+    test_event(mut ev, EV_POINTER_MOVE, 1u32, 1u32, 420.0f32, 180.0f32)
+    test_event(mut ev, EV_POINTER_UP, 1u32, 0u32, 420.0f32, 180.0f32)
+    test_event(mut ev, EV_WHEEL, 0u32, 0u32, 1.0f32, 0.0f32)
+    assert ev[0u64] == 4u32
+    let _ = build_frame(mut sf, mut si, mut ev, mut out)
+    assert ev[0u64] == 0u32
+    assert sf[F_CAM_DIST] < dist0
+    assert sf[F_CAM_YAW] != yaw0
+}
+
+test "web_runtime: pick returns the closest of two overlapping meshes" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    state_init(mut sf, mut si, 640u32, 360u32)
+    let m = state_add_material(mut sf, mut si, [1.0f32, 1.0f32, 1.0f32, 1.0f32])
+    let g = state_add_geometry(mut sf, mut si, 0u32, 1.0f32, 1.0f32, 1.0f32, 0.0f32,
+        Vec.new<f32>(), 0u64, Vec.new<u32>(), 0u64)
+    let a = state_add_mesh(mut sf, mut si, g, m)
+    let b = state_add_mesh(mut sf, mut si, g, m)
+    state_set_matrix(mut sf, a, math.Mat4.IDENTITY)
+    state_set_matrix(mut sf, b, math.Mat4.from_translation(math.Vec3.new(0.0f32, 0.0f32, 1.0f32)))
+    assert pick_scene(sf.view_of(), si.view_of(),
+        [0.0f32, 0.0f32, 4.0f32], [0.0f32, 0.0f32, -1.0f32]) == b
+}
+
+test "web_runtime: pick returns the hit mesh and sentinel on a miss" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    state_init(mut sf, mut si, 640u32, 360u32)
+    let m = state_add_material(mut sf, mut si, [1.0f32, 1.0f32, 1.0f32, 1.0f32])
+    let g = state_add_geometry(mut sf, mut si, 0u32, 1.0f32, 1.0f32, 1.0f32, 0.0f32,
+        Vec.new<f32>(), 0u64, Vec.new<u32>(), 0u64)
+    assert g == 0u32
+    let mesh = state_add_mesh(mut sf, mut si, g, m)
+    state_set_matrix(mut sf, mesh, math.Mat4.IDENTITY)
+    let hit = pick_scene(sf.view_of(), si.view_of(),
+        [0.0f32, 0.0f32, 4.0f32], [0.0f32, 0.0f32, -1.0f32])
+    assert hit == mesh
+    let miss = pick_scene(sf.view_of(), si.view_of(),
+        [5.0f32, 5.0f32, 4.0f32], [0.0f32, 0.0f32, -1.0f32])
+    assert miss == u32.MAX
+}

@@ -1,0 +1,95 @@
+namespace web_runtime
+
+// The alternative wasm→GL path: one extern import per GL operation, matching
+// `cherry3d.host.web.gl.Gl`. Used only to measure buffer-vs-imports cost; the
+// default SDK path executes the linear command buffer with one crossing.
+
+extern service ProbeGl {
+    /// Clear the colour and depth buffers.
+    fn gl_clear(r: f32, g: f32, b: f32, a: f32) = "sdk_gl_clear"
+    /// Set blend, depth-write, cull and depth-test state.
+    fn gl_state(blend: u32, depth_write: u32, cull: u32, depth_test: u32) = "sdk_gl_state"
+    /// Select the active program.
+    fn gl_program(id: u32) = "sdk_gl_program"
+    /// Upload raw bytes into an array or index buffer slot.
+    fn gl_upload(kind: u32, slot: u32, len: u32, data: [u8]) = "sdk_gl_upload"
+    /// Bind an array + index buffer pair.
+    fn gl_bind(arr: u32, idx: u32, stride: u32) = "sdk_gl_bind"
+    /// Set a mat4 uniform.
+    fn gl_uniform_mat4(loc: u32, m: [f32]) = "sdk_gl_uniform_mat4"
+    /// Set a mat3 uniform.
+    fn gl_uniform_mat3(loc: u32, m: [f32]) = "sdk_gl_uniform_mat3"
+    /// Set a vec4 uniform.
+    fn gl_uniform_vec4(loc: u32, v: [f32]) = "sdk_gl_uniform_vec4"
+    /// Set a vec3 uniform.
+    fn gl_uniform_vec3(loc: u32, v: [f32]) = "sdk_gl_uniform_vec3"
+    /// Issue one indexed draw.
+    fn gl_draw(count: u32, first: u32, instances: u32) = "sdk_gl_draw"
+}
+
+fn fill_f32(out: [u32], p: u64, n: u64, mut dst: Vec<f32>) {
+    dst.clear()
+    let i = 0u64
+    while i < n {
+        dst.push(std.f32.from_bits(out[p + i]))
+        i += 1u64
+    }
+}
+
+/// Replays `draw_calls` commands from `out` through the `ProbeGl` imports.
+pub fn replay_imports(out: [u32], draw_calls: u32) -> u32 needs { ProbeGl } {
+        let scratch = Vec.with_capacity<f32>(64u64)
+        let p = CMD_FIRST
+        while p < out[CMD_WORDS] {
+            let op = out[p]
+            let a = out[p + 1u64]
+            let b = out[p + 2u64]
+            let c = out[p + 3u64]
+            let d = out[p + 4u64]
+            let q = p + CMD_HEADER
+            if op == OP_CLEAR {
+                ProbeGl.gl_clear(std.f32.from_bits(a), std.f32.from_bits(b),
+                    std.f32.from_bits(c), std.f32.from_bits(d))
+            } else if op == OP_STATE {
+                ProbeGl.gl_state(a, b, c, d)
+            } else if op == OP_PROGRAM {
+                ProbeGl.gl_program(a)
+            } else if op == OP_UPLOAD {
+                let p_bytes = Vec.with_capacity<u8>((c.to_u64()))
+                let k = 0u64
+                while k < c.to_u64() / 4u64 {
+                    let w = out[d.to_u64() + k]
+                    p_bytes.push((w & 255u32).to_u8())
+                    p_bytes.push(((w >> 8u32) & 255u32).to_u8())
+                    p_bytes.push(((w >> 16u32) & 255u32).to_u8())
+                    p_bytes.push(((w >> 24u32) & 255u32).to_u8())
+                    k += 1u64
+                }
+                ProbeGl.gl_upload(a, b, c, p_bytes.view_of())
+            } else if op == OP_BIND {
+                ProbeGl.gl_bind(a, b, c)
+            } else if op == OP_UNIFORM_MAT4 {
+                fill_f32(out, b.to_u64(), 16u64, mut scratch)
+                ProbeGl.gl_uniform_mat4(a, scratch.view_of())
+            } else if op == OP_UNIFORM_MAT3 {
+                fill_f32(out, b.to_u64(), 9u64, mut scratch)
+                ProbeGl.gl_uniform_mat3(a, scratch.view_of())
+            } else if op == OP_UNIFORM_VEC4 {
+                fill_f32(out, b.to_u64(), 4u64, mut scratch)
+                ProbeGl.gl_uniform_vec4(a, scratch.view_of())
+            } else if op == OP_UNIFORM_VEC3 {
+                fill_f32(out, b.to_u64(), 3u64, mut scratch)
+                ProbeGl.gl_uniform_vec3(a, scratch.view_of())
+            } else if op == OP_DRAW {
+                ProbeGl.gl_draw(a, b, c)
+            }
+            if op == OP_UNIFORM_MAT4 { p = q + 16u64 }
+            else if op == OP_UNIFORM_MAT3 { p = q + 12u64 }
+            else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { p = q + 4u64 }
+            else if op == OP_UPLOAD {
+                p = q + c.to_u64() / 4u64
+                if c.to_u64() % 4u64 != 0u64 { p += 1u64 }
+            } else { p = q }
+        }
+    draw_calls
+}
