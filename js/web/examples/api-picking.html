@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>cherry3d · picking</title>
+<style>html,body{margin:0;height:100%;background:#0d0f17}canvas{width:100vw;height:100vh;display:block}
+#hud{position:fixed;top:12px;left:12px;color:#fff;font:16px monospace}</style>
+</head><body><canvas id="c"></canvas><div id="hud">Haz clic en una malla</div>
+<script type="module">
+// Al copiar a tu proyecto: import { createScene } from '@cherry3d/web/api';
+import { createScene } from '../api.js';
+const hud = document.getElementById('hud');
+const app = await createScene(document.getElementById('c'), {
+  camera: { position: [0, 1.2, 4], target: [0, 0.6, 0] },
+  onPick: id => {
+    hud.textContent = id === null ? 'Fondo' : `Malla ${id}`;
+    if (id !== null) cube.setColor([0.2, 0.95, 0.45, 1]);
+  },
+});
+const cube = app.mesh({ size: [1.2, 1.2, 1.2], color: [0.9, 0.38, 0.12, 1], position: [-0.9, 0.6, 0] });
+app.mesh({ sphere: [0.7, 16, 12], color: [0.2, 0.75, 0.95, 1], position: [1, 0.6, 0] });
+window.app = app;
+</script></body></html>

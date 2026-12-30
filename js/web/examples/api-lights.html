@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>cherry3d · luces y sombras</title>
+<style>html,body{margin:0;height:100%;background:#0d0f17}canvas{width:100vw;height:100vh;display:block}</style>
+</head><body><canvas id="c"></canvas>
+<script type="module">
+// Al copiar a tu proyecto: import { createScene } from '@cherry3d/web/api';
+import { createScene } from '../api.js';
+const app = await createScene(document.getElementById('c'), {
+  light: { ambient: [0.16, 0.17, 0.2], direction: [0.4, 0.8, 0.5], color: [1, 0.95, 0.85], cascades: 2 },
+  camera: { position: [0, 2.6, 4.5], target: [0, 0.4, 0] },
+});
+app.mesh({ geometry: { plane: [8, 8] }, color: [0.55, 0.56, 0.6, 1],
+  position: [0, -0.05, 0], rotation: [-Math.PI / 2, 0, 0] });
+const cube = app.mesh({ size: [1.2, 1.2, 1.2], color: [0.9, 0.38, 0.12, 1], position: [0, 0.6, 0] });
+app.pointLight({ position: [1.8, 2.2, 1.5], color: [0.3, 0.9, 1], range: 9, spot: true, shadow: true });
+app.animate = t => { cube.rotation = [0, t, 0]; };
+window.app = app;
+</script></body></html>

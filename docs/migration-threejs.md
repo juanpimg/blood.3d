@@ -4,6 +4,75 @@ Esta guía mapea los conceptos más habituales de **three.js** a sus equivalente
 
 > **Principio general:** cherry3d sustituye referencias mutables con GC por **handles generacionales** de 8 B (`Handle`, `NodeId`, `AssetId`, …), ownership explícito con `close()` y servicios explícitos sin globales mutables ni singletons ocultos.
 
+## 0. Inicio rápido en la web (`@cherry3d/web/api`)
+
+El paquete `js/web` (`@cherry3d/web`, `private: true`) incluye un puente mínimo
+(`index.js`, 5118 B brotli sin cambios) y una capa opcional y tipada
+(`api.js` + `api.d.ts`, 3852 B brotli) que **solo escribe palabras en la memoria
+compartida del wasm**: la escena, la animación, el culling, el picking, las
+sombras y el postproceso siguen en Blood (`examples/web-runtime/*.blood`) y el
+bucle mantiene **1 llamada JS→wasm por frame, 0 wasm→JS**. El `.wasm`, los
+códecs bajo demanda, `load.js`, `workers.js` y los cuatro `wgsl/*.wgsl` se
+resuelven por URL relativa al propio módulo: sin rutas absolutas, sin copiar
+assets y sin configurar Vite ni un servidor especial.
+
+Instalación desde el tarball generado con `npm pack` en `js/web`:
+
+```sh
+npm install ./cherry3d-web-0.1.0.tgz
+```
+
+### Sin bundler (`<script type="module">`)
+
+```html
+<canvas id="c" style="width:100vw;height:100vh;display:block"></canvas>
+<script type="module">
+import { createScene } from '@cherry3d/web/api';
+const app = await createScene(document.getElementById('c'));
+const cube = app.mesh({ size: [1.2, 1.2, 1.2], color: [0.9, 0.38, 0.12, 1], position: [0, 0.6, 0] });
+app.camera.set({ position: [0, 1.6, 3.6], target: [0, 0.5, 0] });
+app.animate = t => { cube.rotation = [0, t, 0]; };
+</script>
+```
+
+`api-cube.html` (y los otros cinco ejemplos de `js/web/examples/`) ejecutan
+exactamente este patrón con `../api.js` para funcionar también dentro del repo;
+al copiarlos a un proyecto con el paquete instalado se cambia esa línea por
+`@cherry3d/web/api`. En Vite basta el mismo `import` en `src/main.js`: `vite dev`
+y `vite build` + `vite preview` emiten el `.wasm` y los WGSL como assets sin
+ninguna opción en `vite.config`.
+
+### three.js → cherry3d (web)
+
+Cada fila usa código ejecutado por los ejemplos y las pruebas de navegador
+(`sh js/web/test/api-npm-check.sh` instala el tarball en dos proyectos vacíos y
+comprueba píxeles en Chrome headless):
+
+| three.js | cherry3d (`@cherry3d/web/api`) | Ejemplo verificado |
+|---|---|---|
+| `new THREE.Scene()` + `new THREE.WebGLRenderer({canvas})` | `const app = await createScene(canvas)` | `api-cube.html` |
+| `new THREE.Mesh(new THREE.BoxGeometry(1.2,1.2,1.2), new THREE.MeshStandardMaterial({color:0xe66120}))` | `app.mesh({ size:[1.2,1.2,1.2], color:[0.9,0.38,0.12,1] })` | `api-cube.html` |
+| `new THREE.SphereGeometry(0.7,16,12)` / `PlaneGeometry(8,8)` | `app.mesh({ sphere:[0.7,16,12] })` / `app.mesh({ geometry:{ plane:[8,8] } })` | `api-picking.html`, `api-lights.html` |
+| `camera.position.set(0,1.6,3.6); camera.lookAt(0,0.5,0)` | `app.camera.set({ position:[0,1.6,3.6], target:[0,0.5,0] })` (órbita con ratón incluida) | `api-cube.html` |
+| `new THREE.GLTFLoader().load(url)` + `mixer.clipAction(...).play()` | `await createScene(canvas, { gltf: url })`; `app.clip = 0` | `api-gltf.html` (`assets/animated-cube.glb`) |
+| `AmbientLight` + `DirectionalLight` + `castShadow` / `CSM` | `light: { ambient:[...], direction:[...], cascades:2 }` + `app.pointLight({ spot:true, shadow:true })` | `api-lights.html` |
+| `new THREE.InstancedMesh(geo, mat, 2000)` + `setMatrixAt` | `crowd: { count:2000, flags:1 }` (almacén instanciado en Blood) | `api-crowd.html` |
+| `EffectComposer` + `UnrealBloomPass` + `ShaderPass(FXAAShader)` + `ACESFilmicToneMapping` | `post: { hdr:true, bloom:true, fxaa:true, tonemap:'aces', exposure:1.2 }` | `api-post.html` |
+| `render()` en `requestAnimationFrame` | `app.animate = t => { cube.rotation = [0,t,0]; }` (1 llamada wasm/frame) | `api-cube.html` |
+| `Raycaster` + `pointerdown` | `onPick: id => { ... }` (`null` si clic al fondo) | `api-picking.html` |
+| `renderer.setSize(w,h)` | `app.resize(w,h)` (o CSS del canvas; `devicePixelRatio` automático) | `api-browser-test.mjs` |
+| `renderer.dispose()` | `app.dispose()` | `api-browser-test.mjs` |
+
+Límites de la capa fina: 128 mallas individuales, 32 geometrías y 32 materiales
+en el estado clásico; para miles de objetos usar `app.crowd()` (hasta 65536 en
+el almacén de Blood); hasta 256 luces puntuales. Los GLB con Draco o KTX2
+cargan los sidecars `.wasm` hermanos solo si el modelo los necesita. Para
+acceder al estado crudo sin cambiar de API: `app.sf()`, `app.si()`, `app.df()` y
+`app.bridge` (documentados en `js/web/index.d.ts` y `js/web/api.d.ts`).
+
+La sección siguiente describe la API **nativa de Blood** (handles y servicios
+explícitos); para aplicación web usa la capa `@cherry3d/web/api` de arriba.
+
 ## 1. Tabla de equivalencias (35+ conceptos)
 
 | # | three.js | cherry3d | Paquete / Notas |
