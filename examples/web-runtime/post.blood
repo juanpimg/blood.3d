@@ -1,0 +1,500 @@
+namespace web_runtime
+
+// Post-processing pipeline of the web runtime: HDR targets, MSAA resolve,
+// tone mapping and per-effect passes. Every pass is emitted as commands into
+// the same linear GL stream, so JS still sees one call per frame and zero
+// wasm->JS imports. Flags live in `si[I_POST_FLAGS]`; all zero keeps the
+// legacy direct-to-canvas path untouched.
+
+/// Enable the HDR post pipeline (RGBA16F target, tone map and sRGB output).
+pub const POST_FLAG_HDR: u32 = 1u32
+/// Enable the multilevel bloom pyramid.
+pub const POST_FLAG_BLOOM: u32 = 2u32
+/// Enable screen-space ambient occlusion.
+pub const POST_FLAG_SSAO: u32 = 4u32
+/// Enable luma-guided FXAA.
+pub const POST_FLAG_FXAA: u32 = 8u32
+/// Enable temporal antialiasing with jitter and reprojection.
+pub const POST_FLAG_TAA: u32 = 16u32
+/// Enable depth-of-field.
+pub const POST_FLAG_DOF: u32 = 32u32
+/// Enable 4x MSAA on the scene target (resolved into the HDR target).
+pub const POST_FLAG_MSAA: u32 = 64u32
+/// Mask of all post flags.
+pub const POST_FLAG_ALL: u32 = 127u32
+
+/// Tone mapping selector: neutral (linear clamp).
+pub const POST_TONEMAP_NEUTRAL: u32 = 0u32
+/// Tone mapping selector: Narkowicz ACES.
+pub const POST_TONEMAP_ACES: u32 = 1u32
+/// Tone mapping selector: AgX.
+pub const POST_TONEMAP_AGX: u32 = 2u32
+
+/// Render target id of the resolved HDR scene (color + depth texture).
+pub const T_SCENE: u32 = 1u32
+/// Render target id of the 4x MSAA scene (renderbuffers only).
+pub const T_MSAA: u32 = 2u32
+/// Full-resolution ping-pong HDR target A.
+pub const T_A: u32 = 3u32
+/// Full-resolution ping-pong HDR target B.
+pub const T_B: u32 = 4u32
+/// Bloom half-resolution level.
+pub const T_BH: u32 = 5u32
+/// Bloom quarter-resolution level.
+pub const T_BQ: u32 = 6u32
+/// Bloom eighth-resolution level.
+pub const T_BE: u32 = 7u32
+/// TAA history target 0.
+pub const T_H0: u32 = 9u32
+/// TAA history target 1.
+pub const T_H1: u32 = 10u32
+/// Bloom quarter-resolution upsample destination.
+pub const T_BQ2: u32 = 12u32
+/// Bloom half-resolution upsample destination.
+pub const T_BH2: u32 = 13u32
+
+/// Post program id: final output/tonemap pass.
+pub const P_OUTPUT: u32 = 200u32
+/// Post program id: bloom bright extraction + first downsample.
+pub const P_BLOOM_BRIGHT: u32 = 201u32
+/// Post program id: bloom 2x2 downsample.
+pub const P_BLOOM_DOWN: u32 = 202u32
+/// Post program id: bloom bilinear upsample add.
+pub const P_BLOOM_UP: u32 = 203u32
+/// Post program id: bloom composite.
+pub const P_BLOOM_COMP: u32 = 204u32
+/// Post program id: SSAO.
+pub const P_SSAO: u32 = 205u32
+/// Post program id: FXAA.
+pub const P_FXAA: u32 = 206u32
+/// Post program id: TAA.
+pub const P_TAA: u32 = 207u32
+/// Post program id: depth of field.
+pub const P_DOF: u32 = 208u32
+/// Post program id: SSAO blur and colour multiply.
+pub const P_SSAO_APPLY: u32 = 209u32
+/// Post program id: linear HDR simple scene shader.
+pub const P_SIMPLE: u32 = 900u32
+
+/// Shader slot: shared post full-screen vertex shader.
+pub const SH_POST_VS: u64 = 0u64
+/// Shader slot: final output/tonemap fragment shader.
+pub const SH_OUTPUT: u64 = 1u64
+/// Shader slot: bloom bright extraction fragment shader.
+pub const SH_BLOOM_BRIGHT: u64 = 2u64
+/// Shader slot: bloom downsample fragment shader.
+pub const SH_BLOOM_DOWN: u64 = 3u64
+/// Shader slot: bloom upsample fragment shader.
+pub const SH_BLOOM_UP: u64 = 4u64
+/// Shader slot: bloom composite fragment shader.
+pub const SH_BLOOM_COMP: u64 = 5u64
+/// Shader slot: SSAO fragment shader.
+pub const SH_SSAO: u64 = 6u64
+/// Shader slot: FXAA fragment shader.
+pub const SH_FXAA: u64 = 7u64
+/// Shader slot: TAA fragment shader.
+pub const SH_TAA: u64 = 8u64
+/// Shader slot: depth-of-field fragment shader.
+pub const SH_DOF: u64 = 9u64
+/// Shader slot: simple scene vertex shader.
+pub const SH_SIMPLE_VS: u64 = 10u64
+/// Shader slot: simple scene fragment shader.
+pub const SH_SIMPLE_FS: u64 = 11u64
+/// Shader slot: SSAO blur/apply fragment shader.
+pub const SH_SSAO_APPLY: u64 = 12u64
+
+/// Integer state offset: post effect flags.
+pub const I_POST_FLAGS: u64 = 8230u64
+/// Integer state offset: tone mapping selector.
+pub const I_POST_TONEMAP: u64 = 8231u64
+/// Integer state offset: post shader table ready flag.
+pub const I_POST_SH_READY: u64 = 8232u64
+/// Integer state offset: post program definitions ready flag.
+pub const I_POST_PROG_READY: u64 = 8233u64
+/// Integer state offset: post targets ready flag.
+pub const I_POST_TARGETS_READY: u64 = 8234u64
+/// Integer state offset: last target configuration signature.
+pub const I_POST_TGT_SIG: u64 = 8235u64
+/// Integer state offset: TAA previous view-projection valid flag.
+pub const I_POST_HAS_PREV: u64 = 8236u64
+/// Integer state offset: current TAA history target id (0 = none).
+pub const I_POST_TAA_CUR: u64 = 8237u64
+/// Integer state offset: glTF linear PBR variants compiled flag.
+pub const I_GLTF_PBR_LIN_READY: u64 = 8238u64
+/// Integer state offset: shadow program definition emitted flag.
+pub const I_GL_SHADOW_PROG: u64 = 8239u64
+/// Integer state offset: DOF maximum CoC radius in pixels.
+pub const I_POST_DOF_RADIUS: u64 = 8240u64
+/// Integer state offset: SSAO hemisphere radius in hundredths of a unit.
+pub const I_POST_SSAO_RADIUS: u64 = 8241u64
+/// Integer state offset: base of the post shader offset/length table.
+pub const I_POST_SH_BASE: u64 = 8300u64
+/// u32 words per shader table entry (byte offset, byte length).
+pub const I_POST_SH_STRIDE: u64 = 2u64
+
+/// Float state offset: previous TAA view-projection matrix (16 f32).
+pub const F_POST_PREV_VP: u64 = 40u64
+/// Float state offset: exposure multiplier.
+pub const F_POST_EXPOSURE: u64 = 56u64
+/// Float state offset: bloom luminance threshold.
+pub const F_POST_BLOOM_THRESH: u64 = 57u64
+/// Float state offset: bloom strength.
+pub const F_POST_BLOOM_STRENGTH: u64 = 58u64
+/// Float state offset: SSAO depth bias.
+pub const F_POST_SSAO_BIAS: u64 = 59u64
+/// Float state offset: SSAO intensity.
+pub const F_POST_SSAO_INTENSITY: u64 = 60u64
+/// Float state offset: TAA current-frame blend weight.
+pub const F_POST_TAA_BLEND: u64 = 61u64
+/// Float state offset: DOF focus depth in normalized linear depth.
+pub const F_POST_DOF_FOCUS: u64 = 62u64
+/// Float state offset: DOF aperture (CoC pixels per depth unit).
+pub const F_POST_DOF_APERTURE: u64 = 63u64
+
+/// Initializes post-processing defaults (all effects off).
+pub fn post_state_defaults(mut sf: [f32], mut si: [u32]) {
+    sf[F_POST_EXPOSURE] = 1.0f32
+    sf[F_POST_BLOOM_THRESH] = 1.0f32
+    sf[F_POST_BLOOM_STRENGTH] = 0.8f32
+    sf[F_POST_SSAO_BIAS] = 0.01f32
+    sf[F_POST_SSAO_INTENSITY] = 0.75f32
+    sf[F_POST_TAA_BLEND] = 0.1f32
+    sf[F_POST_DOF_FOCUS] = 0.4f32
+    sf[F_POST_DOF_APERTURE] = 12.0f32
+    si[I_POST_DOF_RADIUS] = 4u32
+    si[I_POST_SSAO_RADIUS] = 25u32
+}
+
+fn post_put_shader(mut si: [u32], mut db: [u8], slot: u64, src: str, cursor: u64) -> u64 {
+    let off = align4(cursor)
+    let len = src.len()
+    let i = 0u64
+    while i < len {
+        db[off + i] = src.byte(i)
+        i += 1u64
+    }
+    let at = I_POST_SH_BASE + slot * I_POST_SH_STRIDE
+    si[at] = off.to_u32()
+    si[at + 1u64] = len.to_u32()
+    align4(off + len)
+}
+
+/// Copies the post-processing GLSL sources into `db` and records their ranges.
+pub fn post_init_shaders(mut si: [u32], mut db: [u8]) {
+    if si[I_POST_SH_READY] != 0u32 { return }
+    let cursor = align4(si[I_GLTF_DB_USED].to_u64())
+    let c0 = post_put_shader(mut si, mut db, SH_POST_VS,
+        cherry3d.host.web.gl.GLSL_WEB_POST_VS, cursor)
+    let c1 = post_put_shader(mut si, mut db, SH_OUTPUT,
+        cherry3d.host.web.gl.GLSL_WEB_POST_OUTPUT, c0)
+    let c2 = post_put_shader(mut si, mut db, SH_BLOOM_BRIGHT,
+        cherry3d.host.web.gl.GLSL_WEB_POST_BLOOM_BRIGHT, c1)
+    let c3 = post_put_shader(mut si, mut db, SH_BLOOM_DOWN,
+        cherry3d.host.web.gl.GLSL_WEB_POST_BLOOM_DOWN, c2)
+    let c4 = post_put_shader(mut si, mut db, SH_BLOOM_UP,
+        cherry3d.host.web.gl.GLSL_WEB_POST_BLOOM_UP, c3)
+    let c5 = post_put_shader(mut si, mut db, SH_BLOOM_COMP,
+        cherry3d.host.web.gl.GLSL_WEB_POST_BLOOM_COMP, c4)
+    let c6 = post_put_shader(mut si, mut db, SH_SSAO,
+        cherry3d.host.web.gl.GLSL_WEB_POST_SSAO, c5)
+    let c7 = post_put_shader(mut si, mut db, SH_SSAO_APPLY,
+        cherry3d.host.web.gl.GLSL_WEB_POST_SSAO_APPLY, c6)
+    let c8 = post_put_shader(mut si, mut db, SH_FXAA,
+        cherry3d.host.web.gl.GLSL_WEB_POST_FXAA, c7)
+    let c9 = post_put_shader(mut si, mut db, SH_TAA,
+        cherry3d.host.web.gl.GLSL_WEB_POST_TAA, c8)
+    let c10 = post_put_shader(mut si, mut db, SH_DOF,
+        cherry3d.host.web.gl.GLSL_WEB_POST_DOF, c9)
+    let c11 = post_put_shader(mut si, mut db, SH_SIMPLE_VS,
+        cherry3d.host.web.gl.GLSL_WEB_POST_SIMPLE_VS, c10)
+    let c12 = post_put_shader(mut si, mut db, SH_SIMPLE_FS,
+        cherry3d.host.web.gl.GLSL_WEB_POST_SIMPLE_FS, c11)
+    let c3 = c12
+    si[I_GLTF_DB_USED] = c3.to_u32()
+    si[I_POST_SH_READY] = 1u32
+}
+
+/// True when any post-processing flag is active.
+pub fn post_active(si: [u32]) -> bool {
+    (si[I_POST_FLAGS] & POST_FLAG_ALL) != 0u32
+}
+
+fn post_emit_gpu(mut out: [u32], p: u64, sub: u32, a: u32, b: u32, c: u32) -> u64 {
+    emit_cmd(mut out, p, OP_GPU, sub, a, b, c)
+}
+
+fn post_emit_target(mut out: [u32], p: u64, id: u32, w: u32, h: u32, flags: u32) -> u64 {
+    let packed = w | (flags << 16u32)
+    emit_cmd(mut out, p, OP_GPU, 0u32, id, packed, h)
+}
+
+fn post_emit_tex(mut out: [u32], p: u64, unit: u32, id: u32, depth: u32) -> u64 {
+    emit_cmd(mut out, p, OP_GPU, 3u32, unit, id, depth)
+}
+
+fn post_emit_draw(mut si: [u32], mut out: [u32], p: u64) -> u64 {
+    si[I_GL_VAO] = u32.MAX
+    emit_cmd(mut out, p, OP_GPU, 4u32, 0u32, 0u32, 0u32)
+}
+
+fn post_emit_program_def(mut out: [u32], p: u64, si: [u32], prog: u32,
+                         vs_slot: u64, fs_slot: u64) -> u64 {
+    let vo = I_POST_SH_BASE + vs_slot * I_POST_SH_STRIDE
+    let fo = I_POST_SH_BASE + fs_slot * I_POST_SH_STRIDE
+    emit_program_def(mut out, p, prog, si[vo], si[vo + 1u64], si[fo], si[fo + 1u64])
+}
+
+/// Emits the post program definitions and render-target setup when needed.
+pub fn post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u64 {
+    if !post_active(si) { return p }
+    let sig = si[I_POST_FLAGS] & POST_FLAG_ALL
+    if sig != si[I_POST_TGT_SIG] {
+        si[I_POST_TGT_SIG] = sig
+        si[I_POST_TARGETS_READY] = 0u32
+        si[I_POST_HAS_PREV] = 0u32
+        si[I_POST_TAA_CUR] = 0u32
+    }
+    let flags = si[I_POST_FLAGS]
+    let cur = p
+    let have = si[I_POST_PROG_READY]
+    let want = 1u32
+        | (if (flags & POST_FLAG_BLOOM) != 0u32 { 2u32 } else { 0u32 })
+        | (if (flags & POST_FLAG_SSAO) != 0u32 { 4u32 | 64u32 } else { 0u32 })
+        | (if (flags & POST_FLAG_FXAA) != 0u32 { 8u32 } else { 0u32 })
+        | (if (flags & POST_FLAG_TAA) != 0u32 { 16u32 } else { 0u32 })
+        | (if (flags & POST_FLAG_DOF) != 0u32 { 32u32 } else { 0u32 })
+    let mut_p = cur
+    if (have & want) != want { si[I_GL_PROGRAM] = u32.MAX }
+    if (have & 1u32) == 0u32 {
+        mut_p = post_emit_program_def(mut out, mut_p, si, P_OUTPUT, SH_POST_VS, SH_OUTPUT)
+        mut_p = post_emit_program_def(mut out, mut_p, si, P_SIMPLE, SH_SIMPLE_VS, SH_SIMPLE_FS)
+    }
+    if (flags & POST_FLAG_BLOOM) != 0u32 && (have & 2u32) == 0u32 {
+        mut_p = post_emit_program_def(mut out, mut_p, si, P_BLOOM_BRIGHT, SH_POST_VS, SH_BLOOM_BRIGHT)
+        mut_p = post_emit_program_def(mut out, mut_p, si, P_BLOOM_DOWN, SH_POST_VS, SH_BLOOM_DOWN)
+        mut_p = post_emit_program_def(mut out, mut_p, si, P_BLOOM_UP, SH_POST_VS, SH_BLOOM_UP)
+        mut_p = post_emit_program_def(mut out, mut_p, si, P_BLOOM_COMP, SH_POST_VS, SH_BLOOM_COMP)
+    }
+    if (flags & POST_FLAG_SSAO) != 0u32 && (have & 4u32) == 0u32 {
+        mut_p = post_emit_program_def(mut out, mut_p, si, P_SSAO, SH_POST_VS, SH_SSAO)
+    }
+    if (flags & POST_FLAG_SSAO) != 0u32 && (have & 64u32) == 0u32 {
+        mut_p = post_emit_program_def(mut out, mut_p, si, P_SSAO_APPLY, SH_POST_VS, SH_SSAO_APPLY)
+    }
+    if (flags & POST_FLAG_FXAA) != 0u32 && (have & 8u32) == 0u32 {
+        mut_p = post_emit_program_def(mut out, mut_p, si, P_FXAA, SH_POST_VS, SH_FXAA)
+    }
+    if (flags & POST_FLAG_TAA) != 0u32 && (have & 16u32) == 0u32 {
+        mut_p = post_emit_program_def(mut out, mut_p, si, P_TAA, SH_POST_VS, SH_TAA)
+    }
+    if (flags & POST_FLAG_DOF) != 0u32 && (have & 32u32) == 0u32 {
+        mut_p = post_emit_program_def(mut out, mut_p, si, P_DOF, SH_POST_VS, SH_DOF)
+    }
+    si[I_POST_PROG_READY] = have | want
+    if si[I_POST_TARGETS_READY] == 0u32 {
+        let mut_t = post_emit_target(mut out, mut_p, T_SCENE, w, h, 1u32)
+        if (flags & POST_FLAG_MSAA) != 0u32 {
+            mut_t = post_emit_target(mut out, mut_t, T_MSAA, w, h, 2u32)
+        }
+        let need_ping = (flags & (POST_FLAG_BLOOM | POST_FLAG_SSAO | POST_FLAG_FXAA | POST_FLAG_DOF)) != 0u32
+        if need_ping {
+            mut_t = post_emit_target(mut out, mut_t, T_A, w, h, 0u32)
+            mut_t = post_emit_target(mut out, mut_t, T_B, w, h, 0u32)
+        }
+        if (flags & POST_FLAG_TAA) != 0u32 {
+            mut_t = post_emit_target(mut out, mut_t, T_H0, w, h, 0u32)
+            mut_t = post_emit_target(mut out, mut_t, T_H1, w, h, 0u32)
+        }
+        if (flags & POST_FLAG_BLOOM) != 0u32 {
+            let hw = (w / 2u32) + (w % 2u32)
+            let hh = (h / 2u32) + (h % 2u32)
+            let qw = (hw / 2u32) + (hw % 2u32)
+            let qh = (hh / 2u32) + (hh % 2u32)
+            let ew = (qw / 2u32) + (qw % 2u32)
+            let eh = (qh / 2u32) + (qh % 2u32)
+            mut_t = post_emit_target(mut out, mut_t, T_BH, hw, hh, 0u32)
+            mut_t = post_emit_target(mut out, mut_t, T_BQ, qw, qh, 0u32)
+            mut_t = post_emit_target(mut out, mut_t, T_BE, ew, eh, 0u32)
+            mut_t = post_emit_target(mut out, mut_t, T_BQ2, qw, qh, 0u32)
+            mut_t = post_emit_target(mut out, mut_t, T_BH2, hw, hh, 0u32)
+        }
+        si[I_POST_TARGETS_READY] = 1u32
+        return mut_t
+    }
+    mut_p
+}
+
+/// Scene target id to bind before drawing (MSAA target or resolved HDR).
+pub fn post_scene_target(si: [u32]) -> u32 {
+    if (si[I_POST_FLAGS] & POST_FLAG_MSAA) != 0u32 { T_MSAA } else { T_SCENE }
+}
+
+fn post_begin_pass(mut si: [u32], mut out: [u32], p: u64, prog: u32, dst: u32) -> u64 {
+    let q = post_emit_gpu(mut out, p, 1u32, dst, 0u32, 0u32)
+    let q2 = emit_state_full(mut si, mut out, q, 0u32, 0u32, 0u32, 0u32)
+    if si[I_GL_PROGRAM] != prog {
+        si[I_GL_PROGRAM] = prog
+        return emit_cmd(mut out, q2, OP_PROGRAM, prog, 0u32, 0u32, 0u32)
+    }
+    q2
+}
+
+fn post_emit_output(mut si: [u32], mut out: [u32], p: u64, src: u32,
+                    exposure: f32, tonemap: u32) -> u64 {
+    let q = post_begin_pass(mut si, mut out, p, P_OUTPUT, 0u32)
+    let q1 = post_emit_tex(mut out, q, 0u32, src, 0u32)
+    let q2 = emit_vec4(mut out, q1, U_PBR_PARAMS, [exposure, tonemap.to_f32(), 0.0f32, 0.0f32])
+    post_emit_draw(mut si, mut out, q2)
+}
+
+
+fn post_load_mat4(sf: [f32], off: u64) -> math.Mat4 {
+    let m = math.Mat4.IDENTITY
+    m.x_axis = math.Vec4.new(sf[off], sf[off + 1u64], sf[off + 2u64], sf[off + 3u64])
+    m.y_axis = math.Vec4.new(sf[off + 4u64], sf[off + 5u64], sf[off + 6u64], sf[off + 7u64])
+    m.z_axis = math.Vec4.new(sf[off + 8u64], sf[off + 9u64], sf[off + 10u64], sf[off + 11u64])
+    m.w_axis = math.Vec4.new(sf[off + 12u64], sf[off + 13u64], sf[off + 14u64], sf[off + 15u64])
+    m
+}
+
+fn post_store_mat4(mut sf: [f32], off: u64, m: math.Mat4) {
+    sf[off] = m.x_axis.x; sf[off + 1u64] = m.x_axis.y
+    sf[off + 2u64] = m.x_axis.z; sf[off + 3u64] = m.x_axis.w
+    sf[off + 4u64] = m.y_axis.x; sf[off + 5u64] = m.y_axis.y
+    sf[off + 6u64] = m.y_axis.z; sf[off + 7u64] = m.y_axis.w
+    sf[off + 8u64] = m.z_axis.x; sf[off + 9u64] = m.z_axis.y
+    sf[off + 10u64] = m.z_axis.z; sf[off + 11u64] = m.z_axis.w
+    sf[off + 12u64] = m.w_axis.x; sf[off + 13u64] = m.w_axis.y
+    sf[off + 14u64] = m.w_axis.z; sf[off + 15u64] = m.w_axis.w
+}
+
+/// Applies the deterministic Halton (2, 3) subpixel jitter to a projection.
+pub fn post_jitter_projection(proj: math.Mat4, si: [u32]) -> math.Mat4 {
+    if !post_active(si) || (si[I_POST_FLAGS] & POST_FLAG_TAA) == 0u32 { return proj }
+    let w = if si[I_CANVAS_W] == 0u32 { 1u32 } else { si[I_CANVAS_W] }
+    let h = if si[I_CANVAS_H] == 0u32 { 1u32 } else { si[I_CANVAS_H] }
+    let j = cherry3d.render.post.taa_jitter(si[I_FRAME].to_u64())
+    let p = proj
+    p.z_axis.x = p.z_axis.x + j[0u64] * 2.0f32 / w.to_f32()
+    p.z_axis.y = p.z_axis.y + j[1u64] * 2.0f32 / h.to_f32()
+    p
+}
+
+/// Emits the post-processing chain after the scene was drawn and resolves MSAA.
+pub fn post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32], vp: math.Mat4, proj: math.Mat4, vp_plain: math.Mat4, w: u32, h: u32) -> u64 {
+    if !post_active(si) { return p }
+    let flags = si[I_POST_FLAGS]
+    let mut_p = p
+    if (flags & POST_FLAG_MSAA) != 0u32 {
+        mut_p = post_emit_gpu(mut out, mut_p, 2u32, T_MSAA, T_SCENE, 0u32)
+    }
+    let src = T_SCENE
+    let dst = T_A
+    let mut_src = src
+    let mut_dst = dst
+    if (flags & POST_FLAG_SSAO) != 0u32 {
+        let inv_proj = math.Mat4.try_inverse(proj) ?? math.Mat4.IDENTITY
+        let radius = si[I_POST_SSAO_RADIUS].to_f32() * 0.01f32
+        let ao_dst = mut_dst
+        let a0 = post_begin_pass(mut si, mut out, mut_p, P_SSAO, ao_dst)
+        let a1 = post_emit_tex(mut out, a0, 1u32, T_SCENE, 1u32)
+        let a2 = emit_mat4(mut out, a1, U_VIEW_PROJ, inv_proj)
+        let a3 = emit_mat4(mut out, a2, U_MODEL, proj)
+        let a4 = emit_vec4(mut out, a3, U_PBR_PARAMS,
+            [sf[F_NEAR], sf[F_FAR], radius, sf[F_POST_SSAO_INTENSITY]])
+        let a5 = emit_vec4(mut out, a4, U_ALPHA_PARAMS,
+            [sf[F_POST_SSAO_BIAS], sf[F_FAR], w.to_f32(), h.to_f32()])
+        mut_p = post_emit_draw(mut si, mut out, a5)
+        let apply_dst = if ao_dst == T_A { T_B } else { T_A }
+        let b0 = post_begin_pass(mut si, mut out, mut_p, P_SSAO_APPLY, apply_dst)
+        let b1 = post_emit_tex(mut out, b0, 0u32, mut_src, 0u32)
+        let b2 = post_emit_tex(mut out, b1, 1u32, ao_dst, 0u32)
+        mut_p = post_emit_draw(mut si, mut out, b2)
+        mut_src = apply_dst
+        mut_dst = if mut_src == T_A { T_B } else { T_A }
+    }
+    if (flags & POST_FLAG_DOF) != 0u32 {
+        let d0 = post_begin_pass(mut si, mut out, mut_p, P_DOF, mut_dst)
+        let d1 = post_emit_tex(mut out, d0, 0u32, mut_src, 0u32)
+        let d2 = post_emit_tex(mut out, d1, 1u32, T_SCENE, 1u32)
+        let d3 = emit_vec4(mut out, d2, U_PBR_PARAMS,
+            [sf[F_NEAR], sf[F_FAR], sf[F_POST_DOF_FOCUS], sf[F_POST_DOF_APERTURE]])
+        let d4 = emit_vec4(mut out, d3, U_ALPHA_PARAMS,
+            [si[I_POST_DOF_RADIUS].to_f32(), w.to_f32(), h.to_f32(), 0.0f32])
+        mut_p = post_emit_draw(mut si, mut out, d4)
+        mut_src = mut_dst
+        mut_dst = if mut_src == T_A { T_B } else { T_A }
+    }
+    if (flags & POST_FLAG_TAA) != 0u32 {
+        let tcur = si[I_POST_TAA_CUR]
+        let tdst = if tcur == 0u32 { T_H0 } else if tcur == T_H0 { T_H1 } else { T_H0 }
+        let hist = if tcur == 0u32 { T_H1 } else { tcur }
+        let blend = if tcur == 0u32 { 1.0f32 } else { sf[F_POST_TAA_BLEND] }
+        let prev_vp = if tcur != 0u32 && si[I_POST_HAS_PREV] != 0u32 {
+            post_load_mat4(sf, F_POST_PREV_VP)
+        } else { vp_plain }
+        let inv_vp = math.Mat4.try_inverse(vp_plain) ?? math.Mat4.IDENTITY
+        let t0 = post_begin_pass(mut si, mut out, mut_p, P_TAA, tdst)
+        let t1 = post_emit_tex(mut out, t0, 0u32, mut_src, 0u32)
+        let t2 = post_emit_tex(mut out, t1, 1u32, T_SCENE, 1u32)
+        let t3 = post_emit_tex(mut out, t2, 2u32, hist, 0u32)
+        let t4 = emit_mat4(mut out, t3, U_VIEW_PROJ, inv_vp)
+        let t5 = emit_mat4(mut out, t4, U_MODEL, prev_vp)
+        let t6 = emit_vec4(mut out, t5, U_PBR_PARAMS, [blend, 0.0f32, 0.0f32, 0.0f32])
+        mut_p = post_emit_draw(mut si, mut out, t6)
+        si[I_POST_TAA_CUR] = tdst
+        mut_src = tdst
+        mut_dst = if mut_src == T_A { T_B } else { T_A }
+    }
+    if (flags & POST_FLAG_BLOOM) != 0u32 && sf[F_POST_BLOOM_STRENGTH] > 0.0f32 {
+        let q0 = post_begin_pass(mut si, mut out, mut_p, P_BLOOM_BRIGHT, T_BH)
+        let q1 = post_emit_tex(mut out, q0, 0u32, mut_src, 0u32)
+        let q2 = emit_vec4(mut out, q1, U_PBR_PARAMS,
+            [sf[F_POST_BLOOM_THRESH], 0.0f32, 0.0f32, 0.0f32])
+        mut_p = post_emit_draw(mut si, mut out, q2)
+        let d1 = post_begin_pass(mut si, mut out, mut_p, P_BLOOM_DOWN, T_BQ)
+        let d2 = post_emit_tex(mut out, d1, 0u32, T_BH, 0u32)
+        mut_p = post_emit_draw(mut si, mut out, d2)
+        let e1 = post_begin_pass(mut si, mut out, mut_p, P_BLOOM_DOWN, T_BE)
+        let e2 = post_emit_tex(mut out, e1, 0u32, T_BQ, 0u32)
+        mut_p = post_emit_draw(mut si, mut out, e2)
+        let u1 = post_begin_pass(mut si, mut out, mut_p, P_BLOOM_UP, T_BQ2)
+        let u2 = post_emit_tex(mut out, u1, 0u32, T_BE, 0u32)
+        let u3 = post_emit_tex(mut out, u2, 1u32, T_BQ, 0u32)
+        mut_p = post_emit_draw(mut si, mut out, u3)
+        let v1 = post_begin_pass(mut si, mut out, mut_p, P_BLOOM_UP, T_BH2)
+        let v2 = post_emit_tex(mut out, v1, 0u32, T_BQ2, 0u32)
+        let v3 = post_emit_tex(mut out, v2, 1u32, T_BH, 0u32)
+        mut_p = post_emit_draw(mut si, mut out, v3)
+        let c1 = post_begin_pass(mut si, mut out, mut_p, P_BLOOM_COMP, mut_dst)
+        let c2 = post_emit_tex(mut out, c1, 0u32, mut_src, 0u32)
+        let c3 = post_emit_tex(mut out, c2, 1u32, T_BH2, 0u32)
+        let c4 = emit_vec4(mut out, c3, U_PBR_PARAMS,
+            [sf[F_POST_BLOOM_STRENGTH], 0.0f32, 0.0f32, 0.0f32])
+        mut_p = post_emit_draw(mut si, mut out, c4)
+        mut_src = mut_dst
+        mut_dst = if mut_src == T_A { T_B } else { T_A }
+    }
+    if (flags & POST_FLAG_FXAA) != 0u32 {
+        let f0 = post_begin_pass(mut si, mut out, mut_p, P_FXAA, mut_dst)
+        let f1 = post_emit_tex(mut out, f0, 0u32, mut_src, 0u32)
+        let f2 = emit_vec4(mut out, f1, U_PBR_PARAMS,
+            [1.0f32 / w.to_f32(), 1.0f32 / h.to_f32(), 0.0f32, 0.0f32])
+        mut_p = post_emit_draw(mut si, mut out, f2)
+        mut_src = mut_dst
+        mut_dst = if mut_src == T_A { T_B } else { T_A }
+    }
+    if (flags & POST_FLAG_TAA) != 0u32 {
+        post_store_mat4(mut sf, F_POST_PREV_VP, vp_plain)
+        si[I_POST_HAS_PREV] = 1u32
+    } else {
+        si[I_POST_HAS_PREV] = 0u32
+        si[I_POST_TAA_CUR] = 0u32
+    }
+    let exposure = sf[F_POST_EXPOSURE]
+    let tonemap = si[I_POST_TONEMAP]
+    let q = post_emit_output(mut si, mut out, mut_p, mut_src, exposure, tonemap)
+    let _ = w
+    let _ = h
+    q
+}

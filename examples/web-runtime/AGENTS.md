@@ -43,6 +43,12 @@ y las pasa en cada export; `abi.blood` fija los offset y `CMD_*` el protocolo.
   demanda; el búfer de comandos es de 65536 palabras (`CMD_LEN`); los records
   de la app corta siguen en `OUT_DRAWS = 8192`.
 - `pkg/cherry3d/host.web/gl/web_pbr.blood`: shaders GLSL del PBR web.
+- `post.blood`: pipeline de post-proceso dirigido desde Blood (`si[I_POST_FLAGS]`:
+  HDR/tonemap, bloom 3 niveles, SSAO 32 taps hemisferio + blur 5x5, FXAA 3.11,
+  TAA con jitter Halton y reproyección, DOF disco radius 4 y MSAA 4x; todos
+  apagados = camino directo actual, sin comandos extra). Los destinos se
+  recrean en resize y pérdida de contexto; `js/web/index.js` solo interpreta
+  `OP_GPU` (targets, blit, textura, triángulo a pantalla completa).
 
 ## Pruebas
 
@@ -53,4 +59,5 @@ bash js/web/build.sh
 node js/web/test/browser-test.mjs .
 node js/web/test/gltf-browser-test.mjs .
 node js/web/test/codec-test.mjs .
+node js/web/test/post-browser-test.mjs .
 ```

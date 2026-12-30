@@ -10,12 +10,12 @@
 | Target | wasm32 |
 | Runtime | geometry, controls, pick, scene, render, math |
 | Entry | `web_runtime.main` |
-| Deps | cherry3d.host.web.gl, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.render.cpu, cherry3d.material, cherry3d.geometry, cherry3d.controls, cherry3d.pick, cherry3d.scene, cherry3d.render, math |
+| Deps | cherry3d.host.web.gl, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.render.cpu, cherry3d.render.post, cherry3d.material, cherry3d.geometry, cherry3d.controls, cherry3d.pick, cherry3d.scene, cherry3d.render, math |
 | Test deps | — |
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 283 items en 15 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 361 items en 16 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -387,6 +387,10 @@ GL command opcodes.
 
 Issue one indexed triangle draw.
 
+### `pub const OP_GPU: u32`
+
+Command opcode: post-processing GPU operation (sub-op in `a`).
+
 ### `pub const OP_PROGRAM: u32`
 
 Select the program.
@@ -700,6 +704,10 @@ u32 words per draw instance.
 ### `pub const DU_LEN: u64`
 
 Length in u32 words of the persistent GLB metadata slice.
+
+### `pub const DU_MAT_LIN_VARIANT_BASE: u64`
+
+Per-material linear-HDR specialized fragment shader table in `du`.
 
 ### `pub const DU_MAT_SAMPLER_BASE: u64`
 
@@ -1130,7 +1138,7 @@ Loads and prefilter an HDR environment; returns 0 or a C3D code (60..62, 80).
 
 ## `examples/web-runtime/gltf_frame.blood`
 
-### `pub fn build_gltf_frame(sf: [f32], mut si: [u32], mut df: [f32], du: [u32], mut out: [u32], vp: math.Mat4, cam: [f32; 3]) -> u32`
+### `pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32], mut out: [u32], vp: math.Mat4, proj_post: math.Mat4, vp_plain: math.Mat4, cam: [f32; 3]) -> u32`
 
 Builds the GLB frame command stream and returns the number of draws.
 
@@ -1198,3 +1206,309 @@ Selects the imports command path for the buffer-vs-imports benchmark.
 ### `pub fn pick_scene(sf: [f32], si: [u32], origin: [f32], dir: [f32]) -> u32`
 
 Returns the closest mesh hit by `ray`, or `u32.MAX` on a miss.
+
+## `examples/web-runtime/post.blood`
+
+### `pub const F_POST_BLOOM_STRENGTH: u64`
+
+Float state offset: bloom strength.
+
+### `pub const F_POST_BLOOM_THRESH: u64`
+
+Float state offset: bloom luminance threshold.
+
+### `pub const F_POST_DOF_APERTURE: u64`
+
+Float state offset: DOF aperture (CoC pixels per depth unit).
+
+### `pub const F_POST_DOF_FOCUS: u64`
+
+Float state offset: DOF focus depth in normalized linear depth.
+
+### `pub const F_POST_EXPOSURE: u64`
+
+Float state offset: exposure multiplier.
+
+### `pub const F_POST_PREV_VP: u64`
+
+Float state offset: previous TAA view-projection matrix (16 f32).
+
+### `pub const F_POST_SSAO_BIAS: u64`
+
+Float state offset: SSAO depth bias.
+
+### `pub const F_POST_SSAO_INTENSITY: u64`
+
+Float state offset: SSAO intensity.
+
+### `pub const F_POST_TAA_BLEND: u64`
+
+Float state offset: TAA current-frame blend weight.
+
+### `pub const I_GLTF_PBR_LIN_READY: u64`
+
+Integer state offset: glTF linear PBR variants compiled flag.
+
+### `pub const I_GL_SHADOW_PROG: u64`
+
+Integer state offset: shadow program definition emitted flag.
+
+### `pub const I_POST_DOF_RADIUS: u64`
+
+Integer state offset: DOF maximum CoC radius in pixels.
+
+### `pub const I_POST_FLAGS: u64`
+
+Integer state offset: post effect flags.
+
+### `pub const I_POST_HAS_PREV: u64`
+
+Integer state offset: TAA previous view-projection valid flag.
+
+### `pub const I_POST_PROG_READY: u64`
+
+Integer state offset: post program definitions ready flag.
+
+### `pub const I_POST_SH_BASE: u64`
+
+Integer state offset: base of the post shader offset/length table.
+
+### `pub const I_POST_SH_READY: u64`
+
+Integer state offset: post shader table ready flag.
+
+### `pub const I_POST_SH_STRIDE: u64`
+
+u32 words per shader table entry (byte offset, byte length).
+
+### `pub const I_POST_SSAO_RADIUS: u64`
+
+Integer state offset: SSAO hemisphere radius in hundredths of a unit.
+
+### `pub const I_POST_TAA_CUR: u64`
+
+Integer state offset: current TAA history target id (0 = none).
+
+### `pub const I_POST_TARGETS_READY: u64`
+
+Integer state offset: post targets ready flag.
+
+### `pub const I_POST_TGT_SIG: u64`
+
+Integer state offset: last target configuration signature.
+
+### `pub const I_POST_TONEMAP: u64`
+
+Integer state offset: tone mapping selector.
+
+### `pub const POST_FLAG_ALL: u32`
+
+Mask of all post flags.
+
+### `pub const POST_FLAG_BLOOM: u32`
+
+Enable the multilevel bloom pyramid.
+
+### `pub const POST_FLAG_DOF: u32`
+
+Enable depth-of-field.
+
+### `pub const POST_FLAG_FXAA: u32`
+
+Enable luma-guided FXAA.
+
+### `pub const POST_FLAG_HDR: u32`
+
+Enable the HDR post pipeline (RGBA16F target, tone map and sRGB output).
+
+### `pub const POST_FLAG_MSAA: u32`
+
+Enable 4x MSAA on the scene target (resolved into the HDR target).
+
+### `pub const POST_FLAG_SSAO: u32`
+
+Enable screen-space ambient occlusion.
+
+### `pub const POST_FLAG_TAA: u32`
+
+Enable temporal antialiasing with jitter and reprojection.
+
+### `pub const POST_TONEMAP_ACES: u32`
+
+Tone mapping selector: Narkowicz ACES.
+
+### `pub const POST_TONEMAP_AGX: u32`
+
+Tone mapping selector: AgX.
+
+### `pub const POST_TONEMAP_NEUTRAL: u32`
+
+Tone mapping selector: neutral (linear clamp).
+
+### `pub const P_BLOOM_BRIGHT: u32`
+
+Post program id: bloom bright extraction + first downsample.
+
+### `pub const P_BLOOM_COMP: u32`
+
+Post program id: bloom composite.
+
+### `pub const P_BLOOM_DOWN: u32`
+
+Post program id: bloom 2x2 downsample.
+
+### `pub const P_BLOOM_UP: u32`
+
+Post program id: bloom bilinear upsample add.
+
+### `pub const P_DOF: u32`
+
+Post program id: depth of field.
+
+### `pub const P_FXAA: u32`
+
+Post program id: FXAA.
+
+### `pub const P_OUTPUT: u32`
+
+Post program id: final output/tonemap pass.
+
+### `pub const P_SIMPLE: u32`
+
+Post program id: linear HDR simple scene shader.
+
+### `pub const P_SSAO: u32`
+
+Post program id: SSAO.
+
+### `pub const P_SSAO_APPLY: u32`
+
+Post program id: SSAO blur and colour multiply.
+
+### `pub const P_TAA: u32`
+
+Post program id: TAA.
+
+### `pub const SH_BLOOM_BRIGHT: u64`
+
+Shader slot: bloom bright extraction fragment shader.
+
+### `pub const SH_BLOOM_COMP: u64`
+
+Shader slot: bloom composite fragment shader.
+
+### `pub const SH_BLOOM_DOWN: u64`
+
+Shader slot: bloom downsample fragment shader.
+
+### `pub const SH_BLOOM_UP: u64`
+
+Shader slot: bloom upsample fragment shader.
+
+### `pub const SH_DOF: u64`
+
+Shader slot: depth-of-field fragment shader.
+
+### `pub const SH_FXAA: u64`
+
+Shader slot: FXAA fragment shader.
+
+### `pub const SH_OUTPUT: u64`
+
+Shader slot: final output/tonemap fragment shader.
+
+### `pub const SH_POST_VS: u64`
+
+Shader slot: shared post full-screen vertex shader.
+
+### `pub const SH_SIMPLE_FS: u64`
+
+Shader slot: simple scene fragment shader.
+
+### `pub const SH_SIMPLE_VS: u64`
+
+Shader slot: simple scene vertex shader.
+
+### `pub const SH_SSAO: u64`
+
+Shader slot: SSAO fragment shader.
+
+### `pub const SH_SSAO_APPLY: u64`
+
+Shader slot: SSAO blur/apply fragment shader.
+
+### `pub const SH_TAA: u64`
+
+Shader slot: TAA fragment shader.
+
+### `pub const T_A: u32`
+
+Full-resolution ping-pong HDR target A.
+
+### `pub const T_B: u32`
+
+Full-resolution ping-pong HDR target B.
+
+### `pub const T_BE: u32`
+
+Bloom eighth-resolution level.
+
+### `pub const T_BH: u32`
+
+Bloom half-resolution level.
+
+### `pub const T_BH2: u32`
+
+Bloom half-resolution upsample destination.
+
+### `pub const T_BQ: u32`
+
+Bloom quarter-resolution level.
+
+### `pub const T_BQ2: u32`
+
+Bloom quarter-resolution upsample destination.
+
+### `pub const T_H0: u32`
+
+TAA history target 0.
+
+### `pub const T_H1: u32`
+
+TAA history target 1.
+
+### `pub const T_MSAA: u32`
+
+Render target id of the 4x MSAA scene (renderbuffers only).
+
+### `pub const T_SCENE: u32`
+
+Render target id of the resolved HDR scene (color + depth texture).
+
+### `pub fn post_active(si: [u32]) -> bool`
+
+True when any post-processing flag is active.
+
+### `pub fn post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32], vp: math.Mat4, proj: math.Mat4, vp_plain: math.Mat4, w: u32, h: u32) -> u64`
+
+Emits the post-processing chain after the scene was drawn and resolves MSAA.
+
+### `pub fn post_init_shaders(mut si: [u32], mut db: [u8])`
+
+Copies the post-processing GLSL sources into `db` and records their ranges.
+
+### `pub fn post_jitter_projection(proj: math.Mat4, si: [u32]) -> math.Mat4`
+
+Applies the deterministic Halton (2, 3) subpixel jitter to a projection.
+
+### `pub fn post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u64`
+
+Emits the post program definitions and render-target setup when needed.
+
+### `pub fn post_scene_target(si: [u32]) -> u32`
+
+Scene target id to bind before drawing (MSAA target or resolved HDR).
+
+### `pub fn post_state_defaults(mut sf: [f32], mut si: [u32])`
+
+Initializes post-processing defaults (all effects off).

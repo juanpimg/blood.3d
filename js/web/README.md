@@ -52,10 +52,15 @@ solicita anisotropía (por defecto 1, como three.js).
   hacia delante con `BLEND` sin escritura de profundidad.
 - Redimensionado con `devicePixelRatio`, recuperación de `webglcontextlost` y
   `dispose()`.
+- Post-proceso dirigido desde Blood con flags en `si[I_POST_FLAGS]`: HDR
+  RGBA16F (fallback RGBA8), tone mapping neutro/ACES/AgX, MSAA 4x, bloom
+  (3 niveles), SSAO (32 taps hemisferio + blur 5x5), FXAA 3.11, TAA (jitter
+  Halton + reproyección) y DOF (disco hasta radius 4). Con todos los flags a
+  0 la imagen y el coste son los del camino directo original.
 
 ## Puente
 
-`index.js` está minificado y cabe en ≤ 5120 B brotli (hoy 4931 B). Carga el
+`index.js` está minificado y cabe en ≤ 5120 B brotli (hoy 5031 B). Carga el
 wasm, ejecuta el búfer lineal de comandos GL en una pasada (una sola llamada
 JS→wasm por frame), reenvía eventos crudos a memoria wasm y gestiona
 `requestAnimationFrame`. No tiene clases ni dependencias. Para medir el camino

@@ -90,54 +90,15 @@ pub fn node_matrix_trs(ms: [f32]) -> (math.Vec3, math.Quat, math.Vec3) {
     if ms.len() < 16u64 {
         return (math.Vec3.ZERO, math.Quat.IDENTITY, math.Vec3.ONE)
     }
-    let c0x = ms[0u64]; let c0y = ms[1u64]; let c0z = ms[2u64]
-    let c1x = ms[4u64]; let c1y = ms[5u64]; let c1z = ms[6u64]
-    let c2x = ms[8u64]; let c2y = ms[9u64]; let c2z = ms[10u64]
-    let sx = std.f32.sqrt(c0x * c0x + c0y * c0y + c0z * c0z)
-    let sy = std.f32.sqrt(c1x * c1x + c1y * c1y + c1z * c1z)
-    let sz = std.f32.sqrt(c2x * c2x + c2y * c2y + c2z * c2z)
-    let det = c0x * (c1y * c2z - c1z * c2y)
-        - c0y * (c1x * c2z - c1z * c2x)
-        + c0z * (c1x * c2y - c1y * c2x)
-    let sx = if det < 0.0f32 { -sx } else { sx }
-    let ix = if std.f32.abs(sx) > 1.0e-12f32 { 1.0f32 / sx } else { 0.0f32 }
-    let iy = if sy > 1.0e-12f32 { 1.0f32 / sy } else { 0.0f32 }
-    let iz = if sz > 1.0e-12f32 { 1.0f32 / sz } else { 0.0f32 }
-    let r00 = c0x * ix; let r10 = c0y * ix; let r20 = c0z * ix
-    let r01 = c1x * iy; let r11 = c1y * iy; let r21 = c1z * iy
-    let r02 = c2x * iz; let r12 = c2y * iz; let r22 = c2z * iz
-    let tr = r00 + r11 + r22
-    let qx = 0.0f32; let qy = 0.0f32; let qz = 0.0f32; let qw = 1.0f32
-    if tr > 0.0f32 {
-        let s = std.f32.sqrt(tr + 1.0f32) * 2.0f32
-        qw = 0.25f32 * s
-        qx = (r21 - r12) / s
-        qy = (r02 - r20) / s
-        qz = (r10 - r01) / s
-    } else if r00 > r11 && r00 > r22 {
-        let s = std.f32.sqrt(1.0f32 + r00 - r11 - r22) * 2.0f32
-        qw = (r21 - r12) / s
-        qx = 0.25f32 * s
-        qy = (r01 + r10) / s
-        qz = (r02 + r20) / s
-    } else if r11 > r22 {
-        let s = std.f32.sqrt(1.0f32 + r11 - r00 - r22) * 2.0f32
-        qw = (r02 - r20) / s
-        qx = (r01 + r10) / s
-        qy = 0.25f32 * s
-        qz = (r12 + r21) / s
-    } else {
-        let s = std.f32.sqrt(1.0f32 + r22 - r00 - r11) * 2.0f32
-        qw = (r10 - r01) / s
-        qx = (r02 + r20) / s
-        qy = (r12 + r21) / s
-        qz = 0.25f32 * s
+    let m = math.Mat4.from_cols(
+        math.Vec4.new(ms[0u64], ms[1u64], ms[2u64], ms[3u64]),
+        math.Vec4.new(ms[4u64], ms[5u64], ms[6u64], ms[7u64]),
+        math.Vec4.new(ms[8u64], ms[9u64], ms[10u64], ms[11u64]),
+        math.Vec4.new(ms[12u64], ms[13u64], ms[14u64], ms[15u64]))
+    match cherry3d.scene.Trs.from_mat4(m) {
+        .Some(t) => (t.translation, t.rotation, t.scale),
+        .None => (math.Vec3.ZERO, math.Quat.IDENTITY, math.Vec3.ONE),
     }
-    let t = math.Vec3.new(ms[12u64], ms[13u64], ms[14u64])
-    let q = math.Quat.normalize_or_identity(
-        math.Quat.from_xyzw(qx, qy, qz, qw))
-    let sc = math.Vec3.new(sx, sy, sz)
-    (t, q, sc)
 }
 
 /// A node's world matrix from its local matrix or TRS.

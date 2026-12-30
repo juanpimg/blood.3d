@@ -42,6 +42,13 @@ pub fn invalidate_gl_cache(mut si: [u32]) {
     si[I_ENV_UPLOADED] = 0u32
     si[I_LUT_UPLOADED] = 0u32
     si[I_SHADOW_UPLOADED] = 0u32
+    si[I_GL_SHADOW_PROG] = 0u32
+    si[I_GLTF_PBR_LIN_READY] = 0u32
+    si[I_POST_PROG_READY] = 0u32
+    si[I_POST_TARGETS_READY] = 0u32
+    si[I_POST_TGT_SIG] = 0u32
+    si[I_POST_HAS_PREV] = 0u32
+    si[I_POST_TAA_CUR] = 0u32
 }
 
 /// Converts raw pointer, wheel, resize and context events into orbit motion.

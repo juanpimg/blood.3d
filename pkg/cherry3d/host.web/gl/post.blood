@@ -1,0 +1,459 @@
+namespace cherry3d.host.web.gl
+
+// GLSL ES 3.00 shaders of the web runtime post-processing pipeline. The
+// vertex stage synthesises a full-screen triangle from gl_VertexID, so post
+// passes need no vertex buffers. Uniform names reuse the web runtime PBR
+// uniform table (bmap/nmap/omap, pp/ap/x13, vp/um) to keep the JS bridge small.
+
+/// Full-screen triangle vertex shader shared by all post-processing passes.
+pub const GLSL_WEB_POST_VS: str = """
+#version 300 es
+precision highp float;
+out vec2 v_uv;
+void main() {
+    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+    v_uv = p;
+    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}
+"""
+
+/// Final output pass: exposure, neutral/ACES/AgX tone mapping and exact sRGB.
+pub const GLSL_WEB_POST_OUTPUT: str = """
+#version 300 es
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D bmap;
+uniform vec4 pp;
+out vec4 out_color;
+vec3 aces(vec3 x) {
+    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+}
+vec3 agxContrast(vec3 x) {
+    vec3 x2 = x * x;
+    vec3 x4 = x2 * x2;
+    return clamp(15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4
+               - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232,
+               0.0, 1.0);
+}
+vec3 agx(vec3 c) {
+    c = max(c, vec3(0.0));
+    vec3 e = vec3(
+        0.842479062253094 * c.r + 0.0784335999999992 * c.g + 0.0792237451477643 * c.b,
+        0.0423282422610123 * c.r + 0.878468636469772 * c.g + 0.0791661274605434 * c.b,
+        0.0423756549057051 * c.r + 0.0784336 * c.g + 0.879142973793104 * c.b);
+    vec3 t = agxContrast((clamp(log2(max(e, vec3(1e-10))), -12.47393, 4.026069)
+                          + 12.47393) / 16.5);
+    vec3 o = vec3(
+         1.19687900512017 * t.r - 0.0980208811401368 * t.g - 0.0990297440797205 * t.b,
+        -0.0528968517574562 * t.r + 1.15190312990417 * t.g - 0.0989611768448433 * t.b,
+        -0.0529716355144438 * t.r - 0.0980434501171241 * t.g + 1.15107367264116 * t.b);
+    return pow(clamp(o, 0.0, 1.0), vec3(2.2));
+}
+vec3 srgb(vec3 c) {
+    return mix(1.055 * pow(max(c, vec3(0.0)), vec3(0.4166666667)) - 0.055,
+               c * 12.92, vec3(lessThanEqual(c, vec3(0.0031308))));
+}
+void main() {
+    vec3 c = texture(bmap, v_uv).rgb * pp.x;
+    int tm = int(pp.y + 0.5);
+    c = tm == 1 ? aces(c) : tm == 2 ? agx(c) : clamp(c, 0.0, 1.0);
+    out_color = vec4(srgb(c), 1.0);
+}
+"""
+
+/// Linear HDR vertex shader of the simple (non-glTF) web scene.
+pub const GLSL_WEB_POST_SIMPLE_VS: str = """
+#version 300 es
+precision highp float;
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 normal;
+uniform mat4 vp, um;
+uniform mat3 unm;
+out vec3 v_normal;
+void main() {
+    vec4 w = um * vec4(position, 1.0);
+    v_normal = normalize(unm * normal);
+    gl_Position = vp * w;
+}
+"""
+
+/// Linear HDR fragment shader of the simple web scene (post input).
+pub const GLSL_WEB_POST_SIMPLE_FS: str = """
+#version 300 es
+precision highp float;
+in vec3 v_normal;
+uniform vec4 bc;
+uniform vec3 ld, lc, amb;
+out vec4 out_color;
+void main() {
+    vec3 n = normalize(v_normal);
+    float d = max(dot(n, normalize(ld)), 0.0);
+    out_color = vec4(max(bc.rgb * (amb + lc * d), vec3(0.0)), bc.a);
+}
+"""
+
+/// Bloom bright-pass extraction combined with the first 2x2 downsample.
+pub const GLSL_WEB_POST_BLOOM_BRIGHT: str = """
+#version 300 es
+precision highp float;
+uniform sampler2D bmap;
+uniform vec4 pp;
+out vec4 out_color;
+vec3 bright(vec3 c) {
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    return l > pp.x ? c * ((l - pp.x) / l) : vec3(0.0);
+}
+void main() {
+    ivec2 q = ivec2(gl_FragCoord.xy) * 2;
+    ivec2 hi = textureSize(bmap, 0) - 1;
+    vec3 a = bright(texelFetch(bmap, clamp(q, ivec2(0), hi), 0).rgb);
+    vec3 b = bright(texelFetch(bmap, clamp(q + ivec2(1, 0), ivec2(0), hi), 0).rgb);
+    vec3 c = bright(texelFetch(bmap, clamp(q + ivec2(0, 1), ivec2(0), hi), 0).rgb);
+    vec3 d = bright(texelFetch(bmap, clamp(q + ivec2(1, 1), ivec2(0), hi), 0).rgb);
+    out_color = vec4(((a + b) + (c + d)) * 0.25, 1.0);
+}
+"""
+
+/// Bloom 2x2 box downsample.
+pub const GLSL_WEB_POST_BLOOM_DOWN: str = """
+#version 300 es
+precision highp float;
+uniform sampler2D bmap;
+out vec4 out_color;
+void main() {
+    ivec2 q = ivec2(gl_FragCoord.xy) * 2;
+    ivec2 hi = textureSize(bmap, 0) - 1;
+    vec3 a = texelFetch(bmap, clamp(q, ivec2(0), hi), 0).rgb;
+    vec3 b = texelFetch(bmap, clamp(q + ivec2(1, 0), ivec2(0), hi), 0).rgb;
+    vec3 c = texelFetch(bmap, clamp(q + ivec2(0, 1), ivec2(0), hi), 0).rgb;
+    vec3 d = texelFetch(bmap, clamp(q + ivec2(1, 1), ivec2(0), hi), 0).rgb;
+    out_color = vec4(((a + b) + (c + d)) * 0.25, 1.0);
+}
+"""
+
+/// Bloom bilinear upsample added onto the finer level.
+pub const GLSL_WEB_POST_BLOOM_UP: str = """
+#version 300 es
+precision highp float;
+uniform sampler2D bmap;
+uniform sampler2D nmap;
+out vec4 out_color;
+vec3 fc(ivec2 ij) {
+    return texelFetch(bmap, clamp(ij, ivec2(0), textureSize(bmap, 0) - 1), 0).rgb;
+}
+void main() {
+    ivec2 o = ivec2(gl_FragCoord.xy);
+    vec2 ss = vec2(textureSize(bmap, 0));
+    vec2 ds = vec2(textureSize(nmap, 0));
+    vec2 sx = (vec2(o) + 0.5) * ss / ds - 0.5;
+    ivec2 i0 = ivec2(floor(sx));
+    vec2 f = sx - vec2(i0);
+    vec3 a = mix(fc(i0), fc(i0 + ivec2(1, 0)), f.x);
+    vec3 b = mix(fc(i0 + ivec2(0, 1)), fc(i0 + ivec2(1, 1)), f.x);
+    vec3 base = texelFetch(nmap, o, 0).rgb;
+    out_color = vec4(base + (a + (b - a) * f.y), 1.0);
+}
+"""
+
+/// Final full-resolution additive bloom composite.
+pub const GLSL_WEB_POST_BLOOM_COMP: str = """
+#version 300 es
+precision highp float;
+uniform sampler2D bmap;
+uniform sampler2D nmap;
+uniform vec4 pp;
+out vec4 out_color;
+vec3 bc(ivec2 ij) {
+    return texelFetch(nmap, clamp(ij, ivec2(0), textureSize(nmap, 0) - 1), 0).rgb;
+}
+void main() {
+    ivec2 o = ivec2(gl_FragCoord.xy);
+    vec2 ss = vec2(textureSize(nmap, 0));
+    vec2 ds = vec2(textureSize(bmap, 0));
+    vec2 sx = (vec2(o) + 0.5) * ss / ds - 0.5;
+    ivec2 i0 = ivec2(floor(sx));
+    vec2 f = sx - vec2(i0);
+    vec3 a = mix(bc(i0), bc(i0 + ivec2(1, 0)), f.x);
+    vec3 b = mix(bc(i0 + ivec2(0, 1)), bc(i0 + ivec2(1, 1)), f.x);
+    vec3 base = texelFetch(bmap, o, 0).rgb;
+    out_color = vec4(base + (a + (b - a) * f.y) * pp.x, 1.0);
+}
+"""
+
+/// Screen-space ambient occlusion: 32-tap rotated hemisphere from depth.
+pub const GLSL_WEB_POST_SSAO: str = """
+#version 300 es
+precision highp float;
+uniform sampler2D nmap;
+uniform mat4 vp;
+uniform mat4 um;
+uniform vec4 pp;
+uniform vec4 ap;
+out vec4 out_color;
+vec3 view_pos(vec2 uv, float d) {
+    vec4 ndc = vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
+    vec4 p = vp * ndc;
+    return p.xyz / p.w;
+}
+float lin_dist(float d) {
+    float zn = d * 2.0 - 1.0;
+    float n = pp.x, f = pp.y;
+    return n * f / (f - zn * (f - n));
+}
+void main() {
+    vec2 uv = gl_FragCoord.xy / ap.zw;
+    float d = texture(nmap, uv).r;
+    if (d >= 0.99999) { out_color = vec4(1.0); return; }
+    vec3 p = view_pos(uv, d);
+    vec3 n = normalize(cross(dFdx(p), dFdy(p)));
+    if (dot(n, -p) < 0.0) n = -n;
+    vec2 cell = vec2(float(int(gl_FragCoord.x) & 3), float(int(gl_FragCoord.y) & 3));
+    float ang = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831853;
+    vec3 up = abs(n.z) < 0.999 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+    vec3 t = normalize(cross(up, n));
+    vec3 b = cross(n, t);
+    float radius = pp.z;
+    float occ = 0.0;
+    for (int i = 0; i < 32; i++) {
+        float fi = float(i) + 0.5;
+        float h1 = fract(sin(float(i) * 12.9898 + 1.0) * 43758.5453);
+        float h2 = fract(sin(float(i) * 78.233 + 2.0) * 43758.5453);
+        float h3 = fract(sin(float(i) * 37.719 + 3.0) * 43758.5453);
+        vec3 d0 = normalize(vec3(h1 * 2.0 - 1.0, h2 * 2.0 - 1.0, h3));
+        float ca = cos(ang), sa = sin(ang);
+        vec3 d1 = vec3(d0.x * ca - d0.y * sa, d0.x * sa + d0.y * ca, d0.z);
+        vec3 dir = t * d1.x + b * d1.y + n * d1.z;
+        float scale = 0.1 + 0.9 * (fi / 32.0) * (fi / 32.0);
+        vec3 sp = p + dir * radius * scale;
+        vec4 clip = um * vec4(sp, 1.0);
+        vec2 suv = clip.xy / clip.w * 0.5 + 0.5;
+        if (suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) continue;
+        float sd = texture(nmap, suv).r;
+        if (sd >= 0.99999) continue;
+        float diff = (-sp.z) - lin_dist(sd);
+        if (diff > ap.x && diff < ap.y) occ += 1.0;
+    }
+    float ao = clamp(1.0 - (occ / 32.0) * pp.w, 0.0, 1.0);
+    out_color = vec4(ao, ao, ao, 1.0);
+}
+"""
+
+/// SSAO 5x5 box blur and multiply onto linear HDR colour.
+pub const GLSL_WEB_POST_SSAO_APPLY: str = """
+#version 300 es
+precision highp float;
+uniform sampler2D bmap;
+uniform sampler2D nmap;
+out vec4 out_color;
+void main() {
+    ivec2 o = ivec2(gl_FragCoord.xy);
+    ivec2 hi = textureSize(nmap, 0) - 1;
+    float sum = 0.0;
+    for (int dy = -2; dy <= 2; dy++)
+        for (int dx = -2; dx <= 2; dx++)
+            sum += texelFetch(nmap, clamp(o + ivec2(dx, dy), ivec2(0), hi), 0).r;
+    float ao = sum / 25.0;
+    out_color = vec4(texelFetch(bmap, o, 0).rgb * ao, 1.0);
+}
+"""
+
+/// FXAA 3.11 (NVIDIA algorithm; GLSL port based on three.js FXAAShader, MIT,
+/// Copyright 2010-2026 Three.js Authors): 9-tap luma neighbourhood, dominant
+/// edge, up to 6+6 edge steps and subpixel blending.
+pub const GLSL_WEB_POST_FXAA: str = """
+#version 300 es
+precision highp float;
+uniform sampler2D bmap;
+uniform vec4 pp;
+out vec4 out_color;
+const int EDGE_STEP_COUNT = 6;
+const float EDGE_GUESS = 8.0;
+const float edgeSteps[6] = float[6](1.0, 1.5, 2.0, 2.0, 2.0, 4.0);
+const float CONTRAST_THRESHOLD = 0.0312;
+const float RELATIVE_THRESHOLD = 0.063;
+vec4 sample_tex(vec2 uv) { return textureLod(bmap, uv, 0.0); }
+float lum(vec2 uv) { return dot(sample_tex(uv).rgb, vec3(0.3, 0.59, 0.11)); }
+struct LuminanceData {
+    float m, n, e, s, w, ne, nw, se, sw, highest, lowest, contrast;
+};
+LuminanceData sample_neighborhood(vec2 uv) {
+    vec2 tx = pp.xy;
+    LuminanceData l;
+    l.m = lum(uv);
+    l.n = lum(uv + vec2(0.0, tx.y));
+    l.e = lum(uv + vec2(tx.x, 0.0));
+    l.s = lum(uv - vec2(0.0, tx.y));
+    l.w = lum(uv - vec2(tx.x, 0.0));
+    l.ne = lum(uv + vec2(tx.x, tx.y));
+    l.nw = lum(uv + vec2(-tx.x, tx.y));
+    l.se = lum(uv + vec2(tx.x, -tx.y));
+    l.sw = lum(uv + vec2(-tx.x, -tx.y));
+    l.highest = max(max(max(max(l.n, l.e), l.s), l.w), l.m);
+    l.lowest = min(min(min(min(l.n, l.e), l.s), l.w), l.m);
+    l.contrast = l.highest - l.lowest;
+    return l;
+}
+float pixel_blend(LuminanceData l) {
+    float f = 2.0 * (l.n + l.e + l.s + l.w);
+    f += l.ne + l.nw + l.se + l.sw;
+    f *= 1.0 / 12.0;
+    f = abs(f - l.m);
+    f = clamp(f / l.contrast, 0.0, 1.0);
+    float b = smoothstep(0.0, 1.0, f);
+    return b * b;
+}
+void main() {
+    vec2 uv = gl_FragCoord.xy / vec2(textureSize(bmap, 0));
+    vec2 texSize = pp.xy;
+    LuminanceData l = sample_neighborhood(uv);
+    if (l.contrast < max(CONTRAST_THRESHOLD, RELATIVE_THRESHOLD * l.highest)) {
+        out_color = sample_tex(uv);
+        return;
+    }
+    float horizontal = abs(l.n + l.s - 2.0 * l.m) * 2.0
+        + abs(l.ne + l.se - 2.0 * l.e) + abs(l.nw + l.sw - 2.0 * l.w);
+    float vertical = abs(l.e + l.w - 2.0 * l.m) * 2.0
+        + abs(l.ne + l.nw - 2.0 * l.n) + abs(l.se + l.sw - 2.0 * l.s);
+    bool isHorizontal = horizontal >= vertical;
+    float pL = isHorizontal ? l.n : l.e;
+    float nL = isHorizontal ? l.s : l.w;
+    float pGrad = abs(pL - l.m);
+    float nGrad = abs(nL - l.m);
+    float pixelStep = isHorizontal ? texSize.y : texSize.x;
+    float oppositeLum;
+    float gradient;
+    if (pGrad < nGrad) {
+        pixelStep = -pixelStep;
+        oppositeLum = nL;
+        gradient = nGrad;
+    } else {
+        oppositeLum = pL;
+        gradient = pGrad;
+    }
+    vec2 uvEdge = uv;
+    vec2 edgeStep;
+    if (isHorizontal) {
+        uvEdge.y += pixelStep * 0.5;
+        edgeStep = vec2(texSize.x, 0.0);
+    } else {
+        uvEdge.x += pixelStep * 0.5;
+        edgeStep = vec2(0.0, texSize.y);
+    }
+    float edgeLum = (l.m + oppositeLum) * 0.5;
+    float gradThresh = gradient * 0.25;
+    vec2 puv = uvEdge + edgeStep * edgeSteps[0];
+    float pDelta = lum(puv) - edgeLum;
+    bool pEnd = abs(pDelta) >= gradThresh;
+    for (int i = 1; i < EDGE_STEP_COUNT && !pEnd; i++) {
+        puv += edgeStep * edgeSteps[i];
+        pDelta = lum(puv) - edgeLum;
+        pEnd = abs(pDelta) >= gradThresh;
+    }
+    if (!pEnd) puv += edgeStep * EDGE_GUESS;
+    vec2 nuv = uvEdge - edgeStep * edgeSteps[0];
+    float nDelta = lum(nuv) - edgeLum;
+    bool nEnd = abs(nDelta) >= gradThresh;
+    for (int i = 1; i < EDGE_STEP_COUNT && !nEnd; i++) {
+        nuv -= edgeStep * edgeSteps[i];
+        nDelta = lum(nuv) - edgeLum;
+        nEnd = abs(nDelta) >= gradThresh;
+    }
+    if (!nEnd) nuv -= edgeStep * EDGE_GUESS;
+    float pDist, nDist;
+    if (isHorizontal) { pDist = puv.x - uv.x; nDist = uv.x - nuv.x; }
+    else { pDist = puv.y - uv.y; nDist = uv.y - nuv.y; }
+    float shortest;
+    bool deltaSign;
+    if (pDist <= nDist) {
+        shortest = pDist;
+        deltaSign = pDelta >= 0.0;
+    } else {
+        shortest = nDist;
+        deltaSign = nDelta >= 0.0;
+    }
+    float edgeBlend = 0.0;
+    if (deltaSign != (l.m - edgeLum >= 0.0))
+        edgeBlend = 0.5 - shortest / (pDist + nDist);
+    float finalBlend = max(pixel_blend(l), edgeBlend);
+    vec2 fuv = uv;
+    if (isHorizontal) fuv.y += pixelStep * finalBlend;
+    else fuv.x += pixelStep * finalBlend;
+    out_color = sample_tex(fuv);
+}
+"""
+
+/// Temporal antialiasing: Halton jitter reprojection with 3x3 history clamp.
+pub const GLSL_WEB_POST_TAA: str = """
+#version 300 es
+precision highp float;
+uniform sampler2D bmap;
+uniform sampler2D nmap;
+uniform sampler2D omap;
+uniform mat4 vp;
+uniform mat4 um;
+uniform vec4 pp;
+out vec4 out_color;
+void main() {
+    ivec2 o = ivec2(gl_FragCoord.xy);
+    ivec2 hi = textureSize(bmap, 0) - 1;
+    vec2 uv = (vec2(o) + 0.5) / vec2(textureSize(bmap, 0));
+    vec3 cur = texelFetch(bmap, o, 0).rgb;
+    float z = texelFetch(nmap, o, 0).r;
+    vec4 ndc = vec4(uv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
+    vec4 wp = vp * ndc;
+    wp /= wp.w;
+    vec4 pc = um * wp;
+    vec2 puv = pc.xy / pc.w * 0.5 + 0.5;
+    if (puv.x < 0.0 || puv.x > 1.0 || puv.y < 0.0 || puv.y > 1.0 || pc.w <= 0.0) {
+        out_color = vec4(cur, 1.0);
+        return;
+    }
+    vec3 hist = texture(omap, puv).rgb;
+    vec3 lo = cur, hiC = cur;
+    for (int dy = -1; dy <= 1; dy++)
+        for (int dx = -1; dx <= 1; dx++) {
+            vec3 s = texelFetch(bmap, clamp(o + ivec2(dx, dy), ivec2(0), hi), 0).rgb;
+            lo = min(lo, s);
+            hiC = max(hiC, s);
+        }
+    hist = clamp(hist, lo, hiC);
+    float a = clamp(pp.x, 0.0, 1.0);
+    out_color = vec4(cur * a + hist * (1.0 - a), 1.0);
+}
+"""
+
+/// Depth-of-field disk gather driven by linear depth and circle of confusion.
+pub const GLSL_WEB_POST_DOF: str = """
+#version 300 es
+precision highp float;
+uniform sampler2D bmap;
+uniform sampler2D nmap;
+uniform vec4 pp;
+uniform vec4 ap;
+out vec4 out_color;
+float lin(float z) {
+    float n = pp.x, f = pp.y;
+    float zn = z * 2.0 - 1.0;
+    float v = n * f / (f - zn * (f - n));
+    return clamp((v - n) / (f - n), 0.0, 1.0);
+}
+void main() {
+    ivec2 o = ivec2(gl_FragCoord.xy);
+    vec3 center = texelFetch(bmap, o, 0).rgb;
+    float d = lin(texelFetch(nmap, o, 0).r);
+    float coc = clamp(abs(d - pp.z) * pp.w, 0.0, ap.x);
+    int r = int(coc);
+    if (r <= 0) { out_color = vec4(center, 1.0); return; }
+    ivec2 hi = textureSize(bmap, 0) - 1;
+    vec3 acc = vec3(0.0);
+    float cnt = 0.0;
+    for (int dy = -r; dy <= r; dy++)
+        for (int dx = -r; dx <= r; dx++) {
+            if (dx * dx + dy * dy <= r * r) {
+                acc += texelFetch(bmap, clamp(o + ivec2(dx, dy), ivec2(0), hi), 0).rgb;
+                cnt += 1.0;
+            }
+        }
+    out_color = vec4(acc / max(cnt, 1.0), 1.0);
+}
+"""

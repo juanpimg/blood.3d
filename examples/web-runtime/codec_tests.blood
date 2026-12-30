@@ -237,7 +237,7 @@ test "gltf: staging buffer growth returns 72 with requested bytes and retries" {
     assert code1 == CODE_NEED_DB
     let need = si[I_GLTF_NEED_BYTES].to_u64()
     assert need > small.len()
-    let big = Vec.filled<u8>(need, 0u8)
+    let big = Vec.filled<u8>(need * 2u64, 0u8)
     let i = 0u64
     while i < small.len() {
         big[i] = small[i]

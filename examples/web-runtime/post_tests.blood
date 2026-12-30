@@ -1,0 +1,351 @@
+namespace web_runtime
+
+// TDD: post-processing command stream, shader staging and state flags.
+
+fn post_test_state() -> (Vec<f32>, Vec<u32>, Vec<u32>, Vec<u32>) {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 640u32, 360u32)
+    let _ = state_add_geometry(mut sf, mut si, 0u32, 1.0f32, 1.0f32, 1.0f32, 0.0f32,
+        Vec.new<f32>(), 0u64, Vec.new<u32>(), 0u64)
+    let m = state_add_material(mut sf, mut si, [1.0f32, 0.5f32, 0.25f32, 1.0f32])
+    let mesh = state_add_mesh(mut sf, mut si, 0u32, m)
+    state_set_matrix(mut sf, mesh, math.Mat4.IDENTITY)
+    (sf, si, ev, out)
+}
+
+test "post: flags off keeps the legacy command stream without OP_GPU" {
+    let (sf, si, ev, out) = post_test_state()
+    let mut_sf = sf
+    let mut_si = si
+    let mut_ev = ev
+    let mut_out = out
+    let _ = build_frame(mut mut_sf, mut mut_si, mut mut_ev, mut mut_out)
+    let words = mut_out[CMD_WORDS].to_u64()
+    let p = 8u64
+    let i = 8u64
+    let mut_gpu = 0u32
+    while i < words {
+        let op = mut_out[i]
+        let c = mut_out[i + 3u64]
+        if op == OP_GPU { mut_gpu += 1u32 }
+        i += 5u64
+        if op == OP_UNIFORM_MAT4 { i += 16u64 }
+        else if op == OP_UNIFORM_MAT3 { i += 12u64 }
+        else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { i += 4u64 }
+        else if op == OP_UPLOAD { i += (c + 3u32).to_u64() >> 2u64 }
+        else if op == OP_PROGRAM_DEF { i += 1u64 }
+    }
+    assert mut_gpu == 0u32
+    let _ = p
+}
+
+test "post: HDR flag emits program defs, target setup and output pass" {
+    let (sf, si, ev, out) = post_test_state()
+    let mut_sf = sf
+    let mut_si = si
+    let mut_ev = ev
+    let mut_out = out
+    mut_si[I_POST_FLAGS] = POST_FLAG_HDR
+    let _ = build_frame(mut mut_sf, mut mut_si, mut mut_ev, mut mut_out)
+    let words = mut_out[CMD_WORDS].to_u64()
+    assert words > CMD_FIRST && words < OUT_DRAWS
+    let mut_gpu = 0u32
+    let mut_prog_def = 0u32
+    let i = 8u64
+    while i < words {
+        let op = mut_out[i]
+        let c = mut_out[i + 3u64]
+        if op == OP_GPU { mut_gpu += 1u32 }
+        if op == OP_PROGRAM_DEF { mut_prog_def += 1u32 }
+        i += 5u64
+        if op == OP_UNIFORM_MAT4 { i += 16u64 }
+        else if op == OP_UNIFORM_MAT3 { i += 12u64 }
+        else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { i += 4u64 }
+        else if op == OP_UPLOAD { i += (c + 3u32).to_u64() >> 2u64 }
+        else if op == OP_PROGRAM_DEF { i += 1u64 }
+    }
+    // Target scene + program defs (output, simple) + bind + output draw.
+    assert mut_gpu >= 3u32
+    assert mut_prog_def == 2u32
+    assert mut_si[I_POST_PROG_READY] == 1u32
+    assert mut_si[I_POST_TARGETS_READY] == 1u32
+}
+
+test "post: shader staging records distinct offsets and valid sources" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let db = Vec.filled<u8>(DB_LEN, 0u8)
+    state_init(mut sf, mut si, 640u32, 360u32)
+    gltf_init_shaders(mut si, mut db)
+    let mut_si = si
+    let mut_db = db
+    let v0 = mut_si[I_POST_SH_BASE]
+    let v1 = mut_si[I_POST_SH_BASE + I_POST_SH_STRIDE]
+    assert v1 > v0
+    let voff = mut_si[I_POST_SH_BASE].to_u64()
+    let vlen = mut_si[I_POST_SH_BASE + 1u64].to_u64()
+    let vsrc = std.text.from_utf8_slice(mut_db[voff..voff + vlen]) ?? ""
+    assert vsrc.starts_with("#version 300 es")
+    assert vsrc.contains("gl_VertexID")
+    let foff = mut_si[I_POST_SH_BASE + I_POST_SH_STRIDE].to_u64()
+    let flen = mut_si[I_POST_SH_BASE + I_POST_SH_STRIDE + 1u64].to_u64()
+    let fsrc = std.text.from_utf8_slice(mut_db[foff..foff + flen]) ?? ""
+    assert fsrc.contains("out_color")
+    assert mut_si[I_POST_FLAGS] == 0u32
+    assert sf[F_POST_EXPOSURE] == 1.0f32
+}
+
+test "post: bloom flag emits pyramid programs/targets and skips strength 0" {
+    let (sf, si, ev, out) = post_test_state()
+    let mut_sf = sf
+    let mut_si = si
+    let mut_ev = ev
+    let mut_out = out
+    mut_si[I_CANVAS_W] = 641u32
+    mut_si[I_CANVAS_H] = 361u32
+    mut_si[I_POST_FLAGS] = POST_FLAG_HDR | POST_FLAG_BLOOM
+    mut_sf[F_POST_BLOOM_STRENGTH] = 0.8f32
+    let _ = build_frame(mut mut_sf, mut mut_si, mut mut_ev, mut mut_out)
+    let words = mut_out[CMD_WORDS].to_u64()
+    let mut_prog = 0u32
+    let mut_draws = 0u32
+    let mut_t_bh = 0u32
+    let mut_bh_w = 0u32
+    let i = 8u64
+    while i < words {
+        let op = mut_out[i]
+        let a = mut_out[i + 1u64]
+        let b = mut_out[i + 2u64]
+        let c = mut_out[i + 3u64]
+        if op == OP_PROGRAM_DEF { mut_prog += 1u32 }
+        if op == OP_GPU && a == 0u32 && b == T_BH {
+            mut_t_bh += 1u32
+            mut_bh_w = c & 65535u32
+        }
+        if op == OP_GPU && a == 4u32 { mut_draws += 1u32 }
+        i += 5u64
+        if op == OP_UNIFORM_MAT4 { i += 16u64 }
+        else if op == OP_UNIFORM_MAT3 { i += 12u64 }
+        else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { i += 4u64 }
+        else if op == OP_UPLOAD { i += (c + 3u32).to_u64() >> 2u64 }
+        else if op == OP_PROGRAM_DEF { i += 1u64 }
+    }
+    assert mut_prog == 6u32
+    assert mut_t_bh == 1u32
+    assert mut_bh_w == 321u32
+    // 6 bloom passes + 1 output pass (the scene draw is OP_DRAW).
+    assert mut_draws == 7u32
+
+    // Strength 0 skips the six bloom passes but keeps targets/programs.
+    let (sf2, si2, ev2, out2) = post_test_state()
+    let mut_sf2 = sf2
+    let mut_si2 = si2
+    let mut_ev2 = ev2
+    let mut_out2 = out2
+    mut_si2[I_POST_FLAGS] = POST_FLAG_HDR | POST_FLAG_BLOOM
+    mut_sf2[F_POST_BLOOM_STRENGTH] = 0.0f32
+    let _ = build_frame(mut mut_sf2, mut mut_si2, mut mut_ev2, mut mut_out2)
+    let words2 = mut_out2[CMD_WORDS].to_u64()
+    let mut_draws2 = 0u32
+    let i2 = 8u64
+    while i2 < words2 {
+        let op = mut_out2[i2]
+        let a = mut_out2[i2 + 1u64]
+        let c = mut_out2[i2 + 3u64]
+        if op == OP_GPU && a == 4u32 { mut_draws2 += 1u32 }
+        i2 += 5u64
+        if op == OP_UNIFORM_MAT4 { i2 += 16u64 }
+        else if op == OP_UNIFORM_MAT3 { i2 += 12u64 }
+        else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { i2 += 4u64 }
+        else if op == OP_UPLOAD { i2 += (c + 3u32).to_u64() >> 2u64 }
+        else if op == OP_PROGRAM_DEF { i2 += 1u64 }
+    }
+    assert mut_draws2 == 1u32
+}
+
+test "post: SSAO flag emits its program, ping-pong targets and depth pass" {
+    let (sf, si, ev, out) = post_test_state()
+    let mut_sf = sf
+    let mut_si = si
+    let mut_ev = ev
+    let mut_out = out
+    mut_si[I_POST_FLAGS] = POST_FLAG_HDR | POST_FLAG_SSAO
+    let _ = build_frame(mut mut_sf, mut mut_si, mut mut_ev, mut mut_out)
+    let words = mut_out[CMD_WORDS].to_u64()
+    let mut_prog = 0u32
+    let mut_draws = 0u32
+    let mut_ping = 0u32
+    let i = 8u64
+    while i < words {
+        let op = mut_out[i]
+        let a = mut_out[i + 1u64]
+        let b = mut_out[i + 2u64]
+        let c = mut_out[i + 3u64]
+        if op == OP_PROGRAM_DEF { mut_prog += 1u32 }
+        if op == OP_GPU && a == 4u32 { mut_draws += 1u32 }
+        if op == OP_GPU && a == 0u32 && (b == T_A || b == T_B) { mut_ping += 1u32 }
+        i += 5u64
+        if op == OP_UNIFORM_MAT4 { i += 16u64 }
+        else if op == OP_UNIFORM_MAT3 { i += 12u64 }
+        else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { i += 4u64 }
+        else if op == OP_UPLOAD { i += (c + 3u32).to_u64() >> 2u64 }
+        else if op == OP_PROGRAM_DEF { i += 1u64 }
+    }
+    assert mut_prog == 4u32
+    assert mut_draws == 3u32
+    assert mut_ping == 2u32
+}
+
+test "post: FXAA flag emits its program and one extra full-screen pass" {
+    let (sf, si, ev, out) = post_test_state()
+    let mut_sf = sf
+    let mut_si = si
+    let mut_ev = ev
+    let mut_out = out
+    mut_si[I_POST_FLAGS] = POST_FLAG_HDR | POST_FLAG_FXAA
+    let _ = build_frame(mut mut_sf, mut mut_si, mut mut_ev, mut mut_out)
+    let words = mut_out[CMD_WORDS].to_u64()
+    let mut_prog = 0u32
+    let mut_draws = 0u32
+    let i = 8u64
+    while i < words {
+        let op = mut_out[i]
+        let a = mut_out[i + 1u64]
+        let c = mut_out[i + 3u64]
+        if op == OP_PROGRAM_DEF { mut_prog += 1u32 }
+        if op == OP_GPU && a == 4u32 { mut_draws += 1u32 }
+        i += 5u64
+        if op == OP_UNIFORM_MAT4 { i += 16u64 }
+        else if op == OP_UNIFORM_MAT3 { i += 12u64 }
+        else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { i += 4u64 }
+        else if op == OP_UPLOAD { i += (c + 3u32).to_u64() >> 2u64 }
+        else if op == OP_PROGRAM_DEF { i += 1u64 }
+    }
+    assert mut_prog == 3u32
+    assert mut_draws == 2u32
+}
+
+test "post: TAA jitter is deterministic, changes per frame and stays off without flag" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    state_init(mut sf, mut si, 640u32, 360u32)
+    let proj = math.Mat4.perspective_rh_zo(0.9f32, 16.0f32 / 9.0f32, 0.1f32, 100.0f32)
+    si[I_POST_FLAGS] = POST_FLAG_HDR
+    let same = post_jitter_projection(proj, si)
+    assert same.z_axis.x == proj.z_axis.x && same.z_axis.y == proj.z_axis.y
+    si[I_POST_FLAGS] = POST_FLAG_HDR | POST_FLAG_TAA
+    si[I_FRAME] = 0u32
+    let a = post_jitter_projection(proj, si)
+    let b = post_jitter_projection(proj, si)
+    assert a.z_axis.x == b.z_axis.x && a.z_axis.y == b.z_axis.y
+    si[I_FRAME] = 1u32
+    let c = post_jitter_projection(proj, si)
+    assert c.z_axis.x != a.z_axis.x || c.z_axis.y != a.z_axis.y
+    assert std.f32.abs(a.z_axis.x - proj.z_axis.x) <= 1.0f32 / 640.0f32
+    assert std.f32.abs(a.z_axis.y - proj.z_axis.y) <= 1.0f32 / 360.0f32
+}
+
+test "post: TAA emits history targets and reprojects second frame" {
+    let (sf, si, ev, out) = post_test_state()
+    let mut_sf = sf
+    let mut_si = si
+    let mut_ev = ev
+    let mut_out = out
+    mut_si[I_POST_FLAGS] = POST_FLAG_HDR | POST_FLAG_TAA
+    mut_sf[F_POST_TAA_BLEND] = 0.25f32
+    let _ = build_frame(mut mut_sf, mut mut_si, mut mut_ev, mut mut_out)
+    assert mut_si[I_POST_TAA_CUR] == T_H0
+    assert mut_si[I_POST_HAS_PREV] == 1u32
+    let words = mut_out[CMD_WORDS].to_u64()
+    let mut_prog = 0u32
+    let mut_draws = 0u32
+    let mut_hist = 0u32
+    let i = 8u64
+    while i < words {
+        let op = mut_out[i]
+        let a = mut_out[i + 1u64]
+        let b = mut_out[i + 2u64]
+        let c = mut_out[i + 3u64]
+        if op == OP_PROGRAM_DEF { mut_prog += 1u32 }
+        if op == OP_GPU && a == 4u32 { mut_draws += 1u32 }
+        if op == OP_GPU && a == 0u32 && (b == T_H0 || b == T_H1) { mut_hist += 1u32 }
+        i += 5u64
+        if op == OP_UNIFORM_MAT4 { i += 16u64 }
+        else if op == OP_UNIFORM_MAT3 { i += 12u64 }
+        else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { i += 4u64 }
+        else if op == OP_UPLOAD { i += (c + 3u32).to_u64() >> 2u64 }
+        else if op == OP_PROGRAM_DEF { i += 1u64 }
+    }
+    assert mut_prog == 3u32
+    assert mut_draws == 2u32
+    assert mut_hist == 2u32
+    // Second frame blends with history and swaps to T_H1.
+    let _ = build_frame(mut mut_sf, mut mut_si, mut mut_ev, mut mut_out)
+    assert mut_si[I_POST_TAA_CUR] == T_H1
+}
+
+test "post: DOF flag emits its pass and combined pipeline orders every effect" {
+    let (sf, si, ev, out) = post_test_state()
+    let mut_sf = sf
+    let mut_si = si
+    let mut_ev = ev
+    let mut_out = out
+    mut_si[I_POST_FLAGS] = POST_FLAG_HDR | POST_FLAG_DOF
+    let _ = build_frame(mut mut_sf, mut mut_si, mut mut_ev, mut mut_out)
+    let words = mut_out[CMD_WORDS].to_u64()
+    let mut_prog = 0u32
+    let mut_draws = 0u32
+    let i = 8u64
+    while i < words {
+        let op = mut_out[i]
+        let a = mut_out[i + 1u64]
+        let c = mut_out[i + 3u64]
+        if op == OP_PROGRAM_DEF { mut_prog += 1u32 }
+        if op == OP_GPU && a == 4u32 { mut_draws += 1u32 }
+        i += 5u64
+        if op == OP_UNIFORM_MAT4 { i += 16u64 }
+        else if op == OP_UNIFORM_MAT3 { i += 12u64 }
+        else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { i += 4u64 }
+        else if op == OP_UPLOAD { i += (c + 3u32).to_u64() >> 2u64 }
+        else if op == OP_PROGRAM_DEF { i += 1u64 }
+    }
+    assert mut_prog == 3u32
+    assert mut_draws == 2u32
+
+    let (sf2, si2, ev2, out2) = post_test_state()
+    let mut_sf2 = sf2
+    let mut_si2 = si2
+    let mut_ev2 = ev2
+    let mut_out2 = out2
+    mut_si2[I_POST_FLAGS] = POST_FLAG_ALL
+    let _ = build_frame(mut mut_sf2, mut mut_si2, mut mut_ev2, mut mut_out2)
+    let words2 = mut_out2[CMD_WORDS].to_u64()
+    assert words2 < OUT_DRAWS
+    let mut_prog2 = 0u32
+    let mut_draws2 = 0u32
+    let mut_targets = 0u32
+    let i2 = 8u64
+    while i2 < words2 {
+        let op = mut_out2[i2]
+        let a = mut_out2[i2 + 1u64]
+        let c = mut_out2[i2 + 3u64]
+        if op == OP_PROGRAM_DEF { mut_prog2 += 1u32 }
+        if op == OP_GPU && a == 4u32 { mut_draws2 += 1u32 }
+        if op == OP_GPU && a == 0u32 { mut_targets += 1u32 }
+        i2 += 5u64
+        if op == OP_UNIFORM_MAT4 { i2 += 16u64 }
+        else if op == OP_UNIFORM_MAT3 { i2 += 12u64 }
+        else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { i2 += 4u64 }
+        else if op == OP_UPLOAD { i2 += (c + 3u32).to_u64() >> 2u64 }
+        else if op == OP_PROGRAM_DEF { i2 += 1u64 }
+    }
+    // output, simple, bloom x4, ssao x2, fxaa, taa, dof = 11 program defs.
+    assert mut_prog2 == 11u32
+    // SSAO x2, DOF, TAA, bloom x6, FXAA, output = 12 full-screen passes.
+    assert mut_draws2 == 12u32
+    // scene, msaa, ping A/B, bloom x5, TAA history x2 = 11 targets.
+    assert mut_targets == 11u32
+}
