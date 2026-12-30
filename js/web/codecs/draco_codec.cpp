@@ -157,8 +157,12 @@ struct JParser {
       ok = lit("null");
     } else if (c == '-' || (c >= '0' && c <= '9')) {
       out->type = JVal::NUM;
+      // Copy the number alone: copying the rest of the document for every
+      // number made parsing quadratic in the JSON size.
+      size_t stop = i + 1;
+      while (stop < n && b[stop] && strchr("+-.eE0123456789", b[stop])) stop++;
       char* end = nullptr;
-      const std::string tmp(reinterpret_cast<const char*>(b + i), n - i);
+      const std::string tmp(reinterpret_cast<const char*>(b + i), stop - i);
       out->num = strtod(tmp.c_str(), &end);
       if (!end || end == tmp.c_str()) ok = false;
       else { i += static_cast<size_t>(end - tmp.c_str()); ok = true; }
