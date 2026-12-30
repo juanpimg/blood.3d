@@ -1,0 +1,99 @@
+namespace web_runtime
+
+// TDD: post-processing command stream, shader staging and state flags.
+
+fn post_test_state() -> (Vec<f32>, Vec<u32>, Vec<u32>, Vec<u32>) {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 640u32, 360u32)
+    let _ = state_add_geometry(mut sf, mut si, 0u32, 1.0f32, 1.0f32, 1.0f32, 0.0f32,
+        Vec.new<f32>(), 0u64, Vec.new<u32>(), 0u64)
+    let m = state_add_material(mut sf, mut si, [1.0f32, 0.5f32, 0.25f32, 1.0f32])
+    let mesh = state_add_mesh(mut sf, mut si, 0u32, m)
+    state_set_matrix(mut sf, mesh, math.Mat4.IDENTITY)
+    (sf, si, ev, out)
+}
+
+test "post: flags off keeps the legacy command stream without OP_GPU" {
+    let (sf, si, ev, out) = post_test_state()
+    let mut_sf = sf
+    let mut_si = si
+    let mut_ev = ev
+    let mut_out = out
+    let _ = build_frame(mut mut_sf, mut mut_si, mut mut_ev, mut mut_out)
+    let words = mut_out[CMD_WORDS].to_u64()
+    let p = 8u64
+    let i = 8u64
+    let mut_gpu = 0u32
+    while i < words {
+        let op = mut_out[i]
+        let c = mut_out[i + 3u64]
+        if op == OP_GPU { mut_gpu += 1u32 }
+        i += 5u64
+        if op == OP_UNIFORM_MAT4 { i += 16u64 }
+        else if op == OP_UNIFORM_MAT3 { i += 12u64 }
+        else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { i += 4u64 }
+        else if op == OP_UPLOAD { i += (c + 3u32).to_u64() >> 2u64 }
+        else if op == OP_PROGRAM_DEF { i += 1u64 }
+    }
+    assert mut_gpu == 0u32
+    let _ = p
+}
+
+test "post: HDR flag emits program defs, target setup and output pass" {
+    let (sf, si, ev, out) = post_test_state()
+    let mut_sf = sf
+    let mut_si = si
+    let mut_ev = ev
+    let mut_out = out
+    mut_si[I_POST_FLAGS] = POST_FLAG_HDR
+    let _ = build_frame(mut mut_sf, mut mut_si, mut mut_ev, mut mut_out)
+    let words = mut_out[CMD_WORDS].to_u64()
+    assert words > CMD_FIRST && words < OUT_DRAWS
+    let mut_gpu = 0u32
+    let mut_prog_def = 0u32
+    let i = 8u64
+    while i < words {
+        let op = mut_out[i]
+        let c = mut_out[i + 3u64]
+        if op == OP_GPU { mut_gpu += 1u32 }
+        if op == OP_PROGRAM_DEF { mut_prog_def += 1u32 }
+        i += 5u64
+        if op == OP_UNIFORM_MAT4 { i += 16u64 }
+        else if op == OP_UNIFORM_MAT3 { i += 12u64 }
+        else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { i += 4u64 }
+        else if op == OP_UPLOAD { i += (c + 3u32).to_u64() >> 2u64 }
+        else if op == OP_PROGRAM_DEF { i += 1u64 }
+    }
+    // Target scene + program defs (output, simple) + bind + output draw.
+    assert mut_gpu >= 3u32
+    assert mut_prog_def == 2u32
+    assert mut_si[I_POST_PROG_READY] == 1u32
+    assert mut_si[I_POST_TARGETS_READY] == 1u32
+}
+
+test "post: shader staging records distinct offsets and valid sources" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let db = Vec.filled<u8>(DB_LEN, 0u8)
+    state_init(mut sf, mut si, 640u32, 360u32)
+    gltf_init_shaders(mut si, mut db)
+    let mut_si = si
+    let mut_db = db
+    let v0 = mut_si[I_POST_SH_BASE]
+    let v1 = mut_si[I_POST_SH_BASE + I_POST_SH_STRIDE]
+    assert v1 > v0
+    let voff = mut_si[I_POST_SH_BASE].to_u64()
+    let vlen = mut_si[I_POST_SH_BASE + 1u64].to_u64()
+    let vsrc = std.text.from_utf8_slice(mut_db[voff..voff + vlen]) ?? ""
+    assert vsrc.starts_with("#version 300 es")
+    assert vsrc.contains("gl_VertexID")
+    let foff = mut_si[I_POST_SH_BASE + I_POST_SH_STRIDE].to_u64()
+    let flen = mut_si[I_POST_SH_BASE + I_POST_SH_STRIDE + 1u64].to_u64()
+    let fsrc = std.text.from_utf8_slice(mut_db[foff..foff + flen]) ?? ""
+    assert fsrc.contains("out_color")
+    assert mut_si[I_POST_FLAGS] == 0u32
+    assert sf[F_POST_EXPOSURE] == 1.0f32
+}

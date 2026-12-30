@@ -202,12 +202,19 @@ pub fn build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) 
     out[0u64] = CMD_MAGIC
     out[CMD_DRAWS] = total.to_u32()
     out[CMD_OPAQUE] = opaques.len().to_u32()
-    let cur = emit_cmd(mut out, p, OP_CLEAR, std.f32.to_bits(sf[F_CLEAR_R]),
+    let post_on = post_active(si)
+    let mut_cur = p
+    if post_on {
+        mut_cur = post_prepare(mut si, mut out, mut_cur, si[I_CANVAS_W], si[I_CANVAS_H])
+        mut_cur = emit_cmd(mut out, mut_cur, OP_GPU, 1u32, post_scene_target(si), 0u32, 0u32)
+    }
+    let cur = emit_cmd(mut out, mut_cur, OP_CLEAR, std.f32.to_bits(sf[F_CLEAR_R]),
         std.f32.to_bits(sf[F_CLEAR_G]), std.f32.to_bits(sf[F_CLEAR_B]), std.f32.to_bits(1.0f32))
     cur = emit_state(mut si, mut out, cur, 0u32, 1u32)
-    if si[I_GL_PROGRAM] != 0u32 {
-        si[I_GL_PROGRAM] = 0u32
-        cur = emit_cmd(mut out, cur, OP_PROGRAM, 0u32, 0u32, 0u32, 0u32)
+    let prog0 = if post_on { P_SIMPLE } else { 0u32 }
+    if si[I_GL_PROGRAM] != prog0 {
+        si[I_GL_PROGRAM] = prog0
+        cur = emit_cmd(mut out, cur, OP_PROGRAM, prog0, 0u32, 0u32, 0u32)
     }
     cur = emit_mat4(mut out, cur, U_VIEW_PROJ, vp)
     let ld = math.Vec3.new(sf[F_LDIR_X], sf[F_LDIR_Y], sf[F_LDIR_Z]).normalize_or_zero()
@@ -238,6 +245,9 @@ pub fn build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) 
         cur = emit_cmd(mut out, cur, OP_DRAW, d.index_count, 0u32, 1u32, 0u32)
         write_draw_record(mut out, k, d)
         k += 1u64
+    }
+    if post_on {
+        cur = post_after_scene(mut si, mut out, cur, sf, si[I_CANVAS_W], si[I_CANVAS_H])
     }
     out[CMD_WORDS] = cur.to_u32()
     si[I_DRAW_CALLS] = total.to_u32()

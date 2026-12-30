@@ -200,7 +200,11 @@ void main() {
     alpha = 1.0;
 #endif
 #ifdef UNLIT
+#ifdef LINEAR_HDR
+    out_color = vec4(max(diffuseColor.rgb, vec3(0.0)), alpha);
+#else
     out_color = vec4(srgb(clamp(diffuseColor.rgb, 0.0, 1.0)), alpha);
+#endif
     return;
 #endif
     float faceDirection = gl_FrontFacing ? 1.0 : -1.0;
@@ -293,7 +297,11 @@ void main() {
 #endif
     vec3 outgoing = directDiffuse + directSpecular + indirectDiffuse + indirectSpecular
                   + totalEmissiveRadiance;
+#ifdef LINEAR_HDR
+    out_color = vec4(max(outgoing, vec3(0.0)), alpha);
+#else
     out_color = vec4(srgb(clamp(outgoing, 0.0, 1.0)), alpha);
+#endif
 }
 """
 

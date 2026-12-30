@@ -1,0 +1,298 @@
+// Headless pixel checks of the Blood-driven web post-processing pipeline:
+// HDR target, tone mapping, MSAA, effect passes, fallback, resize and context
+// recovery. Uses only Node built-ins + headless Chrome (CDP).
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import net from 'node:net';
+import { spawn } from 'node:child_process';
+
+const ROOT = path.resolve(process.argv[2] || '.');
+const mime = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm',
+  '.glb': 'model/gltf-binary', '.hdr': 'application/octet-stream' };
+const server = http.createServer((req, res) => {
+  const p = path.join(ROOT, decodeURIComponent(req.url.split('?')[0]));
+  if (!p.startsWith(ROOT) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) {
+    res.writeHead(404); res.end('not found'); return;
+  }
+  res.writeHead(200, { 'Content-Type': mime[path.extname(p)] || 'application/octet-stream' });
+  fs.createReadStream(p).pipe(res);
+});
+const freePort = () => new Promise(r => {
+  const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); });
+});
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const hp = await freePort(), cp = await freePort(), profile = `/tmp/opencode/chrome-post-${process.pid}`;
+await new Promise(r => server.listen(hp, '127.0.0.1', r));
+const chrome = spawn('google-chrome-stable', [
+  '--headless=new', '--use-angle=gl', '--no-sandbox', '--disable-dev-shm-usage',
+  `--remote-debugging-port=${cp}`, `--user-data-dir=${profile}`,
+  '--window-size=800,600', 'about:blank',
+], { stdio: ['ignore', 'ignore', 'pipe'] });
+const errors = [];
+const cleanup = () => {
+  try { ws?.close(); } catch {}
+  chrome.kill('SIGTERM'); server.close();
+  setTimeout(() => { try { fs.rmSync(profile, { recursive: true, force: true }); } catch {} }, 200);
+};
+process.on('exit', cleanup);
+const fail = msg => {
+  console.error('FAIL:', msg);
+  if (errors.length) console.error('PAGE ERRORS:', errors.slice(0, 8).join(' | '));
+  cleanup(); process.exit(1);
+};
+let ws;
+try {
+  let target = null;
+  for (let i = 0; i < 60 && !target; i++) {
+    try {
+      const l = await (await fetch(`http://127.0.0.1:${cp}/json/list`)).json();
+      target = l.find(t => t.type === 'page');
+    } catch {}
+    if (!target) await sleep(100);
+  }
+  if (!target) fail('Chrome CDP did not start');
+  ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+  let seq = 0;
+  const pending = new Map();
+  ws.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.id && pending.has(m.id)) {
+      const { r, j } = pending.get(m.id); pending.delete(m.id);
+      m.error ? j(new Error(JSON.stringify(m.error))) : r(m.result);
+    } else if (m.method === 'Runtime.exceptionThrown') {
+      errors.push(m.params.exceptionDetails.text + ' ' + (m.params.exceptionDetails.exception?.description || ''));
+    } else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') {
+      errors.push(m.params.args.map(a => a.value || a.description).join(' '));
+    }
+  };
+  const cdp = (method, params = {}) => new Promise((r, j) => {
+    const id = ++seq; pending.set(id, { r, j });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+  const evalJS = async expr => {
+    const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+    return r.result.value;
+  };
+  await cdp('Page.enable'); await cdp('Runtime.enable');
+  const base = `http://127.0.0.1:${hp}`;
+  const nav = async url => { await cdp('Page.navigate', { url }); await sleep(450); };
+
+  // Shared helpers injected into the test page.
+  const HELPERS = `
+    window.__P = { flags: 8230, tonemap: 8231, exp: 56, bloomT: 57, bloomS: 58,
+      ssaoB: 59, ssaoI: 60, taaB: 61, dofF: 62, dofA: 63, dofR: 8240 };
+    window.px = (gl, c) => { const b = new Uint8Array(c.width * c.height * 4);
+      gl.readPixels(0, 0, c.width, c.height, gl.RGBA, gl.UNSIGNED_BYTE, b); return b; };
+    window.pxAt = (b, c, x, y) => { const i = ((c.height - 1 - y) * c.width + x) * 4; return [b[i], b[i + 1], b[i + 2], b[i + 3]]; };
+    window.setupFlat = (bridge, c, linear, flags, tm) => {
+      const m = bridge.exports.memory.buffer, s = bridge.state;
+      const sf = new Float32Array(m, s.sf, 12288), si = new Uint32Array(m, s.si, 16384);
+      sf[0] = 0; sf[1] = 0; sf[3] = 0; sf[4] = 0; sf[5] = 3.5; sf[6] = 0; sf[7] = 0; sf[8] = 0;
+      sf[9] = 0.9; sf[10] = 0.1; sf[11] = 100; sf[12] = c.width / c.height;
+      sf[13] = 0.25; sf[14] = 0.25; sf[15] = 0.25;
+      sf[16] = 0; sf[17] = 0; sf[18] = 1;
+      sf[19] = 0; sf[20] = 0; sf[21] = 0;
+      si[6] = 1; si[320] = 2; si[321] = 0; si[576] = 1;
+      const o = 192; for (let i = 0; i < 16; i++) sf[o + i] = (i % 5 === 0) ? 1 : 0;
+      sf[64] = linear * 4; sf[65] = linear * 4; sf[66] = linear * 4; sf[67] = 1;
+      si[8230] = flags; si[8231] = tm || 0; sf[56] = 1;
+      si[8233] = 0; si[8234] = 0; si[8235] = 0; si[8238] = 0;
+      si[8240] = 3; sf[57] = 1; sf[58] = 0.8; sf[59] = 0.01; sf[60] = 0.75;
+      sf[61] = 0.1; sf[62] = 0.4; sf[63] = 12;
+    };
+    window.toneFns = () => {
+      const aces = x => Math.max(0, Math.min(1, (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)));
+      const srgb = c => c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 0.4166666667) - 0.055;
+      const contrast = x => { x = Math.max(0, Math.min(1, x)); const x2 = x * x, x4 = x2 * x2;
+        return Math.max(0, Math.min(1, 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232)); };
+      const agx = c => { const e = [0.842479062253094 * c + 0.0784335999999992 * c + 0.0792237451477643 * c,
+          0.0423282422610123 * c + 0.878468636469772 * c + 0.0791661274605434 * c,
+          0.0423756549057051 * c + 0.0784336 * c + 0.879142973793104 * c].map(v =>
+          contrast((Math.max(-12.47393, Math.min(4.026069, Math.log2(Math.max(v, 1e-10)))) + 12.47393) / 16.5));
+        const o = [1.19687900512017 * e[0] - 0.0980208811401368 * e[1] - 0.0990297440797205 * e[2],
+          -0.0528968517574562 * e[0] + 1.15190312990417 * e[1] - 0.0989611768448433 * e[2],
+          -0.0529716355144438 * e[0] - 0.0980434501171241 * e[1] + 1.15107367264116 * e[2]];
+        return Math.pow(Math.max(0, Math.min(1, o[0])), 2.2); };
+      const enc = (kind, x) => { const v = kind === 1 ? aces(x) : kind === 2 ? agx(x) : Math.max(0, Math.min(1, x));
+        return Math.round(srgb(v) * 255); };
+      return { enc };
+    };
+  `;
+
+  // ---- 1. flags=0 is bit-exact with the legacy direct path ----
+  await nav(`${base}/js/web/test/harness.html`);
+  await evalJS(HELPERS);
+  const legacySimple = await evalJS(`(async () => {
+    const c = document.getElementById('c');
+    window.bridge = await window.mount(c, '../dist/cherry3d-web.wasm'); window.bridge.pause();
+    const gl = c.getContext('webgl2');
+    const { sf, si } = window.arrays();
+    sf[0] = 0; sf[1] = 0; sf[3] = 0; sf[4] = 0; sf[5] = 3.5; sf[6] = 0; sf[7] = 0.6; sf[8] = 0; sf[12] = 640 / 360;
+    for (let i = 0; i < 3; i++) window.bridge.frame(0);
+    const b = window.px(gl, c);
+    const h = await crypto.subtle.digest('SHA-256', b);
+    return { hash: [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join(''), err: gl.getError() };
+  })()`);
+  const SIMPLE_OFF_HASH = '639312052dcf98a8ccdbd55cb188eb89c8c7a07ff1cfff53990a9791d7277979';
+  if (legacySimple.hash !== SIMPLE_OFF_HASH || legacySimple.err !== 0)
+    fail(`simple legacy hash changed: ${JSON.stringify(legacySimple)}`);
+  console.log('ok: flags=0 simple image bit-exact', legacySimple.hash.slice(0, 12));
+
+  // ---- 2. HDR destination + neutral/ACES/AgX tone mapping ----
+  const tone = await evalJS(`(async () => {
+    const c = document.getElementById('c'), gl = c.getContext('webgl2');
+    const { enc } = window.toneFns();
+    const out = {};
+    for (const linear of [0.5, 1.0, 4.0]) {
+      for (const [name, tm] of [['neutral', 0], ['aces', 1], ['agx', 2]]) {
+        window.setupFlat(window.bridge, c, linear, 1, tm);
+        window.bridge.frame(0); window.bridge.frame(0);
+        const b = window.px(gl, c);
+        out[linear + ':' + name] = { px: window.pxAt(b, c, c.width >> 1, c.height >> 1)[0], exp: enc(tm, linear), err: gl.getError() };
+      }
+    }
+    return out;
+  })()`);
+  for (const [k, v] of Object.entries(tone)) {
+    if (Math.abs(v.px - v.exp) > 1 || v.err !== 0) fail(`tonemap ${k}: got ${v.px}, expected ${v.exp}, err ${v.err}`);
+  }
+  if (!(tone['4:aces'].px > tone['1:aces'].px + 15 && tone['4:agx'].px > tone['1:agx'].px + 10))
+    fail(`HDR target did not preserve >1 radiance: ${JSON.stringify(tone)}`);
+  console.log('ok: HDR target + neutral/ACES/AgX tone mapping', JSON.stringify({
+    n05: tone['0.5:neutral'].px, a05: tone['0.5:aces'].px, g05: tone['0.5:agx'].px,
+    a1: tone['1:aces'].px, a4: tone['4:aces'].px, g4: tone['4:agx'].px }));
+
+  // ---- 3. MSAA smooths silhouettes and resolves depth ----
+  const msaa = await evalJS(`(async () => {
+    const c = document.getElementById('c'), gl = c.getContext('webgl2');
+    const render = flags => {
+      const m = window.bridge.exports.memory.buffer, s = window.bridge.state;
+      const sf = new Float32Array(m, s.sf, 12288), si = new Uint32Array(m, s.si, 16384);
+      sf[0] = 0; sf[1] = 0; sf[3] = 0.6; sf[4] = 0.35; sf[5] = 3.2; sf[6] = 0; sf[7] = 0.4; sf[8] = 0;
+      sf[9] = 0.9; sf[10] = 0.1; sf[11] = 100; sf[12] = c.width / c.height;
+      sf[13] = 0.2; sf[14] = 0.2; sf[15] = 0.2; sf[16] = 0.3; sf[17] = 0.5; sf[18] = 0.8;
+      sf[19] = 1; sf[20] = 1; sf[21] = 1; sf[22] = 0.05; sf[23] = 0.06; sf[24] = 0.09;
+      si[6] = 1; si[320] = 0; si[321] = 0; si[576] = 1;
+      const o = 192; for (let i = 0; i < 16; i++) sf[o + i] = 0;
+      sf[o] = 1.3; sf[o + 5] = 1.3; sf[o + 10] = 1.3; sf[o + 15] = 1;
+      const a = 0.7; sf[o] = Math.cos(a) * 1.3; sf[o + 2] = -Math.sin(a) * 1.3;
+      sf[o + 8] = Math.sin(a) * 1.3; sf[o + 10] = Math.cos(a) * 1.3;
+      sf[64] = 0.8; sf[65] = 0.3; sf[66] = 0.1; sf[67] = 1;
+      si[8230] = flags; si[8231] = 0; sf[56] = 1; si[8233] = 0; si[8234] = 0; si[8235] = 0; si[8238] = 0;
+      window.bridge.frame(0); window.bridge.frame(0);
+      return window.px(gl, c);
+    };
+    const a = render(1), b = render(65);
+    let diff = 0, edgeA = 0, edgeB = 0, maxD = 0;
+    const bg = [13, 15, 23];
+    for (let i = 0; i < a.length; i += 4) {
+      const d = Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
+      if (d > 0) { diff++; if (d > maxD) maxD = d; }
+      const isBgA = Math.abs(a[i] - bg[0]) + Math.abs(a[i + 1] - bg[1]) + Math.abs(a[i + 2] - bg[2]) < 12;
+      const isBgB = Math.abs(b[i] - bg[0]) + Math.abs(b[i + 1] - bg[1]) + Math.abs(b[i + 2] - bg[2]) < 12;
+      if (isBgA !== isBgB) { edgeA++; }
+      if (!isBgB && !isBgA) edgeB++;
+    }
+    return { diff, maxD, err: gl.getError() };
+  })()`);
+  if (msaa.diff < 100 || msaa.err !== 0) fail(`MSAA did not alter edges: ${JSON.stringify(msaa)}`);
+  console.log('ok: MSAA 4x changes silhouette pixels', JSON.stringify(msaa));
+
+  // ---- 4. RGBA8 fallback when EXT_color_buffer_float is missing ----
+  const fallback = await evalJS(`(async () => {
+    const c = document.getElementById('c');
+    window.bridge.dispose();
+    const orig = WebGL2RenderingContext.prototype.getExtension;
+    WebGL2RenderingContext.prototype.getExtension = function (n) {
+      if (n === 'EXT_color_buffer_float') return null;
+      return orig.call(this, n);
+    };
+    window.bridge = await window.mount(c, '../dist/cherry3d-web.wasm'); window.bridge.pause();
+    const gl = c.getContext('webgl2');
+    window.setupFlat(window.bridge, c, 4.0, 1, 1);
+    window.bridge.frame(0); window.bridge.frame(0);
+    const b = window.px(gl, c);
+    const { enc } = window.toneFns();
+    WebGL2RenderingContext.prototype.getExtension = orig;
+    return { px: window.pxAt(b, c, c.width >> 1, c.height >> 1)[0], expClamped: enc(1, 1.0), err: gl.getError() };
+  })()`);
+  if (Math.abs(fallback.px - fallback.expClamped) > 1 || fallback.err !== 0)
+    fail(`RGBA8 fallback wrong: ${JSON.stringify(fallback)}`);
+  console.log('ok: RGBA8 fallback without EXT_color_buffer_float', JSON.stringify(fallback));
+
+  // ---- 5. Resize and context loss recreate targets without leaks ----
+  const lifecycle = await evalJS(`(async () => {
+    const c = document.getElementById('c');
+    window.bridge.dispose();
+    const live = window.__live = { tex: 0, fb: 0, rb: 0 };
+    const P = WebGL2RenderingContext.prototype;
+    for (const [mk, ck, del] of [['createTexture', 'tex', 'deleteTexture'],
+      ['createFramebuffer', 'fb', 'deleteFramebuffer'], ['createRenderbuffer', 'rb', 'deleteRenderbuffer']]) {
+      const origC = P[mk], origD = P[del];
+      P[mk] = function () { live[ck]++; return origC.call(this); };
+      P[del] = function (o) { if (o) live[ck]--; return origD.call(this, o); };
+    }
+    window.bridge = await window.mount(c, '../dist/cherry3d-web.wasm'); window.bridge.pause();
+    const gl = c.getContext('webgl2');
+    window.setupFlat(window.bridge, c, 0.5, 65, 1);
+    window.bridge.frame(0); window.bridge.frame(0);
+    const start = { ...live };
+    const sizes = [[500, 300], [400, 240], [500, 300], [400, 240]];
+    for (const [w, h] of sizes) {
+      c.style.width = w + 'px'; c.style.height = h + 'px';
+      window.bridge.frame(0); window.bridge.frame(0);
+    }
+    const afterResize = { ...live };
+    let nonBg = 0; const b = window.px(gl, c);
+    for (let i = 0; i < b.length; i += 4) if (b[i] > 25 || b[i + 1] > 25 || b[i + 2] > 25) nonBg++;
+    window.bridge.dispose();
+    const afterDispose = { ...live };
+    // Context loss/restore in a fresh mount: targets and programs must be recreated.
+    window.bridge = await window.mount(c, '../dist/cherry3d-web.wasm'); window.bridge.pause();
+    const gl2 = c.getContext('webgl2');
+    window.setupFlat(window.bridge, c, 0.5, 65, 1);
+    window.bridge.frame(0); window.bridge.frame(0);
+    const ext = gl2.getExtension('WEBGL_lose_context');
+    ext.loseContext(); await new Promise(r => setTimeout(r, 150));
+    ext.restoreContext(); await new Promise(r => setTimeout(r, 400));
+    window.bridge.frame(0); window.bridge.frame(0);
+    const restored = !gl2.isContextLost();
+    const b2 = window.px(gl2, c);
+    let nonBg2 = 0; for (let i = 0; i < b2.length; i += 4) if (b2[i] > 25 || b2[i + 1] > 25 || b2[i + 2] > 25) nonBg2++;
+    const err = gl2.getError();
+    window.bridge.dispose();
+    return { start, afterResize, nonBg, restored, nonBg2, err, afterDispose };
+  })()`);
+  if (lifecycle.afterResize.tex > lifecycle.start.tex + 2 || lifecycle.afterResize.fb > lifecycle.start.fb + 2 ||
+      lifecycle.afterResize.rb > lifecycle.start.rb + 2)
+    fail(`resize leaked targets: ${JSON.stringify(lifecycle)}`);
+  if (!lifecycle.restored || lifecycle.nonBg < 100 || lifecycle.nonBg2 < 100 || lifecycle.err !== 0)
+    fail(`context recovery with post failed: ${JSON.stringify(lifecycle)}`);
+  if (lifecycle.afterDispose.tex > 0 || lifecycle.afterDispose.fb > 0 || lifecycle.afterDispose.rb > 0)
+    fail(`dispose leaked GL objects: ${JSON.stringify(lifecycle)}`);
+  console.log('ok: resize/context-loss recreate targets, dispose frees all', JSON.stringify(lifecycle));
+
+  // ---- 6. GLB legacy hash is bit-exact with flags=0 ----
+  await nav(`${base}/js/web/test/gltf-harness.html`);
+  const legacyGltf = await evalJS(`(async () => {
+    const base = '${base}';
+    await window.mountGltf(base + '/films/showcase/assets/DamagedHelmet.glb',
+      base + '/films/showcase/assets/studio_small_09_1k.hdr');
+    const { sf } = window.arrays(); sf[0] = 0; sf[1] = 0;
+    for (let i = 0; i < 3; i++) window.bridge.frame(0);
+    const b = window.pixels();
+    const h = await crypto.subtle.digest('SHA-256', b);
+    return { hash: [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join(''), err: window.gl.getError() };
+  })()`);
+  const GLTF_OFF_HASH = 'e2ca444f2071dde91460ecc74e953fc9e4aa3341e546cac90d893f4c8c6a78fb';
+  if (legacyGltf.hash !== GLTF_OFF_HASH || legacyGltf.err !== 0)
+    fail(`gltf legacy hash changed: ${JSON.stringify(legacyGltf)}`);
+  console.log('ok: flags=0 GLB image bit-exact', legacyGltf.hash.slice(0, 12));
+
+  if (errors.length) fail(`console/page errors: ${errors.slice(0, 8).join(' | ')}`);
+  console.log('ALL POST CHECKS PASSED');
+  cleanup();
+} catch (e) { fail(String(e.stack || e)); }

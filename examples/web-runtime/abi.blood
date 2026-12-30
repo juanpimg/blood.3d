@@ -219,6 +219,8 @@ pub const OP_UNIFORM_1F: u32 = 9u32
 pub const OP_UNIFORM_MAT3: u32 = 11u32
 /// Issue one indexed triangle draw.
 pub const OP_DRAW: u32 = 10u32
+/// Command opcode: post-processing GPU operation (sub-op in `a`).
+pub const OP_GPU: u32 = 23u32
 /// Words in every fixed command header.
 pub const CMD_HEADER: u64 = 5u64
 
@@ -279,6 +281,7 @@ pub fn state_init(mut sf: [f32], mut si: [u32], width: u32, height: u32) {
     sf[F_CLEAR_G] = 0.06f32
     sf[F_CLEAR_B] = 0.09f32
     sf[F_ENV_INTENSITY] = 1.0f32
+    post_state_defaults(mut sf, mut si)
 }
 
 /// Writes the orbit camera pose.

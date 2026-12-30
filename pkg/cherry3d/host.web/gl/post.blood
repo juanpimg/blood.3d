@@ -1,0 +1,93 @@
+namespace cherry3d.host.web.gl
+
+// GLSL ES 3.00 shaders of the web runtime post-processing pipeline. The
+// vertex stage synthesises a full-screen triangle from gl_VertexID, so post
+// passes need no vertex buffers. Uniform names reuse the web runtime PBR
+// uniform table (bmap/nmap/omap, pp/ap/x13, vp/um) to keep the JS bridge small.
+
+/// Full-screen triangle vertex shader shared by all post-processing passes.
+pub const GLSL_WEB_POST_VS: str = """
+#version 300 es
+precision highp float;
+out vec2 v_uv;
+void main() {
+    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+    v_uv = p;
+    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}
+"""
+
+/// Final output pass: exposure, neutral/ACES/AgX tone mapping and exact sRGB.
+pub const GLSL_WEB_POST_OUTPUT: str = """
+#version 300 es
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D bmap;
+uniform vec4 pp;
+out vec4 out_color;
+vec3 aces(vec3 x) {
+    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+}
+vec3 agxContrast(vec3 x) {
+    vec3 x2 = x * x;
+    vec3 x4 = x2 * x2;
+    return clamp(15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4
+               - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232,
+               0.0, 1.0);
+}
+vec3 agx(vec3 c) {
+    c = max(c, vec3(0.0));
+    vec3 e = vec3(
+        0.842479062253094 * c.r + 0.0784335999999992 * c.g + 0.0792237451477643 * c.b,
+        0.0423282422610123 * c.r + 0.878468636469772 * c.g + 0.0791661274605434 * c.b,
+        0.0423756549057051 * c.r + 0.0784336 * c.g + 0.879142973793104 * c.b);
+    vec3 t = agxContrast((clamp(log2(max(e, vec3(1e-10))), -12.47393, 4.026069)
+                          + 12.47393) / 16.5);
+    vec3 o = vec3(
+         1.19687900512017 * t.r - 0.0980208811401368 * t.g - 0.0990297440797205 * t.b,
+        -0.0528968517574562 * t.r + 1.15190312990417 * t.g - 0.0989611768448433 * t.b,
+        -0.0529716355144438 * t.r - 0.0980434501171241 * t.g + 1.15107367264116 * t.b);
+    return pow(clamp(o, 0.0, 1.0), vec3(2.2));
+}
+vec3 srgb(vec3 c) {
+    return mix(1.055 * pow(max(c, vec3(0.0)), vec3(0.4166666667)) - 0.055,
+               c * 12.92, vec3(lessThanEqual(c, vec3(0.0031308))));
+}
+void main() {
+    vec3 c = texture(bmap, v_uv).rgb * pp.x;
+    int tm = int(pp.y + 0.5);
+    c = tm == 1 ? aces(c) : tm == 2 ? agx(c) : clamp(c, 0.0, 1.0);
+    out_color = vec4(srgb(c), 1.0);
+}
+"""
+
+/// Linear HDR vertex shader of the simple (non-glTF) web scene.
+pub const GLSL_WEB_POST_SIMPLE_VS: str = """
+#version 300 es
+precision highp float;
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 normal;
+uniform mat4 vp, um;
+uniform mat3 unm;
+out vec3 v_normal;
+void main() {
+    vec4 w = um * vec4(position, 1.0);
+    v_normal = normalize(unm * normal);
+    gl_Position = vp * w;
+}
+"""
+
+/// Linear HDR fragment shader of the simple web scene (post input).
+pub const GLSL_WEB_POST_SIMPLE_FS: str = """
+#version 300 es
+precision highp float;
+in vec3 v_normal;
+uniform vec4 bc;
+uniform vec3 ld, lc, amb;
+out vec4 out_color;
+void main() {
+    vec3 n = normalize(v_normal);
+    float d = max(dot(n, normalize(ld)), 0.0);
+    out_color = vec4(max(bc.rgb * (amb + lc * d), vec3(0.0)), bc.a);
+}
+"""
