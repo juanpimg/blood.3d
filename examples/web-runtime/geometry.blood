@@ -48,6 +48,38 @@ pub fn geometry_plane(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen:
         cherry3d.geometry.plane(width, height, 1u32, 1u32))
 }
 
+
+
+/// Appends a cylinder, returns index count.
+pub fn geometry_cylinder(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64,
+                         radius_top: f32, radius_bottom: f32, height: f32,
+                         radial_segments: u32, height_segments: u32, open_ended: bool) -> u32 {
+    emit_geometry(mut verts, mut vlen, mut idx, mut ilen,
+        cherry3d.geometry.cylinder(radius_top, radius_bottom, height, radial_segments, height_segments, open_ended))
+}
+
+/// Appends a cone, returns index count.
+pub fn geometry_cone(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64,
+                     radius: f32, height: f32, radial_segments: u32, height_segments: u32,
+                     open_ended: bool) -> u32 {
+    emit_geometry(mut verts, mut vlen, mut idx, mut ilen,
+        cherry3d.geometry.cone(radius, height, radial_segments, height_segments, open_ended))
+}
+
+/// Appends a torus, returns index count.
+pub fn geometry_torus(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64,
+                      radius: f32, tube: f32, radial_segments: u32, tubular_segments: u32, arc: f32) -> u32 {
+    emit_geometry(mut verts, mut vlen, mut idx, mut ilen,
+        cherry3d.geometry.torus(radius, tube, radial_segments, tubular_segments, arc))
+}
+
+/// Appends a capsule, returns index count.
+pub fn geometry_capsule(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64,
+                        radius: f32, length: f32, cap_segments: u32, radial_segments: u32) -> u32 {
+    emit_geometry(mut verts, mut vlen, mut idx, mut ilen,
+        cherry3d.geometry.capsule(radius, length, cap_segments, radial_segments))
+}
+
 /// Appends custom interleaved position + normal vertices and u32 indices.
 pub fn geometry_custom(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64,
                        positions: [f32], normals: [f32], indices: [u32]) -> u32 {
