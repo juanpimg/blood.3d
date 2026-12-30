@@ -36,15 +36,19 @@ pub fn lights_emit_frame(si: [u32], mut out: [u32], p: u64) -> u64 {
         LIGHT_ROWS.to_u32() + si[I_LIGHT_TILE_ROWS])
 }
 
-/// Builds a punctual-enabled PBR variant by inserting `#define PUNCTUAL_LIGHTS`
-/// after the material `#define` prefix of a base variant. Byte-only, no string
-/// decoding or replacement in wasm. Returns the new source byte length.
+/// Builds a punctual-enabled PBR variant: the `#version` and material `#define`
+/// lines of a base variant, `#define PUNCTUAL_LIGHTS` and the punctual body.
+/// Byte-only, no string decoding in wasm. Returns the new source byte length.
 pub fn light_variant_copy(mut db: [u8], dst: u64, off: u64, len: u64) -> u64 {
+    // Every leading `#` line belongs to the prefix: dropping the material
+    // defines would silently untexture lit materials.
     let p = 0u64
-    while p < len && db[off + p] != 10u8 {
+    while p < len && db[off + p] == 35u8 {
+        while p < len && db[off + p] != 10u8 {
+            p += 1u64
+        }
         p += 1u64
     }
-    p += 1u64
     let i = 0u64
     while i < p {
         db[dst + i] = db[off + i]

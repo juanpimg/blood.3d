@@ -217,3 +217,17 @@ test "web_runtime: an off-centre light reaches every column its sphere covers" {
     let head = DF_LIGHT_TEX + ((LIGHT_ROWS + tid / 64u64) * 256u64 + (tid % 64u64) * 4u64) * 4u64
     assert df[head] == 1.0f32
 }
+
+test "web_runtime: punctual variants keep the material defines" {
+    let db = Vec.filled<u8>(DB_LEN, 0u8)
+    let src = "#version 300 es\n#define MAP_BASE\n#define ALPHA_MASK\nprecision highp float;\nvoid main() {}\n"
+    let i = 0u64
+    while i < src.len() {
+        db[i] = src.byte(i)
+        i += 1u64
+    }
+    let dst = align4(src.len())
+    let n = light_variant_copy(mut db, dst, 0u64, src.len())
+    let out = std.text.from_utf8_slice(db[dst..dst + n]) ?? ""
+    assert out.contains("#define MAP_BASE\n#define ALPHA_MASK\n#define PUNCTUAL_LIGHTS\n")
+}
