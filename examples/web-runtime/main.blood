@@ -33,6 +33,7 @@ pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
     let dt = t - sf[F_TIME]
     sf[F_DT] = if dt > 0.0f32 { if dt > 0.1f32 { 0.1f32 } else { dt } } else { 0.0f32 }
     sf[F_TIME] = t
+    let _ = dynres_step(mut sf, mut si, dt * 1000.0f32)
     if si[I_LIGHT_COUNT] != 0u32 || si[I_LIGHT_CASCADES] != 0u32 {
         let pose = cherry3d.controls.Orbit.pose(orbit_from_state(sf))
         let view = math.Mat4.look_at_rh(pose.position, pose.target,

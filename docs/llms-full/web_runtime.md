@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 588 items en 27 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 602 items en 28 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -657,6 +657,67 @@ spaced by its size. Instance `i` of draw `d` is scene mesh
 ### `pub fn crowd_tick(mut sf: [f32], mut si: [u32])`
 
 Builds the requested crowd once and animates it when asked to.
+
+## `examples/web-runtime/dynres.blood`
+
+### `pub const DYNRES_COOLDOWN: u32`
+
+Minimum frames between two scale steps (avoids buffer reallocation churn).
+
+### `pub const DYNRES_DOWN_MS: f32`
+
+Smoothed frame time above which the scale steps down (ms).
+
+### `pub const DYNRES_EMA: f32`
+
+Weight of the newest sample in the frame-time EMA.
+
+### `pub const DYNRES_MAX: u32`
+
+Highest permitted render scale, in percent.
+
+### `pub const DYNRES_MIN: u32`
+
+Lowest permitted render scale, in percent.
+
+### `pub const DYNRES_STEP: u32`
+
+Size of one discrete scale step, in percent.
+
+### `pub const DYNRES_UP_MS: f32`
+
+Smoothed frame time below which the scale steps up (ms).
+
+### `pub const F_DYNRES_EMA_MS: u64`
+
+Float state slot: smoothed frame time in milliseconds.
+
+### `pub const I_DYNRES_CHANGES: u64`
+
+Integer state slot: number of scale changes applied since init.
+
+### `pub const I_DYNRES_COOLDOWN: u64`
+
+Integer state slot: frames left before another scale step is allowed.
+
+### `pub const I_DYNRES_ENABLE: u64`
+
+Integer state slot: 1 enables adaptive resolution (0 by default).
+
+### `pub const I_DYNRES_SCALE: u64`
+
+Integer state slot: current render scale as a percentage (60..100).
+
+### `pub fn dynres_step(mut sf: [f32], mut si: [u32], frame_ms: f32) -> u32`
+
+Advances the controller with one injected frame duration in milliseconds.
+Returns the current scale percentage. Hysteresis (14.5..24 ms), an EMA and
+a 30-frame cooldown keep the scale from oscillating or resizing buffers on
+consecutive frames.
+
+### `pub fn sdk_dynres(mut si: [u32], enabled: u32) -> u32`
+
+Enables or disables adaptive resolution; returns the effective enable bit.
 
 ## `examples/web-runtime/font_metrics.blood`
 
