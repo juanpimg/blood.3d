@@ -1,0 +1,132 @@
+namespace web_runtime
+
+// Deterministic tests of the adaptive resolution controller with an injected
+// frame clock. No wall clock, no randomness, no GL context.
+
+fn dynres_state() -> (Vec<f32>, Vec<u32>) {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    state_init(mut sf, mut si, 640u32, 360u32)
+    (sf, si)
+}
+
+fn dynres_run(mut sf: [f32], mut si: [u32], frames: u32, frame_ms: f32) -> Vec<u32> {
+    let trace = Vec.new<u32>()
+    let i = 0u32
+    while i < frames {
+        let _ = dynres_step(mut sf, mut si, frame_ms)
+        let _ = trace.push(si[I_DYNRES_SCALE])
+        i += 1u32
+    }
+    trace
+}
+
+test "dynres: disabled by default keeps scale at 100 on slow frames" {
+    let (sf, si) = dynres_state()
+    assert si[I_DYNRES_ENABLE] == 0u32
+    let _ = dynres_run(mut sf, mut si, 120u32, 40.0f32)
+    assert si[I_DYNRES_SCALE] == DYNRES_MAX
+    assert si[I_DYNRES_CHANGES] == 0u32
+    assert dynres_step(mut sf, mut si, 40.0f32) == DYNRES_MAX
+}
+
+test "dynres: sustained slow frames step down to the 60 percent floor" {
+    let (sf, si) = dynres_state()
+    assert sdk_dynres(mut si, 1u32) == 1u32
+    assert si[I_DYNRES_SCALE] == DYNRES_MAX
+    let trace = dynres_run(mut sf, mut si, 200u32, 40.0f32)
+    assert si[I_DYNRES_SCALE] == DYNRES_MIN
+    assert si[I_DYNRES_CHANGES] == 4u32
+    // Exactly one step per cooldown window; never two consecutive changes.
+    let changes = 0u32
+    let prev_scale = DYNRES_MAX
+    let i = 0u64
+    while i < trace.len() {
+        if trace[i] != prev_scale { changes += 1u32 }
+        prev_scale = trace[i]
+        i += 1u64
+    }
+    assert changes == 4u32
+}
+
+test "dynres: sustained fast frames step up to the 100 percent ceiling" {
+    let (sf, si) = dynres_state()
+    assert sdk_dynres(mut si, 1u32) == 1u32
+    si[I_DYNRES_SCALE] = 60u32
+    let _ = dynres_run(mut sf, mut si, 200u32, 10.0f32)
+    assert si[I_DYNRES_SCALE] == DYNRES_MAX
+    assert si[I_DYNRES_CHANGES] == 4u32
+}
+
+test "dynres: hysteresis band and EMA prevent flicker on jittery clocks" {
+    let (sf, si) = dynres_state()
+    assert sdk_dynres(mut si, 1u32) == 1u32
+    let i = 0u32
+    while i < 200u32 {
+        let ms = if i % 2u32 == 0u32 { 16.0f32 } else { 22.0f32 }
+        let _ = dynres_step(mut sf, mut si, ms)
+        i += 1u32
+    }
+    assert si[I_DYNRES_SCALE] == DYNRES_MAX
+    assert si[I_DYNRES_CHANGES] == 0u32
+}
+
+test "dynres: a single stalled frame inside a cooldown does not shrink buffers" {
+    let (sf, si) = dynres_state()
+    assert sdk_dynres(mut si, 1u32) == 1u32
+    let scale = 100u32
+    let i = 0u32
+    while i < 90u32 {
+        let ms = if i == 10u32 { 90.0f32 } else { 16.666667f32 }
+        scale = dynres_step(mut sf, mut si, ms)
+        assert scale == 100u32
+        i += 1u32
+    }
+    assert si[I_DYNRES_CHANGES] == 0u32
+}
+
+test "dynres: cooldown holds the scale for 30 frames after a step" {
+    let (sf, si) = dynres_state()
+    assert sdk_dynres(mut si, 1u32) == 1u32
+    let first = 0u32
+    let i = 0u32
+    while i < 120u32 && first == 0u32 {
+        let s = dynres_step(mut sf, mut si, 40.0f32)
+        if s < 100u32 { first = i + 1u32 }
+        i += 1u32
+    }
+    assert first > 0u32
+    let j = 0u32
+    while j < DYNRES_COOLDOWN {
+        assert dynres_step(mut sf, mut si, 40.0f32) == 90u32
+        j += 1u32
+    }
+    assert dynres_step(mut sf, mut si, 40.0f32) == 80u32
+}
+
+test "dynres: injected clock sequences are bit-exact repeatable" {
+    let (sf1, si1) = dynres_state()
+    let (sf2, si2) = dynres_state()
+    assert sdk_dynres(mut si1, 1u32) == 1u32
+    assert sdk_dynres(mut si2, 1u32) == 1u32
+    let i = 0u32
+    while i < 180u32 {
+        let ms = 12.0f32 + (i % 7u32).to_f32() * 5.0f32
+        assert dynres_step(mut sf1, mut si1, ms) == dynres_step(mut sf2, mut si2, ms)
+        i += 1u32
+    }
+    assert si1[I_DYNRES_SCALE] == si2[I_DYNRES_SCALE]
+    assert si1[I_DYNRES_CHANGES] == si2[I_DYNRES_CHANGES]
+}
+
+test "dynres: disabling freezes scale and tolerates invalid clock samples" {
+    let (sf, si) = dynres_state()
+    assert sdk_dynres(mut si, 1u32) == 1u32
+    let _ = dynres_step(mut sf, mut si, 50.0f32)
+    let frozen = si[I_DYNRES_SCALE]
+    assert frozen == 90u32
+    assert sdk_dynres(mut si, 0u32) == 0u32
+    let _ = dynres_run(mut sf, mut si, 100u32, 60.0f32)
+    assert si[I_DYNRES_SCALE] == frozen
+    assert dynres_step(mut sf, mut si, 0.0f32 / 0.0f32) == DYNRES_MAX
+}

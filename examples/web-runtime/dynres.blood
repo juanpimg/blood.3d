@@ -1,0 +1,73 @@
+namespace web_runtime
+
+// Adaptive render resolution for mobile GPUs. Off by default: with the enable
+// bit cleared the state block is untouched and the frame stays bit-exact.
+// The controller is pure and takes the frame time in milliseconds from an
+// injected clock, so its behaviour is deterministic in tests.
+
+/// Integer state slot: 1 enables adaptive resolution (0 by default).
+pub const I_DYNRES_ENABLE: u64 = 9100u64
+/// Integer state slot: current render scale as a percentage (60..100).
+pub const I_DYNRES_SCALE: u64 = 9101u64
+/// Integer state slot: frames left before another scale step is allowed.
+pub const I_DYNRES_COOLDOWN: u64 = 9102u64
+/// Integer state slot: number of scale changes applied since init.
+pub const I_DYNRES_CHANGES: u64 = 9103u64
+/// Float state slot: smoothed frame time in milliseconds.
+pub const F_DYNRES_EMA_MS: u64 = 30u64
+
+/// Lowest permitted render scale, in percent.
+pub const DYNRES_MIN: u32 = 60u32
+/// Highest permitted render scale, in percent.
+pub const DYNRES_MAX: u32 = 100u32
+/// Size of one discrete scale step, in percent.
+pub const DYNRES_STEP: u32 = 10u32
+/// Smoothed frame time above which the scale steps down (ms).
+pub const DYNRES_DOWN_MS: f32 = 24.0f32
+/// Smoothed frame time below which the scale steps up (ms).
+pub const DYNRES_UP_MS: f32 = 14.5f32
+/// Minimum frames between two scale steps (avoids buffer reallocation churn).
+pub const DYNRES_COOLDOWN: u32 = 30u32
+/// Weight of the newest sample in the frame-time EMA.
+pub const DYNRES_EMA: f32 = 0.08f32
+
+/// Enables or disables adaptive resolution; returns the effective enable bit.
+@export("cherry3d_sdk_dynres")
+pub fn sdk_dynres(mut si: [u32], enabled: u32) -> u32 {
+    si[I_DYNRES_ENABLE] = if enabled == 0u32 { 0u32 } else { 1u32 }
+    if si[I_DYNRES_SCALE] < DYNRES_MIN || si[I_DYNRES_SCALE] > DYNRES_MAX {
+        si[I_DYNRES_SCALE] = DYNRES_MAX
+    }
+    si[I_DYNRES_ENABLE]
+}
+
+/// Advances the controller with one injected frame duration in milliseconds.
+/// Returns the current scale percentage. Hysteresis (14.5..24 ms), an EMA and
+/// a 30-frame cooldown keep the scale from oscillating or resizing buffers on
+/// consecutive frames.
+pub fn dynres_step(mut sf: [f32], mut si: [u32], frame_ms: f32) -> u32 {
+    if si[I_DYNRES_ENABLE] == 0u32 { return DYNRES_MAX }
+    let ms = if frame_ms == frame_ms && frame_ms > 0.0f32 {
+        if frame_ms > 100.0f32 { 100.0f32 } else { frame_ms }
+    } else { 16.666667f32 }
+    let prev = sf[F_DYNRES_EMA_MS]
+    let ema = if prev <= 0.0f32 { ms } else { DYNRES_EMA * ms + (1.0f32 - DYNRES_EMA) * prev }
+    sf[F_DYNRES_EMA_MS] = ema
+    let cd = si[I_DYNRES_COOLDOWN]
+    if cd > 0u32 {
+        si[I_DYNRES_COOLDOWN] = cd - 1u32
+        return si[I_DYNRES_SCALE]
+    }
+    let scale = si[I_DYNRES_SCALE]
+    let next = if ema > DYNRES_DOWN_MS {
+        if scale > DYNRES_MIN + DYNRES_STEP { scale - DYNRES_STEP } else { DYNRES_MIN }
+    } else if ema < DYNRES_UP_MS {
+        if scale + DYNRES_STEP < DYNRES_MAX { scale + DYNRES_STEP } else { DYNRES_MAX }
+    } else { scale }
+    if next != scale {
+        si[I_DYNRES_SCALE] = next
+        si[I_DYNRES_COOLDOWN] = DYNRES_COOLDOWN
+        si[I_DYNRES_CHANGES] = si[I_DYNRES_CHANGES] + 1u32
+    }
+    next
+}

@@ -3600,6 +3600,13 @@ const	web_runtime	DU_PRIM_STRIDE	pub const DU_PRIM_STRIDE: u64	u32 words per pri
 const	web_runtime	DU_SKIN_INFO	pub const DU_SKIN_INFO: u64	Skin joint counts in `du`.	docs/llms-full/web_runtime.md
 const	web_runtime	DU_SKIN_JOINTS	pub const DU_SKIN_JOINTS: u64	Skin joint node indices in `du`.	docs/llms-full/web_runtime.md
 const	web_runtime	DU_SKIN_JOINTS_STRIDE	pub const DU_SKIN_JOINTS_STRIDE: u64	u32 words per skin joint table entry.	docs/llms-full/web_runtime.md
+const	web_runtime	DYNRES_COOLDOWN	pub const DYNRES_COOLDOWN: u32	Minimum frames between two scale steps (avoids buffer reallocation churn).	docs/llms-full/web_runtime.md
+const	web_runtime	DYNRES_DOWN_MS	pub const DYNRES_DOWN_MS: f32	Smoothed frame time above which the scale steps down (ms).	docs/llms-full/web_runtime.md
+const	web_runtime	DYNRES_EMA	pub const DYNRES_EMA: f32	Weight of the newest sample in the frame-time EMA.	docs/llms-full/web_runtime.md
+const	web_runtime	DYNRES_MAX	pub const DYNRES_MAX: u32	Highest permitted render scale, in percent.	docs/llms-full/web_runtime.md
+const	web_runtime	DYNRES_MIN	pub const DYNRES_MIN: u32	Lowest permitted render scale, in percent.	docs/llms-full/web_runtime.md
+const	web_runtime	DYNRES_STEP	pub const DYNRES_STEP: u32	Size of one discrete scale step, in percent.	docs/llms-full/web_runtime.md
+const	web_runtime	DYNRES_UP_MS	pub const DYNRES_UP_MS: f32	Smoothed frame time below which the scale steps up (ms).	docs/llms-full/web_runtime.md
 const	web_runtime	D_BLEND	pub const D_BLEND: u64	Word index of the blend flag inside a draw record.	docs/llms-full/web_runtime.md
 const	web_runtime	D_MESH_ID	pub const D_MESH_ID: u64	Word index of the mesh id inside a draw record.	docs/llms-full/web_runtime.md
 const	web_runtime	D_NORMAL	pub const D_NORMAL: u64	Word index of the normal matrix inside a draw record.	docs/llms-full/web_runtime.md
@@ -3639,6 +3646,7 @@ const	web_runtime	F_CLEAR_R	pub const F_CLEAR_R: u64	Clear colour red.	docs/llms
 const	web_runtime	F_CUSTOM_BASE	pub const F_CUSTOM_BASE: u64	Base of the custom vertex scratch area (interleaved pos+normal).	docs/llms-full/web_runtime.md
 const	web_runtime	F_CUSTOM_CAP	pub const F_CUSTOM_CAP: u64	Capacity in f32 words of the custom vertex scratch area.	docs/llms-full/web_runtime.md
 const	web_runtime	F_DT	pub const F_DT: u64	Fixed timestep in seconds.	docs/llms-full/web_runtime.md
+const	web_runtime	F_DYNRES_EMA_MS	pub const F_DYNRES_EMA_MS: u64	Float state slot: smoothed frame time in milliseconds.	docs/llms-full/web_runtime.md
 const	web_runtime	F_ENV_INTENSITY	pub const F_ENV_INTENSITY: u64	f32 state offset: environment intensity multiplier.	docs/llms-full/web_runtime.md
 const	web_runtime	F_FAR	pub const F_FAR: u64	Far plane.	docs/llms-full/web_runtime.md
 const	web_runtime	F_FOV	pub const F_FOV: u64	Vertical field of view in radians.	docs/llms-full/web_runtime.md
@@ -3695,6 +3703,10 @@ const	web_runtime	I_CROWD_N	pub const I_CROWD_N: u64	`si` word: requested number
 const	web_runtime	I_CUSTOM_IDX_BASE	pub const I_CUSTOM_IDX_BASE: u64	Custom index scratch area.	docs/llms-full/web_runtime.md
 const	web_runtime	I_CUSTOM_IDX_CAP	pub const I_CUSTOM_IDX_CAP: u64	Capacity in u32 words of the custom index scratch area.	docs/llms-full/web_runtime.md
 const	web_runtime	I_DRAW_CALLS	pub const I_DRAW_CALLS: u64	Number of gl.drawElements calls in the last frame.	docs/llms-full/web_runtime.md
+const	web_runtime	I_DYNRES_CHANGES	pub const I_DYNRES_CHANGES: u64	Integer state slot: number of scale changes applied since init.	docs/llms-full/web_runtime.md
+const	web_runtime	I_DYNRES_COOLDOWN	pub const I_DYNRES_COOLDOWN: u64	Integer state slot: frames left before another scale step is allowed.	docs/llms-full/web_runtime.md
+const	web_runtime	I_DYNRES_ENABLE	pub const I_DYNRES_ENABLE: u64	Integer state slot: 1 enables adaptive resolution (0 by default).	docs/llms-full/web_runtime.md
+const	web_runtime	I_DYNRES_SCALE	pub const I_DYNRES_SCALE: u64	Integer state slot: current render scale as a percentage (60..100).	docs/llms-full/web_runtime.md
 const	web_runtime	I_ENV_CUBE_OFF	pub const I_ENV_CUBE_OFF: u64	Byte offset of the prefiltered cubemap mip chain in `db`.	docs/llms-full/web_runtime.md
 const	web_runtime	I_ENV_LEVELS	pub const I_ENV_LEVELS: u64	Number of cubemap mip levels.	docs/llms-full/web_runtime.md
 const	web_runtime	I_ENV_LUT_OFF	pub const I_ENV_LUT_OFF: u64	Byte offset of the BRDF LUT in `db`.	docs/llms-full/web_runtime.md
@@ -4049,6 +4061,7 @@ fn	web_runtime	crowd_tick	pub fn crowd_tick(mut sf: [f32], mut si: [u32])	Builds
 fn	web_runtime	cube_face	pub fn cube_face(d: [f32]) -> u32	Selects a cube-map face index (0..5) from a direction.	docs/llms-full/web_runtime.md
 fn	web_runtime	df_get_mat4	pub fn df_get_mat4(df: [f32], off: u64) -> math.Mat4	Reads a column-major `Mat4` from `df` at float offset `off`.	docs/llms-full/web_runtime.md
 fn	web_runtime	df_set_mat4	pub fn df_set_mat4(mut df: [f32], off: u64, m: math.Mat4)	Writes a column-major `Mat4` into `df` at float offset `off`.	docs/llms-full/web_runtime.md
+fn	web_runtime	dynres_step	pub fn dynres_step(mut sf: [f32], mut si: [u32], frame_ms: f32) -> u32	Advances the controller with one injected frame duration in milliseconds. Returns the current scale percentage. Hysteresis (14.5..24 ms), an EMA and a 30-frame cooldown keep the scale from oscillating or resizing buffers on consecutive...	docs/llms-full/web_runtime.md
 fn	web_runtime	geometry_box	pub fn geometry_box(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, size: [f32]) -> u32	Appends a box as interleaved position + normal and u32 indices; returns index count.	docs/llms-full/web_runtime.md
 fn	web_runtime	geometry_capsule	pub fn geometry_capsule(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, radius: f32, length: f32, cap_segments: u32, radial_segments: u32) -> u32	Appends a capsule, returns index count.	docs/llms-full/web_runtime.md
 fn	web_runtime	geometry_cone	pub fn geometry_cone(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, radius: f32, height: f32, radial_segments: u32, height_segments: u32, open_ended: bool) -> u32	Appends a cone, returns index count.	docs/llms-full/web_runtime.md
@@ -4083,6 +4096,7 @@ fn	web_runtime	prim_init_shaders	pub fn prim_init_shaders(mut si: [u32], mut db:
 fn	web_runtime	prim_layout_text	pub fn prim_layout_text(mut si: [u32], mut db: [u8], sf: [f32])	Lays out the UTF-8 text in `db` into glyph instances with kerning, alignment, multi-line spacing and word wrapping.	docs/llms-full/web_runtime.md
 fn	web_runtime	prim_sort	pub fn prim_sort(mut si: [u32], mut db: [u8], sf: [f32])	Sorts all active primitive batches back-to-front before they are uploaded.	docs/llms-full/web_runtime.md
 fn	web_runtime	replay_imports	pub fn replay_imports(out: [u32], draw_calls: u32) -> u32 needs { ProbeGl }	Replays `draw_calls` commands from `out` through the `ProbeGl` imports.	docs/llms-full/web_runtime.md
+fn	web_runtime	sdk_dynres	pub fn sdk_dynres(mut si: [u32], enabled: u32) -> u32	Enables or disables adaptive resolution; returns the effective enable bit.	docs/llms-full/web_runtime.md
 fn	web_runtime	sdk_frame	pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], du: [u32], mut db: [u8], time_s: f32) -> u32 needs { ProbeGl }	The single JS→wasm call per frame: clock parameter, animation, events, culling and GL commands.	docs/llms-full/web_runtime.md
 fn	web_runtime	sdk_init	pub fn sdk_init(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], mut du: [u32], mut db: [u8], width: u32, height: u32) -> u32	Initializes the state block and runs the app's Blood setup; returns 1.	docs/llms-full/web_runtime.md
 fn	web_runtime	sdk_load_env	pub fn sdk_load_env(mut si: [u32], mut db: [u8], bytes: [u8]) -> u32	Loads an HDR environment into the runtime; returns 0 or a numeric C3D code.	docs/llms-full/web_runtime.md
