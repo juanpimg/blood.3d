@@ -53,6 +53,19 @@ fn emit_program_def(mut out: [u32], p: u64, prog: u32, vs_off: u32, vs_len: u32,
     q + 1u64
 }
 
+/// View distance to the nearest face of a primitive's bounds, for ordering.
+fn nearest_depth(du: [u32], prim: u64, mv: math.Mat4) -> f32 {
+    let b = DU_PRIM_BASE + prim * DU_PRIM_STRIDE + 8u64
+    let lo = math.Vec3.new(std.f32.from_bits(du[b]), std.f32.from_bits(du[b + 1u64]),
+        std.f32.from_bits(du[b + 2u64]))
+    let hi = math.Vec3.new(std.f32.from_bits(du[b + 3u64]), std.f32.from_bits(du[b + 4u64]),
+        std.f32.from_bits(du[b + 5u64]))
+    let c = math.Mat4.transform_point3(mv, lo.add(hi).scale(0.5f32))
+    let h = hi.sub(lo).scale(0.5f32)
+    -c.z - std.f32.abs(mv.x_axis.z) * h.x - std.f32.abs(mv.y_axis.z) * h.y
+        - std.f32.abs(mv.z_axis.z) * h.z
+}
+
 /// Builds the GLB frame command stream and returns the number of draws.
 pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32],
                         mut db: [u8], mut out: [u32], vp: math.Mat4, proj_post: math.Mat4,
@@ -60,6 +73,8 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u3
     gltf_animate(sf, si, mut df, du)
     let draw_count = si[I_GLTF_DRAW_COUNT].to_u64()
     let draws = Vec.with_capacity<GltfDrawSort>(draw_count)
+    let shadow_on = si[I_LIGHT_FLAGS] != 0u32
+    let lit = si[I_LIGHT_COUNT] != 0u32 || shadow_on
     let opaque_count = 0u32
     let d = 0u64
     while d < draw_count {
@@ -73,7 +88,14 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u3
         let dx = world.w_axis.x - cam[0u64]
         let dy = world.w_axis.y - cam[1u64]
         let dz = world.w_axis.z - cam[2u64]
-        draws.push(GltfDrawSort { id: d.to_u32(), depth: dx * dx + dy * dy + dz * dz, blend })
+        // Lit shading is expensive: draw lit opaques front to back so hidden
+        // fragments fail the depth test before shading. Unlit order is by id.
+        let depth = if blend == 1u32 { dx * dx + dy * dy + dz * dz }
+            else if lit {
+                let m = if du[doff + 2u64] == u32.MAX { world } else { math.Mat4.IDENTITY }
+                nearest_depth(du, du[doff + 1u64].to_u64(), math.Mat4.mul(view, m))
+            } else { 0.0f32 }
+        draws.push(GltfDrawSort { id: d.to_u32(), depth, blend })
         d += 1u64
     }
     draws.sort_by { (a, b) -> std.Ordering =>
@@ -85,7 +107,9 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u3
             else if a.id < b.id { std.Ordering.Less }
             else if a.id > b.id { std.Ordering.Greater }
             else { std.Ordering.Equal }
-        } else if a.id < b.id { std.Ordering.Less }
+        } else if a.depth < b.depth { std.Ordering.Less }
+        else if a.depth > b.depth { std.Ordering.Greater }
+        else if a.id < b.id { std.Ordering.Less }
         else if a.id > b.id { std.Ordering.Greater }
         else { std.Ordering.Equal }
     }
@@ -95,7 +119,6 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u3
     out[CMD_CAP] = out.len().to_u32()
     out[CMD_DRAWS] = total
     out[CMD_OPAQUE] = opaque_count
-    let shadow_on = si[I_LIGHT_FLAGS] != 0u32
     let p0 = lights_emit_frame(si, mut out, CMD_FIRST)
     if si[I_SHADOW_UPLOADED] == 0u32 {
         p0 = emit_cmd(mut out, p0, OP_SHADOW_INIT, SHADOW_SIZE, 0u32, 0u32, 0u32)
@@ -156,8 +179,9 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u3
         si[I_GLTF_PBR_READY] = 1u32
         si[I_GL_PROGRAM] = u32.MAX
     }
-    // Shadow depth pass: skinned and morphed vertices are already in place.
-    if !shadow_on {
+    // Default directional shadow pass: skinned and morphed vertices are already
+    // in place. Lit programs never sample it (their shadows use the atlas).
+    if !lit {
     p = emit_cmd(mut out, p, OP_BIND_SHADOW_FBO, 1u32, 0u32, 0u32, 0u32)
     p = emit_state_full(mut si, mut out, p, 0u32, 1u32, 1u32, 1u32)
     p = emit_cmd(mut out, p, OP_CLEAR, std.f32.to_bits(0.0f32), 0u32, 0u32,
@@ -331,7 +355,6 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u3
         let prim = du[doff + 1u64].to_u64()
         let skin = du[doff + 2u64]
         let mat = du[doff + 3u64].to_u64()
-        let lit = si[I_LIGHT_COUNT] != 0u32 || shadow_on
         let pid = if post_on {
             if lit { P_PBR_PUNCT_LIN_BASE + mat.to_u32() } else { 100u32 + mat.to_u32() }
         } else if lit {

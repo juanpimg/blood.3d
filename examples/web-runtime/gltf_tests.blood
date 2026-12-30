@@ -199,3 +199,82 @@ test "gltf: point shadow faces never drop main pass draws" {
     // Six cube faces plus the camera pass.
     assert count_draw_commands(out) == 7u32 * draws.to_u32()
 }
+
+/// Index counts of the draws of a stream, in submission order.
+fn draw_index_counts(out: [u32]) -> Vec<u32> {
+    let end = out[CMD_WORDS].to_u64()
+    let p = CMD_FIRST
+    let counts = Vec.with_capacity<u32>(16u64)
+    while p < end {
+        let op = out[p]
+        let a = out[p + 1u64]
+        let bytes = out[p + 3u64].to_u64()
+        p += CMD_HEADER
+        if op == OP_DRAW { counts.push(a) }
+        else if op == OP_PROGRAM_DEF { p += 1u64 }
+        else if op == OP_UNIFORM_MAT4 { p += 16u64 }
+        else if op == OP_UNIFORM_MAT3 { p += 12u64 }
+        else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { p += 4u64 }
+        else if op == OP_UPLOAD { p += (bytes + 3u64) / 4u64 }
+    }
+    counts
+}
+
+/// A far wall (draw 0, 3 indices) behind a near box (draw 1, 6 indices).
+fn wall_then_box(lit: bool) -> Vec<u32> {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    let du = Vec.filled<u32>(DU_LEN, 0u32)
+    let db = Vec.filled<u8>(DB_LEN, 0u8)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 256u32, 256u32)
+    light_state_init(mut si)
+    if lit {
+        light_set(mut df, mut si, [0.0f32, 0.0f32, 2.0f32], [0.0f32, 0.0f32, 1.0f32],
+            [1.0f32, 1.0f32, 1.0f32], 8.0f32, 0.0f32, 0.0f32, 0.0f32)
+    }
+    si[I_GLTF_LOADED] = 1u32
+    si[I_GLTF_MAT_COUNT] = 1u32
+    si[I_GLTF_DRAW_COUNT] = 2u32
+    si[I_GLTF_PRIM_COUNT] = 2u32
+    df_set_mat4(mut df, DF_NODE_WORLD, math.Mat4.IDENTITY)
+    let d = 0u64
+    while d < 2u64 {
+        du[DU_DRAW_BASE + d * DU_DRAW_STRIDE + 1u64] = d.to_u32()
+        du[DU_DRAW_BASE + d * DU_DRAW_STRIDE + 2u64] = u32.MAX
+        d += 1u64
+    }
+    let wall = DU_PRIM_BASE
+    du[wall + 2u64] = 3u32
+    let box = DU_PRIM_BASE + DU_PRIM_STRIDE
+    du[box + 2u64] = 6u32
+    // Wall centred on the axis at z = 0; the box is off-axis but closer.
+    let bounds = [-9.0f32, -9.0f32, -0.1f32, 9.0f32, 9.0f32, 0.0f32,
+        5.0f32, 2.0f32, 0.5f32, 6.0f32, 3.0f32, 1.0f32]
+    let k = 0u64
+    while k < 6u64 {
+        du[wall + 8u64 + k] = std.f32.to_bits(bounds[k])
+        du[box + 8u64 + k] = std.f32.to_bits(bounds[6u64 + k])
+        k += 1u64
+    }
+    let view = math.Mat4.look_at_rh(math.Vec3.new(0.0f32, 0.0f32, 3.0f32),
+        math.Vec3.new(0.0f32, 0.0f32, 0.0f32), math.Vec3.new(0.0f32, 1.0f32, 0.0f32))
+    let _ = build_gltf_frame(mut sf, mut si, mut df, mut du, mut db, mut out,
+        view, view, view, view, [0.0f32, 0.0f32, 3.0f32])
+    draw_index_counts(out)
+}
+
+test "gltf: lit opaques draw front to back and skip the unused default shadow map" {
+    let lit = wall_then_box(true)
+    assert lit.len() == 2u64
+    assert lit[0u64] == 6u32
+    assert lit[1u64] == 3u32
+}
+
+test "gltf: unlit frames keep the default shadow pass and draw order" {
+    let plain = wall_then_box(false)
+    assert plain.len() == 4u64
+    assert plain[0u64] == 3u32
+    assert plain[2u64] == 3u32
+}
