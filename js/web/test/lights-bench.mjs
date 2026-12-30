@@ -6,11 +6,13 @@
 // Usage: node js/web/test/lights-bench.mjs <repo> <three-dir> [--json]
 //   [--only=1,16,..] [--loads=N] [--batches=N] [--ticks=N]
 //   [--shots=<dir>] [--ref=<dir>]  (--ref saves or compares cherry3d pixels)
+//   [--check]  (pixel parity only, exit 1 past the thresholds; no timings)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
 import { spawn } from 'node:child_process';
+import zlib from 'node:zlib';
 
 const REPO = path.resolve(process.argv[2] || '.');
 const THREE = path.resolve(process.argv[3] || '/home/jp/.cache/c3d-wt/tmp/node_modules/three');
@@ -19,7 +21,14 @@ const FX = '/home/jp/.cache/c3d-wt/tmp/lights-fixtures';
 const PROFILE = `/home/jp/.cache/c3d-wt/tmp/chrome-lights-bench2-${process.pid}`;
 const opt = name => { const a = process.argv.find(x => x.startsWith(`--${name}=`)); return a ? a.slice(name.length + 3) : null; };
 const ONLY = opt('only')?.split(','), SHOTS = opt('shots'), KEEP = opt('ref');
-const W = 1600, H = 900, TICKS = +(opt('ticks') || 60), LOADS = +(opt('loads') || 5), BATCHES = +(opt('batches') || 4);
+const CHECK = process.argv.includes('--check');
+const W = 1600, H = 900, TICKS = +(opt('ticks') || 60);
+const LOADS = CHECK ? 1 : +(opt('loads') || 5), BATCHES = CHECK ? 0 : +(opt('batches') || 4);
+// Pixel parity gates against three.js, in 8-bit levels. Shadow edges differ by
+// filter (cherry3d takes nine nearest taps, three.js hardware PCF), so shadow
+// cases bound the mean error of the whole image instead of the maximum.
+const GATES = { '1': { max: 1 }, '16': { max: 1 }, '64': { max: 1 }, '256': { max: 1 },
+  textured: { max: 2 }, 'spot-shadow': { mae: 0.2 }, 'point-shadow': { mae: 0.7 }, cascades: { mae: 3.2 } };
 const loadavg = () => fs.readFileSync('/proc/loadavg', 'utf8').trim().split(/\s+/).slice(0, 3).join(' ');
 fs.mkdirSync(FX, { recursive: true });
 
@@ -47,7 +56,19 @@ function sphere(cx, cy, cz, r, seg, ring) {
   }
   return { p, n, uv, idx };
 }
-function makeHeavyGlb(file) {
+// 8x8 sRGB checker, so a lit variant that loses its maps is unmistakable.
+function checkerPng() {
+  const n = 8, raw = Buffer.alloc(n * (1 + n * 4));
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const o = y * (1 + n * 4) + 1 + x * 4, v = (x + y) & 1 ? 230 : 60;
+    raw.set([v, 150, 255 - v, 255], o);
+  }
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(n, 0); head.writeUInt32BE(n, 4); head.set([8, 6, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+function makeHeavyGlb(file, textured = false) {
   const geoms = [];
   // Full-screen back wall (XY, normal +Z) at z=-0.6, plus a floor and ceiling.
   geoms.push({ p: [-10,-6,-0.6, 10,-6,-0.6, 10,6,-0.6, -10,6,-0.6],
@@ -75,11 +96,20 @@ function makeHeavyGlb(file) {
       TEXCOORD_0: acc(view(bu), 'VEC2', g.uv.length / 2, 5126) },
       indices: acc(view(bi), 'SCALAR', g.idx.length, 5123), material: 0 });
   }
+  let images = {};
+  if (textured) {
+    const png = checkerPng();
+    views.push({ buffer: 0, byteOffset: off, byteLength: png.length });
+    parts.push(png);
+    images = { images: [{ bufferView: views.length - 1, mimeType: 'image/png' }],
+      samplers: [{ magFilter: 9728, minFilter: 9728 }], textures: [{ source: 0, sampler: 0 }] };
+  }
   const bin = Buffer.concat(parts);
   const root = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
     meshes: [{ primitives }],
     materials: [{ pbrMetallicRoughness: {
-      baseColorFactor: [0.85, 0.85, 0.85, 1], metallicFactor: 0, roughnessFactor: 0.9 } }],
+      baseColorFactor: [0.85, 0.85, 0.85, 1], metallicFactor: 0, roughnessFactor: 0.9,
+      ...(textured ? { baseColorTexture: { index: 0 } } : {}) } }], ...images,
     buffers: [{ byteLength: bin.length }], bufferViews: views, accessors };
   const json = Buffer.from(JSON.stringify(root), 'utf8');
   const pad = (n, b) => Buffer.alloc((4 - (n % 4)) % 4, b);
@@ -95,6 +125,7 @@ function makeHeavyGlb(file) {
   fs.writeFileSync(file, out);
 }
 makeHeavyGlb(path.join(FX, 'heavy.glb'));
+makeHeavyGlb(path.join(FX, 'textured.glb'), true);
 
 const PAGE = `<!doctype html><html><head><meta charset="utf-8">
 <style>canvas{width:${W}px;height:${H}px;display:block}</style>
@@ -111,7 +142,8 @@ const DIR=[0.25,0.55,0.8];
 const unit=v=>{const l=Math.hypot(...v);return v.map(x=>x/l);};
 // One scene description drives both engines.
 window.sceneFor = (kind, n) => {
-  const s = { lights: [], cascades: 0, far: 100 };
+  const s = { lights: [], cascades: 0, far: 100, glb: '/fx/heavy.glb' };
+  if (kind === 'textured') { s.glb = '/fx/textured.glb'; kind = 'grid'; }
   if (kind === 'grid') {
     const side = Math.round(Math.sqrt(n));
     for (let i = 0; i < n; i++) {
@@ -138,7 +170,7 @@ const pixels = gl => { const p=new Uint8Array(W*H*4); gl.readPixels(0,0,W,H,gl.R
 window.initCherry = async (sc) => {
   if (window.cb) window.cb.dispose();
   const c = document.getElementById('cc');
-  window.cb = await mount(c, '/repo/js/web/dist/cherry3d-web.wasm', '/fx/heavy.glb');
+  window.cb = await mount(c, '/repo/js/web/dist/cherry3d-web.wasm', sc.glb);
   window.cb.pause();
   const m = window.cb.exports.memory.buffer, s = window.cb.state;
   const sf = new Float32Array(m, s.sf, 12288), si = new Uint32Array(m, s.si, 16384);
@@ -199,7 +231,7 @@ window.initThree = async (sc, batch) => {
   if (shadows) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; }
   const cam = new THREE.PerspectiveCamera(0.9*180/Math.PI, W/H, 0.1, sc.far);
   cam.position.set(0,0,3); cam.lookAt(0,0,0); cam.updateMatrixWorld();
-  const g = await new GLTFLoader().loadAsync('/fx/heavy.glb');
+  const g = await new GLTFLoader().loadAsync(sc.glb);
   g.scene.traverse(o=>{ if (o.isMesh) {
     if (shadows) { o.castShadow = true; o.receiveShadow = true; }
     if (batched) { o.material.blending = THREE.AdditiveBlending; o.material.transparent = false;
@@ -329,7 +361,9 @@ try {
     { name:'1', kind:'grid', n:1 }, { name:'16', kind:'grid', n:16 }, { name:'64', kind:'grid', n:64 },
     { name:'256', kind:'grid', n:256 }, { name:'spot-shadow', kind:'spot', n:1 },
     { name:'point-shadow', kind:'point', n:1 }, { name:'cascades', kind:'cascades', n:0 },
+    ...(CHECK ? [{ name:'textured', kind:'textured', n:16 }] : []),
   ].filter(c => !ONLY || ONLY.includes(c.name));
+  const broken = [];
   const results = [];
   const open = async () => {
     await cdp('Page.navigate',{url:`http://127.0.0.1:${hp}/bench.html`});
@@ -385,12 +419,20 @@ try {
       threePath: batch ? `depth pre-pass + additive passes of ${batch} lights` : 'single pass',
       loadavg:[loadBefore, loadavg()], parity, adapters };
     results.push(row);
-    if (!JSON_OUT) console.log(`${c.name.padEnd(13)} cherry=${row.cherryMs.toFixed(3)} ms  three=${row.threeMs.toFixed(3)} ms  (${row.threePath})  parity=${JSON.stringify(parity)}`);
+    for (const [key, limit] of Object.entries(GATES[c.name]))
+      if (parity[key] > limit) broken.push(`${c.name}: ${key}=${parity[key]} > ${limit}`);
+    if (CHECK) console.log(`${c.name}: ${JSON.stringify(parity)}`);
+    else if (!JSON_OUT) console.log(`${c.name.padEnd(13)} cherry=${row.cherryMs.toFixed(3)} ms  three=${row.threeMs.toFixed(3)} ms  (${row.threePath})  parity=${JSON.stringify(parity)}`);
   }
   const loadavgEnd = loadavg();
   const out = { width:W, height:H, ticks:TICKS, loads:LOADS, batches:BATCHES, loadavgStart, loadavgEnd, cases:results, errors:errors.slice(0,5) };
+  if (CHECK) {
+    if (errors.length) fail(`page errors: ${errors.slice(0,4).join(' | ')}`);
+    if (broken.length) fail(broken.join('; '));
+    console.log('ALL LIGHT PARITY CHECKS PASSED');
+  }
   if (JSON_OUT) console.log(JSON.stringify(out));
-  if (!JSON_OUT) {
+  if (!JSON_OUT && !CHECK) {
     const a = results[0].adapters;
     console.log(`cherry: ${JSON.stringify(a.cherry)}`);
     console.log(`three:  ${JSON.stringify(a.three)}`);
