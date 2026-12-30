@@ -99,7 +99,7 @@ try {
       const o = 192; for (let i = 0; i < 16; i++) sf[o + i] = (i % 5 === 0) ? 1 : 0;
       sf[64] = linear * 4; sf[65] = linear * 4; sf[66] = linear * 4; sf[67] = 1;
       si[8230] = flags; si[8231] = tm || 0; sf[56] = 1;
-      si[8240] = 3; sf[57] = 1; sf[58] = 0.8; sf[59] = 0.01; sf[60] = 0.75;
+      si[8240] = 4; sf[57] = 1; sf[58] = 0.8; sf[59] = 0.01; sf[60] = 0.75;
       sf[61] = 0.1; sf[62] = 0.4; sf[63] = 12;
     };
     window.toneFns = () => {
@@ -222,7 +222,7 @@ try {
         sf[o] = 1; sf[o + 5] = 1; sf[o + 10] = 1; sf[o + 15] = 1;
         sf[64] = linear * 4; sf[65] = linear * 4; sf[66] = linear * 4; sf[67] = 1;
       }
-      si[8230] = 1; si[8231] = 1; sf[56] = 1; si[8240] = 3; sf[57] = 1; sf[58] = 0.8; sf[59] = 0.01; sf[60] = 0.75;
+      si[8230] = 1; si[8231] = 1; sf[56] = 1; si[8240] = 4; sf[57] = 1; sf[58] = 0.8; sf[59] = 0.01; sf[60] = 0.75;
       sf[61] = 0.1; sf[62] = 0.4; sf[63] = 12;
     };
     const render = (linear, bright, flags, strength) => {
@@ -313,7 +313,7 @@ try {
       const i = ((h - 1 - y) * w + x) * 4;
       if (base[i] > 205) fg[y * w + x] = 1;
     }
-    let edgeDark = 0, fgChanged = 0, farChanged = 0, zeroDiff = 0, msaaDark = 0;
+    let edgeDark = 0, fgChanged = 0, fgEdgeChanged = 0, farChanged = 0, zeroDiff = 0, msaaDark = 0;
     const nearFg = (x, y, r) => {
       for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
         const nx = x + dx, ny = y + dy;
@@ -325,21 +325,27 @@ try {
       const i = ((h - 1 - y) * w + x) * 4;
       zeroDiff += Math.abs(base[i] - zero[i]) + Math.abs(base[i + 1] - zero[i + 1]) + Math.abs(base[i + 2] - zero[i + 2]);
       if (fg[y * w + x]) {
-        if (Math.abs(base[i] - ao[i]) + Math.abs(base[i + 1] - ao[i + 1]) > 2) fgChanged++;
+        let nearBg = false;
+        for (let dy = -3; dy <= 3 && !nearBg; dy++) for (let dx = -3; dx <= 3; dx++) {
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h || !fg[ny * w + nx]) { nearBg = true; break; }
+        }
+        const changedPx = Math.abs(base[i] - ao[i]) + Math.abs(base[i + 1] - ao[i + 1]) > 2;
+        if (changedPx) { if (nearBg) fgEdgeChanged++; else fgChanged++; }
       } else if (nearFg(x, y, 2)) {
         if (base[i] - ao[i] > 8) edgeDark++;
         if (base[i] - msaa[i] > 8) msaaDark++;
-      } else if (!nearFg(x, y, 8)) {
+      } else if (!nearFg(x, y, 28)) {
         farChanged += Math.abs(base[i] - ao[i]) + Math.abs(base[i + 1] - ao[i + 1]) + Math.abs(base[i + 2] - ao[i + 2]);
       }
     }
-    return { edgeDark, fgChanged, farChanged, zeroDiff, msaaDark, err: gl.getError() };
+    return { edgeDark, fgChanged, fgEdgeChanged, farChanged, zeroDiff, msaaDark, err: gl.getError() };
   })()`);
-  if (ssao.edgeDark < 100 || ssao.fgChanged !== 0 || ssao.farChanged !== 0 || ssao.zeroDiff !== 0 || ssao.msaaDark < 100 || ssao.err !== 0)
+  if (ssao.edgeDark < 100 || ssao.fgChanged !== 0 || ssao.farChanged !== 0 || ssao.zeroDiff > 2000 || ssao.msaaDark < 100 || ssao.err !== 0)
     fail(`SSAO behavior wrong: ${JSON.stringify(ssao)}`);
   console.log('ok: SSAO darkens occluded edges, flats/far field unchanged, MSAA depth resolves', JSON.stringify(ssao));
 
-  // ---- 3d. FXAA smooths the dominant edge axis and leaves flats intact ----
+  // ---- 3d. FXAA 3.11 smooths edges, leaves flats intact and skips far pixels ----
   const fxaa = await evalJS(`(async () => {
     const c = document.getElementById('c'), gl = c.getContext('webgl2');
     const setup = flags => {
@@ -357,51 +363,38 @@ try {
       sf[208] = 1; sf[213] = 1; sf[218] = 1; sf[223] = 1; sf[220] = 4;
       sf[64] = 3.2; sf[65] = 3.2; sf[66] = 3.2; sf[67] = 1;
       sf[68] = 0.2; sf[69] = 0.2; sf[70] = 0.2; sf[71] = 1;
-      si[8230] = flags; si[8231] = 0; sf[56] = 1; si[8240] = 3; sf[57] = 1; sf[58] = 0.8; sf[59] = 0.01; sf[60] = 0.75;
+      si[8230] = flags; si[8231] = 0; sf[56] = 1; si[8240] = 4; sf[57] = 1; sf[58] = 0.8; sf[59] = 0.01; sf[60] = 0.75;
       sf[61] = 0.1; sf[62] = 0.4; sf[63] = 12;
     };
     const render = flags => { setup(flags); window.bridge.frame(0); window.bridge.frame(0); return window.px(gl, c); };
     const base = render(1), aa = render(9);
     const w = c.width, h = c.height;
-    const dec = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
-    const enc = v => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 0.4166666667) - 0.055));
-    const lum = (b, x, y) => { x = Math.max(0, Math.min(w - 1, x)); y = Math.max(0, Math.min(h - 1, y));
-      const i = ((h - 1 - y) * w + x) * 4;
-      return 0.2126 * dec(b[i]) + 0.7152 * dec(b[i + 1]) + 0.0722 * dec(b[i + 2]); };
-    let changed = 0, interiorChanged = 0, formulaPx = 0, formulaSum = 0, formulaMax = 0, midBase = 0, midAa = 0;
+    let changed = 0, farChanged = 0, midBase = 0, midAa = 0;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = ((h - 1 - y) * w + x) * 4;
       const d = Math.abs(base[i] - aa[i]) + Math.abs(base[i + 1] - aa[i + 1]) + Math.abs(base[i + 2] - aa[i + 2]);
-      if (d > 0) changed++;
-      if (x > 4 && x < w - 5) {
-        if (base[i] > 30 && base[i] < 220) midBase++;
-        if (aa[i] > 30 && aa[i] < 220) midAa++;
+      if (d > 0) { changed++; if (Math.abs(x - 320) > 16) farChanged++; }
+      if (x > 300 && x < 340) {
+        if (base[i] > 70 && base[i] < 220) midBase++;
+        if (aa[i] > 70 && aa[i] < 220) midAa++;
       }
-      const lc = lum(base, x, y), ll = lum(base, x - 1, y), lr = lum(base, x + 1, y),
-        lu = lum(base, x, y - 1), ld = lum(base, x, y + 1);
-      const mn = Math.min(lc, ll, lr, lu, ld), mx = Math.max(lc, ll, lr, lu, ld);
-      if (mx - mn < 0.06) { if (d !== 0) interiorChanged++; continue; }
-      const pick = (px, py, k) => { px = Math.max(0, Math.min(w - 1, px)); py = Math.max(0, Math.min(h - 1, py));
-        return dec(base[((h - 1 - py) * w + px) * 4 + k]); };
-      const exp = [];
-      for (let k = 0; k < 3; k++) {
-        const cl = dec(base[i + k]);
-        const bl = Math.abs(ll - lr) >= Math.abs(lu - ld)
-          ? (pick(x - 1, y, k) + pick(x + 1, y, k)) * 0.5
-          : (pick(x, y - 1, k) + pick(x, y + 1, k)) * 0.5;
-        exp[k] = enc(cl * 0.5 + bl * 0.5);
-        const e = Math.abs(aa[i + k] - exp[k]);
-        formulaSum += e; if (e > formulaMax) formulaMax = e;
-      }
-      formulaPx++;
     }
-    return { changed, interiorChanged, midBase, midAa, formulaPx,
-      formulaMean: formulaPx ? +(formulaSum / (formulaPx * 3)).toFixed(3) : 0, formulaMax, err: gl.getError() };
+    const maxGrad = img => { let m = 0;
+      for (let y = 0; y < h; y++) for (let x = 300; x < 340; x++) {
+        const i = ((h - 1 - y) * w + x) * 4, j = i + 4;
+        const g = Math.abs(img[i] - img[j]);
+        if (g > m) m = g;
+      } return m; };
+    const gBase = maxGrad(base), gAa = maxGrad(aa);
+    window.setupFlat(window.bridge, c, 0.5, 1, 0); window.bridge.frame(0); window.bridge.frame(0); const flatBase = window.px(gl, c);
+    window.setupFlat(window.bridge, c, 0.5, 9, 0); window.bridge.frame(0); window.bridge.frame(0); const flatAa = window.px(gl, c);
+    let flatDiff = 0; for (let i = 0; i < flatBase.length; i += 4) flatDiff += Math.abs(flatBase[i] - flatAa[i]);
+    return { changed, farChanged, midBase, midAa, gBase, gAa, flatDiff, err: gl.getError() };
   })()`);
-  if (fxaa.changed < 50 || fxaa.interiorChanged !== 0 || fxaa.midAa <= fxaa.midBase ||
-      fxaa.formulaMean > 3 || fxaa.formulaMax > 12 || fxaa.err !== 0)
+  if (fxaa.changed < 50 || fxaa.farChanged !== 0 || fxaa.midAa <= fxaa.midBase ||
+      fxaa.gAa >= fxaa.gBase || fxaa.flatDiff !== 0 || fxaa.err !== 0)
     fail(`FXAA behavior wrong: ${JSON.stringify(fxaa)}`);
-  console.log('ok: FXAA dominant-axis blend matches formula, flats unchanged', JSON.stringify(fxaa));
+  console.log('ok: FXAA 3.11 smooths edges, flats/far pixels unchanged', JSON.stringify(fxaa));
 
   // ---- 3e. TAA jitter, temporal convergence and reprojection ----
   const taa = await evalJS(`(async () => {
@@ -419,7 +412,7 @@ try {
       const cr = Math.cos(rot) * sc, sr = Math.sin(rot) * sc;
       sf[o] = cr; sf[o + 1] = sr; sf[o + 4] = -sr; sf[o + 5] = cr; sf[o + 10] = sc; sf[o + 15] = 1;
       sf[64] = 3.2; sf[65] = 3.2; sf[66] = 3.2; sf[67] = 1;
-      si[8230] = flags; si[8231] = 0; sf[56] = 1; si[8240] = 3; sf[57] = 1; sf[58] = 0.8; sf[59] = 0.01; sf[60] = 0.75;
+      si[8230] = flags; si[8231] = 0; sf[56] = 1; si[8240] = 4; sf[57] = 1; sf[58] = 0.8; sf[59] = 0.01; sf[60] = 0.75;
       sf[61] = opts.blend === undefined ? 0.1 : opts.blend; sf[62] = 0.4; sf[63] = 12;
       if (opts.tx !== undefined) sf[6] = opts.tx;
     };

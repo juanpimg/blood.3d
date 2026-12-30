@@ -1,5 +1,9 @@
-// Frame-time comparison of the Blood-driven web post pipeline against
-// three.js r188 EffectComposer passes on the same GLB/HDR scene (512x512).
+// Frame-time and quality comparison of the Blood-driven web post pipeline
+// against three.js r188 EffectComposer passes on the same GLB/HDR scene (512x512).
+// Verified three@0.188.0 (npm tarball sha1 879daea3... and GitHub tag r188) ships
+// FXAAPass, SSAARenderPass, BokehPass, UnrealBloomPass, OutputPass, but NOT
+// SSAOPass/GTAOPass/SAOPass/TAARenderPass (present through 0.187.0). For SSAO and
+// TAA the real 0.187.0 stock passes are copied next to the r188 addons dir.
 // 5 rounds per scenario, alternating engine order, one 1x1 readPixels sync
 // per batch on both engines, every load published with loadavg.
 //
@@ -48,6 +52,9 @@ import { ShaderPass } from '/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from '/addons/postprocessing/UnrealBloomPass.js';
 import { FXAAPass } from '/addons/postprocessing/FXAAPass.js';
 import { BokehPass } from '/addons/postprocessing/BokehPass.js';
+import { SSAOPass } from '/addons/postprocessing/SSAOPass.js';
+import { TAARenderPass } from '/addons/postprocessing/TAARenderPass.js';
+import { SSAARenderPass } from '/addons/postprocessing/SSAARenderPass.js';
 import { OutputPass } from '/addons/postprocessing/OutputPass.js';
 import { Pass, FullScreenQuad } from '/addons/postprocessing/Pass.js';
 import { CopyShader } from '/addons/shaders/CopyShader.js';
@@ -103,6 +110,29 @@ const TAA_SHADER = {
       }
       hist = clamp(hist, lo, hi);
       gl_FragColor = vec4(cur * blend + hist * (1.0 - blend), 1.0);
+    }\`
+};
+const SSAO_BOX16 = {
+  uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, size: { value: new THREE.Vector2(W, H) },
+    bias: { value: 0.01 }, intensity: { value: 0.75 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: \`
+    precision highp float; uniform sampler2D tDiffuse, tDepth; uniform vec2 size;
+    uniform float bias, intensity; varying vec2 vUv;
+    void main() {
+      vec2 texel = 1.0 / size;
+      float cd = texture2D(tDepth, vUv).r;
+      float occ = 0.0, n = 0.0;
+      for (int dy = -8; dy <= 8; dy++) for (int dx = -8; dx <= 8; dx++) {
+        if (dx == 0 && dy == 0) continue;
+        vec2 q = vUv + vec2(float(dx), float(dy)) * texel;
+        if (q.x >= 0.0 && q.y >= 0.0 && q.x <= 1.0 && q.y <= 1.0) {
+          if (texture2D(tDepth, q).r < cd - bias) occ += 1.0;
+          n += 1.0;
+        }
+      }
+      float ao = clamp(1.0 - (n > 0.0 ? occ / n : 0.0) * intensity, 0.0, 1.0);
+      gl_FragColor = vec4(texture2D(tDiffuse, vUv).rgb * ao, 1.0);
     }\`
 };
 class HistoryPass extends Pass {
@@ -188,7 +218,8 @@ const CHERRY = {
   ssao: { flags: 5, tm: 0 },
   fxaa: { flags: 9, tm: 0 },
   taa: { flags: 17, tm: 0 },
-  dof: { flags: 33, tm: 0 },
+  dof: { flags: 33, tm: 0, radius: 4 },
+  'dof-r3': { flags: 33, tm: 0, radius: 3 },
 };
 
 function buildComposer(mode) {
@@ -200,7 +231,7 @@ function buildComposer(mode) {
   let rt;
   if (mode === 'msaa') rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 });
   const composer = new EffectComposer(renderer, rt);
-  if (mode === 'ssao' || mode === 'taa') {
+  if (mode === 'ssao_box_ref') {
     composer.renderTarget2.depthTexture = new THREE.DepthTexture(W, H);
   }
   composer.addPass(new RenderPass(scene, cam));
@@ -208,22 +239,35 @@ function buildComposer(mode) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
   } else if (mode === 'bloom') {
     composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.8, 0.4, 1.0));
-  } else if (mode === 'ssao') {
-    const p = new ShaderPass(SSAO_SHADER);
+  } else if (mode === 'ssao' || mode === 'ssao_ref') {
+    // Real SSAOPass from three@0.187.0 (last release shipping it; removed in 0.188.0).
+    const ss = new SSAOPass(scene, cam, W, H, mode === 'ssao_ref' ? 128 : 32);
+    ss.kernelRadius = 0.25; ss.minDistance = 0.00005; ss.maxDistance = 0.5;
+    composer.addPass(ss);
+  } else if (mode === 'ssao_box_ref') {
+    const p = new ShaderPass(SSAO_BOX16);
     p.uniforms.tDepth.value = composer.renderTarget2.depthTexture;
     composer.addPass(p);
   } else if (mode === 'fxaa') {
     composer.addPass(new FXAAPass());
-  } else if (mode === 'dof') {
+  } else if (mode === 'ssaa') {
+    // real r188 SSAARenderPass replaces RenderPass
+    composer.passes = [];
+    const sp = new SSAARenderPass(scene, cam);
+    sp.clearColor = 0x000000; sp.clearAlpha = 1;
+    sp.sampleLevel = 4;
+    composer.addPass(sp);
+  } else if (mode === 'dof' || mode === 'dof-r3') {
     composer.addPass(new BokehPass(scene, cam, { focus: S.focusDist, aperture: 0.025, maxblur: 0.01 }));
   } else if (mode === 'taa') {
-    const historyRT = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType });
-    const p = new ShaderPass(TAA_SHADER);
-    p.uniforms.tDepth.value = composer.renderTarget2.depthTexture;
-    p.uniforms.tHistory.value = historyRT.texture;
-    composer.addPass(p);
-    composer.addPass(new HistoryPass(historyRT));
-    S.taa = { pass: p, historyRT, prevVP: new THREE.Matrix4(), seeded: false, baseProj: cam.projectionMatrix.clone() };
+    // Real TAARenderPass from three@0.187.0 (removed in 0.188.0), static accumulation, no reprojection.
+    composer.passes = [];
+    const tp = new TAARenderPass(scene, cam);
+    tp.clearColor = 0x000000; tp.clearAlpha = 1;
+    tp.accumulate = true;
+    tp.sampleLevel = 0;
+    composer.addPass(tp);
+    S.taa = { pass: tp };
   }
   composer.addPass(new OutputPass());
   composer.setSize(W, H);
@@ -241,25 +285,7 @@ function threeFrame(t, frame) {
   const { renderer, scene, cam, mixer } = S;
   if (mixer) mixer.setTime(t);
   if (S.mode === 'off') { renderer.render(scene, cam); return; }
-  if (S.mode === 'taa') {
-    const taa = S.taa;
-    cam.updateMatrixWorld();
-    const base = taa.baseProj;
-    cam.projectionMatrix.copy(base);
-    const jx = halton(frame, 2) - 0.5, jy = halton(frame, 3) - 0.5;
-    cam.projectionMatrix.elements[8] += jx * 2 / W;
-    cam.projectionMatrix.elements[9] += jy * 2 / H;
-    const vp = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
-    const inv = vp.clone().invert();
-    if (!taa.seeded) { taa.prevVP.copy(vp); taa.seeded = true; }
-    taa.pass.uniforms.invVP.value.copy(inv);
-    taa.pass.uniforms.prevVP.value.copy(taa.prevVP);
-    S.composer.render();
-    taa.prevVP.copy(vp);
-    cam.projectionMatrix.copy(base);
-  } else {
-    S.composer.render();
-  }
+  S.composer.render();
 }
 
 window.benchSet = mode => {
@@ -267,6 +293,7 @@ window.benchSet = mode => {
   const m = window.cb.exports.memory.buffer, s = window.cb.state;
   const sf = new Float32Array(m, s.sf, 12288), si = new Uint32Array(m, s.si, 16384);
   si[F.flags] = cfg.flags; si[F.tonemap] = cfg.tm; sf[F.exp] = 1;
+  si[F.dofR] = cfg.radius || 3;
   buildComposer(mode);
   S.frame = 0;
   return true;
@@ -280,10 +307,215 @@ window.benchBatch = (which, n, t0, dt) => {
     for (let i = 0; i < n; i++) window.cb.frame(t0 + i * dt);
   } else {
     gl = S.tcGl;
+    if (S.mode === 'taa' && S.taa) S.taa.pass.accumulateIndex = -1;
     for (let i = 0; i < n; i++) threeFrame(t0 + i * dt, S.frame++);
   }
   gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, window.px4 || (window.px4 = new Uint8Array(4)));
   return (performance.now() - t) / n;
+};
+
+// ---------------------------------------------------------------------------
+// Quality measurements: 8x8 linear-light supersampled reference for AA and
+// many-sample references for SSAO.
+// ---------------------------------------------------------------------------
+const DEC_LUT = new Float32Array(256);
+for (let i = 0; i < 256; i++) {
+  const v = i / 255;
+  DEC_LUT[i] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+}
+const ENC = v => v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(Math.max(v, 0), 0.4166666667) - 0.055;
+
+function downsample8x(b) {
+  const W8 = W * 8, out = new Float32Array(W * H * 3);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      let r = 0, g = 0, bl = 0;
+      for (let dy = 0; dy < 8; dy++) {
+        let idx = (((y * 8 + dy) * W8) + x * 8) * 4;
+        for (let dx = 0; dx < 8; dx++, idx += 4) {
+          r += DEC_LUT[b[idx]]; g += DEC_LUT[b[idx + 1]]; bl += DEC_LUT[b[idx + 2]];
+        }
+      }
+      const o = (y * W + x) * 3;
+      out[o] = ENC(r / 64) * 255; out[o + 1] = ENC(g / 64) * 255; out[o + 2] = ENC(bl / 64) * 255;
+    }
+  }
+  return out;
+}
+
+function setCherry(flags, tm, exp, radius, blend) {
+  const m = window.cb.exports.memory.buffer, st = window.cb.state;
+  const sf = new Float32Array(m, st.sf, 12288), si = new Uint32Array(m, st.si, 16384);
+  si[F.flags] = flags; si[F.tonemap] = tm; sf[F.exp] = exp;
+  si[F.dofR] = radius || 3; sf[F.taaB] = blend === undefined ? 0.1 : blend;
+  sf[F.bloomT] = 1; sf[F.bloomS] = 0.8; sf[F.ssaoB] = 0.01; sf[F.ssaoI] = 1.0;
+  sf[F.dofF] = 0.4; sf[F.dofA] = 12;
+  sf[22] = 0; sf[23] = 0; sf[24] = 0;
+}
+
+function cherryShot(flags, tm, opts) {
+  opts = opts || {};
+  setCherry(flags, tm, opts.exp === undefined ? 1 : opts.exp, opts.radius, opts.blend);
+  const c = document.getElementById('cc'), gl = S.ccGl;
+  const n = opts.frames || 2;
+  for (let i = 0; i < n; i++) window.cb.frame(0);
+  const b = new Uint8Array(c.width * c.height * 4);
+  gl.readPixels(0, 0, c.width, c.height, gl.RGBA, gl.UNSIGNED_BYTE, b);
+  return b;
+}
+
+function threeShot(mode, opts) {
+  opts = opts || {};
+  if (opts.exp !== undefined) S.renderer.toneMappingExposure = opts.exp;
+  buildComposer(mode);
+  const c = document.getElementById('tc'), gl = S.tcGl;
+  if (mode === 'taa' && S.taa) S.taa.pass.accumulateIndex = -1;
+  const n = opts.frames || 2;
+  for (let i = 0; i < n; i++) threeFrame(0, S.frame++);
+  const b = new Uint8Array(c.width * c.height * 4);
+  gl.readPixels(0, 0, c.width, c.height, gl.RGBA, gl.UNSIGNED_BYTE, b);
+  if (opts.exp !== undefined) S.renderer.toneMappingExposure = 1;
+  return b;
+}
+
+function cherryReference() {
+  const c = document.getElementById('cc'), gl = S.ccGl;
+  const ow = c.style.width, oh = c.style.height;
+  c.style.width = (W * 8) + 'px'; c.style.height = (H * 8) + 'px';
+  setCherry(1, 0, 1, 3, 0.1);
+  window.cb.frame(0); window.cb.frame(0);
+  const b = new Uint8Array(W * 8 * H * 8 * 4);
+  gl.readPixels(0, 0, W * 8, H * 8, gl.RGBA, gl.UNSIGNED_BYTE, b);
+  c.style.width = ow; c.style.height = oh;
+  window.cb.frame(0); window.cb.frame(0);
+  const ref = downsample8x(b);
+  b.fill(0);
+  return ref;
+}
+
+function threeReference() {
+  const renderer = S.renderer, c = document.getElementById('tc'), gl = S.tcGl;
+  if (S.composer) { S.composer.dispose(); S.composer = null; }
+  S.mode = 'off';
+  renderer.toneMapping = THREE.NoToneMapping; renderer.toneMappingExposure = 1;
+  renderer.setPixelRatio(1); renderer.setSize(W * 8, H * 8, false);
+  const rt = new THREE.WebGLRenderTarget(W * 8, H * 8, { type: THREE.HalfFloatType });
+  const comp = new EffectComposer(renderer, rt);
+  comp.addPass(new RenderPass(S.scene, S.cam));
+  comp.addPass(new OutputPass());
+  comp.setSize(W * 8, H * 8);
+  comp.render();
+  const b = new Uint8Array(W * 8 * H * 8 * 4);
+  gl.readPixels(0, 0, W * 8, H * 8, gl.RGBA, gl.UNSIGNED_BYTE, b);
+  comp.dispose();
+  renderer.setSize(W, H, false);
+  const ref = downsample8x(b);
+  b.fill(0);
+  return ref;
+}
+
+function imageError(img, ref) {
+  let mae = 0, se = 0, n = W * H * 3;
+  let eMae = 0, eSe = 0, en = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const o = (y * W + x) * 3, i = (y * W + x) * 4;
+    let edge = false;
+    if (x + 1 < W) {
+      const r = o + 3;
+      if (Math.max(Math.abs(ref[o] - ref[r]), Math.abs(ref[o + 1] - ref[r + 1]), Math.abs(ref[o + 2] - ref[r + 2])) > 5) edge = true;
+    }
+    if (!edge && y + 1 < H) {
+      const d = o + W * 3;
+      if (Math.max(Math.abs(ref[o] - ref[d]), Math.abs(ref[o + 1] - ref[d + 1]), Math.abs(ref[o + 2] - ref[d + 2])) > 5) edge = true;
+    }
+    for (let k = 0; k < 3; k++) {
+      const e = Math.abs(img[i + k] - ref[o + k]);
+      mae += e; se += e * e;
+      if (edge) { eMae += e; eSe += e * e; en++; }
+    }
+  }
+  return { mae: +(mae / n).toFixed(3), rmse: +Math.sqrt(se / n).toFixed(3),
+    edge_mae: en ? +(eMae / en).toFixed(3) : 0, edge_rmse: en ? +Math.sqrt(eSe / en).toFixed(3) : 0 };
+}
+
+function aoFactor(img) {
+  // base image passed separately via window.__baseImg
+  const base = window.__baseImg, ao = new Float32Array(W * H);
+  for (let p = 0; p < W * H; p++) {
+    const i = p * 4;
+    const br = DEC_LUT[base[i]], bg = DEC_LUT[base[i + 1]], bb = DEC_LUT[base[i + 2]];
+    const sr = DEC_LUT[img[i]], sg = DEC_LUT[img[i + 1]], sb = DEC_LUT[img[i + 2]];
+    const lb = 0.2126 * br + 0.7152 * bg + 0.0722 * bb;
+    const ls = 0.2126 * sr + 0.7152 * sg + 0.0722 * sb;
+    ao[p] = lb > 1e-4 ? Math.max(0, Math.min(1, ls / lb)) : 1;
+  }
+  return ao;
+}
+
+function aoError(ao, ref) {
+  let mae = 0, se = 0, n = W * H, aMae = 0, aSe = 0, an = 0, sum = 0;
+  for (let p = 0; p < W * H; p++) {
+    const d = Math.abs(ao[p] - ref[p]);
+    mae += d; se += d * d; sum += ao[p];
+    if (ref[p] < 0.98 || ao[p] < 0.98) { aMae += d; aSe += d * d; an++; }
+  }
+  return { mae: +(mae / n).toFixed(4), rmse: +Math.sqrt(se / n).toFixed(4),
+    affected_mae: an ? +(aMae / an).toFixed(4) : 0, affected_rmse: an ? +Math.sqrt(aSe / an).toFixed(4) : 0,
+    affected_px: an, mean_ao: +(sum / n).toFixed(4) };
+}
+
+window.benchQuality = async () => {
+  const out = {};
+  S.renderer.setClearColor(0x000000, 1);
+  // ---- 8x8 SSAA reference and antialiasing error ----
+  const refC = cherryReference();
+  const refT = threeReference();
+  out.aa = { cherry: {}, three: {} };
+  out.aa.cherry.base = imageError(cherryShot(1, 0, { frames: 2 }), refC);
+  out.aa.cherry.fxaa = imageError(cherryShot(9, 0, { frames: 2 }), refC);
+  out.aa.cherry.msaa = imageError(cherryShot(65, 0, { frames: 2 }), refC);
+  out.aa.cherry.taa = imageError(cherryShot(17, 0, { frames: 32, blend: 0.1 }), refC);
+  out.aa.three.fxaa = imageError(threeShot('fxaa', { frames: 2 }), refT);
+  out.aa.three.msaa = imageError(threeShot('msaa', { frames: 2 }), refT);
+  out.aa.three.taa = imageError(threeShot('taa', { frames: 32 }), refT);
+  out.aa.three.ssaa = imageError(threeShot('ssaa', { frames: 1 }), refT);
+  out.aa.three.base = imageError(threeShot('hdr', { frames: 2 }), refT);
+
+  // ---- SSAO AO-factor error vs many-sample references ----
+  const baseC = cherryShot(1, 0, { frames: 2, exp: 0.25 });
+  window.__baseImg = baseC;
+  const aoC = aoFactor(cherryShot(5, 0, { frames: 2, exp: 0.25 }));
+  const boxRefC = cherryShot(5, 0, { frames: 2, exp: 0.25 }); // placeholder (not used)
+  const baseT = threeShot('hdr', { frames: 2, exp: 0.25 });
+  window.__baseImg = baseT;
+  const aoT = aoFactor(threeShot('ssao', { frames: 2, exp: 0.25 }));
+  const aoBoxRef = aoFactor(threeShot('ssao_box_ref', { frames: 2, exp: 0.25 }));
+  const aoHemiRef = aoFactor(threeShot('ssao_ref', { frames: 2, exp: 0.25 }));
+  // For box reference we need three's base image (same scene as three).
+  window.__baseImg = baseC;
+  // Cherry AO vs three 16x16 depth-compare reference (same operator, 256 taps)
+  out.ssao = {
+    cherry_vs_box16: aoError(aoC, aoBoxRef),
+    cherry_vs_hemi128: aoError(aoC, aoHemiRef),
+    three_vs_hemi128: aoError(aoT, aoHemiRef),
+    three_vs_box16: aoError(aoT, aoBoxRef),
+    mean_ao_cherry: +(aoC.reduce((a, b) => a + b, 0) / aoC.length).toFixed(4),
+    mean_ao_three: +(aoT.reduce((a, b) => a + b, 0) / aoT.length).toFixed(4),
+    mean_ao_ref: +(aoHemiRef.reduce((a, b) => a + b, 0) / aoHemiRef.length).toFixed(4)
+  };
+  // ---- DOF: default radius 3 (29 taps) and equal-work radius 4 (49 taps) vs radius 8 (197 taps) ----
+  const dof8 = cherryShot(33, 0, { frames: 2, radius: 8 });
+  const dof3 = cherryShot(33, 0, { frames: 2, radius: 3 });
+  const dof4 = cherryShot(33, 0, { frames: 2, radius: 4 });
+  const pixDiff = (a, b) => { let s = 0, n = W * H * 3;
+    for (let i = 0; i < a.length; i += 4) for (let k = 0; k < 3; k++) s += Math.abs(a[i + k] - b[i + k]);
+    return +(s / n).toFixed(3); };
+  out.dof = {
+    r3_vs_r8_mae: pixDiff(dof3, dof8),
+    r4_vs_r8_mae: pixDiff(dof4, dof8),
+    r3_vs_r4_mae: pixDiff(dof3, dof4)
+  };
+  return out;
 };
 </script></body></html>`;
 
@@ -360,7 +592,26 @@ try {
   }
   await evalJS(`window.benchSetup(${JSON.stringify(`${base}/repo/${MODEL}`)},${JSON.stringify(`${base}/repo/${ENV}`)})`);
   const loadavg = fs.readFileSync('/proc/loadavg', 'utf8').trim();
-  const scenarios = ['off', 'hdr', 'msaa', 'tonemap-aces', 'bloom', 'ssao', 'fxaa', 'taa', 'dof'];
+  if (flag('--quality')) {
+    const q = await evalJS('window.benchQuality()');
+    if (flag('--json')) console.log(JSON.stringify(q));
+    else console.log(JSON.stringify(q, null, 1));
+    cleanup();
+    process.exit(0);
+  }
+  const scenarios = ['off', 'hdr', 'msaa', 'tonemap-aces', 'bloom', 'ssao', 'fxaa', 'taa', 'dof', 'dof-r3'];
+  const WORK = {
+    off: { cherry: 'directo a canvas 512x512 RGBA8, 1 draw', three: 'directo a canvas 512x512 RGBA8, 1 draw' },
+    hdr: { cherry: 'escena 512x512 RGBA16F+depth24, output 1 tap', three: 'RenderPass 512x512 HalfFloat + OutputPass 1 tap' },
+    msaa: { cherry: 'escena 4x RGBA16F+depth24, blit resolve, output 1 tap', three: 'render target HalfFloat samples:4 + RenderPass + OutputPass 1 tap' },
+    'tonemap-aces': { cherry: 'output 1 tap, ACES Narkowicz', three: 'OutputPass 1 tap, ACESFilmic (RRT/ODT)' },
+    bloom: { cherry: '3 niveles RGBA16F: bright+down 4 taps, down 4, down 4, up 5, up 5, composite 5 (27 taps)', three: 'UnrealBloom 5 mips RGBA16F: highpass 1, 2x blur por mip kernels [6,10,14,18,22] (80 taps), composite 5 mips' },
+    ssao: { cherry: '32 hemisphere depth taps + 4x4 rotation + 5x5 blur/apply (25 AO taps + 1 color), RGBA16F', three: 'SSAOPass real r187: pase normal+depth (escena), 32 taps hemisferio, blur 5x5 (25 taps), composite, HalfFloat' },
+    fxaa: { cherry: 'FXAA 3.11: 9 taps vecindad + hasta 6+6 edge steps + 1 tap final, 512x512 RGBA16F', three: 'FXAAPass real r188: FXAA 3.11 mismo algoritmo (9 + 6+6 + 1), 512x512 HalfFloat' },
+    taa: { cherry: '1 pase 512x512 RGBA16F: 1 color + 1 depth + 1 history bilinear + 9 vecindad, 2 history targets, jitter Halton + reproyeccion', three: 'TAARenderPass real r187 (acumula 32 frames, sin reproyeccion): 1 escena/frame + copia acumulacion + hold, 3 targets HalfFloat' },
+    dof: { cherry: '1 pase 512x512 RGBA16F: hasta 49 taps disco (radius 4, default) + 1 depth', three: 'BokehPass real r188: pase depth escena + 41 taps BokehShader + 1 depth, HalfFloat' },
+    'dof-r3': { cherry: '1 pase 512x512 RGBA16F: hasta 29 taps disco (radius 3) + 1 depth (menos trabajo que 41 de Bokeh)', three: 'BokehPass real r188: pase depth escena + 41 taps + 1 depth' }
+  };
   const rows = [];
   for (const mode of scenarios) {
     await evalJS(`window.benchSet(${JSON.stringify(mode)})`);
@@ -381,7 +632,7 @@ try {
     };
     const c = stat(loads.cherry), t = stat(loads.three);
     rows.push({ scenario: mode, frames: FRAMES, rounds: ROUNDS, cherry: c, three: t,
-      ratio_three_over_cherry: +(t.median / c.median).toFixed(2), loadavg });
+      ratio_three_over_cherry: +(t.median / c.median).toFixed(2), loadavg, work: WORK[mode] });
   }
   if (errors.length) console.error('page errors:', errors.slice(0, 5));
   if (flag('--json')) console.log(JSON.stringify(rows));

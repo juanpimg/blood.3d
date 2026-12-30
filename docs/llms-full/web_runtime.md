@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 344 items en 15 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 347 items en 15 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -1077,7 +1077,7 @@ Loads and prefilter an HDR environment; returns 0 or a C3D code (60..62, 80).
 
 ## `examples/web-runtime/gltf_frame.blood`
 
-### `pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32], mut out: [u32], vp: math.Mat4, cam: [f32; 3]) -> u32`
+### `pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32], mut out: [u32], vp: math.Mat4, proj_post: math.Mat4, vp_plain: math.Mat4, cam: [f32; 3]) -> u32`
 
 Builds the GLB frame command stream and returns the number of draws.
 
@@ -1217,6 +1217,10 @@ Integer state offset: post shader table ready flag.
 
 u32 words per shader table entry (byte offset, byte length).
 
+### `pub const I_POST_SSAO_RADIUS: u64`
+
+Integer state offset: SSAO hemisphere radius in hundredths of a unit.
+
 ### `pub const I_POST_TAA_CUR: u64`
 
 Integer state offset: current TAA history target id (0 = none).
@@ -1313,6 +1317,10 @@ Post program id: linear HDR simple scene shader.
 
 Post program id: SSAO.
 
+### `pub const P_SSAO_APPLY: u32`
+
+Post program id: SSAO blur and colour multiply.
+
 ### `pub const P_TAA: u32`
 
 Post program id: TAA.
@@ -1360,6 +1368,10 @@ Shader slot: simple scene vertex shader.
 ### `pub const SH_SSAO: u64`
 
 Shader slot: SSAO fragment shader.
+
+### `pub const SH_SSAO_APPLY: u64`
+
+Shader slot: SSAO blur/apply fragment shader.
 
 ### `pub const SH_TAA: u64`
 
@@ -1413,7 +1425,7 @@ Render target id of the resolved HDR scene (color + depth texture).
 
 True when any post-processing flag is active.
 
-### `pub fn post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32], vp: math.Mat4, w: u32, h: u32) -> u64`
+### `pub fn post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32], vp: math.Mat4, proj: math.Mat4, vp_plain: math.Mat4, w: u32, h: u32) -> u64`
 
 Emits the post-processing chain after the scene was drawn and resolves MSAA.
 

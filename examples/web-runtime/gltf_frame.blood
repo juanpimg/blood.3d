@@ -55,7 +55,8 @@ fn emit_program_def(mut out: [u32], p: u64, prog: u32, vs_off: u32, vs_len: u32,
 
 /// Builds the GLB frame command stream and returns the number of draws.
 pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
-                        mut out: [u32], vp: math.Mat4, cam: [f32; 3]) -> u32 {
+                        mut out: [u32], vp: math.Mat4, proj_post: math.Mat4,
+                        vp_plain: math.Mat4, cam: [f32; 3]) -> u32 {
     gltf_animate(sf, si, mut df, du)
     let draw_count = si[I_GLTF_DRAW_COUNT].to_u64()
     let draws = Vec.with_capacity<GltfDrawSort>(draw_count)
@@ -343,7 +344,7 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
         k += 1u64
     }
     if post_on {
-        p = post_after_scene(mut si, mut out, p, mut sf, vp, si[I_CANVAS_W], si[I_CANVAS_H])
+        p = post_after_scene(mut si, mut out, p, mut sf, vp, proj_post, vp_plain, si[I_CANVAS_W], si[I_CANVAS_H])
     }
     out[CMD_WORDS] = p.to_u32()
     si[I_DRAW_CALLS] = total
@@ -359,10 +360,12 @@ pub fn gltf_build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u
     let view = math.Mat4.look_at_rh(pose.position, pose.target,
         math.Vec3.new(0.0f32, 1.0f32, 0.0f32))
     let proj = math.Mat4.perspective_rh_zo(sf[F_FOV], sf[F_ASPECT], sf[F_NEAR], sf[F_FAR])
-    let vp = math.Mat4.mul(post_jitter_projection(proj, si), view)
+    let proj_post = post_jitter_projection(proj, si)
+    let vp_plain = math.Mat4.mul(proj, view)
+    let vp = math.Mat4.mul(proj_post, view)
     sf[F_CAM_X] = pose.position.x
     sf[F_CAM_Y] = pose.position.y
     sf[F_CAM_Z] = pose.position.z
-    build_gltf_frame(mut sf, mut si, mut df, du, mut out, vp,
+    build_gltf_frame(mut sf, mut si, mut df, du, mut out, vp, proj_post, vp_plain,
         [pose.position.x, pose.position.y, pose.position.z])
 }
