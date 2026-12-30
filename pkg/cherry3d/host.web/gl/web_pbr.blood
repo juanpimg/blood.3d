@@ -86,6 +86,11 @@ uniform sampler2D blut;
 uniform mat4 lvp;
 uniform sampler2D smap;
 uniform vec4 spar;
+#ifdef PUNCTUAL_LIGHTS
+uniform sampler2D lights;
+uniform vec4 tpar;
+float light_pow4(float x) { float y = x * x; return y * y; }
+#endif
 out vec4 out_color;
 const float PI = 3.141592653589793;
 const float RECIPROCAL_PI = 0.3183098861837907;
@@ -262,6 +267,47 @@ void main() {
     float dotVH = clamp(dot(geometryViewDir, halfDir), 0.0, 1.0);
     vec3 F = F_Schlick(specularColor, specularF90, dotVH);
     vec3 directDiffuse = directIrradiance * (diffuseContribution * RECIPROCAL_PI) * (1.0 - F);
+#ifdef PUNCTUAL_LIGHTS
+#define PBR_LIGHTS
+if (tpar.w > 0.5) {
+    ivec2 tile = ivec2(gl_FragCoord.xy) / 32;
+    int tx = int(tpar.x);
+    int tid = tile.y * tx + tile.x;
+    int row = 4 + tid / 32;
+    int base = (tid % 32) * 8;
+    float cnt = texelFetch(lights, ivec2(base, row), 0).x;
+    for (int j = 0; j < 31; j++) {
+        if (float(j) >= cnt) break;
+        vec4 entry = texelFetch(lights, ivec2(base + (j + 1) / 4, row), 0);
+        int li = int(entry[(j + 1) % 4]);
+        vec4 lp = texelFetch(lights, ivec2(li, 0), 0);
+        vec4 lc4 = texelFetch(lights, ivec2(li, 1), 0);
+        vec4 ld4 = texelFetch(lights, ivec2(li, 2), 0);
+        vec4 lpar4 = texelFetch(lights, ivec2(li, 3), 0);
+        vec3 lv = lp.xyz - v_world_pos;
+        float dist = length(lv);
+        vec3 Lp = lv / max(dist, 1e-6);
+        float att = 1.0 / max(pow(dist, ld4.w), 0.01);
+        if (lp.w > 0.0) {
+            float wnd = clamp(1.0 - light_pow4(dist / lp.w), 0.0, 1.0);
+            att *= wnd * wnd;
+        }
+        if (lc4.w > 0.5) {
+            float ac = dot(Lp, normalize(ld4.xyz));
+            att *= smoothstep(lpar4.x, lpar4.y, ac);
+        }
+        vec3 irr = clamp(dot(geometryNormal, Lp), 0.0, 1.0) * lc4.rgb * att;
+        if (irr == vec3(0.0)) continue;
+        vec3 sbrdf = BRDF_GGX(Lp, geometryViewDir, geometryNormal,
+            specularColorBlended, specularF90, rough);
+        vec3 hDir = normalize(Lp + geometryViewDir);
+        vec3 Fp = F_Schlick(specularColor, specularF90,
+            clamp(dot(geometryViewDir, hDir), 0.0, 1.0));
+        directSpecular += irr * sbrdf * multiScatteringCompensation;
+        directDiffuse += irr * (diffuseContribution * RECIPROCAL_PI) * (1.0 - Fp);
+    }
+}
+#endif
     vec3 irradiance;
     vec3 radiance;
     if (ipar.x > 0.5) {

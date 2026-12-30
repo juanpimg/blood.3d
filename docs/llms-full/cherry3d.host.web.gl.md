@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/cherry3d/host.web/gl/AGENTS.md](../../pkg/cherry3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 104 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 108 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/cherry3d/host.web/gl/batch.blood`
 
@@ -74,6 +74,34 @@ What one WebGL2 frame did, as the benchmark reports it.
 - `draw_calls`: Draw calls issued.
 - `triangles`: Triangles submitted.
 - `finished`: True when the host finished the frame before the clock stopped.
+
+## `pkg/cherry3d/host.web/gl/lights.blood`
+
+### `pub const GLSL_WEB_LIGHTS_DECL: str`
+
+GLSL ES 3.00 declarations shared by the simple and PBR web shaders for
+punctual lights. Light data lives in an RGBA32F texture on unit 9: rows
+0..3 store up to 256 lights (position+range, colour+kind, direction+decay,
+cone cosines+shadow slot), the remaining rows store the per-tile lists
+computed in Blood. `tpar` is (tiles_x, tiles_y, tile_rows, light_count).
+
+### `pub const GLSL_WEB_LIGHTS_LOOP: str`
+
+GLSL ES 3.00 punctual light evaluation shared by the simple and PBR web
+shaders. With `PBR_LIGHTS` defined it accumulates into `directDiffuse` and
+`directSpecular`; otherwise it accumulates into `lit`. Attenuation and
+spot penumbra match three.js r188 (`1 / max(d^decay, 0.01)` times the
+cutoff window and `smoothstep(coneCos, penumbraCos, angleCos)`).
+
+### `pub const GLSL_WEB_SIMPLE_LIT_VS: str`
+
+Simple scene vertex shader with a world-position varying for punctual lights.
+
+### `pub fn glsl_web_simple_lit_fs() -> str`
+
+Simple Lambert-like scene fragment shader with punctual lights, used only
+when the runtime has active punctual lights; the zero-light program in the
+JS bridge stays untouched.
 
 ## `pkg/cherry3d/host.web/gl/lit.blood`
 

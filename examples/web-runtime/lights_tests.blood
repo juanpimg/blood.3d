@@ -1,16 +1,96 @@
 namespace web_runtime
 
-test "web_runtime: light attenuation infinite range" {
-    assert light_attenuation(0.0f32, 0.0f32) == 1.0f32
-    assert light_attenuation(10.0f32, 0.0f32) < 1.0f32
+test "web_runtime: zero lights emit no light command" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 256u32, 256u32)
+    light_state_init(mut si)
+    let p = lights_emit_frame(si, mut out, CMD_FIRST)
+    assert p == CMD_FIRST
 }
 
-test "web_runtime: light attenuation range cutoff" {
-    assert light_attenuation(5.0f32, 5.0f32) == 0.0f32
-    assert light_attenuation(2.5f32, 5.0f32) > 0.0f32
+test "web_runtime: light tile geometry matches canvas pixels" {
+    assert light_tiles_x(256u32) == 8u32
+    assert light_tiles_y(256u32) == 8u32
+    assert light_tiles_x(640u32) == 20u32
+    assert light_tiles_y(360u32) == 12u32
 }
 
-test "web_runtime: spot cone" {
-    assert spot_cone(1.0f32, 0.9f32, 0.5f32) == 1.0f32
-    assert spot_cone(0.0f32, 0.9f32, 0.5f32) == 0.0f32
+test "web_runtime: one point light lands in the centre tile list" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 256u32, 256u32)
+    light_state_init(mut si)
+    sf[F_CAM_DIST] = 3.0f32
+    sf[F_FOV] = 0.9f32
+    sf[F_ASPECT] = 1.0f32
+    sf[F_NEAR] = 0.1f32
+    sf[F_FAR] = 100.0f32
+    let o = DF_LIGHT_STATE
+    df[o] = 0.0f32; df[o + 1u64] = 0.0f32; df[o + 2u64] = 2.0f32; df[o + 3u64] = 6.0f32
+    df[o + 4u64] = 1.0f32; df[o + 5u64] = 1.0f32; df[o + 6u64] = 1.0f32
+    df[o + 11u64] = 2.0f32
+    si[I_LIGHT_COUNT] = 1u32
+    let pose = cherry3d.controls.Orbit.pose(orbit_from_state(sf))
+    let view = math.Mat4.look_at_rh(pose.position, pose.target,
+        math.Vec3.new(0.0f32, 1.0f32, 0.0f32))
+    let rows = lights_prepare(mut df, mut si, view, 256u32, 256u32,
+        sf[F_FOV], sf[F_ASPECT], sf[F_NEAR], sf[F_FAR])
+    assert rows >= 6u32
+    assert si[I_LIGHT_TILE_X] == 8u32
+    assert si[I_LIGHT_TILE_ROWS] >= 2u32
+    assert df[DF_LIGHT_TEX + 2u64] == 2.0f32
+    // Centre tile (4,4) -> tid 36 -> row 5, base 32.
+    let head = DF_LIGHT_TEX + (5u64 * 256u64 + 32u64) * 4u64
+    assert df[head] == 1.0f32
+    assert df[head + 1u64] == 0.0f32
+    let _ = lights_emit_frame(si, mut out, CMD_FIRST)
+    assert out[CMD_FIRST] == OP_GPU
+    assert out[CMD_FIRST + 1u64] == 5u32
+}
+
+test "web_runtime: punctual PBR variants are emitted with lights" {
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let du = Vec.filled<u32>(DU_LEN, 0u32)
+    let db = Vec.filled<u8>(DB_LEN, 0u8)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    let src = cherry3d.host.web.gl.GLSL_WEB_PBR_FS
+    let i = 0u64
+    while i < src.len() {
+        db[i] = src.byte(i)
+        i += 1u64
+    }
+    si[I_GLTF_VS_OFF] = 0u32
+    si[I_GLTF_VS_LEN] = 10u32
+    si[I_GLTF_FS_OFF] = 0u32
+    si[I_GLTF_FS_LEN] = src.len().to_u32()
+    si[I_GLTF_DB_USED] = align4(src.len()).to_u32()
+    let pvlen = light_variant_copy(mut db, align4(src.len()), 0u64, src.len())
+    du[DU_MAT_PUNCT_BASE] = align4(src.len()).to_u32()
+    du[DU_MAT_PUNCT_BASE + 1u64] = pvlen.to_u32()
+    si[I_GLTF_MAT_COUNT] = 1u32
+    si[I_GLTF_LOADED] = 1u32
+    si[I_LIGHT_COUNT] = 1u32
+    let p = lights_emit_pbr_variants(mut si, du, mut out, CMD_FIRST, false)
+    assert p > CMD_FIRST
+    assert si[I_GLTF_PBR_PUNCT_READY] == 1u32
+    assert pvlen > src.len()
+}
+
+test "web_runtime: light uniforms are emitted once per program" {
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    si[I_LIGHT_COUNT] = 2u32
+    si[I_LIGHT_TILE_X] = 8u32
+    si[I_LIGHT_TILE_Y] = 8u32
+    si[I_LIGHT_TILE_ROWS] = 2u32
+    let a = lights_bind_uniforms(mut si, mut out, CMD_FIRST, P_SIMPLE_LIT)
+    assert a > CMD_FIRST
+    assert out[CMD_FIRST] == OP_UNIFORM_VEC4
+    assert out[CMD_FIRST + 1u64] == U_LIGHT_TILE_PARAMS
+    let b = lights_bind_uniforms(mut si, mut out, a, P_SIMPLE_LIT)
+    assert b == a
 }

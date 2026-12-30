@@ -7,7 +7,7 @@ pub fn cascade_split(i: u32, n: u32, near: f32, far: f32, lambda: f32) -> f32 {
     let fi = i.to_f32()
     let fn_ = n.to_f32()
     let t = fi / fn_
-    let log_d = near * mathdet.pow(far / near, t)
+    let log_d = near * std.f32.pow(far / near, t)
     let lin_d = near + (far - near) * t
     (1.0f32 - lambda) * lin_d + lambda * log_d
 }

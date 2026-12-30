@@ -10,12 +10,12 @@
 | Target | wasm32 |
 | Runtime | geometry, controls, pick, scene, render, math |
 | Entry | `web_runtime.main` |
-| Deps | cherry3d.host.web.gl, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.render.cpu, cherry3d.render.post, cherry3d.material, cherry3d.geometry, cherry3d.core, cherry3d.controls, cherry3d.pick, cherry3d.scene, cherry3d.render, math |
+| Deps | cherry3d.host.web.gl, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.render.cpu, cherry3d.render.post, cherry3d.material, cherry3d.geometry, cherry3d.controls, cherry3d.pick, cherry3d.scene, cherry3d.render, math |
 | Test deps | — |
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 369 items en 18 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 409 items en 19 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -1077,11 +1077,11 @@ Loads and prefilter an HDR environment; returns 0 or a C3D code (60..62, 80).
 
 ## `examples/web-runtime/gltf_frame.blood`
 
-### `pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32], mut out: [u32], vp: math.Mat4, proj_post: math.Mat4, vp_plain: math.Mat4, view: math.Mat4, cam: [f32; 3]) -> u32`
+### `pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], mut out: [u32], vp: math.Mat4, proj_post: math.Mat4, vp_plain: math.Mat4, view: math.Mat4, cam: [f32; 3]) -> u32`
 
 Builds the GLB frame command stream and returns the number of draws.
 
-### `pub fn gltf_build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], du: [u32]) -> u32`
+### `pub fn gltf_build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], mut du: [u32], mut db: [u8]) -> u32`
 
 Builds a GLB frame after consuming browser events and computing the camera.
 
@@ -1110,15 +1110,187 @@ C3D code (40..45 from the loader, 80 when a fixed table overflows).
 
 Replays `draw_calls` commands from `out` through the `ProbeGl` imports.
 
-## `examples/web-runtime/lights.blood`
+## `examples/web-runtime/lights_abi.blood`
 
-### `pub fn light_attenuation(d: f32, range: f32) -> f32`
+### `pub const DF_LIGHT_STATE: u64`
 
-Physical attenuation for a point/spot light at distance d with range r.
+Base of the light state table in `df` (16 f32 per light).
 
-### `pub fn spot_cone(cos_theta: f32, inner: f32, outer: f32) -> f32`
+### `pub const DF_LIGHT_TEX: u64`
 
-Spot cone factor given cos angle between light-to-surface and spot direction.
+Base of the RGBA32F light/tile texture data in `df`.
+
+### `pub const DU_MAT_PUNCT_BASE: u64`
+
+Base of per-material punctual PBR variant sources in `du` (off, len, flags, spare).
+
+### `pub const DU_MAT_PUNCT_LIN_BASE: u64`
+
+Base of per-material linear-HDR punctual PBR variant sources in `du`.
+
+### `pub const I_GLTF_PBR_PUNCT_LIN_READY: u64`
+
+Integer state offset: linear-HDR punctual PBR variants compiled flag.
+
+### `pub const I_GLTF_PBR_PUNCT_READY: u64`
+
+Integer state offset: punctual PBR variants compiled flag.
+
+### `pub const I_LIGHT_CASCADES: u64`
+
+Integer state offset: number of directional shadow cascades.
+
+### `pub const I_LIGHT_COUNT: u64`
+
+Integer state offset: number of active punctual lights (0..256).
+
+### `pub const I_LIGHT_FLAGS: u64`
+
+Integer state offset: feature flags of the light pipeline.
+
+### `pub const I_LIGHT_FS_LEN: u64`
+
+Integer state offset: byte length of the simple lit fragment shader.
+
+### `pub const I_LIGHT_FS_OFF: u64`
+
+Integer state offset: byte offset of the simple lit fragment shader in `db`.
+
+### `pub const I_LIGHT_PROG: u64`
+
+Integer state offset: program id last bound by the light uniform helper.
+
+### `pub const I_LIGHT_PROG_READY: u64`
+
+Integer state offset: flag set once the simple lit program was defined.
+
+### `pub const I_LIGHT_SHADOWS: u64`
+
+Integer state offset: number of shadow-casting punctual lights.
+
+### `pub const I_LIGHT_TILE_ROWS: u64`
+
+Integer state offset: number of tile-list texture rows of the last frame.
+
+### `pub const I_LIGHT_TILE_X: u64`
+
+Integer state offset: tile columns of the last frame.
+
+### `pub const I_LIGHT_TILE_Y: u64`
+
+Integer state offset: tile rows of the last frame.
+
+### `pub const I_LIGHT_VS_LEN: u64`
+
+Integer state offset: byte length of the simple lit vertex shader.
+
+### `pub const I_LIGHT_VS_OFF: u64`
+
+Integer state offset: byte offset of the simple lit vertex shader in `db`.
+
+### `pub const LIGHTS_PER_TILE: u32`
+
+Maximum light indices stored in one tile.
+
+### `pub const LIGHT_ROWS: u64`
+
+Number of 256-texel rows holding light parameters.
+
+### `pub const LIGHT_STRIDE: u64`
+
+f32 words per light in the state table.
+
+### `pub const LIGHT_TEX_W: u32`
+
+Width of the light/tile texture in texels (one texel per light per row).
+
+### `pub const MAX_LIGHTS: u32`
+
+Maximum number of punctual lights in one frame.
+
+### `pub const MAX_TILE_ROWS: u32`
+
+Maximum number of tile-list rows after the light parameter rows.
+
+### `pub const P_PBR_PUNCT_BASE: u32`
+
+Base program id of punctual PBR variants.
+
+### `pub const P_PBR_PUNCT_LIN_BASE: u32`
+
+Base program id of linear-HDR punctual PBR variants.
+
+### `pub const P_SIMPLE_LIT: u32`
+
+Program id of the simple Lambert-like shader with punctual lights.
+
+### `pub const TILE_PX: u32`
+
+Screen tile edge in device pixels.
+
+### `pub const U_LIGHT_CASCADE: u32`
+
+Uniform location index of directional cascade parameters.
+
+### `pub const U_LIGHT_SHADOW_MAP: u32`
+
+Uniform location index of the shadow atlas sampler.
+
+### `pub const U_LIGHT_SHADOW_VP: u32`
+
+Uniform location index of the shadow matrix array.
+
+### `pub const U_LIGHT_TILE_PARAMS: u32`
+
+Uniform location index of `tpar` (tiles_x, tiles_y, tile_rows, light_count).
+
+### `pub fn light_build_texture(mut df: [f32], si: [u32], view: math.Mat4, width: u32, height: u32, fov: f32, aspect: f32, near: f32, far: f32) -> u32`
+
+Builds the RGBA32F light/tile texture in `df` for the current frame.
+Returns the number of texture rows (4 light rows + tile-list rows).
+
+### `pub fn light_init_shaders(mut si: [u32], mut db: [u8])`
+
+Copies the simple lit shader sources into `db` at the shared staging cursor.
+
+### `pub fn light_state_init(mut si: [u32])`
+
+Initializes the light state defaults (no punctual lights, no shadows).
+
+### `pub fn light_tiles_x(width: u32) -> u32`
+
+Number of screen tile columns for a drawing buffer width.
+
+### `pub fn light_tiles_y(height: u32) -> u32`
+
+Number of screen tile rows for a drawing buffer height.
+
+## `examples/web-runtime/lights_frame.blood`
+
+### `pub fn light_variant_copy(mut db: [u8], dst: u64, off: u64, len: u64) -> u64`
+
+Builds a punctual-enabled PBR variant by inserting `#define PUNCTUAL_LIGHTS`
+after the material `#define` prefix of a base variant. Byte-only, no string
+decoding or replacement in wasm. Returns the new source byte length.
+
+### `pub fn lights_bind_uniforms(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64`
+
+Re-applies the light uniforms whenever the active GL program changes.
+
+### `pub fn lights_emit_frame(si: [u32], mut out: [u32], p: u64) -> u64`
+
+Uploads the prepared light/tile texture into GPU texture unit 9.
+Returns `p` unchanged when the frame has no punctual lights.
+
+### `pub fn lights_emit_pbr_variants(mut si: [u32], du: [u32], mut out: [u32], p: u64, post_on: bool) -> u64`
+
+Defines punctual PBR program variants on the first frame with lights. The
+zero-light path keeps the original variants so its image stays bit-exact.
+
+### `pub fn lights_prepare(mut df: [f32], mut si: [u32], view: math.Mat4, width: u32, height: u32, fov: f32, aspect: f32, near: f32, far: f32) -> u32`
+
+Builds the light/tile texture into `df` and records the tile geometry in
+`si` for the command stream. Returns the texture height in rows.
 
 ## `examples/web-runtime/main.blood`
 
@@ -1126,7 +1298,7 @@ Spot cone factor given cos angle between light-to-surface and spot direction.
 
 Entry point required by the package.
 
-### `pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], du: [u32], time_s: f32) -> u32 needs { ProbeGl }`
+### `pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], mut du: [u32], mut db: [u8], time_s: f32) -> u32 needs { ProbeGl }`
 
 The single JS→wasm call per frame: clock parameter, animation, events,
 culling and GL commands.
@@ -1534,10 +1706,6 @@ Logarithmic cascade split distance.
 Selects a cube-map face index (0..5) from a direction.
 
 ## `examples/web-runtime/tiles.blood`
-
-### `pub fn light_in_tile(light_pos: [f32], tile_min: [f32], tile_max: [f32], radius: f32) -> bool`
-
-Returns true when a light sphere intersects a tile's view frustum AABB.
 
 ### `pub fn tile_index(px: u32, py: u32, tile_size: u32, tiles_x: u32) -> u32`
 

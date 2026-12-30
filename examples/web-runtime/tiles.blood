@@ -7,20 +7,3 @@ namespace web_runtime
 pub fn tile_index(px: u32, py: u32, tile_size: u32, tiles_x: u32) -> u32 {
     (py / tile_size) * tiles_x + (px / tile_size)
 }
-
-/// Returns true when a light sphere intersects a tile's view frustum AABB.
-pub fn light_in_tile(light_pos: [f32], tile_min: [f32], tile_max: [f32], radius: f32) -> bool {
-    let cx = if light_pos[0u64] < tile_min[0u64] { tile_min[0u64] }
-             else if light_pos[0u64] > tile_max[0u64] { tile_max[0u64] }
-             else { light_pos[0u64] }
-    let cy = if light_pos[1u64] < tile_min[1u64] { tile_min[1u64] }
-             else if light_pos[1u64] > tile_max[1u64] { tile_max[1u64] }
-             else { light_pos[1u64] }
-    let cz = if light_pos[2u64] < tile_min[2u64] { tile_min[2u64] }
-             else if light_pos[2u64] > tile_max[2u64] { tile_max[2u64] }
-             else { light_pos[2u64] }
-    let dx = light_pos[0u64] - cx
-    let dy = light_pos[1u64] - cy
-    let dz = light_pos[2u64] - cz
-    dx * dx + dy * dy + dz * dz <= radius * radius
-}
