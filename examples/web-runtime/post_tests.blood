@@ -343,10 +343,10 @@ test "post: DOF flag emits its pass and combined pipeline orders every effect" {
         else if op == OP_UPLOAD { i2 += (c + 3u32).to_u64() >> 2u64 }
         else if op == OP_PROGRAM_DEF { i2 += 1u64 }
     }
-    // output, simple, bloom x4, ssao x2, fxaa, taa, dof = 11 program defs.
-    assert mut_prog2 == 11u32
-    // SSAO x2, DOF, TAA, bloom x6, FXAA, output = 12 full-screen passes.
-    assert mut_draws2 == 12u32
-    // scene, msaa, ping A/B, bloom x5, TAA history x2 = 11 targets.
-    assert mut_targets == 11u32
+    // output, simple, bloom x5, ssao x2, normal x2, fxaa, taa, dof x2 = 15 program defs.
+    assert mut_prog2 == 15u32
+    // SSAO x2, DOF x2, TAA, bloom x12, FXAA, output = 19 full-screen passes.
+    assert mut_draws2 == 19u32
+    // scene, msaa, ping A/B, normal, dof half, bloom x11, TAA history x2 = 19 targets.
+    assert mut_targets == 19u32
 }

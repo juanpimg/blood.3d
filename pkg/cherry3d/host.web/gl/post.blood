@@ -506,7 +506,7 @@ void main() {
 }
 """
 
-/// Temporal antialiasing: Halton jitter reprojection with 3x3 history clamp.
+/// Temporal antialiasing: 32-point jitter reprojection with 3x3 history clamp.
 pub const GLSL_WEB_POST_TAA: str = """
 #version 300 es
 precision highp float;
@@ -532,7 +532,7 @@ void main() {
         out_color = vec4(cur, 1.0);
         return;
     }
-    vec3 hist = texture(omap, puv).rgb;
+    vec3 hist = pp.y > 0.5 ? texelFetch(omap, o, 0).rgb : texture(omap, puv).rgb;
     vec3 lo = cur, hiC = cur;
     for (int dy = -1; dy <= 1; dy++)
         for (int dx = -1; dx <= 1; dx++) {

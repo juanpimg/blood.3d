@@ -40,8 +40,10 @@ solicita anisotropía (por defecto 1, como three.js).
   `dispose()`.
 - Post-proceso dirigido desde Blood con flags en `si[I_POST_FLAGS]`: HDR
   RGBA16F (fallback RGBA8), tone mapping neutro/ACES/AgX, MSAA 4x, bloom
-  (3 niveles), SSAO (32 taps hemisferio + blur 5x5), FXAA 3.11, TAA (jitter
-  Halton + reproyección) y DOF (disco hasta radius 4). Con todos los flags a
+  (5 niveles con downsample/upsample progresivo), SSAO (pase de normales +
+  96 taps hemisferio + blur 5x5), FXAA 3.11, TAA (jitter 32 puntos, acumulacion
+  estatica y reproyeccion) y DOF (media resolucion con composicion CoC, radio
+  hasta 4). Con todos los flags a
   0 la imagen y el coste son los del camino directo original.
 
 ## Puente

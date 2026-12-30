@@ -149,6 +149,8 @@ pub const I_POST_TGT_SIG: u64 = 8235u64
 pub const I_POST_HAS_PREV: u64 = 8236u64
 /// Integer state offset: current TAA history target id (0 = none).
 pub const I_POST_TAA_CUR: u64 = 8237u64
+/// Integer state offset: accumulated TAA frames in the current history.
+pub const I_POST_TAA_FRAMES: u64 = 8242u64
 /// Integer state offset: glTF linear PBR variants compiled flag.
 pub const I_GLTF_PBR_LIN_READY: u64 = 8238u64
 /// Integer state offset: shadow program definition emitted flag.
@@ -289,16 +291,17 @@ pub fn post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u6
         si[I_POST_TARGETS_READY] = 0u32
         si[I_POST_HAS_PREV] = 0u32
         si[I_POST_TAA_CUR] = 0u32
+        si[I_POST_TAA_FRAMES] = 0u32
     }
     let flags = si[I_POST_FLAGS]
     let cur = p
     let have = si[I_POST_PROG_READY]
     let want = 1u32
-        | (if (flags & POST_FLAG_BLOOM) != 0u32 { 2u32 } else { 0u32 })
-        | (if (flags & POST_FLAG_SSAO) != 0u32 { 4u32 | 64u32 } else { 0u32 })
+        | (if (flags & POST_FLAG_BLOOM) != 0u32 { 2u32 | 512u32 } else { 0u32 })
+        | (if (flags & POST_FLAG_SSAO) != 0u32 { 4u32 | 64u32 | 128u32 } else { 0u32 })
         | (if (flags & POST_FLAG_FXAA) != 0u32 { 8u32 } else { 0u32 })
         | (if (flags & POST_FLAG_TAA) != 0u32 { 16u32 } else { 0u32 })
-        | (if (flags & POST_FLAG_DOF) != 0u32 { 32u32 } else { 0u32 })
+        | (if (flags & POST_FLAG_DOF) != 0u32 { 32u32 | 256u32 } else { 0u32 })
     let mut_p = cur
     if (have & want) != want { si[I_GL_PROGRAM] = u32.MAX }
     if (have & 1u32) == 0u32 {
@@ -423,6 +426,17 @@ fn post_load_mat4(sf: [f32], off: u64) -> math.Mat4 {
     m
 }
 
+fn post_mat4_same(sf: [f32], off: u64, m: math.Mat4) -> bool {
+    sf[off] == m.x_axis.x && sf[off + 1u64] == m.x_axis.y
+        && sf[off + 2u64] == m.x_axis.z && sf[off + 3u64] == m.x_axis.w
+        && sf[off + 4u64] == m.y_axis.x && sf[off + 5u64] == m.y_axis.y
+        && sf[off + 6u64] == m.y_axis.z && sf[off + 7u64] == m.y_axis.w
+        && sf[off + 8u64] == m.z_axis.x && sf[off + 9u64] == m.z_axis.y
+        && sf[off + 10u64] == m.z_axis.z && sf[off + 11u64] == m.z_axis.w
+        && sf[off + 12u64] == m.w_axis.x && sf[off + 13u64] == m.w_axis.y
+        && sf[off + 14u64] == m.w_axis.z && sf[off + 15u64] == m.w_axis.w
+}
+
 fn post_store_mat4(mut sf: [f32], off: u64, m: math.Mat4) {
     sf[off] = m.x_axis.x; sf[off + 1u64] = m.x_axis.y
     sf[off + 2u64] = m.x_axis.z; sf[off + 3u64] = m.x_axis.w
@@ -434,12 +448,20 @@ fn post_store_mat4(mut sf: [f32], off: u64, m: math.Mat4) {
     sf[off + 14u64] = m.w_axis.z; sf[off + 15u64] = m.w_axis.w
 }
 
+const TAA_JITTER_X: [f32; 32] = [-0.250000f32, -0.437500f32, -0.187500f32, -0.312500f32, -0.062500f32, -0.125000f32, -0.375000f32, -0.250000f32, -0.437500f32, -0.062500f32, -0.375000f32, -0.187500f32, -0.437500f32, -0.187500f32, -0.312500f32, -0.062500f32, 0.312500f32, 0.062500f32, 0.375000f32, 0.250000f32, 0.125000f32, 0.437500f32, 0.062500f32, 0.250000f32, 0.125000f32, 0.375000f32, 0.000000f32, 0.250000f32, 0.125000f32, 0.437500f32, 0.312500f32, 0.187500f32]
+const TAA_JITTER_Y: [f32; 32] = [-0.437500f32, -0.312500f32, -0.312500f32, -0.250000f32, -0.250000f32, -0.125000f32, -0.062500f32, 0.000000f32, 0.062500f32, 0.125000f32, 0.187500f32, 0.187500f32, 0.375000f32, 0.375000f32, 0.437500f32, 0.437500f32, -0.437500f32, -0.375000f32, -0.312500f32, -0.250000f32, -0.187500f32, -0.125000f32, -0.062500f32, -0.062500f32, 0.062500f32, 0.125000f32, 0.250000f32, 0.250000f32, 0.312500f32, 0.312500f32, 0.375000f32, 0.437500f32]
+
+fn taa_jitter_table(frame_index: u64) -> [f32; 2] {
+    let i = frame_index % 32u64
+    [TAA_JITTER_X[i], TAA_JITTER_Y[i]]
+}
+
 /// Applies the deterministic Halton (2, 3) subpixel jitter to a projection.
 pub fn post_jitter_projection(proj: math.Mat4, si: [u32]) -> math.Mat4 {
     if !post_active(si) || (si[I_POST_FLAGS] & POST_FLAG_TAA) == 0u32 { return proj }
     let w = if si[I_CANVAS_W] == 0u32 { 1u32 } else { si[I_CANVAS_W] }
     let h = if si[I_CANVAS_H] == 0u32 { 1u32 } else { si[I_CANVAS_H] }
-    let j = cherry3d.render.post.taa_jitter(si[I_FRAME].to_u64())
+    let j = taa_jitter_table(si[I_FRAME].to_u64())
     let p = proj
     p.z_axis.x = p.z_axis.x + j[0u64] * 2.0f32 / w.to_f32()
     p.z_axis.y = p.z_axis.y + j[1u64] * 2.0f32 / h.to_f32()
@@ -489,17 +511,32 @@ pub fn post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32], vp
         let d4 = emit_vec4(mut out, d3, U_ALPHA_PARAMS,
             [si[I_POST_DOF_RADIUS].to_f32(), w.to_f32(), h.to_f32(), 0.0f32])
         mut_p = post_emit_draw(mut si, mut out, d4)
-        mut_src = mut_dst
+        let apply_dst = mut_dst
+        let e0 = post_begin_pass(mut si, mut out, mut_p, P_DOF_COMP, apply_dst)
+        let e1 = post_emit_tex(mut out, e0, 0u32, mut_src, 0u32)
+        let e2 = post_emit_tex(mut out, e1, 1u32, T_DOF_HALF, 0u32)
+        let e3 = post_emit_tex(mut out, e2, 2u32, T_SCENE, 1u32)
+        let e4 = emit_vec4(mut out, e3, U_PBR_PARAMS,
+            [sf[F_NEAR], sf[F_FAR], sf[F_POST_DOF_FOCUS], sf[F_POST_DOF_APERTURE]])
+        let e5 = emit_vec4(mut out, e4, U_ALPHA_PARAMS,
+            [si[I_POST_DOF_RADIUS].to_f32(), w.to_f32(), h.to_f32(), 0.0f32])
+        mut_p = post_emit_draw(mut si, mut out, e5)
+        mut_src = apply_dst
         mut_dst = if mut_src == T_A { T_B } else { T_A }
     }
     if (flags & POST_FLAG_TAA) != 0u32 {
         let tcur = si[I_POST_TAA_CUR]
         let tdst = if tcur == 0u32 { T_H0 } else if tcur == T_H0 { T_H1 } else { T_H0 }
         let hist = if tcur == 0u32 { T_H1 } else { tcur }
-        let blend = if tcur == 0u32 { 1.0f32 } else { sf[F_POST_TAA_BLEND] }
         let prev_vp = if tcur != 0u32 && si[I_POST_HAS_PREV] != 0u32 {
             post_load_mat4(sf, F_POST_PREV_VP)
         } else { vp_plain }
+        let static_cam = tcur != 0u32 && si[I_POST_HAS_PREV] != 0u32
+            && post_mat4_same(sf, F_POST_PREV_VP, vp_plain)
+        let blend = if tcur == 0u32 { 1.0f32 }
+            else if static_cam && sf[F_POST_TAA_BLEND] < 0.999f32 {
+                1.0f32 / (si[I_POST_TAA_FRAMES].to_f32() + 1.0f32)
+            } else { sf[F_POST_TAA_BLEND] }
         let inv_vp = math.Mat4.try_inverse(vp_plain) ?? math.Mat4.IDENTITY
         let t0 = post_begin_pass(mut si, mut out, mut_p, P_TAA, tdst)
         let t1 = post_emit_tex(mut out, t0, 0u32, mut_src, 0u32)
@@ -507,9 +544,11 @@ pub fn post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32], vp
         let t3 = post_emit_tex(mut out, t2, 2u32, hist, 0u32)
         let t4 = emit_mat4(mut out, t3, U_VIEW_PROJ, inv_vp)
         let t5 = emit_mat4(mut out, t4, U_MODEL, prev_vp)
-        let t6 = emit_vec4(mut out, t5, U_PBR_PARAMS, [blend, 0.0f32, 0.0f32, 0.0f32])
+        let static_flag = if static_cam { 1.0f32 } else { 0.0f32 }
+        let t6 = emit_vec4(mut out, t5, U_PBR_PARAMS, [blend, static_flag, 0.0f32, 0.0f32])
         mut_p = post_emit_draw(mut si, mut out, t6)
         si[I_POST_TAA_CUR] = tdst
+        si[I_POST_TAA_FRAMES] = si[I_POST_TAA_FRAMES] + 1u32
         mut_src = tdst
         mut_dst = if mut_src == T_A { T_B } else { T_A }
     }
@@ -579,6 +618,7 @@ pub fn post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32], vp
     } else {
         si[I_POST_HAS_PREV] = 0u32
         si[I_POST_TAA_CUR] = 0u32
+        si[I_POST_TAA_FRAMES] = 0u32
     }
     let exposure = sf[F_POST_EXPOSURE]
     let tonemap = si[I_POST_TONEMAP]

@@ -39,7 +39,9 @@ SOFTWARE.
 
 El shader FXAA 3.11 de `pkg/cherry3d/host.web/gl/post.blood` es un port del
 algoritmo NVIDIA FXAA 3.11 adaptado de `examples/jsm/shaders/FXAAShader.js` de
-three.js r188.
+three.js r188. La tabla de 32 desplazamientos de jitter de TAA en
+`examples/web-runtime/post.blood` esta adaptada de `TAARenderPass.js` de
+three.js 0.187.0.
 
 MIT License — Copyright (c) 2010-2026 Three.js Authors
 

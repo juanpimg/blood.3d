@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 347 items en 15 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 363 items en 15 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -1077,7 +1077,7 @@ Loads and prefilter an HDR environment; returns 0 or a C3D code (60..62, 80).
 
 ## `examples/web-runtime/gltf_frame.blood`
 
-### `pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32], mut out: [u32], vp: math.Mat4, proj_post: math.Mat4, vp_plain: math.Mat4, cam: [f32; 3]) -> u32`
+### `pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32], mut out: [u32], vp: math.Mat4, proj_post: math.Mat4, vp_plain: math.Mat4, view: math.Mat4, cam: [f32; 3]) -> u32`
 
 Builds the GLB frame command stream and returns the number of draws.
 
@@ -1225,6 +1225,10 @@ Integer state offset: SSAO hemisphere radius in hundredths of a unit.
 
 Integer state offset: current TAA history target id (0 = none).
 
+### `pub const I_POST_TAA_FRAMES: u64`
+
+Integer state offset: accumulated TAA frames in the current history.
+
 ### `pub const I_POST_TARGETS_READY: u64`
 
 Integer state offset: post targets ready flag.
@@ -1293,6 +1297,10 @@ Post program id: bloom composite.
 
 Post program id: bloom 2x2 downsample.
 
+### `pub const P_BLOOM_DOWN_WIDE: u32`
+
+Post program id: bloom wide coarse downsample.
+
 ### `pub const P_BLOOM_UP: u32`
 
 Post program id: bloom bilinear upsample add.
@@ -1301,9 +1309,17 @@ Post program id: bloom bilinear upsample add.
 
 Post program id: depth of field.
 
+### `pub const P_DOF_COMP: u32`
+
+Post program id: DOF full-resolution CoC composite.
+
 ### `pub const P_FXAA: u32`
 
 Post program id: FXAA.
+
+### `pub const P_NORMAL: u32`
+
+Post program id: glTF PBR vertex + view-normal pre-pass.
 
 ### `pub const P_OUTPUT: u32`
 
@@ -1312,6 +1328,10 @@ Post program id: final output/tonemap pass.
 ### `pub const P_SIMPLE: u32`
 
 Post program id: linear HDR simple scene shader.
+
+### `pub const P_SIMPLE_NORMAL: u32`
+
+Post program id: simple scene vertex + view-normal pre-pass.
 
 ### `pub const P_SSAO: u32`
 
@@ -1337,6 +1357,10 @@ Shader slot: bloom composite fragment shader.
 
 Shader slot: bloom downsample fragment shader.
 
+### `pub const SH_BLOOM_DOWN_WIDE: u64`
+
+Shader slot: bloom wide coarse downsample fragment shader.
+
 ### `pub const SH_BLOOM_UP: u64`
 
 Shader slot: bloom upsample fragment shader.
@@ -1345,9 +1369,17 @@ Shader slot: bloom upsample fragment shader.
 
 Shader slot: depth-of-field fragment shader.
 
+### `pub const SH_DOF_COMP: u64`
+
+Shader slot: DOF CoC composite fragment shader.
+
 ### `pub const SH_FXAA: u64`
 
 Shader slot: FXAA fragment shader.
+
+### `pub const SH_NORMAL_FS: u64`
+
+Shader slot: view-normal fragment shader.
 
 ### `pub const SH_OUTPUT: u64`
 
@@ -1385,6 +1417,22 @@ Full-resolution ping-pong HDR target A.
 
 Full-resolution ping-pong HDR target B.
 
+### `pub const T_B4: u32`
+
+Bloom sixteenth-resolution level.
+
+### `pub const T_B5: u32`
+
+Bloom thirty-second-resolution level.
+
+### `pub const T_B5B: u32`
+
+Bloom thirty-second-resolution wide-blurred level.
+
+### `pub const T_B5H: u32`
+
+Bloom thirty-second-resolution horizontal wide-blur intermediate.
+
 ### `pub const T_BE: u32`
 
 Bloom eighth-resolution level.
@@ -1405,6 +1453,18 @@ Bloom quarter-resolution level.
 
 Bloom quarter-resolution upsample destination.
 
+### `pub const T_BU3: u32`
+
+Bloom eighth-resolution upsample destination.
+
+### `pub const T_BU4: u32`
+
+Bloom sixteenth-resolution upsample destination.
+
+### `pub const T_DOF_HALF: u32`
+
+Half-resolution depth-of-field target.
+
 ### `pub const T_H0: u32`
 
 TAA history target 0.
@@ -1416,6 +1476,10 @@ TAA history target 1.
 ### `pub const T_MSAA: u32`
 
 Render target id of the 4x MSAA scene (renderbuffers only).
+
+### `pub const T_NORMAL: u32`
+
+SSAO normal pre-pass target (colour + depth texture).
 
 ### `pub const T_SCENE: u32`
 
