@@ -8,7 +8,7 @@ pub const DF_LEN: u64 = 131072u64
 /// Length in u32 words of the persistent GLB metadata slice.
 pub const DU_LEN: u64 = 65536u64
 /// Length in bytes of the staging slice (shaders, encoded images, geometry).
-pub const DB_LEN: u64 = 25165824u64
+pub const DB_LEN: u64 = 67108864u64
 /// Maximum number of glTF nodes supported.
 pub const MAX_GLTF_NODES: u32 = 256u32
 /// Maximum number of glTF primitives supported.
@@ -247,19 +247,27 @@ pub const SLOT_ALPHA: u64 = 5u64
 pub enum WebGltfError {
     /// The asset exceeds a fixed runtime table.
     Capacity { table: u32, wanted: u32, limit: u32 }
+    /// A `KHR_draco_mesh_compression` bitstream is corrupt or unsupported.
+    DracoCorrupt
+    /// A KTX2 / Basis Universal image is corrupt or unsupported.
+    Ktx2Invalid
 }
 
-/// Stable diagnostic code of `e`: `C3D-0080`.
+/// Stable diagnostic code of `e`: `C3D-0080` .. `C3D-0082`.
 pub fn WebGltfError.c3d_id(e: WebGltfError) -> str {
     match e {
         .Capacity { .. } => "C3D-0080",
+        .DracoCorrupt => "C3D-0081",
+        .Ktx2Invalid => "C3D-0082",
     }
 }
 
-/// Numeric diagnostic code of `e` (`80` for `C3D-0080`).
+/// Numeric diagnostic code of `e` (`80..82`).
 pub fn WebGltfError.code(e: WebGltfError) -> u32 {
     match e {
-        .Capacity { .. } => 80u32,
+        .Capacity { table, .. } => 80u32 + table * 0u32,
+        .DracoCorrupt => 81u32,
+        .Ktx2Invalid => 82u32,
     }
 }
 

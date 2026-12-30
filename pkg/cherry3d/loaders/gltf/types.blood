@@ -225,7 +225,7 @@ pub fn to_blood_material(m: Material) -> cherry3d.material.Material {
 /// example. Native hosts decode offline or link `pkg/image` themselves.
 @derive(Eq)
 pub struct ImageBytes {
-    /// `0` for PNG, `1` for JPEG, `2` for anything else.
+    /// `0` PNG, `1` JPEG, `2` KTX2, `3` other/unknown.
     pub kind: u32
     /// The file bytes exactly as they sit in the BIN chunk.
     pub bytes: Vec<u8>,

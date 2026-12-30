@@ -15,7 +15,7 @@ pub const SI_LEN: u64 = 16384u64
 /// Length in u32 words of the raw event slice.
 pub const EV_LEN: u64 = 2048u64
 /// Length in u32 words of the GL command output slice.
-pub const CMD_LEN: u64 = 16384u64
+pub const CMD_LEN: u64 = 65536u64
 /// Maximum number of meshes in one scene.
 pub const MAX_MESHES: u32 = 128u32
 /// Maximum number of materials in one scene.

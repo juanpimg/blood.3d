@@ -15,8 +15,8 @@ struct DrawRec {
     index_count: u32
 }
 
-fn emit_cmd(mut out: [u32], p: u64, op: u32, a: u32, b: u32, c: u32, d: u32) -> u64 {
-    if p + CMD_HEADER > OUT_DRAWS { return p }
+fn emit_cmd(mut out: [u32], p: u64, limit: u64, op: u32, a: u32, b: u32, c: u32, d: u32) -> u64 {
+    if p + CMD_HEADER > limit { return p }
     out[p] = op
     out[p + 1u64] = a
     out[p + 2u64] = b
@@ -35,8 +35,8 @@ fn emit_bits(mut out: [u32], p: u64, words: [u32]) -> u64 {
     p + words.len()
 }
 
-fn emit_floats(mut out: [u32], p: u64, values: [f32]) -> u64 {
-    if p + values.len() > OUT_DRAWS { return p }
+fn emit_floats(mut out: [u32], p: u64, limit: u64, values: [f32]) -> u64 {
+    if p + values.len() > limit { return p }
     let i = 0u64
     while i < values.len() {
         out[p + i] = std.f32.to_bits(values[i])
@@ -67,20 +67,20 @@ fn emit_upload(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64, g: u32) -> 
     let vbytes = (verts.len() * 4u64 + 32u64).to_u32()
     let ibytes = (idx.len() * 4u64 + 16u64).to_u32()
     let vp = p + CMD_HEADER
-    let p1 = emit_cmd(mut out, p, OP_UPLOAD, 1u32, si[I_GEOM_ARRAY_SLOT_BASE + g.to_u64()], vbytes, vp.to_u32())
-    let p2 = emit_floats(mut out, p1, verts.view_of())
-    let p2b = emit_floats(mut out, p2, [0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32])
+    let p1 = emit_cmd(mut out, p, OUT_DRAWS, OP_UPLOAD, 1u32, si[I_GEOM_ARRAY_SLOT_BASE + g.to_u64()], vbytes, vp.to_u32())
+    let p2 = emit_floats(mut out, p1, OUT_DRAWS, verts.view_of())
+    let p2b = emit_floats(mut out, p2, OUT_DRAWS, [0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32])
     let ip = p2b + CMD_HEADER
-    let p3 = emit_cmd(mut out, p2b, OP_UPLOAD, 2u32, si[I_GEOM_INDEX_SLOT_BASE + g.to_u64()], ibytes, ip.to_u32())
+    let p3 = emit_cmd(mut out, p2b, OUT_DRAWS, OP_UPLOAD, 2u32, si[I_GEOM_INDEX_SLOT_BASE + g.to_u64()], ibytes, ip.to_u32())
     let p3b = emit_bits(mut out, p3, idx.view_of())
     let p4 = emit_bits(mut out, p3b, [0u32, 0u32, 0u32, 0u32])
     si[I_GEOM_UPLOADED_BASE + g.to_u64()] = 1u32
     p4
 }
 
-fn emit_mat4(mut out: [u32], p: u64, loc: u32, m: math.Mat4) -> u64 {
-    let q = emit_cmd(mut out, p, OP_UNIFORM_MAT4, loc, (p + CMD_HEADER).to_u32(), 0u32, 0u32)
-    emit_floats(mut out, q, [
+fn emit_mat4(mut out: [u32], p: u64, limit: u64, loc: u32, m: math.Mat4) -> u64 {
+    let q = emit_cmd(mut out, p, limit, OP_UNIFORM_MAT4, loc, (p + CMD_HEADER).to_u32(), 0u32, 0u32)
+    emit_floats(mut out, q, limit, [
         m.x_axis.x, m.x_axis.y, m.x_axis.z, m.x_axis.w,
         m.y_axis.x, m.y_axis.y, m.y_axis.z, m.y_axis.w,
         m.z_axis.x, m.z_axis.y, m.z_axis.z, m.z_axis.w,
@@ -88,9 +88,9 @@ fn emit_mat4(mut out: [u32], p: u64, loc: u32, m: math.Mat4) -> u64 {
     ])
 }
 
-fn emit_mat3(mut out: [u32], p: u64, loc: u32, m: [f32]) -> u64 {
-    let q = emit_cmd(mut out, p, OP_UNIFORM_MAT3, loc, (p + CMD_HEADER).to_u32(), 0u32, 0u32)
-    emit_floats(mut out, q, [
+fn emit_mat3(mut out: [u32], p: u64, limit: u64, loc: u32, m: [f32]) -> u64 {
+    let q = emit_cmd(mut out, p, limit, OP_UNIFORM_MAT3, loc, (p + CMD_HEADER).to_u32(), 0u32, 0u32)
+    emit_floats(mut out, q, limit, [
         m[0u64], m[1u64], m[2u64],
         m[3u64], m[4u64], m[5u64],
         m[6u64], m[7u64], m[8u64],
@@ -98,18 +98,18 @@ fn emit_mat3(mut out: [u32], p: u64, loc: u32, m: [f32]) -> u64 {
     ])
 }
 
-fn emit_state_full(mut si: [u32], mut out: [u32], p: u64, blend: u32,
+fn emit_state_full(mut si: [u32], mut out: [u32], p: u64, limit: u64, blend: u32,
                    depth_write: u32, cull: u32, depth_test: u32) -> u64 {
     if si[I_GL_BLEND] == blend && si[I_GL_DEPTH_WRITE] == depth_write
         && si[I_GL_CULL] == cull { return p }
     si[I_GL_BLEND] = blend
     si[I_GL_DEPTH_WRITE] = depth_write
     si[I_GL_CULL] = cull
-    emit_cmd(mut out, p, OP_STATE, blend, depth_write, cull, depth_test)
+    emit_cmd(mut out, p, limit, OP_STATE, blend, depth_write, cull, depth_test)
 }
 
-fn emit_state(mut si: [u32], mut out: [u32], p: u64, blend: u32, depth_write: u32) -> u64 {
-    emit_state_full(mut si, mut out, p, blend, depth_write, 1u32, 1u32)
+fn emit_state(mut si: [u32], mut out: [u32], p: u64, limit: u64, blend: u32, depth_write: u32) -> u64 {
+    emit_state_full(mut si, mut out, p, limit, blend, depth_write, 1u32, 1u32)
 }
 
 /// Builds the frame command stream and packed draw records; returns draw count.
@@ -202,40 +202,40 @@ pub fn build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) 
     out[0u64] = CMD_MAGIC
     out[CMD_DRAWS] = total.to_u32()
     out[CMD_OPAQUE] = opaques.len().to_u32()
-    let cur = emit_cmd(mut out, p, OP_CLEAR, std.f32.to_bits(sf[F_CLEAR_R]),
+    let cur = emit_cmd(mut out, p, OUT_DRAWS, OP_CLEAR, std.f32.to_bits(sf[F_CLEAR_R]),
         std.f32.to_bits(sf[F_CLEAR_G]), std.f32.to_bits(sf[F_CLEAR_B]), std.f32.to_bits(1.0f32))
-    cur = emit_state(mut si, mut out, cur, 0u32, 1u32)
+    cur = emit_state(mut si, mut out, cur, OUT_DRAWS, 0u32, 1u32)
     if si[I_GL_PROGRAM] != 0u32 {
         si[I_GL_PROGRAM] = 0u32
-        cur = emit_cmd(mut out, cur, OP_PROGRAM, 0u32, 0u32, 0u32, 0u32)
+        cur = emit_cmd(mut out, cur, OUT_DRAWS, OP_PROGRAM, 0u32, 0u32, 0u32, 0u32)
     }
-    cur = emit_mat4(mut out, cur, U_VIEW_PROJ, vp)
+    cur = emit_mat4(mut out, cur, OUT_DRAWS, U_VIEW_PROJ, vp)
     let ld = math.Vec3.new(sf[F_LDIR_X], sf[F_LDIR_Y], sf[F_LDIR_Z]).normalize_or_zero()
-    cur = emit_cmd(mut out, cur, OP_UNIFORM_VEC3, U_LIGHT_DIR, (cur + CMD_HEADER).to_u32(), 0u32, 0u32)
-    cur = emit_floats(mut out, cur, [ld.x, ld.y, ld.z, 0.0f32])
-    cur = emit_cmd(mut out, cur, OP_UNIFORM_VEC3, U_LIGHT_COLOR, (cur + CMD_HEADER).to_u32(), 0u32, 0u32)
-    cur = emit_floats(mut out, cur, [sf[F_LCOL_R], sf[F_LCOL_G], sf[F_LCOL_B], 0.0f32])
-    cur = emit_cmd(mut out, cur, OP_UNIFORM_VEC3, U_AMBIENT, (cur + CMD_HEADER).to_u32(), 0u32, 0u32)
-    cur = emit_floats(mut out, cur, [sf[F_AMB_R], sf[F_AMB_G], sf[F_AMB_B], 0.0f32])
+    cur = emit_cmd(mut out, cur, OUT_DRAWS, OP_UNIFORM_VEC3, U_LIGHT_DIR, (cur + CMD_HEADER).to_u32(), 0u32, 0u32)
+    cur = emit_floats(mut out, cur, OUT_DRAWS, [ld.x, ld.y, ld.z, 0.0f32])
+    cur = emit_cmd(mut out, cur, OUT_DRAWS, OP_UNIFORM_VEC3, U_LIGHT_COLOR, (cur + CMD_HEADER).to_u32(), 0u32, 0u32)
+    cur = emit_floats(mut out, cur, OUT_DRAWS, [sf[F_LCOL_R], sf[F_LCOL_G], sf[F_LCOL_B], 0.0f32])
+    cur = emit_cmd(mut out, cur, OUT_DRAWS, OP_UNIFORM_VEC3, U_AMBIENT, (cur + CMD_HEADER).to_u32(), 0u32, 0u32)
+    cur = emit_floats(mut out, cur, OUT_DRAWS, [sf[F_AMB_R], sf[F_AMB_G], sf[F_AMB_B], 0.0f32])
     let k = 0u64
     while k < total {
         let d = if k < opaques.len() { opaques[k] } else { trans[k - opaques.len()] }
-        cur = emit_state(mut si, mut out, cur, d.blend, if d.blend == 0u32 { 1u32 } else { 0u32 })
+        cur = emit_state(mut si, mut out, cur, OUT_DRAWS, d.blend, if d.blend == 0u32 { 1u32 } else { 0u32 })
         cur = emit_upload(mut sf, mut si, mut out, cur, d.geom_id)
         let key = si[I_GEOM_ARRAY_SLOT_BASE + d.geom_id.to_u64()] * 64u32
             + si[I_GEOM_INDEX_SLOT_BASE + d.geom_id.to_u64()]
         if si[I_GL_VAO] != key {
             si[I_GL_VAO] = key
-            cur = emit_cmd(mut out, cur, OP_BIND,
+            cur = emit_cmd(mut out, cur, OUT_DRAWS, OP_BIND,
                 si[I_GEOM_ARRAY_SLOT_BASE + d.geom_id.to_u64()],
                 si[I_GEOM_INDEX_SLOT_BASE + d.geom_id.to_u64()], 24u32, 0u32)
         }
-        cur = emit_cmd(mut out, cur, OP_UNIFORM_MAT4, U_MODEL, (cur + CMD_HEADER).to_u32(), 0u32, 0u32)
-        cur = emit_floats(mut out, cur, d.model)
-        cur = emit_mat3(mut out, cur, U_NORMAL, d.normal)
-        cur = emit_cmd(mut out, cur, OP_UNIFORM_VEC4, U_COLOR, (cur + CMD_HEADER).to_u32(), 0u32, 0u32)
-        cur = emit_floats(mut out, cur, d.color)
-        cur = emit_cmd(mut out, cur, OP_DRAW, d.index_count, 0u32, 1u32, 0u32)
+        cur = emit_cmd(mut out, cur, OUT_DRAWS, OP_UNIFORM_MAT4, U_MODEL, (cur + CMD_HEADER).to_u32(), 0u32, 0u32)
+        cur = emit_floats(mut out, cur, OUT_DRAWS, d.model)
+        cur = emit_mat3(mut out, cur, OUT_DRAWS, U_NORMAL, d.normal)
+        cur = emit_cmd(mut out, cur, OUT_DRAWS, OP_UNIFORM_VEC4, U_COLOR, (cur + CMD_HEADER).to_u32(), 0u32, 0u32)
+        cur = emit_floats(mut out, cur, OUT_DRAWS, d.color)
+        cur = emit_cmd(mut out, cur, OUT_DRAWS, OP_DRAW, d.index_count, 0u32, 1u32, 0u32)
         write_draw_record(mut out, k, d)
         k += 1u64
     }

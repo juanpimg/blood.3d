@@ -17,9 +17,12 @@
     "README.md",
     "examples/cube.html",
     "examples/gltf.html",
-    "dist/cherry3d-web.wasm"
+    "dist/cherry3d-web.wasm",
+    "dist/cherry3d-draco.wasm",
+    "dist/cherry3d-ktx2.wasm"
   ],
   "scripts": {
-    "build:wasm": "bash build.sh"
+    "build:wasm": "bash build.sh",
+    "build:codecs": "sh build-codecs.sh"
   }
 }

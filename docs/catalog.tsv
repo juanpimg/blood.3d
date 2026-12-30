@@ -1097,6 +1097,8 @@ struct	cherry3d.loaders.gltf	RawTexRef	pub struct RawTexRef	Una referencia a tex
 struct	cherry3d.loaders.gltf	RawTexRefExt	pub struct RawTexRefExt	Extensiones de una referencia de textura.	docs/llms-full/cherry3d.loaders.gltf.md
 struct	cherry3d.loaders.gltf	RawTexTransform	pub struct RawTexTransform	`KHR_texture_transform`.	docs/llms-full/cherry3d.loaders.gltf.md
 struct	cherry3d.loaders.gltf	RawTexture	pub struct RawTexture	Una textura: fuente y sampler.	docs/llms-full/cherry3d.loaders.gltf.md
+struct	cherry3d.loaders.gltf	RawTextureBasisu	pub struct RawTextureBasisu	`KHR_texture_basisu` source override on a texture.	docs/llms-full/cherry3d.loaders.gltf.md
+struct	cherry3d.loaders.gltf	RawTextureExt	pub struct RawTextureExt	Texture-level extensions.	docs/llms-full/cherry3d.loaders.gltf.md
 struct	cherry3d.loaders.gltf	RawTransmission	pub struct RawTransmission	`KHR_materials_transmission`.	docs/llms-full/cherry3d.loaders.gltf.md
 struct	cherry3d.loaders.gltf	RawView	pub struct RawView	Una buffer view: un rango del BIN.	docs/llms-full/cherry3d.loaders.gltf.md
 struct	cherry3d.loaders.gltf	RawViewExt	pub struct RawViewExt	Buffer-view extensions.	docs/llms-full/cherry3d.loaders.gltf.md
@@ -1121,6 +1123,7 @@ fn	cherry3d.loaders.gltf	decode_leb128_u32	pub fn decode_leb128_u32(bytes: [u8],
 fn	cherry3d.loaders.gltf	decode_lights	pub fn decode_lights(raw: RawDoc, mut out: Gltf) -> ()	Decodes `KHR_lights_punctual` lights of `raw` into `out`.	docs/llms-full/cherry3d.loaders.gltf.md
 fn	cherry3d.loaders.gltf	decode_materials	pub fn decode_materials(raw: RawDoc, mut out: Gltf) -> () fails { GltfError }	Decodes all materials of `raw` into `out`, including the six PBR map slots and the `KHR_materials_*` extension factors.	docs/llms-full/cherry3d.loaders.gltf.md
 fn	cherry3d.loaders.gltf	decode_nodes	pub fn decode_nodes(raw: RawDoc, mut out: Gltf) -> () fails { GltfError }	Flattens `raw`'s node hierarchy into world-space draws in `out`.	docs/llms-full/cherry3d.loaders.gltf.md
+fn	cherry3d.loaders.gltf	decode_with_draco	pub fn decode_with_draco(bytes: [u8], decoded: [Option<DracoDecoded>]) -> Gltf fails { GltfError }	Decodes a GLB using host-decoded Draco primitives (same flat primitive order as the GLB primitives). Entries `.None` use the normal accessor path.	docs/llms-full/cherry3d.loaders.gltf.md
 fn	cherry3d.loaders.gltf	dequantize_snorm16	pub fn dequantize_snorm16(v: i16) -> f32	Dequantizes a signed normalized 16-bit integer (`KHR_mesh_quantization` `SHORT` normalized).	docs/llms-full/cherry3d.loaders.gltf.md
 fn	cherry3d.loaders.gltf	dequantize_snorm8	pub fn dequantize_snorm8(v: i8) -> f32	Dequantizes a signed normalized 8-bit integer (`KHR_mesh_quantization` `BYTE` normalized).	docs/llms-full/cherry3d.loaders.gltf.md
 fn	cherry3d.loaders.gltf	dequantize_unorm16	pub fn dequantize_unorm16(v: u16) -> f32	Dequantizes an unsigned normalized 16-bit integer (`KHR_mesh_quantization` `UNSIGNED_SHORT` normalized).	docs/llms-full/cherry3d.loaders.gltf.md
@@ -3497,6 +3500,15 @@ const	web_runtime	CMD_LEN	pub const CMD_LEN: u64	Length in u32 words of the GL c
 const	web_runtime	CMD_MAGIC	pub const CMD_MAGIC: u32	Command magic written to the head of the output buffer.	docs/llms-full/web_runtime.md
 const	web_runtime	CMD_OPAQUE	pub const CMD_OPAQUE: u64	Opaque draw count in the command buffer header.	docs/llms-full/web_runtime.md
 const	web_runtime	CMD_WORDS	pub const CMD_WORDS: u64	Word count in the command buffer header.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_FAILED	pub const CODEC_FAILED: u32	Bridge return value when the sidecar rejected corrupt/unsupported input.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_MISSING	pub const CODEC_MISSING: u32	Bridge return value when the requested sidecar wasm is not loaded yet.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_OP_CAPS	pub const CODEC_OP_CAPS: u32	Codec operations understood by `sdk_codec` in the JS bridge.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_OP_DRACO	pub const CODEC_OP_DRACO: u32	Decode KHR_draco_mesh_compression primitives from a GLB.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_OP_KTX2	pub const CODEC_OP_KTX2: u32	Transcode one KTX2 image (ETC1S or UASTC) to a GPU format.	docs/llms-full/web_runtime.md
+const	web_runtime	CODE_DRACO_CORRUPT	pub const CODE_DRACO_CORRUPT: u32	`C3D-0081`: corrupt or unsupported Draco bitstream.	docs/llms-full/web_runtime.md
+const	web_runtime	CODE_KTX2_INVALID	pub const CODE_KTX2_INVALID: u32	`C3D-0082`: corrupt or unsupported KTX2/Basis Universal image.	docs/llms-full/web_runtime.md
+const	web_runtime	CODE_NEED_DRACO	pub const CODE_NEED_DRACO: u32	Internal return code: JS must download `cherry3d-draco.wasm` and retry.	docs/llms-full/web_runtime.md
+const	web_runtime	CODE_NEED_KTX2	pub const CODE_NEED_KTX2: u32	Internal return code: JS must download `cherry3d-ktx2.wasm` and retry.	docs/llms-full/web_runtime.md
 const	web_runtime	DB_LEN	pub const DB_LEN: u64	Length in bytes of the staging slice (shaders, encoded images, geometry).	docs/llms-full/web_runtime.md
 const	web_runtime	DF_ANIM_BASE	pub const DF_ANIM_BASE: u64	Base of the animation times and values in `df`.	docs/llms-full/web_runtime.md
 const	web_runtime	DF_LEN	pub const DF_LEN: u64	Length in f32 words of the persistent GLB data slice.	docs/llms-full/web_runtime.md
@@ -3719,8 +3731,8 @@ const	web_runtime	U_UV_XFORM	pub const U_UV_XFORM: u32	Uniform location index of
 const	web_runtime	U_VIEW_PROJ	pub const U_VIEW_PROJ: u32	Uniform view_proj (mat4).	docs/llms-full/web_runtime.md
 const	web_runtime	VERSION	pub const VERSION: u32	Format version of the state and command protocol.	docs/llms-full/web_runtime.md
 enum	web_runtime	WebGltfError	pub enum WebGltfError	Error of the web GLB runtime.	docs/llms-full/web_runtime.md
-fn	web_runtime	WebGltfError.c3d_id	pub fn WebGltfError.c3d_id(e: WebGltfError) -> str	Stable diagnostic code of `e`: `C3D-0080`.	docs/llms-full/web_runtime.md
-fn	web_runtime	WebGltfError.code	pub fn WebGltfError.code(e: WebGltfError) -> u32	Numeric diagnostic code of `e` (`80` for `C3D-0080`).	docs/llms-full/web_runtime.md
+fn	web_runtime	WebGltfError.c3d_id	pub fn WebGltfError.c3d_id(e: WebGltfError) -> str	Stable diagnostic code of `e`: `C3D-0080` .. `C3D-0082`.	docs/llms-full/web_runtime.md
+fn	web_runtime	WebGltfError.code	pub fn WebGltfError.code(e: WebGltfError) -> u32	Numeric diagnostic code of `e` (`80..82`).	docs/llms-full/web_runtime.md
 fn	web_runtime	align4	pub fn align4(v: u64) -> u64	Aligns `v` up to the next multiple of four.	docs/llms-full/web_runtime.md
 fn	web_runtime	app_setup	pub fn app_setup(mut sf: [f32], mut si: [u32])	Builds the scene once from runtime primitives.	docs/llms-full/web_runtime.md
 fn	web_runtime	app_tick	pub fn app_tick(mut sf: [f32], si: [u32])	Advances the animation with a fixed timestep.	docs/llms-full/web_runtime.md
@@ -3738,7 +3750,7 @@ fn	web_runtime	geometry_sphere	pub fn geometry_sphere(mut verts: [f32], mut vlen
 fn	web_runtime	gltf_animate	pub fn gltf_animate(sf: [f32], si: [u32], mut df: [f32], du: [u32])	Samples the active clip at `sf[F_TIME]`, updates node locals, morph weights, node world matrices and skin palette matrices.	docs/llms-full/web_runtime.md
 fn	web_runtime	gltf_build_frame	pub fn gltf_build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], du: [u32]) -> u32	Builds a GLB frame after consuming browser events and computing the camera.	docs/llms-full/web_runtime.md
 fn	web_runtime	gltf_init_shaders	pub fn gltf_init_shaders(mut si: [u32], mut db: [u8])	Copies the PBR shader sources into `db` and records their ranges in `si`.	docs/llms-full/web_runtime.md
-fn	web_runtime	gltf_load	pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32	Loads a GLB into the runtime slices; returns `0` on success or a numeric C3D code (40..45 from the loader, 80 when a fixed table overflows).	docs/llms-full/web_runtime.md
+fn	web_runtime	gltf_load	pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32 needs { Codec }	Loads a GLB into the runtime slices; returns `0` on success or a numeric C3D code (40..45 from the loader, 80 when a fixed table overflows).	docs/llms-full/web_runtime.md
 fn	web_runtime	gltf_load_env	pub fn gltf_load_env(mut si: [u32], mut db: [u8], bytes: [u8]) -> u32	Loads and prefilter an HDR environment; returns 0 or a C3D code (60..62, 80).	docs/llms-full/web_runtime.md
 fn	web_runtime	gltf_write_primitive	pub fn gltf_write_primitive(mut db: [u8], mut cursor: u64, p: cherry3d.loaders.gltf.Primitive, prim_index: u32, material_id: u32, mut du: [u32]) -> u32	Appends one glTF primitive to `db` and records its table entry in `du`.	docs/llms-full/web_runtime.md
 fn	web_runtime	invalidate_gl_cache	pub fn invalidate_gl_cache(mut si: [u32])	Invalidates the GL upload and state caches after a context change or resize.	docs/llms-full/web_runtime.md

@@ -324,15 +324,28 @@ fn copy_image_range(mut db: [u8], mut cursor: u64, bytes: [u8]) -> (u32, u64, u3
 /// Loads a GLB into the runtime slices; returns `0` on success or a numeric
 /// C3D code (40..45 from the loader, 80 when a fixed table overflows).
 pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32],
-                 mut db: [u8], bytes: [u8]) -> u32 {
+                 mut db: [u8], bytes: [u8]) -> u32 needs { Codec } {
     if bytes.len() == 0u64 { return 40u32 }
     if si[I_GLTF_FS_LEN] == 0u32 { gltf_init_shaders(mut si, mut db) }
-    let decoded: Result<cherry3d.loaders.gltf.Gltf, cherry3d.loaders.gltf.GltfError> =
-        try { .Ok(cherry3d.loaders.gltf.decode(bytes)?) }
-        catch { e => .Err(e) }
-    let g = match decoded {
-        .Err(e) => return gltf_err_code(e),
-        .Ok(v) => v,
+    let scratch = align4(si[I_GLTF_DB_USED].to_u64())
+    let draco_res = codec_draco_decode(bytes, mut db, scratch)
+    let g = match draco_res {
+        .Err(code) => return code,
+        .Ok(decoded_draco) => {
+            let r: Result<cherry3d.loaders.gltf.Gltf, cherry3d.loaders.gltf.GltfError> =
+                if decoded_draco.len() > 0u64 {
+                    try { .Ok(cherry3d.loaders.gltf.decode_with_draco(
+                        bytes, decoded_draco.view_of())?) }
+                    catch { e => .Err(e) }
+                } else {
+                    try { .Ok(cherry3d.loaders.gltf.decode(bytes)?) }
+                    catch { e => .Err(e) }
+                }
+            match r {
+                .Err(e) => return gltf_err_code(e),
+                .Ok(v) => v,
+            }
+        }
     }
     si[I_GLTF_LOADED] = 0u32
     si[I_GLTF_PBR_READY] = 0u32
@@ -351,7 +364,7 @@ pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32],
         si[I_GLTF_UPLOADED_BASE + up] = 0u32
         up += 1u64
     }
-    let cursor = align4(si[I_GLTF_DB_USED].to_u64())
+    let cursor = scratch
 
     // Images: copy encoded bytes into db and publish their ranges in si.
     let img_count = g.images.len()
@@ -363,16 +376,30 @@ pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32],
     while ii < img_count {
         let kind = g.images[ii].kind
         let im_bytes = g.images[ii].bytes.view_of()
-        let (off, next, len) = copy_image_range(mut db, mut cursor, im_bytes)
-        if len == 0u32 && im_bytes.len() > 0u64 {
-            return gltf_cap(2u32, im_bytes.len().to_u32(), DB_LEN.to_u32())
+        if kind == 2u32 {
+            let tr = codec_ktx2_transcode(im_bytes, mut db, cursor)
+            let (next, len) = match tr {
+                .Err(code) => return code,
+                .Ok(v) => v,
+            }
+            let io = I_GLTF_IMG_BASE + ii * I_GLTF_IMG_STRIDE
+            si[io] = 2u32
+            si[io + 1u64] = cursor.to_u32()
+            si[io + 2u64] = len
+            si[io + 3u64] = 0u32
+            cursor = next
+        } else {
+            let (off, next, len) = copy_image_range(mut db, mut cursor, im_bytes)
+            if len == 0u32 && im_bytes.len() > 0u64 {
+                return gltf_cap(2u32, im_bytes.len().to_u32(), DB_LEN.to_u32())
+            }
+            cursor = next
+            let io = I_GLTF_IMG_BASE + ii * I_GLTF_IMG_STRIDE
+            si[io] = if kind == 3u32 { 1u32 } else { kind }
+            si[io + 1u64] = off
+            si[io + 2u64] = len
+            si[io + 3u64] = 0u32
         }
-        cursor = next
-        let io = I_GLTF_IMG_BASE + ii * I_GLTF_IMG_STRIDE
-        si[io] = kind
-        si[io + 1u64] = off
-        si[io + 2u64] = len
-        si[io + 3u64] = 0u32
         ii += 1u64
     }
 

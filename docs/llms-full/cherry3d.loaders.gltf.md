@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/cherry3d/loaders/gltf/AGENTS.md](../../pkg/cherry3d/loaders/gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 146 items en 13 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 149 items en 13 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/cherry3d/loaders/gltf/accessor.blood`
 
@@ -191,6 +191,11 @@ and the `KHR_materials_*` extension factors.
 
 Flattens `raw`'s node hierarchy into world-space draws in `out`.
 
+### `pub fn decode_with_draco(bytes: [u8], decoded: [Option<DracoDecoded>]) -> Gltf fails { GltfError }`
+
+Decodes a GLB using host-decoded Draco primitives (same flat primitive
+order as the GLB primitives). Entries `.None` use the normal accessor path.
+
 ### `pub fn empty_gltf() -> Gltf`
 
 A fresh, empty decoded glTF document.
@@ -256,6 +261,8 @@ with `bindings.draco` and hands this struct to `expand_draco_glb`.
 - `normals`: Three `f32` per vertex (empty when the bitstream omits normals).
 - `uvs`: Two `f32` per vertex (empty when the bitstream omits UVs).
 - `indices`: Triangle indices into the decoded vertex stream.
+- `joints`: Four `u16` joint indices per vertex (empty when unskinned).
+- `weights`: Four `f32` skin weights per vertex (empty when unskinned).
 
 ### `pub struct DracoHeader`
 
@@ -850,6 +857,23 @@ Una textura: fuente y sampler.
 
 - `source`: Index into `images`.
 - `sampler`: Index into `samplers`.
+- `extensions`: Texture extensions (`KHR_texture_basisu`).
+
+### `pub struct RawTextureBasisu`
+
+`KHR_texture_basisu` source override on a texture.
+
+**Miembros:**
+
+- `source`: Index into `images` for the KTX2 payload.
+
+### `pub struct RawTextureExt`
+
+Texture-level extensions.
+
+**Miembros:**
+
+- `KHR_texture_basisu`: `KHR_texture_basisu` compressed image source.
 
 ### `pub struct RawTransmission`
 
@@ -1171,7 +1195,7 @@ example. Native hosts decode offline or link `pkg/image` themselves.
 
 **Miembros:**
 
-- `kind`: `0` for PNG, `1` for JPEG, `2` for anything else.
+- `kind`: `0` PNG, `1` JPEG, `2` KTX2, `3` other/unknown.
 - `bytes`: The file bytes exactly as they sit in the BIN chunk.
 
 ### `pub struct Light`

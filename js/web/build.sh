@@ -8,3 +8,16 @@ export BLOOD_WASM_LD="$PWD/js/web/wasm-ld-undef.sh"
 mkdir -p js/web/dist
 blood build examples/web-runtime --emit cdylib --target wasm32-unknown-unknown --release \
     -o js/web/dist/cherry3d-web.wasm
+if [ "${CHERRY3D_SKIP_CODECS:-0}" != "1" ]; then
+    need=0
+    for f in js/web/dist/cherry3d-draco.wasm js/web/dist/cherry3d-ktx2.wasm; do
+        [ -f "$f" ] || need=1
+    done
+    for s in js/web/codecs/*.cpp js/web/build-codecs.sh; do
+        for f in js/web/dist/cherry3d-draco.wasm js/web/dist/cherry3d-ktx2.wasm; do
+            [ "$s" -nt "$f" ] && need=1
+        done
+    done
+    [ "${CHERRY3D_REBUILD_CODECS:-0}" = "1" ] && need=1
+    [ "$need" = "0" ] || sh js/web/build-codecs.sh
+fi

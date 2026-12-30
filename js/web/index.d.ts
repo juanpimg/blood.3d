@@ -18,6 +18,8 @@ export interface Bridge {
 }
 
 /** Carga el wasm, opcionalmente un GLB y un HDR equirectangular, y arranca el bucle de render.
- *  `canvas.dataset.aniso` solicita anisotropía (por defecto 1, como three.js). */
+ *  `canvas.dataset.aniso` solicita anisotropía (por defecto 1, como three.js).
+ *  Los GLB con Draco o KTX2 descargan `cherry3d-draco.wasm` / `cherry3d-ktx2.wasm`
+ *  hermanos de `wasmUrl` solo cuando el modelo los necesita. */
 export function mount(canvas: HTMLCanvasElement, wasmUrl: string | URL, gltfUrl?: string | URL,
   envUrl?: string | URL): Promise<Bridge>;

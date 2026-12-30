@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 269 items en 14 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 278 items en 15 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -508,6 +508,44 @@ Builds the scene once from runtime primitives.
 ### `pub fn app_tick(mut sf: [f32], si: [u32])`
 
 Advances the animation with a fixed timestep.
+
+## `examples/web-runtime/codec.blood`
+
+### `pub const CODEC_FAILED: u32`
+
+Bridge return value when the sidecar rejected corrupt/unsupported input.
+
+### `pub const CODEC_MISSING: u32`
+
+Bridge return value when the requested sidecar wasm is not loaded yet.
+
+### `pub const CODEC_OP_CAPS: u32`
+
+Codec operations understood by `sdk_codec` in the JS bridge.
+
+### `pub const CODEC_OP_DRACO: u32`
+
+Decode KHR_draco_mesh_compression primitives from a GLB.
+
+### `pub const CODEC_OP_KTX2: u32`
+
+Transcode one KTX2 image (ETC1S or UASTC) to a GPU format.
+
+### `pub const CODE_DRACO_CORRUPT: u32`
+
+`C3D-0081`: corrupt or unsupported Draco bitstream.
+
+### `pub const CODE_KTX2_INVALID: u32`
+
+`C3D-0082`: corrupt or unsupported KTX2/Basis Universal image.
+
+### `pub const CODE_NEED_DRACO: u32`
+
+Internal return code: JS must download `cherry3d-draco.wasm` and retry.
+
+### `pub const CODE_NEED_KTX2: u32`
+
+Internal return code: JS must download `cherry3d-ktx2.wasm` and retry.
 
 ## `examples/web-runtime/controls.blood`
 
@@ -1033,14 +1071,16 @@ Error of the web GLB runtime.
 **Miembros:**
 
 - `Capacity`: The asset exceeds a fixed runtime table.
+- `DracoCorrupt`: A `KHR_draco_mesh_compression` bitstream is corrupt or unsupported.
+- `Ktx2Invalid`: A KTX2 / Basis Universal image is corrupt or unsupported.
 
 ### `pub fn WebGltfError.c3d_id(e: WebGltfError) -> str`
 
-Stable diagnostic code of `e`: `C3D-0080`.
+Stable diagnostic code of `e`: `C3D-0080` .. `C3D-0082`.
 
 ### `pub fn WebGltfError.code(e: WebGltfError) -> u32`
 
-Numeric diagnostic code of `e` (`80` for `C3D-0080`).
+Numeric diagnostic code of `e` (`80..82`).
 
 ### `pub fn align4(v: u64) -> u64`
 
@@ -1091,7 +1131,7 @@ Returns `0` on success or `80` (`C3D-0080`) when a fixed table overflows.
 
 Copies the PBR shader sources into `db` and records their ranges in `si`.
 
-### `pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32`
+### `pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32 needs { Codec }`
 
 Loads a GLB into the runtime slices; returns `0` on success or a numeric
 C3D code (40..45 from the loader, 80 when a fixed table overflows).

@@ -79,7 +79,7 @@ Gráficos 3D en tiempo real en **Blood 0.0.26**, paridad con three.js; wasm y na
 | `web_shadow` | app | wasm32 | `web_shadow.main` | cherry3d.host.web.gl, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.core, math | [llms-full/web_shadow.md](llms-full/web_shadow.md) | [AGENTS.md](../examples/web-shadow/AGENTS.md) |
 | `web_wgpu` | app | wasm32 | `web_wgpu.main` | cherry3d.host.web.wgpu, cherry3d.render.gpu | [llms-full/web_wgpu.md](llms-full/web_wgpu.md) | [AGENTS.md](../examples/web-wgpu/AGENTS.md) |
 
-Total: 3765 items `pub` documentados en 62 paquetes; API por paquete en `docs/llms-full/<paquete>.md`, tabla de rutas/capas/runtime en [`docs/packages.md`](packages.md).
+Total: 3777 items `pub` documentados en 62 paquetes; API por paquete en `docs/llms-full/<paquete>.md`, tabla de rutas/capas/runtime en [`docs/packages.md`](packages.md).
 
 ## Comandos
 
@@ -186,12 +186,12 @@ Códigos `C3D-XXXX` estables (causa completa en [`docs/errors.md`](errors.md); p
 | C3D-0058 | `FormatError.InvalidData` | Un índice o token numérico es inválido o está fuera de… |
 | C3D-0059 | `FormatError.UnsupportedVariant` | El formato usa una variante o propiedad aún no… |
 | C3D-0060 | `TextureError.BadHeader` | Cabecera RGBE HDR o PPM P6 inválida |
-| C3D-0061 | `TextureError.Truncated` | Los datos de imagen acabaron antes de completar todos… |
-| C3D-0062 | `TextureError.UnsupportedFormat` | Profundidad de bits o compresión de TGA/PPM no soportada |
+| C3D-0061 | `TextureError.Truncated` | Imagen truncada antes de completar los píxeles |
+| C3D-0062 | `TextureError.UnsupportedFormat` | Bits o compresión TGA/PPM no soportada |
 | C3D-0063 | `GltfCompError.DracoNotLinked` | La malla usa `KHR_draco_mesh_compression` pero no se… |
 | C3D-0064 | `GltfCompError.CorruptStream` | Stream LEB128/meshopt truncado o corrupto en `offset` |
-| C3D-0065 | `LoadError.InvalidSource` | Cabecera no reconocida, truncada o número de caras de… |
-| C3D-0066 | `LoadError.Unsupported` | Formato reconocido pero sin soporte en esta compilación |
+| C3D-0065 | `LoadError.InvalidSource` | Cabecera inválida o caras de cubo != 6 |
+| C3D-0066 | `LoadError.Unsupported` | Formato sin soporte en esta compilación |
 | C3D-0067 | `LoadError.BadDimensions` | Dimensiones cero o desbordamiento, o tamaño de píxeles… |
 | C3D-0068 | `LightError.InvalidRange` | Rango de luz negativo o no finito |
 | C3D-0069 | `CameraError.InvalidProjection` | Parámetros de proyección no finitos o inválidos |
@@ -205,7 +205,9 @@ Códigos `C3D-XXXX` estables (causa completa en [`docs/errors.md`](errors.md); p
 | C3D-0077 | `ExactError.BadMagic` | Un snapshot `C3DX` no empieza por la magic `C3DX` |
 | C3D-0078 | `ExactError.BadVersion` | La versión del snapshot `C3DX` no es la soportada (1) |
 | C3D-0079 | `ExactError.Truncated` | El snapshot `C3DX` está truncado o malformado |
-| C3D-0080 | `WebGltfError.Capacity` | Un GLB supera una tabla fija del runtime web (nodos,… |
+| C3D-0080 | `WebGltfError.Capacity` | GLB excede una tabla fija web |
+| C3D-0081 | `WebGltfError.DracoCorrupt` | Draco corrupto |
+| C3D-0082 | `WebGltfError.Ktx2Invalid` | KTX2/Basis no soportado |
 
 ## Dónde leer
 

@@ -16,6 +16,6 @@ Package {
         Dep { name: "math", source: .Blood }
     ]
     ffi: Ffi {
-        symbols: ["cherry3d_sdk_*", "sdk_gl_*"]
+        symbols: ["cherry3d_sdk_*", "sdk_gl_*", "sdk_codec"]
     }
 }

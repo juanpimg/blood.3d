@@ -8,9 +8,15 @@ en `examples/web-runtime` (Blood).
 ## Uso
 
 ```sh
-bash js/web/build.sh          # genera js/web/dist/cherry3d-web.wasm
+bash js/web/build.sh          # genera cherry3d-web.wasm y los códecs on-demand
 python3 -m http.server 8000   # desde la raíz del repo
 ```
+
+`build.sh` compila el wasm base (`dist/cherry3d-web.wasm`) y llama a
+`build-codecs.sh`, que descarga con versiones fijadas Draco 1.5.9 y
+KTX-Software 4.4.2 + wasi-sdk en `CHERRY3D_WEB_CODEC_DEPS` (por defecto
+`/tmp/opencode/c3d-web-codecs`) y genera `dist/cherry3d-draco.wasm` y
+`dist/cherry3d-ktx2.wasm`. Ninguno de los tres `.wasm` se versiona.
 
 Abre `http://localhost:8000/js/web/examples/cube.html`. El HTML solo declara
 un `<canvas data-cherry3d data-wasm="...">` y carga `../index.js`: cero líneas
@@ -26,6 +32,11 @@ solicita anisotropía (por defecto 1, como three.js).
   mapas, alpha OPAQUE/MASK/BLEND, doble cara, animación de nodos, skinning en
   GPU y morph targets. Samplers glTF completos (wrap, filtro, mipmaps,
   anisotropía opcional), `KHR_texture_transform` y `texCoord` por slot.
+- Compresión bajo demanda: `KHR_draco_mesh_compression` (posiciones, normales,
+  UV, joints/weights e índices) y `KHR_texture_basisu` (KTX2 ETC1S/UASTC con
+  mips y sRGB), transcodificados a ASTC, BC7, ETC2 o RGBA8 según lo que admita
+  la GPU. El puente solo descarga el sidecar que el modelo necesita; un GLB
+  corrupto devuelve `C3D-0081`/`C3D-0082`/`C3D-0040` sin trap.
 - IBL HDR real preparado en Blood (RGBE → cubo equirectangular → mips GGX
   compatibles con PMREM de three.js + BRDF LUT) con fallback hemisférico;
   sombras direccionales PCF 3×3 (también en skinning y morph).
@@ -41,10 +52,12 @@ solicita anisotropía (por defecto 1, como three.js).
 
 ## Puente
 
-`index.js` carga el wasm, ejecuta el búfer lineal de comandos GL en una pasada
-(una sola llamada JS→wasm por frame), reenvía eventos crudos a memoria wasm y
-gestiona `requestAnimationFrame`. No tiene clases ni dependencias. Para medir
-el camino alternativo de imports GL, `bridge.setImports(true)`.
+`index.js` está minificado y cabe en ≤ 5120 B brotli (hoy 4836 B). Carga el
+wasm, ejecuta el búfer lineal de comandos GL en una pasada (una sola llamada
+JS→wasm por frame), reenvía eventos crudos a memoria wasm y gestiona
+`requestAnimationFrame`. No tiene clases ni dependencias. Para medir el camino
+alternativo de imports GL, `bridge.setImports(true)`. Los códecs se cargan como
+hermanos de `wasmUrl`: `cherry3d-draco.wasm` y `cherry3d-ktx2.wasm`.
 
 El `.wasm` no se versiona: se genera con `build.sh` y se incluye al empaquetar
 con `npm pack`.

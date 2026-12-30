@@ -1,0 +1,115 @@
+namespace cherry3d.loaders.gltf
+
+fn draco_build_glb(json: str, bin: [u8]) -> Vec<u8> {
+    let jb = std.bytes.of_str(json)
+    let jpad = (4u64 - (jb.len() & 3u64)) & 3u64
+    let jlen = jb.len() + jpad
+    let bpad = (4u64 - (bin.len() & 3u64)) & 3u64
+    let blen = bin.len() + bpad
+    let out = std.bytes.Bytes.new()
+    out.push_u32_le(0x46546C67u32)
+    out.push_u32_le(2u32)
+    out.push_u32_le((20u64 + jlen + 8u64 + blen).to_u32())
+    out.push_u32_le(jlen.to_u32())
+    out.push_bytes([0x4Au8, 0x53u8, 0x4Fu8, 0x4Eu8])
+    out.push_bytes(jb.view_of())
+    let k = 0u64
+    while k < jpad { out.push_byte(0x20u8); k += 1u64 }
+    out.push_u32_le(blen.to_u32())
+    out.push_bytes([0x42u8, 0x49u8, 0x4Eu8, 0x00u8])
+    out.push_bytes(bin)
+    let k = 0u64
+    while k < bpad { out.push_byte(0u8); k += 1u64 }
+    out.into_vec()
+}
+
+/// Minimal GLB whose only primitive declares KHR_draco_mesh_compression.
+fn draco_fixture(bitstream: [u8]) -> Vec<u8> fails { std.Malformed } {
+    let json = std.bytes.Bytes.new()
+    json.push_str("{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],")
+    json.push_str("\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{")
+    json.push_str("\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2,\"JOINTS_0\":3,\"WEIGHTS_0\":4},")
+    json.push_str("\"indices\":5,\"material\":0,\"mode\":4,\"extensions\":{")
+    json.push_str("\"KHR_draco_mesh_compression\":{\"bufferView\":0,\"attributes\":{")
+    json.push_str("\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2,\"JOINTS_0\":3,\"WEIGHTS_0\":4}}}}]}],")
+    json.push_str("\"materials\":[{}],\"buffers\":[{\"byteLength\":")
+    json.push_u64(bitstream.len())
+    json.push_str("}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":")
+    json.push_u64(bitstream.len())
+    json.push_str("}],\"accessors\":[")
+    json.push_str("{\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[1,1,0]},")
+    json.push_str("{\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},")
+    json.push_str("{\"componentType\":5126,\"count\":3,\"type\":\"VEC2\"},")
+    json.push_str("{\"componentType\":5123,\"count\":3,\"type\":\"VEC4\"},")
+    json.push_str("{\"componentType\":5126,\"count\":3,\"type\":\"VEC4\"},")
+    json.push_str("{\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"}],")
+    json.push_str("\"extensionsUsed\":[\"KHR_draco_mesh_compression\"]}")
+    draco_build_glb(json.to_str()?, bitstream)
+}
+
+fn draco_decoded_triangle() -> DracoDecoded {
+    DracoDecoded {
+        positions: [0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32,
+                    0.0f32, 1.0f32, 0.0f32],
+        normals: [0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 1.0f32,
+                  0.0f32, 0.0f32, 1.0f32],
+        uvs: [0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 1.0f32],
+        indices: [0u32, 1u32, 2u32],
+        joints: [0u16, 1u16, 0u16, 0u16, 0u16, 1u16, 0u16, 0u16,
+                 0u16, 1u16, 0u16, 0u16],
+        weights: [0.0f32, 1.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32,
+                  0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32],
+    }
+}
+
+test "draco: decode_with_draco builds primitives with joints and weights" {
+    let glb = draco_fixture([1u8, 2u8, 3u8, 4u8])?
+    let decoded: Vec<Option<DracoDecoded>> = Vec.new()
+    decoded.push(.Some(draco_decoded_triangle()))
+    let g = decode_with_draco(glb.view_of(), decoded.view_of())?
+    assert g.primitives.len() == 1u64
+    let p = g.primitives[0u64]
+    assert p.positions.len() == 9u64
+    assert p.normals.len() == 9u64
+    assert p.uvs.len() == 6u64
+    assert p.indices.len() == 3u64
+    assert p.joints.len() == 12u64
+    assert p.weights.len() == 12u64
+    assert p.joints[1u64] == 1u16
+    assert p.weights[1u64] == 1.0f32
+}
+
+test "draco: truncated/random decoded data and bitstreams fail typed without traps" {
+    let glb = draco_fixture([1u8, 2u8, 3u8])?
+    // Wrong vertex count against the POSITION accessor.
+    let short = DracoDecoded {
+        positions: [0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32],
+        normals: Vec.new(), uvs: Vec.new(), indices: [0u32, 1u32, 0u32],
+    }
+    let bad_count: Vec<Option<DracoDecoded>> = [Option<DracoDecoded>.Some(short)]
+    let r1: Result<Gltf, GltfError> = try { .Ok(decode_with_draco(glb.view_of(),
+        bad_count.view_of())?) } catch { e => .Err(e) }
+    if r1 is .Err(e) { assert e.c3d_id() == "C3D-0043" } else { assert false }
+
+    // Index outside the decoded vertex stream.
+    let bad_idx = DracoDecoded {
+        positions: [0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32,
+                    0.0f32, 1.0f32, 0.0f32],
+        normals: Vec.new(), uvs: Vec.new(), indices: [0u32, 1u32, 9u32],
+    }
+    let bad_indices: Vec<Option<DracoDecoded>> = [Option<DracoDecoded>.Some(bad_idx)]
+    let r2: Result<Gltf, GltfError> = try { .Ok(decode_with_draco(glb.view_of(),
+        bad_indices.view_of())?) } catch { e => .Err(e) }
+    if r2 is .Err(e) { assert e.c3d_id() == "C3D-0043" } else { assert false }
+
+    // Truncated/random GLB containers never trap.
+    let empty: Vec<Option<DracoDecoded>> = Vec.new()
+    let trunc = glb[0u64..20u64]
+    let r3: Result<Gltf, GltfError> = try { .Ok(decode_with_draco(trunc,
+        empty.view_of())?) } catch { e => .Err(e) }
+    if r3 is .Err(e) { assert e.c3d_id() == "C3D-0040" } else { assert false }
+    let random = Vec.filled<u8>(96u64, 0x5Au8)
+    let r4: Result<Gltf, GltfError> = try { .Ok(decode_with_draco(random.view_of(),
+        empty.view_of())?) } catch { e => .Err(e) }
+    if r4 is .Err(e) { assert e.c3d_id() == "C3D-0040" } else { assert false }
+}

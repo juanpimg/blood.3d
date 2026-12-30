@@ -60,6 +60,10 @@ pub struct DracoDecoded {
     pub uvs: Vec<f32>
     /// Triangle indices into the decoded vertex stream.
     pub indices: Vec<u32>
+    /// Four `u16` joint indices per vertex (empty when unskinned).
+    pub joints: Vec<u16> = Vec.new()
+    /// Four `f32` skin weights per vertex (empty when unskinned).
+    pub weights: Vec<f32> = Vec.new()
 }
 
 /// The binding an external host must link for Draco geometry.

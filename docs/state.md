@@ -13,7 +13,7 @@
 - **Paquetes:** 54 paquetes en `pkg/` y `examples/` (incluido
   `examples/web-runtime`) + `films/showcase-pt` (62 filas en
   `docs/packages.md`, 19 apps).
-- **Tests:** 1579/1579, goldens PNG (19 tests golden) bit-exactos en
+- **Tests:** 1583/1583, goldens PNG (19 tests golden) bit-exactos en
   `--dev`/`--release`/`--release --guard`, `blood lint` 0 findings; MCP de
   vídeo 53/53 tests (51 de contrato + 2 de layout modular), sin Chrome real.
 - **Puertas:** 8 subórdenes en `tools/ai-gates.sh` (`check lint test goldens
@@ -40,8 +40,8 @@
   `js/web` sin JS de aplicación, glTF/PBR con mapas, alpha, doble cara, IBL
   HDR, PCF, samplers/anisotropía, animación, skinning y morphs). Código nuevo
   adaptado a 0.0.26, docs generadas (`llms*`, catálogo, packages) regeneradas
-  con `tools/gen-*.sh` y contadores actualizados (54 paquetes, 1579 tests).
-- **Verificación:** `blood check`, `blood lint` (0), `blood test` (1579/1579),
+  con `tools/gen-*.sh` y contadores actualizados (54 paquetes, 1583 tests).
+- **Verificación:** `blood check`, `blood lint` (0), `blood test` (1583/1583),
   `tools/ai-gates.sh no-gpu` y `docs`, `tools/check-repo.sh`, builds wasm de
   los 8 `examples/web-*`, `js/web/test/browser-test.mjs` y
   `gltf-browser-test.mjs` en verde.

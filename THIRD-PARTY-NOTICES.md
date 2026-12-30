@@ -33,3 +33,18 @@ SOFTWARE.
 
 | fichero cherry3d | fichero bloodshot | commit |
 | --- | --- | --- |
+
+
+## Códecs web on-demand (no versionados)
+
+`js/web/build-codecs.sh` compila dos módulos wasm que se descargan solo cuando
+un GLB usa compresión; no forman parte del wasm base ni del repositorio:
+
+- Google Draco 1.5.9 (`google/draco`), Apache License 2.0, para
+  `KHR_draco_mesh_compression`.
+- Basis Universal / KTX-Software 4.4.2 (`KhronosGroup/KTX-Software`), Apache
+  License 2.0, para transcodificar KTX2 ETC1S/UASTC.
+
+Los modelos de `KhronosGroup/glTF-Sample-Assets` usados en la verificación
+(Avocado: CC0-1.0; CarConcept y RiggedFigure: CC-BY-4.0) se descargan fuera
+del repositorio y no se versionan.

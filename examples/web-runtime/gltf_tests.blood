@@ -1,5 +1,16 @@
 namespace web_runtime
 
+
+layer Codec.Fake(): Codec {
+    fn run(op: u32, input: [u8], output: [u8], aux: u32) -> u32 {
+        let _ = op
+        let _ = input
+        let _ = output
+        let _ = aux
+        CODEC_MISSING
+    }
+}
+
 // TDD: GLB loading, invalid-asset diagnostics, texture staging, hierarchy and
 // animation/skinning/morph sampling of the web runtime.
 
@@ -13,15 +24,17 @@ struct GltfLoaded {
 }
 
 fn load_gltf_bytes(bytes: [u8]) -> GltfLoaded {
-    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
-    let si = Vec.filled<u32>(SI_LEN, 0u32)
-    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
-    let du = Vec.filled<u32>(DU_LEN, 0u32)
-    let db = Vec.filled<u8>(DB_LEN, 0u8)
-    state_init(mut sf, mut si, 512u32, 512u32)
-    gltf_init_shaders(mut si, mut db)
-    let code = gltf_load(mut sf, mut si, mut df, mut du, mut db, bytes)
-    GltfLoaded { code, sf, si, df, du, db }
+    provide { web_runtime.Codec.Fake } {
+        let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+        let si = Vec.filled<u32>(SI_LEN, 0u32)
+        let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+        let du = Vec.filled<u32>(DU_LEN, 0u32)
+        let db = Vec.filled<u8>(DB_LEN, 0u8)
+        state_init(mut sf, mut si, 512u32, 512u32)
+        gltf_init_shaders(mut si, mut db)
+        let code = gltf_load(mut sf, mut si, mut df, mut du, mut db, bytes)
+        GltfLoaded { code, sf, si, df, du, db }
+    }
 }
 
 test "gltf: multi-primitive GLB loads hierarchy, primitives and materials" {

@@ -11,44 +11,44 @@ struct GltfDrawSort {
 }
 
 fn emit_vec3(mut out: [u32], p: u64, loc: u32, v: [f32; 3]) -> u64 {
-    let q = emit_cmd(mut out, p, OP_UNIFORM_VEC3, loc, (p + CMD_HEADER).to_u32(), 0u32, 0u32)
-    emit_floats(mut out, q, [v[0u64], v[1u64], v[2u64], 0.0f32])
+    let q = emit_cmd(mut out, p, CMD_LEN, OP_UNIFORM_VEC3, loc, (p + CMD_HEADER).to_u32(), 0u32, 0u32)
+    emit_floats(mut out, q, CMD_LEN, [v[0u64], v[1u64], v[2u64], 0.0f32])
 }
 
 fn emit_vec4(mut out: [u32], p: u64, loc: u32, v: [f32; 4]) -> u64 {
-    let q = emit_cmd(mut out, p, OP_UNIFORM_VEC4, loc, (p + CMD_HEADER).to_u32(), 0u32, 0u32)
-    emit_floats(mut out, q, [v[0u64], v[1u64], v[2u64], v[3u64]])
+    let q = emit_cmd(mut out, p, CMD_LEN, OP_UNIFORM_VEC4, loc, (p + CMD_HEADER).to_u32(), 0u32, 0u32)
+    emit_floats(mut out, q, CMD_LEN, [v[0u64], v[1u64], v[2u64], v[3u64]])
 }
 
 fn emit_1f(mut out: [u32], p: u64, loc: u32, v: f32) -> u64 {
-    emit_cmd(mut out, p, OP_UNIFORM_1F, loc, std.f32.to_bits(v), 0u32, 0u32)
+    emit_cmd(mut out, p, CMD_LEN, OP_UNIFORM_1F, loc, std.f32.to_bits(v), 0u32, 0u32)
 }
 
 fn emit_upload_ref(mut out: [u32], p: u64, kind: u32, slot: u32,
                    bytes: u32, db_off: u32) -> u64 {
-    emit_cmd(mut out, p, OP_UPLOAD_REF, kind, slot, bytes, db_off)
+    emit_cmd(mut out, p, CMD_LEN, OP_UPLOAD_REF, kind, slot, bytes, db_off)
 }
 
 fn emit_texture_bind(mut out: [u32], p: u64, unit: u32, image_id: u32,
                      srgb: u32, sampler: u32) -> u64 {
-    emit_cmd(mut out, p, OP_TEXTURE_BIND, unit, image_id, srgb, sampler)
+    emit_cmd(mut out, p, CMD_LEN, OP_TEXTURE_BIND, unit, image_id, srgb, sampler)
 }
 
 fn emit_vec4_ref(mut out: [u32], p: u64, loc: u32, count: u32,
                  slice: u32, df_off: u32) -> u64 {
-    emit_cmd(mut out, p, OP_UNIFORM_VEC4_N, loc, count, slice, df_off)
+    emit_cmd(mut out, p, CMD_LEN, OP_UNIFORM_VEC4_N, loc, count, slice, df_off)
 }
 
 fn emit_mat4_ref(mut out: [u32], p: u64, loc: u32, count: u32,
                  slice: u32, df_off: u32) -> u64 {
-    emit_cmd(mut out, p, OP_UNIFORM_MAT4_N, loc, count, slice, df_off)
+    emit_cmd(mut out, p, CMD_LEN, OP_UNIFORM_MAT4_N, loc, count, slice, df_off)
 }
 
 fn emit_program_def(mut out: [u32], p: u64, prog: u32, vs_off: u32, vs_len: u32,
                     fs_off: u32, fs_len: u32) -> u64 {
-    let q = emit_cmd(mut out, p, OP_PROGRAM_DEF, prog, vs_off, vs_len, fs_off)
+    let q = emit_cmd(mut out, p, CMD_LEN, OP_PROGRAM_DEF, prog, vs_off, vs_len, fs_off)
     if q == p { return p }
-    if q >= OUT_DRAWS { return p }
+    if q >= CMD_LEN { return p }
     out[q] = fs_len
     q + 1u64
 }
@@ -122,19 +122,19 @@ pub fn build_gltf_frame(sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
         si[I_GLTF_PBR_READY] = 1u32
     }
     if si[I_SHADOW_UPLOADED] == 0u32 {
-        p = emit_cmd(mut out, p, OP_SHADOW_INIT, SHADOW_SIZE, 0u32, 0u32, 0u32)
+        p = emit_cmd(mut out, p, CMD_LEN, OP_SHADOW_INIT, SHADOW_SIZE, 0u32, 0u32, 0u32)
         si[I_SHADOW_UPLOADED] = 1u32
     }
     // Shadow depth pass: skinned and morphed vertices are already in place.
-    p = emit_cmd(mut out, p, OP_BIND_SHADOW_FBO, 1u32, 0u32, 0u32, 0u32)
-    p = emit_state_full(mut si, mut out, p, 0u32, 1u32, 1u32, 1u32)
-    p = emit_cmd(mut out, p, OP_CLEAR, std.f32.to_bits(0.0f32), 0u32, 0u32,
+    p = emit_cmd(mut out, p, CMD_LEN, OP_BIND_SHADOW_FBO, 1u32, 0u32, 0u32, 0u32)
+    p = emit_state_full(mut si, mut out, p, CMD_LEN, 0u32, 1u32, 1u32, 1u32)
+    p = emit_cmd(mut out, p, CMD_LEN, OP_CLEAR, std.f32.to_bits(0.0f32), 0u32, 0u32,
         std.f32.to_bits(1.0f32))
     if si[I_GL_PROGRAM] != 1u32 {
-        p = emit_cmd(mut out, p, OP_PROGRAM, 1u32, 0u32, 0u32, 0u32)
+        p = emit_cmd(mut out, p, CMD_LEN, OP_PROGRAM, 1u32, 0u32, 0u32, 0u32)
         si[I_GL_PROGRAM] = 1u32
     }
-    p = emit_mat4(mut out, p, U_VIEW_PROJ, lvp)
+    p = emit_mat4(mut out, p, CMD_LEN, U_VIEW_PROJ, lvp)
     let sk = 0u64
     while sk < total.to_u64() {
         let rec = draws[sk]
@@ -146,7 +146,7 @@ pub fn build_gltf_frame(sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
         let mat = du[doff + 3u64].to_u64()
         let mf = DF_MAT_BASE + mat * DF_MAT_STRIDE
         let cull = if df[mf + 15u64] > 0.5f32 { 0u32 } else { 1u32 }
-        p = emit_state_full(mut si, mut out, p, 0u32, 1u32, cull, 1u32)
+        p = emit_state_full(mut si, mut out, p, CMD_LEN, 0u32, 1u32, cull, 1u32)
         let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
         let vcount = du[po + 1u64]
         let icount = du[po + 2u64]
@@ -165,15 +165,15 @@ pub fn build_gltf_frame(sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
         let key = slot_a * 16u32 + layout
         if si[I_GL_VAO] != key {
             si[I_GL_VAO] = key
-            p = emit_cmd(mut out, p, OP_BIND, slot_a, slot_a + 1u32, stride, layout)
+            p = emit_cmd(mut out, p, CMD_LEN, OP_BIND, slot_a, slot_a + 1u32, stride, layout)
         }
         let world = if skin == u32.MAX { df_get_mat4(df, DF_NODE_WORLD + node * 16u64) }
             else { math.Mat4.IDENTITY }
         let m3 = math.Mat3.from_mat4(world)
         let inv = math.Mat3.try_inverse(m3) ?? math.Mat3.IDENTITY
         let normal = math.Mat3.transpose(inv)
-        p = emit_mat4(mut out, p, U_MODEL, world)
-        p = emit_mat3(mut out, p, U_NORMAL, [
+        p = emit_mat4(mut out, p, CMD_LEN, U_MODEL, world)
+        p = emit_mat3(mut out, p, CMD_LEN, U_NORMAL, [
             normal.x_axis.x, normal.x_axis.y, normal.x_axis.z,
             normal.y_axis.x, normal.y_axis.y, normal.y_axis.z,
             normal.z_axis.x, normal.z_axis.y, normal.z_axis.z,
@@ -189,31 +189,31 @@ pub fn build_gltf_frame(sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
         let mo = DF_MORPH_CUR + d * DF_MORPH_STRIDE
         p = emit_vec4(mut out, p, U_MORPH_WEIGHTS, [df[mo], df[mo + 1u64],
             df[mo + 2u64], df[mo + 3u64]])
-        p = emit_cmd(mut out, p, OP_DRAW, icount, 0u32, 1u32, 0u32)
+        p = emit_cmd(mut out, p, CMD_LEN, OP_DRAW, icount, 0u32, 1u32, 0u32)
         sk += 1u64
     }
-    p = emit_cmd(mut out, p, OP_BIND_SHADOW_FBO, 0u32, 0u32, 0u32, 0u32)
-    p = emit_state_full(mut si, mut out, p, 0u32, 1u32, 1u32, 1u32)
-    p = emit_cmd(mut out, p, OP_CLEAR, std.f32.to_bits(sf[F_CLEAR_R]),
+    p = emit_cmd(mut out, p, CMD_LEN, OP_BIND_SHADOW_FBO, 0u32, 0u32, 0u32, 0u32)
+    p = emit_state_full(mut si, mut out, p, CMD_LEN, 0u32, 1u32, 1u32, 1u32)
+    p = emit_cmd(mut out, p, CMD_LEN, OP_CLEAR, std.f32.to_bits(sf[F_CLEAR_R]),
         std.f32.to_bits(sf[F_CLEAR_G]), std.f32.to_bits(sf[F_CLEAR_B]),
         std.f32.to_bits(1.0f32))
-    p = emit_cmd(mut out, p, OP_BIND_SHADOW_TEX, 8u32, 0u32, 0u32, 0u32)
+    p = emit_cmd(mut out, p, CMD_LEN, OP_BIND_SHADOW_TEX, 8u32, 0u32, 0u32, 0u32)
     let use_ibl = if si[I_ENV_READY] != 0u32 { 1.0f32 } else { 0.0f32 }
     let max_lod = if si[I_ENV_READY] != 0u32 {
         (si[I_ENV_LEVELS] - 1u32).to_f32()
     } else { 0.0f32 }
     if si[I_ENV_READY] != 0u32 && si[I_ENV_UPLOADED] == 0u32 {
-        p = emit_cmd(mut out, p, OP_ENV_CUBE, si[I_ENV_CUBE_OFF],
+        p = emit_cmd(mut out, p, CMD_LEN, OP_ENV_CUBE, si[I_ENV_CUBE_OFF],
             si[I_ENV_SIZE], si[I_ENV_LEVELS], 0u32)
         si[I_ENV_UPLOADED] = 1u32
     }
     if si[I_LUT_UPLOADED] == 0u32 {
-        p = emit_cmd(mut out, p, OP_ENV_LUT, si[I_ENV_LUT_OFF],
+        p = emit_cmd(mut out, p, CMD_LEN, OP_ENV_LUT, si[I_ENV_LUT_OFF],
             si[I_ENV_LUT_SIZE], 0u32, 0u32)
         si[I_LUT_UPLOADED] = 1u32
     }
-    p = emit_cmd(mut out, p, OP_BIND_ENV, 0u32, 0u32, 0u32, 0u32)
-    p = emit_cmd(mut out, p, OP_BIND_ENV, 1u32, 0u32, 0u32, 0u32)
+    p = emit_cmd(mut out, p, CMD_LEN, OP_BIND_ENV, 0u32, 0u32, 0u32, 0u32)
+    p = emit_cmd(mut out, p, CMD_LEN, OP_BIND_ENV, 1u32, 0u32, 0u32, 0u32)
     let k = 0u64
     while k < total.to_u64() {
         let rec = draws[k]
@@ -225,10 +225,10 @@ pub fn build_gltf_frame(sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
         let mat = du[doff + 3u64].to_u64()
         let pid = 2u32 + mat.to_u32()
         if si[I_GL_PROGRAM] != pid {
-            p = emit_cmd(mut out, p, OP_PROGRAM, pid, 0u32, 0u32, 0u32)
+            p = emit_cmd(mut out, p, CMD_LEN, OP_PROGRAM, pid, 0u32, 0u32, 0u32)
             si[I_GL_PROGRAM] = pid
-            p = emit_mat4(mut out, p, U_VIEW_PROJ, vp)
-            p = emit_mat4(mut out, p, U_LIGHT_VP, lvp)
+            p = emit_mat4(mut out, p, CMD_LEN, U_VIEW_PROJ, vp)
+            p = emit_mat4(mut out, p, CMD_LEN, U_LIGHT_VP, lvp)
             p = emit_vec4(mut out, p, U_SHADOW_PARAMS, [0.0015f32, 1.0f32, 1.0f32, 1.0f32])
             p = emit_vec3(mut out, p, U_LIGHT_DIR, [ld.x, ld.y, ld.z])
             p = emit_vec3(mut out, p, U_LIGHT_COLOR, [sf[F_LCOL_R], sf[F_LCOL_G], sf[F_LCOL_B]])
@@ -243,7 +243,7 @@ pub fn build_gltf_frame(sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
         let double_sided = df[mf + 15u64] > 0.5f32
         let cull = if double_sided { 0u32 } else { 1u32 }
         let depth_write = if blend == 1u32 { 0u32 } else { 1u32 }
-        p = emit_state_full(mut si, mut out, p, blend, depth_write, cull, 1u32)
+        p = emit_state_full(mut si, mut out, p, CMD_LEN, blend, depth_write, cull, 1u32)
         let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
         let vcount = du[po + 1u64]
         let icount = du[po + 2u64]
@@ -262,15 +262,15 @@ pub fn build_gltf_frame(sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
         let key = slot_a * 16u32 + layout
         if si[I_GL_VAO] != key {
             si[I_GL_VAO] = key
-            p = emit_cmd(mut out, p, OP_BIND, slot_a, slot_a + 1u32, stride, layout)
+            p = emit_cmd(mut out, p, CMD_LEN, OP_BIND, slot_a, slot_a + 1u32, stride, layout)
         }
         let world = if skin == u32.MAX { df_get_mat4(df, DF_NODE_WORLD + node * 16u64) }
             else { math.Mat4.IDENTITY }
         let m3 = math.Mat3.from_mat4(world)
         let inv = math.Mat3.try_inverse(m3) ?? math.Mat3.IDENTITY
         let normal = math.Mat3.transpose(inv)
-        p = emit_mat4(mut out, p, U_MODEL, world)
-        p = emit_mat3(mut out, p, U_NORMAL, [
+        p = emit_mat4(mut out, p, CMD_LEN, U_MODEL, world)
+        p = emit_mat3(mut out, p, CMD_LEN, U_NORMAL, [
             normal.x_axis.x, normal.x_axis.y, normal.x_axis.z,
             normal.y_axis.x, normal.y_axis.y, normal.y_axis.z,
             normal.z_axis.x, normal.z_axis.y, normal.z_axis.z,
@@ -315,7 +315,7 @@ pub fn build_gltf_frame(sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
             }
             s += 1u64
         }
-        p = emit_cmd(mut out, p, OP_DRAW, icount, 0u32, 1u32, 0u32)
+        p = emit_cmd(mut out, p, CMD_LEN, OP_DRAW, icount, 0u32, 1u32, 0u32)
         k += 1u64
     }
     out[CMD_WORDS] = p.to_u32()

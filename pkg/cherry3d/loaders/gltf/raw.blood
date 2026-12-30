@@ -375,6 +375,20 @@ pub struct RawImage {
     pub uri: Option<str> = .None
 }
 
+/// `KHR_texture_basisu` source override on a texture.
+@derive(Copy, std.Json)
+pub struct RawTextureBasisu {
+    /// Index into `images` for the KTX2 payload.
+    pub source: u32 = 0u32
+}
+
+/// Texture-level extensions.
+@derive(Copy, std.Json)
+pub struct RawTextureExt {
+    /// `KHR_texture_basisu` compressed image source.
+    pub KHR_texture_basisu: Option<RawTextureBasisu> = .None
+}
+
 /// Una textura: fuente y sampler.
 @derive(Copy, std.Json)
 pub struct RawTexture {
@@ -382,6 +396,8 @@ pub struct RawTexture {
     pub source: Option<u32> = .None
     /// Index into `samplers`.
     pub sampler: Option<u32> = .None
+    /// Texture extensions (`KHR_texture_basisu`).
+    pub extensions: Option<RawTextureExt> = .None
 }
 
 /// Un sampler: filtros y wrap.
