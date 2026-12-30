@@ -49,9 +49,9 @@ comparativas por píxeles igualados frente a three.js r188
 - TAA estático sigue detrás de three.js (p. ej. `corner · v0` edge RMSE 8,23
   frente a 2,86) por diferencias del PBR base; SSAO gana en 8/9 vistas frente
   al AO por trazado independiente.
-- Carga fría de `FlightHelmet`: 1,05× más lenta que r188; última build **no
-  probada en iPhone** (solo se completaron 9/9 demos con canvas parcheado y la
-  batería de 3 min quedó pendiente) y el **giro del dispositivo no está probado**.
+- Carga fría de `FlightHelmet`: 1,05× más lenta que r188; la última build **no está
+  probada en iPhone** y el **giro del dispositivo no está probado**.
+  Una build anterior (antes de SSAO/TAA, carga, WebGPU y efectos) sí se probó en un iPhone: 9/9 demos, comparativa (3 victorias, 1 empate) y 3 min de carga a 60 fps.
 
 ## 1.0.0 (Blood 0.0.19) — **nunca publicada (registro histórico del hito M28)**
 

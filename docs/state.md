@@ -75,9 +75,8 @@ determinismo del PT showcase y limpieza de actas a `docs/history/`.
 - **Móvil:** controlador de resolución dinámica determinista en Blood (EMA,
   histéresis 14,5–24 ms, pasos del 10 %, suelo 60 %, cooldown 30 frames; off
   por defecto y nunca activo en la comparativa). La última build **no está
-  probada en iPhone**: la sesión parcial con canvas parcheado cargó 9/9 demos
-  (crowd 27,0 fps / 35,0 ms) pero se desconectó antes de la batería de 3 min.
-  El **giro del dispositivo no está probado**.
+  probada en iPhone** y el **giro del dispositivo no está probado**.
+  Una build anterior (antes de SSAO/TAA, carga, WebGPU y efectos) sí se probó en un iPhone: 9/9 demos, comparativa (3 victorias, 1 empate) y 3 min de carga a 60 fps.
 
 ## Integración web-1 (29 dic 2026 · `integration/web-1`)
 

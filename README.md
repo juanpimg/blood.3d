@@ -117,9 +117,8 @@ Cifras honestas del runtime web frente a three.js r188 (actas en
   de `three.js` r188 WebGPURenderer (~3,8× más lento); el camino CPU de
   cherry3d en WebGPU tarda 3,8 ms. El conjunto visible es idéntico y sin
   objetos perdidos.
-- **Móvil:** última build **no probada en iPhone** tras los últimos cambios;
-  en la sesión parcial con canvas parcheado cargaron 9/9 demos, pero la batería
-  de 3 min quedó pendiente. El **giro del dispositivo no está probado**.
+- **Móvil:** la última build **no está probada en iPhone** y el **giro del
+  dispositivo no está probado**. Una build anterior (antes de SSAO/TAA, carga, WebGPU y efectos) sí se probó en un iPhone: 9/9 demos, comparativa (3 victorias, 1 empate) y 3 min de carga a 60 fps.
 
 `dist/wasm-smoke.wasm`: 5744 B brotli. Todas las cifras, comandos y actas en
 [`bench/comparison-threejs.md`](bench/comparison-threejs.md) y
