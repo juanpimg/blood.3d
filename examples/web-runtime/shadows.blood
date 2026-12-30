@@ -1,0 +1,27 @@
+namespace web_runtime
+
+// Shadow helpers: cascade split (logarithmic) and cube face selection.
+
+/// Logarithmic cascade split distance.
+pub fn cascade_split(i: u32, n: u32, near: f32, far: f32, lambda: f32) -> f32 {
+    let fi = i.to_f32()
+    let fn_ = n.to_f32()
+    let t = fi / fn_
+    let log_d = near * mathdet.pow(far / near, t)
+    let lin_d = near + (far - near) * t
+    (1.0f32 - lambda) * lin_d + lambda * log_d
+}
+
+/// Selects a cube-map face index (0..5) from a direction.
+pub fn cube_face(d: [f32]) -> u32 {
+    let ax = d[0u64].abs()
+    let ay = d[1u64].abs()
+    let az = d[2u64].abs()
+    if ax >= ay && ax >= az {
+        if d[0u64] >= 0.0f32 { 0u32 } else { 1u32 }
+    } else if ay >= ax && ay >= az {
+        if d[1u64] >= 0.0f32 { 2u32 } else { 3u32 }
+    } else {
+        if d[2u64] >= 0.0f32 { 4u32 } else { 5u32 }
+    }
+}
