@@ -730,6 +730,7 @@ pub fn wg_post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) ->
             return emit_cmd(mut out, p, WG_POST_TARGET, 0u32, 0u32, 0u32, 0u32)
         }
         si[I_POST_TGT_SIG] = sig
+        si[I_POST_TARGETS_READY] = 0u32
         si[I_WG_BUNDLE] = 0u32
         si[I_POST_HAS_PREV] = 0u32
         si[I_POST_TAA_CUR] = 0u32
@@ -746,8 +747,41 @@ pub fn wg_post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) ->
         mut_t = wg_post_target(mut out, mut_t, T_A, w, h, 0u32)
         mut_t = wg_post_target(mut out, mut_t, T_B, w, h, 0u32)
     }
+    if (flags & POST_FLAG_BLOOM) != 0u32 {
+        let hw = (w / 2u32) + (w % 2u32)
+        let hh = (h / 2u32) + (h % 2u32)
+        let qw = (hw / 2u32) + (hw % 2u32)
+        let qh = (hh / 2u32) + (hh % 2u32)
+        let ew = (qw / 2u32) + (qw % 2u32)
+        let eh = (qh / 2u32) + (qh % 2u32)
+        let sw = (ew / 2u32) + (ew % 2u32)
+        let sh = (eh / 2u32) + (eh % 2u32)
+        let tw = (sw / 2u32) + (sw % 2u32)
+        let th = (sh / 2u32) + (sh % 2u32)
+        mut_t = wg_post_target(mut out, mut_t, T_BH, hw, hh, 0u32)
+        mut_t = wg_post_target(mut out, mut_t, T_BQ, qw, qh, 0u32)
+        mut_t = wg_post_target(mut out, mut_t, T_BE, ew, eh, 0u32)
+        mut_t = wg_post_target(mut out, mut_t, T_B4, sw, sh, 0u32)
+        mut_t = wg_post_target(mut out, mut_t, T_B5, tw, th, 0u32)
+        mut_t = wg_post_target(mut out, mut_t, T_B5H, tw, th, 0u32)
+        mut_t = wg_post_target(mut out, mut_t, T_B5B, tw, th, 0u32)
+        mut_t = wg_post_target(mut out, mut_t, T_BU4, sw, sh, 0u32)
+        mut_t = wg_post_target(mut out, mut_t, T_BU3, ew, eh, 0u32)
+        mut_t = wg_post_target(mut out, mut_t, T_BQ2, qw, qh, 0u32)
+        mut_t = wg_post_target(mut out, mut_t, T_BH2, hw, hh, 0u32)
+    }
     si[I_POST_TARGETS_READY] = 1u32
     mut_t
+}
+
+/// Emits one full-frame WebGPU post pass with uniform and texture bindings.
+fn wg_post_pass_draw(mut out: [u32], p: u64, slot: u32, prog: u32,
+                     dst: u32, dw: u32, dh: u32, pp: [f32], ap: [f32],
+                     m0: math.Mat4, m1: math.Mat4, textures: [u32]) -> u64 {
+    let q = wg_post_pass(mut out, p, dst, 0.0f32, 0.0f32, 0.0f32)
+    let q2 = wg_post_prog(mut out, q, prog)
+    let q3 = wg_post_uniform(mut out, q2, slot, dw, dh, pp, ap, m0, m1)
+    wg_post_draw(mut out, q3, slot, textures)
 }
 
 /// Emits the WebGPU post chain after the scene pass.
@@ -760,12 +794,67 @@ pub fn wg_post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32],
         let depth = if (flags & (POST_FLAG_SSAO | POST_FLAG_TAA | POST_FLAG_DOF)) != 0u32 { 1u32 } else { 0u32 }
         mut_p = wg_post_resolve(mut out, mut_p, T_MSAA, T_SCENE, depth)
     }
+    let mut_src = T_SCENE
+    let mut_dst = T_A
+    let slot = 0u32
+    if (flags & POST_FLAG_BLOOM) != 0u32 && sf[F_POST_BLOOM_STRENGTH] > 0.0f32 {
+        let hw = (w / 2u32) + (w % 2u32)
+        let hh = (h / 2u32) + (h % 2u32)
+        let qw = (hw / 2u32) + (hw % 2u32)
+        let qh = (hh / 2u32) + (hh % 2u32)
+        let ew = (qw / 2u32) + (qw % 2u32)
+        let eh = (qh / 2u32) + (qh % 2u32)
+        let sw = (ew / 2u32) + (ew % 2u32)
+        let sh = (eh / 2u32) + (eh % 2u32)
+        let tw = (sw / 2u32) + (sw % 2u32)
+        let th = (sh / 2u32) + (sh % 2u32)
+        let zero = [0.0f32, 0.0f32, 0.0f32, 0.0f32]
+        let id = math.Mat4.IDENTITY
+        mut_p = wg_post_pass_draw(mut out, mut_p, slot, P_WG_BLOOM_BRIGHT, T_BH, hw, hh,
+            [sf[F_POST_BLOOM_THRESH], 0.0f32, 0.0f32, 0.0f32], zero, id, id,
+            [0u32, mut_src, 0u32])
+        slot += 1u32
+        mut_p = wg_post_pass_draw(mut out, mut_p, slot, P_WG_BLOOM_DOWN, T_BQ, qw, qh,
+            zero, zero, id, id, [0u32, T_BH, 0u32])
+        slot += 1u32
+        mut_p = wg_post_pass_draw(mut out, mut_p, slot, P_WG_BLOOM_DOWN, T_BE, ew, eh,
+            zero, zero, id, id, [0u32, T_BQ, 0u32])
+        slot += 1u32
+        mut_p = wg_post_pass_draw(mut out, mut_p, slot, P_WG_BLOOM_DOWN, T_B4, sw, sh,
+            zero, zero, id, id, [0u32, T_BE, 0u32])
+        slot += 1u32
+        mut_p = wg_post_pass_draw(mut out, mut_p, slot, P_WG_BLOOM_DOWN, T_B5, tw, th,
+            zero, zero, id, id, [0u32, T_B4, 0u32])
+        slot += 1u32
+        mut_p = wg_post_pass_draw(mut out, mut_p, slot, P_WG_BLOOM_DOWN_WIDE, T_B5H, tw, th,
+            [1.0f32, 0.0f32, 0.0f32, 0.0f32], zero, id, id, [0u32, T_B5, 0u32])
+        slot += 1u32
+        mut_p = wg_post_pass_draw(mut out, mut_p, slot, P_WG_BLOOM_DOWN_WIDE, T_B5B, tw, th,
+            zero, zero, id, id, [0u32, T_B5H, 0u32])
+        slot += 1u32
+        mut_p = wg_post_pass_draw(mut out, mut_p, slot, P_WG_BLOOM_UP, T_BU4, sw, sh,
+            zero, zero, id, id, [0u32, T_B5B, 0u32, 1u32, T_B4, 0u32])
+        slot += 1u32
+        mut_p = wg_post_pass_draw(mut out, mut_p, slot, P_WG_BLOOM_UP, T_BU3, ew, eh,
+            zero, zero, id, id, [0u32, T_BU4, 0u32, 1u32, T_BE, 0u32])
+        slot += 1u32
+        mut_p = wg_post_pass_draw(mut out, mut_p, slot, P_WG_BLOOM_UP, T_BQ2, qw, qh,
+            zero, zero, id, id, [0u32, T_BU3, 0u32, 1u32, T_BQ, 0u32])
+        slot += 1u32
+        mut_p = wg_post_pass_draw(mut out, mut_p, slot, P_WG_BLOOM_UP, T_BH2, hw, hh,
+            zero, zero, id, id, [0u32, T_BQ2, 0u32, 1u32, T_BH, 0u32])
+        slot += 1u32
+        mut_p = wg_post_pass_draw(mut out, mut_p, slot, P_WG_BLOOM_COMP, mut_dst, w, h,
+            [sf[F_POST_BLOOM_STRENGTH], 0.0f32, 0.0f32, 0.0f32], zero, id, id,
+            [0u32, mut_src, 0u32, 1u32, T_BH2, 0u32])
+        slot += 1u32
+        mut_src = mut_dst
+        mut_dst = if mut_src == T_A { T_B } else { T_A }
+    }
     let exposure = sf[F_POST_EXPOSURE]
     let tonemap = si[I_POST_TONEMAP]
-    let q = wg_post_pass(mut out, mut_p, 0u32, 0.0f32, 0.0f32, 0.0f32)
-    let q2 = wg_post_prog(mut out, q, P_WG_OUTPUT)
-    let q3 = wg_post_uniform(mut out, q2, 0u32, w, h,
+    wg_post_pass_draw(mut out, mut_p, slot, P_WG_OUTPUT, 0u32, w, h,
         [exposure, tonemap.to_f32(), 0.0f32, 0.0f32],
-        [0.0f32, 0.0f32, 0.0f32, 0.0f32], math.Mat4.IDENTITY, math.Mat4.IDENTITY)
-    wg_post_draw(mut out, q3, 0u32, [0u32, T_SCENE, 0u32])
+        [0.0f32, 0.0f32, 0.0f32, 0.0f32], math.Mat4.IDENTITY, math.Mat4.IDENTITY,
+        [0u32, mut_src, 0u32])
 }

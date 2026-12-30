@@ -1,0 +1,61 @@
+{
+  "adapter": {
+    "webgl2": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 4060 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)",
+    "webgpu": "nvidia/lovelace"
+  },
+  "cases": {
+    "bloom": {
+      "parity": {
+        "backend": "webgpu",
+        "w": 57600,
+        "mae": 0,
+        "max": 0,
+        "farPct": 0,
+        "fg": 5776
+      },
+      "loads": [
+        0.17,
+        0.115,
+        0.115,
+        0.11,
+        0.125
+      ],
+      "loadavg": [
+        6.43,
+        6.43,
+        6.43,
+        6.43,
+        6.43
+      ],
+      "loads_detail": [
+        {
+          "load": 0,
+          "webgl2_ms": 0.17,
+          "webgpu_ms": 0.355
+        },
+        {
+          "load": 1,
+          "webgl2_ms": 0.115,
+          "webgpu_ms": 0.775
+        },
+        {
+          "load": 2,
+          "webgl2_ms": 0.115,
+          "webgpu_ms": 0.56
+        },
+        {
+          "load": 3,
+          "webgl2_ms": 0.11,
+          "webgpu_ms": 0.385
+        },
+        {
+          "load": 4,
+          "webgl2_ms": 0.125,
+          "webgpu_ms": 0.96
+        }
+      ],
+      "webgl2_ms": 0.115,
+      "webgpu_ms": 0.56
+    }
+  }
+}

@@ -79,6 +79,85 @@ fn agx(c0: vec3f) -> vec3f {
     return pow(clamp(o, vec3f(0.0), vec3f(1.0)), vec3f(2.2));
 }
 
+// ---------------------------------------------------------------------------
+// Bloom pyramid (GLSL_WEB_POST_BLOOM_*)
+
+fn bloom_bright(c: vec3f) -> vec3f {
+    let l = dot(c, vec3f(0.2126, 0.7152, 0.0722));
+    return select(vec3f(0.0), c * ((l - u.pp.x) / l), l > u.pp.x);
+}
+@fragment fn fs_bloom_bright(v: V) -> @location(0) vec4f {
+    let q = gl_fc(v.pos) * 2;
+    let hi = vec2i(textureDimensions(t0)) - vec2i(1);
+    let a = bloom_bright(load2(t0, clamp(q, vec2i(0), hi), hi + vec2i(1)).rgb);
+    let b = bloom_bright(load2(t0, clamp(q + vec2i(1, 0), vec2i(0), hi), hi + vec2i(1)).rgb);
+    let c = bloom_bright(load2(t0, clamp(q + vec2i(0, 1), vec2i(0), hi), hi + vec2i(1)).rgb);
+    let d = bloom_bright(load2(t0, clamp(q + vec2i(1, 1), vec2i(0), hi), hi + vec2i(1)).rgb);
+    return vec4f(((a + b) + (c + d)) * 0.25, 1.0);
+}
+
+@fragment fn fs_bloom_down(v: V) -> @location(0) vec4f {
+    let q = gl_fc(v.pos);
+    let srcSize = vec2f(textureDimensions(t0));
+    let center = (vec2f(q) * 2.0 + 1.0) / srcSize;
+    let W = array<f32, 5>(0.05448868, 0.24420134, 0.40261995, 0.24420134, 0.05448868);
+    var acc = vec3f(0.0);
+    for (var dy = -2; dy <= 2; dy++) {
+        for (var dx = -2; dx <= 2; dx++) {
+            acc += sample_gl(t0, center + vec2f(f32(dx), f32(dy)) / srcSize).rgb
+                 * (W[dx + 2] * W[dy + 2]);
+        }
+    }
+    return vec4f(acc, 1.0);
+}
+
+@fragment fn fs_bloom_down_wide(v: V) -> @location(0) vec4f {
+    let q = gl_fc(v.pos);
+    let inv = 1.0 / vec2f(textureDimensions(t0));
+    let center = (vec2f(q) + 0.5) * inv;
+    let dir = select(vec2f(0.0, 1.0), vec2f(1.0, 0.0), u.pp.x > 0.5) * inv;
+    let W = array<f32, 25>(
+        0.00934425, 0.01286107, 0.01721656, 0.02241568, 0.02838531, 0.03496002,
+        0.04187800, 0.04879064, 0.05528703, 0.06093213, 0.06531391, 0.06809282,
+        0.06904515, 0.06809282, 0.06531391, 0.06093213, 0.05528703, 0.04879064,
+        0.04187800, 0.03496002, 0.02838531, 0.02241568, 0.01721656, 0.01286107,
+        0.00934425);
+    var acc = vec3f(0.0);
+    for (var i = -12; i <= 12; i++) {
+        acc += sample_gl(t0, center + f32(i) * dir).rgb * W[i + 12];
+    }
+    return vec4f(acc, 1.0);
+}
+
+fn bloom_fc(tex: texture_2d<f32>, ij: vec2i) -> vec3f {
+    let size = vec2i(textureDimensions(tex));
+    return load2(tex, clamp(ij, vec2i(0), size - vec2i(1)), size).rgb;
+}
+@fragment fn fs_bloom_up(v: V) -> @location(0) vec4f {
+    let o = gl_fc(v.pos);
+    let ss = vec2f(textureDimensions(t0));
+    let ds = vec2f(textureDimensions(t1));
+    let sx = (vec2f(o) + 0.5) * ss / ds - 0.5;
+    let i0 = vec2i(floor(sx));
+    let f = sx - vec2f(i0);
+    let a = mix(bloom_fc(t0, i0), bloom_fc(t0, i0 + vec2i(1, 0)), f.x);
+    let b = mix(bloom_fc(t0, i0 + vec2i(0, 1)), bloom_fc(t0, i0 + vec2i(1, 1)), f.x);
+    let base = load_gl(t1, o).rgb;
+    return vec4f(base + (a + (b - a) * f.y), 1.0);
+}
+@fragment fn fs_bloom_comp(v: V) -> @location(0) vec4f {
+    let o = gl_fc(v.pos);
+    let ss = vec2f(textureDimensions(t1));
+    let ds = vec2f(textureDimensions(t0));
+    let sx = (vec2f(o) + 0.5) * ss / ds - 0.5;
+    let i0 = vec2i(floor(sx));
+    let f = sx - vec2f(i0);
+    let a = mix(bloom_fc(t1, i0), bloom_fc(t1, i0 + vec2i(1, 0)), f.x);
+    let b = mix(bloom_fc(t1, i0 + vec2i(0, 1)), bloom_fc(t1, i0 + vec2i(1, 1)), f.x);
+    let base = load_gl(t0, o).rgb;
+    return vec4f(base + (a + (b - a) * f.y) * u.pp.x * 1.8, 1.0);
+}
+
 /// Final output pass: exposure, neutral/ACES/AgX tone mapping and exact sRGB.
 @fragment fn fs_output(v: V) -> @location(0) vec4f {
     let c0 = sample_gl(t0, v.uv).rgb * u.pp.x;

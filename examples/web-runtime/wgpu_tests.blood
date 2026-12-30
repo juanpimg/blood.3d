@@ -134,7 +134,7 @@ test "web_runtime: webgpu rejects only post effects it has not implemented yet" 
     assert build_frame(mut sf, mut si, mut ev, mut out) == 3u32
     assert out[CMD_FALLBACK] == 0u32
     // HDR, tone mapping and MSAA are native now.
-    si[I_POST_FLAGS] = WG_POST_SUPPORTED
+    si[I_POST_FLAGS] = POST_FLAG_HDR | POST_FLAG_MSAA
     assert build_frame(mut sf, mut si, mut ev, mut out) == 3u32
     assert out[CMD_FALLBACK] == 0u32
     assert wg_count(out.view_of(), WG_POST_TARGET) == 2u32
@@ -143,6 +143,13 @@ test "web_runtime: webgpu rejects only post effects it has not implemented yet" 
     assert wg_count(out.view_of(), WG_POST_PIPELINE) == 1u32
     assert wg_count(out.view_of(), WG_POST_UNIFORM) == 1u32
     assert wg_count(out.view_of(), WG_POST_DRAW) == 1u32
+    assert wg_count(out.view_of(), OP_GPU) == 0u32
+    // Bloom adds its pyramid targets and passes.
+    si[I_POST_FLAGS] = WG_POST_SUPPORTED
+    assert build_frame(mut sf, mut si, mut ev, mut out) == 3u32
+    assert out[CMD_FALLBACK] == 0u32
+    assert wg_count(out.view_of(), WG_POST_TARGET) == 15u32
+    assert wg_count(out.view_of(), WG_POST_DRAW) == 13u32
     assert wg_count(out.view_of(), OP_GPU) == 0u32
     // Effects still missing decline with their reason.
     si[I_POST_FLAGS] = POST_FLAG_ALL
