@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/cherry3d/host.web/gl/AGENTS.md](../../pkg/cherry3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 99 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 100 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/cherry3d/host.web/gl/batch.blood`
 
@@ -355,6 +355,10 @@ Bloom 2x2 box downsample.
 ### `pub const GLSL_WEB_POST_BLOOM_UP: str`
 
 Bloom bilinear upsample added onto the finer level.
+
+### `pub const GLSL_WEB_POST_DOF: str`
+
+Depth-of-field disk gather driven by linear depth and circle of confusion.
 
 ### `pub const GLSL_WEB_POST_FXAA: str`
 

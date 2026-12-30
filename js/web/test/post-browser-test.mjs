@@ -477,6 +477,71 @@ try {
     fail(`TAA behavior wrong: ${JSON.stringify(taa)}`);
   console.log('ok: TAA jitter, convergence and reprojection', JSON.stringify(taa));
 
+  // ---- 3f. DOF blurs out-of-focus depths, keeps focus sharp, aperture 0 exact ----
+  const dof = await evalJS(`(async () => {
+    const c = document.getElementById('c'), gl = c.getContext('webgl2');
+    const setup = (flags, focus, aperture) => {
+      const m = window.bridge.exports.memory.buffer, s = window.bridge.state;
+      const sf = new Float32Array(m, s.sf, 12288), si = new Uint32Array(m, s.si, 16384);
+      sf[0] = 0; sf[1] = 0; sf[3] = 0; sf[4] = 0; sf[5] = 3.5; sf[6] = 0; sf[7] = 0; sf[8] = 0;
+      sf[9] = 0.9; sf[10] = 1; sf[11] = 10; sf[12] = c.width / c.height;
+      sf[13] = 0.25; sf[14] = 0.25; sf[15] = 0.25; sf[16] = 0; sf[17] = 0; sf[18] = 1;
+      sf[19] = 0; sf[20] = 0; sf[21] = 0; sf[22] = 0.05; sf[23] = 0.05; sf[24] = 0.05;
+      const nStripe = 6, meshN = nStripe * 2;
+      si[7] = 1; si[6] = meshN; si[800] = 999;
+      for (let i = 0; i < meshN; i++) {
+        si[320 + i * 2] = 2; si[320 + i * 2 + 1] = 0; si[576 + i] = 1;
+        const o = 192 + i * 16;
+        for (let k = 0; k < 16; k++) sf[o + k] = 0;
+        const scx = 0.004, scy = 0.30;
+        sf[o] = scx; sf[o + 5] = scy; sf[o + 10] = 1; sf[o + 15] = 1;
+        const left = i < nStripe, k = left ? i : i - nStripe;
+        sf[o + 12] = left ? (-1.9 + k * 0.22) : (2.1 + k * 0.22);
+        sf[o + 14] = left ? 1.0 : -2.0;
+      }
+      sf[64] = 3.2; sf[65] = 3.2; sf[66] = 3.2; sf[67] = 1;
+      si[8230] = flags; si[8231] = 0; sf[56] = 1; si[8240] = 3;
+      sf[57] = 1; sf[58] = 0.8; sf[59] = 0.01; sf[60] = 0.75;
+      sf[61] = 0.1; sf[62] = focus; sf[63] = aperture;
+    };
+    const render = (flags, focus, aperture) => { setup(flags, focus, aperture); window.bridge.frame(0); return window.px(gl, c); };
+    const nearD = (2.5 - 1) / 9, farD = (5.5 - 1) / 9;
+    const base = render(1, nearD, 12);
+    const dofNear = render(33, nearD, 12);
+    const dofFar = render(33, farD, 12);
+    const zeroAp = render(33, nearD, 0);
+    const w = c.width, h = c.height;
+    const stats = (img, x0, x1) => {
+      let bright = 0, sumBright = 0, gap = 0, gapSum = 0, exact = 0, brightPx = 0, zeroDiff = 0;
+      for (let y = 0; y < h; y++) for (let x = x0; x < x1; x++) {
+        const i = ((h - 1 - y) * w + x) * 4;
+        zeroDiff += Math.abs(base[i] - zeroAp[i]);
+        if (base[i] > 140) {
+          brightPx++; sumBright += img[i];
+          if (img[i] === base[i]) exact++;
+          if (img[i] > 140) bright++;
+        } else if (base[i] < 90) {
+          gap++; gapSum += img[i];
+        }
+      }
+      return { brightPx, bright, meanBright: brightPx ? sumBright / brightPx : 0,
+        meanGap: gap ? gapSum / gap : 0, exact, zeroDiff };
+    };
+    const baseLeft = stats(base, 0, w >> 1), baseRight = stats(base, w >> 1, w);
+    const leftNear = stats(dofNear, 0, w >> 1), leftFar = stats(dofFar, 0, w >> 1);
+    const rightNear = stats(dofNear, w >> 1, w), rightFar = stats(dofFar, w >> 1, w);
+    let zeroAll = 0;
+    for (let i = 0; i < base.length; i += 4) zeroAll += Math.abs(base[i] - zeroAp[i]);
+    return { nearD, farD, baseLeft, baseRight, leftNear, leftFar, rightNear, rightFar, zeroAll, err: gl.getError() };
+  })()`);
+  if (dof.leftNear.brightPx < 100 || dof.rightFar.brightPx < 50 ||
+      dof.leftNear.exact !== dof.leftNear.brightPx || dof.rightFar.exact !== dof.rightFar.brightPx ||
+      !(dof.leftFar.meanBright < dof.leftNear.meanBright - 8) ||
+      !(dof.rightNear.meanBright < dof.rightFar.meanBright - 8) ||
+      dof.zeroAll !== 0 || dof.err !== 0)
+    fail(`DOF behavior wrong: ${JSON.stringify(dof)}`);
+  console.log('ok: DOF focus sharp / out-of-focus blur / aperture 0 exact', JSON.stringify(dof));
+
   // ---- 4. RGBA8 fallback when EXT_color_buffer_float is missing ----
   const fallback = await evalJS(`(async () => {
     const c = document.getElementById('c');
@@ -567,6 +632,25 @@ try {
   if (legacyGltf.hash !== GLTF_OFF_HASH || legacyGltf.err !== 0)
     fail(`gltf legacy hash changed: ${JSON.stringify(legacyGltf)}`);
   console.log('ok: flags=0 GLB image bit-exact', legacyGltf.hash.slice(0, 12));
+
+  const gltfPost = await evalJS(`(() => {
+    const c = document.getElementById('c'), gl = window.gl;
+    const base = window.pixels();
+    const m = window.bridge.exports.memory.buffer, s = window.bridge.state;
+    const sf = new Float32Array(m, s.sf, 12288), si = new Uint32Array(m, s.si, 16384);
+    si[8230] = 1 | 2 | 4 | 8 | 16 | 32 | 64; si[8231] = 1; sf[56] = 1; sf[62] = 0.4; sf[63] = 12; sf[57] = 1; sf[58] = 0.8;
+    window.bridge.frame(0); window.bridge.frame(0);
+    const img = window.pixels();
+    let diff = 0, nonBg = 0;
+    for (let i = 0; i < img.length; i += 4) {
+      if (img[i] + img[i + 1] + img[i + 2] > 60) nonBg++;
+      if (Math.abs(img[i] - base[i]) + Math.abs(img[i + 1] - base[i + 1]) + Math.abs(img[i + 2] - base[i + 2]) > 8) diff++;
+    }
+    return { diff, nonBg, err: gl.getError(), words: window.bridge.frame(0) };
+  })()`);
+  if (gltfPost.diff < 5000 || gltfPost.nonBg < 5000 || gltfPost.err !== 0)
+    fail(`GLB combined post failed: ${JSON.stringify(gltfPost)}`);
+  console.log('ok: GLB combined post (HDR+MSAA+SSAO+DOF+TAA+bloom+FXAA+ACES)', JSON.stringify(gltfPost));
 
   if (errors.length) fail(`console/page errors: ${errors.slice(0, 8).join(' | ')}`);
   console.log('ALL POST CHECKS PASSED');

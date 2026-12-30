@@ -269,3 +269,39 @@ void main() {
     out_color = vec4(cur * a + hist * (1.0 - a), 1.0);
 }
 """
+
+/// Depth-of-field disk gather driven by linear depth and circle of confusion.
+pub const GLSL_WEB_POST_DOF: str = """
+#version 300 es
+precision highp float;
+uniform sampler2D bmap;
+uniform sampler2D nmap;
+uniform vec4 pp;
+uniform vec4 ap;
+out vec4 out_color;
+float lin(float z) {
+    float n = pp.x, f = pp.y;
+    float zn = z * 2.0 - 1.0;
+    float v = n * f / (f - zn * (f - n));
+    return clamp((v - n) / (f - n), 0.0, 1.0);
+}
+void main() {
+    ivec2 o = ivec2(gl_FragCoord.xy);
+    vec3 center = texelFetch(bmap, o, 0).rgb;
+    float d = lin(texelFetch(nmap, o, 0).r);
+    float coc = clamp(abs(d - pp.z) * pp.w, 0.0, ap.x);
+    int r = int(coc);
+    if (r <= 0) { out_color = vec4(center, 1.0); return; }
+    ivec2 hi = textureSize(bmap, 0) - 1;
+    vec3 acc = vec3(0.0);
+    float cnt = 0.0;
+    for (int dy = -r; dy <= r; dy++)
+        for (int dx = -r; dx <= r; dx++) {
+            if (dx * dx + dy * dy <= r * r) {
+                acc += texelFetch(bmap, clamp(o + ivec2(dx, dy), ivec2(0), hi), 0).rgb;
+                cnt += 1.0;
+            }
+        }
+    out_color = vec4(acc / max(cnt, 1.0), 1.0);
+}
+"""

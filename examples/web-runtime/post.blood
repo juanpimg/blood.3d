@@ -194,11 +194,13 @@ pub fn post_init_shaders(mut si: [u32], mut db: [u8]) {
         cherry3d.host.web.gl.GLSL_WEB_POST_FXAA, c6)
     let c8 = post_put_shader(mut si, mut db, SH_TAA,
         cherry3d.host.web.gl.GLSL_WEB_POST_TAA, c7)
-    let c9 = post_put_shader(mut si, mut db, SH_SIMPLE_VS,
-        cherry3d.host.web.gl.GLSL_WEB_POST_SIMPLE_VS, c8)
-    let c10 = post_put_shader(mut si, mut db, SH_SIMPLE_FS,
-        cherry3d.host.web.gl.GLSL_WEB_POST_SIMPLE_FS, c9)
-    let c3 = c10
+    let c9 = post_put_shader(mut si, mut db, SH_DOF,
+        cherry3d.host.web.gl.GLSL_WEB_POST_DOF, c8)
+    let c10 = post_put_shader(mut si, mut db, SH_SIMPLE_VS,
+        cherry3d.host.web.gl.GLSL_WEB_POST_SIMPLE_VS, c9)
+    let c11 = post_put_shader(mut si, mut db, SH_SIMPLE_FS,
+        cherry3d.host.web.gl.GLSL_WEB_POST_SIMPLE_FS, c10)
+    let c3 = c11
     si[I_GLTF_DB_USED] = c3.to_u32()
     si[I_POST_SH_READY] = 1u32
 }
@@ -251,6 +253,7 @@ pub fn post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u6
         | (if (flags & POST_FLAG_SSAO) != 0u32 { 4u32 } else { 0u32 })
         | (if (flags & POST_FLAG_FXAA) != 0u32 { 8u32 } else { 0u32 })
         | (if (flags & POST_FLAG_TAA) != 0u32 { 16u32 } else { 0u32 })
+        | (if (flags & POST_FLAG_DOF) != 0u32 { 32u32 } else { 0u32 })
     let mut_p = cur
     if (have & want) != want { si[I_GL_PROGRAM] = u32.MAX }
     if (have & 1u32) == 0u32 {
@@ -271,6 +274,9 @@ pub fn post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u6
     }
     if (flags & POST_FLAG_TAA) != 0u32 && (have & 16u32) == 0u32 {
         mut_p = post_emit_program_def(mut out, mut_p, si, P_TAA, SH_POST_VS, SH_TAA)
+    }
+    if (flags & POST_FLAG_DOF) != 0u32 && (have & 32u32) == 0u32 {
+        mut_p = post_emit_program_def(mut out, mut_p, si, P_DOF, SH_POST_VS, SH_DOF)
     }
     si[I_POST_PROG_READY] = have | want
     if si[I_POST_TARGETS_READY] == 0u32 {
@@ -381,6 +387,18 @@ pub fn post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32], vp
         let a3 = emit_vec4(mut out, a2, U_PBR_PARAMS,
             [w.to_f32(), h.to_f32(), sf[F_POST_SSAO_BIAS], sf[F_POST_SSAO_INTENSITY]])
         mut_p = post_emit_draw(mut si, mut out, a3)
+        mut_src = mut_dst
+        mut_dst = if mut_src == T_A { T_B } else { T_A }
+    }
+    if (flags & POST_FLAG_DOF) != 0u32 {
+        let d0 = post_begin_pass(mut si, mut out, mut_p, P_DOF, mut_dst)
+        let d1 = post_emit_tex(mut out, d0, 0u32, mut_src, 0u32)
+        let d2 = post_emit_tex(mut out, d1, 1u32, T_SCENE, 1u32)
+        let d3 = emit_vec4(mut out, d2, U_PBR_PARAMS,
+            [sf[F_NEAR], sf[F_FAR], sf[F_POST_DOF_FOCUS], sf[F_POST_DOF_APERTURE]])
+        let d4 = emit_vec4(mut out, d3, U_ALPHA_PARAMS,
+            [si[I_POST_DOF_RADIUS].to_f32(), w.to_f32(), h.to_f32(), 0.0f32])
+        mut_p = post_emit_draw(mut si, mut out, d4)
         mut_src = mut_dst
         mut_dst = if mut_src == T_A { T_B } else { T_A }
     }

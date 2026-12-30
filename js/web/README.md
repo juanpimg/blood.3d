@@ -38,6 +38,10 @@ solicita anisotropía (por defecto 1, como three.js).
   hacia delante con `BLEND` sin escritura de profundidad.
 - Redimensionado con `devicePixelRatio`, recuperación de `webglcontextlost` y
   `dispose()`.
+- Post-proceso dirigido desde Blood con flags en `si[I_POST_FLAGS]`: HDR
+  RGBA16F (fallback RGBA8), tone mapping neutro/ACES/AgX, MSAA 4x, bloom,
+  SSAO, FXAA, TAA (jitter Halton + reproyección) y DOF. Con todos los flags a
+  0 la imagen y el coste son los del camino directo original.
 
 ## Puente
 

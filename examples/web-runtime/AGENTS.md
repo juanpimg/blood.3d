@@ -35,6 +35,11 @@ y las pasa en cada export; `abi.blood` fija los offset y `CMD_*` el protocolo.
   `gltf_frame.blood`: runtime GLB (tablas en `df`/`du`, staging en `db`,
   muestreo de clips, paletas de skin, morphs y frame PBR).
 - `pkg/cherry3d/host.web/gl/web_pbr.blood`: shaders GLSL del PBR web.
+- `post.blood`: pipeline de post-proceso dirigido desde Blood (`si[I_POST_FLAGS]`:
+  HDR/tonemap, bloom, SSAO, FXAA, TAA con jitter y reproyección, DOF y MSAA;
+  todos apagados = camino directo actual, sin comandos extra). Los destinos se
+  recrean en resize y pérdida de contexto; `js/web/index.js` solo interpreta
+  `OP_GPU` (targets, blit, textura, triángulo a pantalla completa).
 
 ## Pruebas
 
