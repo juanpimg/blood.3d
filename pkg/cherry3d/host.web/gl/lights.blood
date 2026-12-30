@@ -49,9 +49,7 @@ float punctual_shadow(vec3 world_pos, vec3 light_pos, float kind) {
 }
 float cascade_sample(vec3 world_pos, vec3 n, vec3 L, int c) {
     vec4 sp = lvp[c] * vec4(world_pos, 1.0);
-    float ndl = max(dot(n, L), 0.0);
-    float bias = max(spar[0].x * (1.0 - ndl), spar[0].x * 0.25);
-    return shadow_pcf(sp, vec2(float(c) * 0.5, 0.0), 0.5, bias);
+    return shadow_pcf(sp, vec2(float(c) * 0.5, 0.0), 0.5, spar[0].x);
 }
 float directional_shadow(vec3 world_pos, vec3 n, vec3 L) {
     if (spar[1].z < 0.5 || spar[0].w < 0.5) return 1.0;
@@ -267,9 +265,7 @@ float shadow_pcf(vec4 sc, vec2 origin, float scale, float bias) {
 }
 float cascade_sample(vec3 world_pos, vec3 n, vec3 L, int c) {
     vec4 sp = lvp[c] * vec4(world_pos, 1.0);
-    float ndl = max(dot(n, L), 0.0);
-    float bias = max(spar[0].x * (1.0 - ndl), spar[0].x * 0.25);
-    return shadow_pcf(sp, vec2(float(c) * 0.5, 0.0), 0.5, bias);
+    return shadow_pcf(sp, vec2(float(c) * 0.5, 0.0), 0.5, spar[0].x);
 }
 float get_shadow(vec3 world_pos, vec3 n, vec3 L) {
     if (spar[1].z < 0.5 || spar[0].w < 0.5) return 1.0;

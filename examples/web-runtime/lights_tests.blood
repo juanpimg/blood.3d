@@ -146,3 +146,21 @@ test "web_runtime: point shadow cube faces do not depend on the canvas aspect" {
     let face = DF_SHADOW_VP + (3u64 + 4u64) * 16u64
     assert std.f32.abs(std.f32.abs(df[face]) - std.f32.abs(df[face + 5u64])) < 1.0e-5f32
 }
+
+test "web_runtime: cascade count reaches the shader and slices use zero-to-one depth" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    state_init(mut sf, mut si, 512u32, 512u32)
+    light_state_init(mut si)
+    si[I_LIGHT_CASCADES] = 2u32
+    sf[F_FAR] = 40.0f32
+    let mask = lights_shadow_prepare(mut sf, mut si, mut df, math.Mat4.IDENTITY, 1.0f32)
+    assert mask == 3u32
+    // The shader reads the cascade count from spar[1].z.
+    assert df[DF_SHADOW_PAR + 6u64] == 2.0f32
+    // A view depth must map to the same NDC z the camera projection produces.
+    let proj = math.Mat4.perspective_rh_zo(0.9f32, 1.0f32, 0.1f32, 40.0f32)
+    let p = math.Mat4.mul_vec4(proj, math.Vec4.new(0.0f32, 0.0f32, -11.0f32, 1.0f32))
+    assert std.f32.abs(slice_ndc_z(11.0f32, 0.1f32, 40.0f32) - p.z / p.w) < 1.0e-5f32
+}

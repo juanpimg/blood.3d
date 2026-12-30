@@ -32,6 +32,11 @@ fn cube_face_dir(f: u64) -> math.Vec3 {
     else { math.Vec3.new(0.0f32, 0.0f32, -1.0f32) }
 }
 
+/// NDC z, in [0,1], that the camera's zero-to-one projection gives view depth `s`.
+pub fn slice_ndc_z(s: f32, near: f32, far: f32) -> f32 {
+    (far - near * far / s) / (far - near)
+}
+
 fn shadow_put_mat4(mut sf: [f32], mut df: [f32], slot: u64, m: math.Mat4) {
     let a = DF_SHADOW_VP + slot * 16u64
     let b = F_SHADOW_VP + slot * 16u64
@@ -108,9 +113,6 @@ pub fn lights_shadow_prepare(mut sf: [f32], mut si: [u32], mut df: [f32],
         let proj = math.Mat4.perspective_rh_zo(sf[F_FOV], aspect, near, far)
         let vp = math.Mat4.mul(proj, view)
         let inv = math.Mat4.try_inverse(vp) ?? math.Mat4.IDENTITY
-        let span = far - near
-        let zscale = (far + near) / span
-        let zoffset = 2.0f32 * far * near / span
         let s0 = near
         let c = 0u32
         while c < n {
@@ -118,8 +120,8 @@ pub fn lights_shadow_prepare(mut sf: [f32], mut si: [u32], mut df: [f32],
             // Frustum slice corners in world space.
             let mn = [std.f32.INFINITY, std.f32.INFINITY, std.f32.INFINITY]
             let mx = [-std.f32.INFINITY, -std.f32.INFINITY, -std.f32.INFINITY]
-            let z0 = zscale - zoffset / s0
-            let z1 = zscale - zoffset / s1
+            let z0 = slice_ndc_z(s0, near, far)
+            let z1 = slice_ndc_z(s1, near, far)
             let k = 0u64
             while k < 8u64 {
                 let z = if (k & 4u64) != 0u64 { z1 } else { z0 }
@@ -141,14 +143,15 @@ pub fn lights_shadow_prepare(mut sf: [f32], mut si: [u32], mut df: [f32],
             let dx = mx[0u64] - mn[0u64]
             let dy = mx[1u64] - mn[1u64]
             let dz = mx[2u64] - mn[2u64]
-            let radius = std.f32.sqrt(dx * dx + dy * dy + dz * dz) * 0.75f32 + 1.0f32
-            let margin = radius * 0.5f32
+            // The sphere around the slice box; casters may sit `margin` behind it.
+            let radius = std.f32.sqrt(dx * dx + dy * dy + dz * dz) * 0.5f32
+            let margin = std.f32.max(radius, 10.0f32)
             let eye = center.add(ld.scale(radius + margin))
             let up = if std.f32.abs(ld.y) > 0.7f32 { math.Vec3.new(0.0f32, 0.0f32, 1.0f32) }
                 else { math.Vec3.new(0.0f32, 1.0f32, 0.0f32) }
             let lview = math.Mat4.look_at_rh(eye, center, up)
             let lproj = math.Mat4.orthographic_rh_zo(-radius, radius, -radius, radius,
-                0.01f32, 2.0f32 * (radius + margin))
+                0.01f32, 2.0f32 * radius + margin)
             shadow_put_mat4(mut sf, mut df, c.to_u64(), math.Mat4.mul(lproj, lview))
             mask |= 1u32 << c
             s0 = s1
@@ -156,7 +159,7 @@ pub fn lights_shadow_prepare(mut sf: [f32], mut si: [u32], mut df: [f32],
         }
         shadow_put_par(mut sf, mut df, 0u64, SHADOW_BIAS, 1.0f32, 1.0f32, 1.0f32)
         shadow_put_par(mut sf, mut df, 1u64,
-            cascade_split(1u32, n, near, far, 0.5f32) / far, n.to_f32(), 0.0f32, 0.0f32)
+            cascade_split(1u32, n, near, far, 0.5f32) / far, 0.0f32, n.to_f32(), 0.0f32)
     }
     let _ = cam_pos
     // Punctual shadow casters: shadow kind 1 = spot, 2 = point.
