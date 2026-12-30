@@ -334,7 +334,7 @@ pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32
     }
     if post_on {
         mut_cur = post_prepare(mut si, mut out, mut_cur, si[I_CANVAS_W], si[I_CANVAS_H])
-        if (si[I_POST_FLAGS] & POST_FLAG_SSAO) != 0u32 {
+        if (si[I_POST_FLAGS] & (POST_FLAG_SSAO | POST_FLAG_SSR)) != 0u32 {
             mut_cur = emit_cmd(mut out, mut_cur, OP_GPU, 1u32, T_NORMAL, 0u32, 0u32)
             mut_cur = emit_state_full(mut si, mut out, mut_cur, 0u32, 1u32, 1u32, 1u32)
             mut_cur = emit_cmd(mut out, mut_cur, OP_CLEAR, std.f32.to_bits(0.5f32),
@@ -420,7 +420,7 @@ pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32
             let b = 0u64
             while b < made.opaque.len() {
                 let batch = made.opaque[b]
-                let after_normal = post_on && (si[I_POST_FLAGS] & POST_FLAG_SSAO) != 0u32
+                let after_normal = post_on && (si[I_POST_FLAGS] & (POST_FLAG_SSAO | POST_FLAG_SSR)) != 0u32
                 cur = store_emit_batch(mut sf, mut si, mut out, cur, batch,
                     STORE_SLOT_BASE + batch.geom, batch.fresh && !after_normal)
                 b += 1u64

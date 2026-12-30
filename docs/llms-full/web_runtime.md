@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 599 items en 29 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 600 items en 30 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -2088,6 +2088,12 @@ Logarithmic cascade split distance.
 ### `pub fn cube_face(d: [f32]) -> u32`
 
 Selects a cube-map face index (0..5) from a direction.
+
+## `examples/web-runtime/ssr.blood`
+
+### `pub const POST_FLAG_SSR: u32`
+
+Post flag: hierarchical screen-space reflections.
 
 ## `examples/web-runtime/store.blood`
 

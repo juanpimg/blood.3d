@@ -222,6 +222,7 @@ pub fn post_state_defaults(mut sf: [f32], mut si: [u32]) {
     sf[F_POST_DOF_APERTURE] = 12.0f32
     si[I_POST_DOF_RADIUS] = 4u32
     si[I_POST_SSAO_RADIUS] = 25u32
+    ssr_state_defaults(mut sf, mut si)
 }
 
 fn post_put_shader(mut si: [u32], mut db: [u8], slot: u64, src: str, cursor: u64) -> u64 {
@@ -274,14 +275,15 @@ pub fn post_init_shaders(mut si: [u32], mut db: [u8]) {
         cherry3d.host.web.gl.GLSL_WEB_POST_DOF_COMP, c13)
     let c15 = post_put_shader(mut si, mut db, SH_BLOOM_DOWN_WIDE,
         cherry3d.host.web.gl.GLSL_WEB_POST_BLOOM_DOWN_WIDE, c14)
-    let c3 = c15
-    si[I_GLTF_DB_USED] = c3.to_u32()
+    let c16 = post_put_shader(mut si, mut db, SH_SSR,
+        cherry3d.host.web.gl.GLSL_WEB_POST_SSR_FS, c15)
+    si[I_GLTF_DB_USED] = c16.to_u32()
     si[I_POST_SH_READY] = 1u32
 }
 
 /// True when any post-processing flag is active.
 pub fn post_active(si: [u32]) -> bool {
-    (si[I_POST_FLAGS] & POST_FLAG_ALL) != 0u32
+    (si[I_POST_FLAGS] & (POST_FLAG_ALL | POST_FLAG_SSR)) != 0u32
 }
 
 fn post_emit_gpu(mut out: [u32], p: u64, sub: u32, a: u32, b: u32, c: u32) -> u64 {
@@ -312,7 +314,7 @@ fn post_emit_program_def(mut out: [u32], p: u64, si: [u32], prog: u32,
 /// Emits the post program definitions and render-target setup when needed.
 pub fn post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u64 {
     if !post_active(si) { return p }
-    let sig = si[I_POST_FLAGS] & POST_FLAG_ALL
+    let sig = si[I_POST_FLAGS] & (POST_FLAG_ALL | POST_FLAG_SSR)
     if sig != si[I_POST_TGT_SIG] {
         si[I_POST_TGT_SIG] = sig
         si[I_POST_TARGETS_READY] = 0u32
@@ -329,6 +331,7 @@ pub fn post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u6
         | (if (flags & POST_FLAG_FXAA) != 0u32 { 8u32 } else { 0u32 })
         | (if (flags & POST_FLAG_TAA) != 0u32 { 16u32 } else { 0u32 })
         | (if (flags & POST_FLAG_DOF) != 0u32 { 32u32 | 256u32 } else { 0u32 })
+        | (if (flags & POST_FLAG_SSR) != 0u32 { 1024u32 } else { 0u32 })
     let mut_p = cur
     if (have & want) != want { si[I_GL_PROGRAM] = u32.MAX }
     if (have & 1u32) == 0u32 {
@@ -343,6 +346,9 @@ pub fn post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u6
     }
     if (flags & POST_FLAG_BLOOM) != 0u32 && (have & 512u32) == 0u32 {
         mut_p = post_emit_program_def(mut out, mut_p, si, P_BLOOM_DOWN_WIDE, SH_POST_VS, SH_BLOOM_DOWN_WIDE)
+    }
+    if (flags & POST_FLAG_SSR) != 0u32 && (have & 1024u32) == 0u32 {
+        mut_p = ssr_emit_program(mut si, mut out, mut_p)
     }
     if (flags & POST_FLAG_SSAO) != 0u32 && (have & 4u32) == 0u32 {
         mut_p = post_emit_program_def(mut out, mut_p, si, P_SSAO, SH_POST_VS, SH_SSAO)
@@ -374,12 +380,12 @@ pub fn post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u6
         if (flags & POST_FLAG_MSAA) != 0u32 {
             mut_t = post_emit_target(mut out, mut_t, T_MSAA, w, h, 2u32)
         }
-        let need_ping = (flags & (POST_FLAG_BLOOM | POST_FLAG_SSAO | POST_FLAG_FXAA | POST_FLAG_DOF)) != 0u32
+        let need_ping = (flags & (POST_FLAG_BLOOM | POST_FLAG_SSAO | POST_FLAG_FXAA | POST_FLAG_DOF | POST_FLAG_SSR)) != 0u32
         if need_ping {
             mut_t = post_emit_target(mut out, mut_t, T_A, w, h, 0u32)
             mut_t = post_emit_target(mut out, mut_t, T_B, w, h, 0u32)
         }
-        if (flags & POST_FLAG_SSAO) != 0u32 {
+        if (flags & (POST_FLAG_SSAO | POST_FLAG_SSR)) != 0u32 {
             mut_t = post_emit_target(mut out, mut_t, T_NORMAL, w, h, 1u32)
         }
         if (flags & POST_FLAG_DOF) != 0u32 {
@@ -507,6 +513,11 @@ pub fn post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32], vp
     let dst = T_A
     let mut_src = src
     let mut_dst = dst
+    if (flags & POST_FLAG_SSR) != 0u32 {
+        mut_p = ssr_emit_pass(mut si, mut out, mut_p, sf, proj, vp_plain, w, h, mut_src, mut_dst)
+        mut_src = mut_dst
+        mut_dst = if mut_src == T_A { T_B } else { T_A }
+    }
     if (flags & POST_FLAG_SSAO) != 0u32 {
         let inv_proj = math.Mat4.try_inverse(proj) ?? math.Mat4.IDENTITY
         let radius = si[I_POST_SSAO_RADIUS].to_f32() * 0.01f32
@@ -723,7 +734,7 @@ fn wg_post_resolve(mut out: [u32], p: u64, src: u32, dst: u32, depth: u32) -> u6
 
 /// Emits the WebGPU post render targets when the configuration changed.
 fn wg_post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u64 {
-    let sig = si[I_POST_FLAGS] & POST_FLAG_ALL
+    let sig = si[I_POST_FLAGS] & (POST_FLAG_ALL | POST_FLAG_SSR)
     if sig != si[I_POST_TGT_SIG] {
         if sig == 0u32 && si[I_POST_TGT_SIG] != 0u32 {
             si[I_POST_TGT_SIG] = 0u32
@@ -742,7 +753,7 @@ fn wg_post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u64
     if (flags & POST_FLAG_MSAA) != 0u32 {
         mut_t = wg_post_target(mut out, mut_t, T_MSAA, w, h, 3u32)
     }
-    let need_ping = (flags & (POST_FLAG_BLOOM | POST_FLAG_SSAO | POST_FLAG_FXAA | POST_FLAG_DOF)) != 0u32
+    let need_ping = (flags & (POST_FLAG_BLOOM | POST_FLAG_SSAO | POST_FLAG_FXAA | POST_FLAG_DOF | POST_FLAG_SSR)) != 0u32
     if need_ping {
         mut_t = wg_post_target(mut out, mut_t, T_A, w, h, 0u32)
         mut_t = wg_post_target(mut out, mut_t, T_B, w, h, 0u32)

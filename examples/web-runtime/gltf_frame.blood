@@ -512,7 +512,7 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
         p = gltf_inst_uploads(mut si, mut out, p, made, casters.view_of())
         p = gltf_inst_shadow(mut si, df, du, mut out, p, casters.view_of(), lvp)
     }
-    if post_on && (si[I_POST_FLAGS] & POST_FLAG_SSAO) != 0u32 {
+    if post_on && (si[I_POST_FLAGS] & (POST_FLAG_SSAO | POST_FLAG_SSR)) != 0u32 {
         p = emit_cmd(mut out, p, OP_GPU, 1u32, T_NORMAL, 0u32, 0u32)
         p = emit_state_full(mut si, mut out, p, 0u32, 1u32, 1u32, 1u32)
         p = emit_cmd(mut out, p, OP_CLEAR, std.f32.to_bits(0.5f32),

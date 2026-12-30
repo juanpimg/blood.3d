@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/cherry3d/host.web/gl/AGENTS.md](../../pkg/cherry3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 124 items en 12 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 125 items en 13 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/cherry3d/host.web/gl/batch.blood`
 
@@ -660,6 +660,12 @@ Returns the number of `base_color` uploads made.
 ### `pub fn u32_bytes(xs: [u32]) -> Vec<u8>`
 
 Uploads a `[u32]` view as little-endian bytes.
+
+## `pkg/cherry3d/host.web/gl/ssr.blood`
+
+### `pub const GLSL_WEB_POST_SSR_FS: str`
+
+Hierarchical SSR fragment shader with binary refinement and IBL fallback.
 
 ## `pkg/cherry3d/host.web/gl/update.blood`
 

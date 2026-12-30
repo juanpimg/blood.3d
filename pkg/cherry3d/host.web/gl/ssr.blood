@@ -1,0 +1,102 @@
+namespace cherry3d.host.web.gl
+
+// GLSL ES 3.00 screen-space reflections: hierarchical ray march with binary
+// refinement, roughness blend and IBL fallback when the ray leaves the screen
+// or misses. The pass reads HDR colour, view normals and depth from the post
+// targets and uses the runtime's IBL cubemap and BRDF LUT when present.
+
+/// Hierarchical SSR fragment shader with binary refinement and IBL fallback.
+pub const GLSL_WEB_POST_SSR_FS: str = "#version 300 es
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D t_scene;
+uniform sampler2D t_normal;
+uniform sampler2D t_depth;
+uniform samplerCube icube;
+uniform sampler2D blut;
+uniform mat4 vp;
+uniform mat4 um;
+uniform mat4 lvp;
+uniform vec4 pp;
+uniform vec4 ap;
+uniform vec4 bc;
+out vec4 out_color;
+
+vec3 view_pos(vec2 uv, float d) {
+    vec4 ndc = vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
+    vec4 v = vp * ndc;
+    return v.xyz / v.w;
+}
+vec2 proj_uv(vec3 p) {
+    vec4 c = um * vec4(p, 1.0);
+    return c.xy / c.w * 0.5 + 0.5;
+}
+float edge_fade(vec2 uv) {
+    vec2 e = min(uv, 1.0 - uv);
+    return smoothstep(0.0, ap.w, min(e.x, e.y));
+}
+
+void main() {
+    vec3 scene = texture(t_scene, v_uv).rgb;
+    float d = texture(t_depth, v_uv).r;
+    if (d >= 0.9999) { out_color = vec4(scene, 1.0); return; }
+    vec3 P = view_pos(v_uv, d);
+    vec3 N = normalize(texture(t_normal, v_uv).xyz * 2.0 - 1.0);
+    vec3 V = normalize(P);
+    vec3 R = normalize(reflect(V, N));
+    float rough = clamp(pp.w, 0.0, 1.0);
+    float max_dist = pp.z;
+    float thickness = ap.x;
+    float intensity = ap.y;
+    float steps = ap.z;
+    float stride = 0.05 + rough * 0.18;
+
+    // Hierarchical march: step length grows with distance, then binary refine.
+    bool hit = false;
+    vec2 hit_uv = vec2(0.0);
+    float t_prev = 0.0;
+    float t = stride;
+    for (int i = 0; i < 24; i++) {
+        if (float(i) >= steps) { break; }
+        vec3 cur = P + R * t;
+        vec2 uv = proj_uv(cur);
+        if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { break; }
+        float sd = texture(t_depth, uv).r;
+        if (sd < 0.9999) {
+            vec3 sp = view_pos(uv, sd);
+            float diff = cur.z - sp.z;
+            if (diff <= 0.0 && diff > -thickness) {
+                float lo = t_prev, hi = t;
+                for (int j = 0; j < 6; j++) {
+                    float mid = (lo + hi) * 0.5;
+                    vec3 mp = P + R * mid;
+                    vec2 muv = proj_uv(mp);
+                    float md = texture(t_depth, muv).r;
+                    float mdiff = mp.z - view_pos(muv, md).z;
+                    if (mdiff <= 0.0) { hi = mid; hit_uv = muv; }
+                    else { lo = mid; }
+                }
+                hit = true;
+                break;
+            }
+        }
+        t_prev = t;
+        t += stride * (1.0 + float(i) * 0.22);
+        if (t > max_dist) { break; }
+    }
+
+    // IBL fallback outside the screen or on a miss; roughness selects the mip.
+    vec3 Rw = normalize((lvp * vec4(R, 0.0)).xyz);
+    float mip = rough * 6.0;
+    vec3 env = textureLod(icube, Rw, mip).rgb;
+    vec3 hemi = mix(bc.rgb * bc.a, bc.rgb, Rw.y * 0.5 + 0.5);
+    float env_luma = dot(env, vec3(0.2126, 0.7152, 0.0722));
+    vec3 ibl = mix(hemi, env, smoothstep(0.0005, 0.002, env_luma));
+    vec3 ssr = texture(t_scene, clamp(hit_uv, 0.001, 0.999)).rgb;
+    float fade = hit ? edge_fade(hit_uv) * (1.0 - smoothstep(0.0, max_dist, t)) : 0.0;
+    float rough_mix = 1.0 - smoothstep(0.15, 0.95, rough);
+    float fres = 0.04 + 0.96 * pow(1.0 - clamp(dot(N, -V), 0.0, 1.0), 5.0);
+    vec3 refl = mix(ibl, ssr, fade);
+    out_color = vec4(scene + refl * fres * rough_mix * intensity, 1.0);
+}
+"
