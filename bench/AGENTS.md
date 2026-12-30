@@ -92,7 +92,8 @@ Todo item `pub` lleva doc comment `///`.
   que el medidor no pueda eliminarlo.
 - **La tabla de presupuestos es la fuente de §4.** Las 42 filas del roadmap
   están calibradas o congeladas y las 3 de hot paths de M28 son
-  `.Provisional` (no bloquean CI); `ordered` solo es cierto en `B-SHADER`,
+  `.Provisional` (se miden y publican, no bloquean las puertas locales);
+  `ordered` solo es cierto en `B-SHADER`,
   `B-VARIANTS`, `B-SIMD` y `B-ALLOC-DECODE`, y ahí los campos no nulos deben ser no decrecientes
   (`p ≤ s ≤ t`, los 0 no cuentan). `check_hierarchy` agrupa las violaciones en
   este orden: ids duplicados, unidad ausente, superset desconocido, subconjunto
