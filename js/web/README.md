@@ -25,6 +25,26 @@ de JavaScript de aplicación. `js/web/examples/gltf.html` hace lo mismo con
 (CC0 1.0) con el HDR `studio_small_09_1k.hdr` (CC0 1.0). `data-aniso="4"`
 solicita anisotropía (por defecto 1, como three.js).
 
+## Paquete publicable (`@cherry3d/web`)
+
+`package.json` declara `files` con todo lo que el runtime carga (los cuatro
+`wgsl/*.wgsl`, `dist/load.js`, `dist/workers.js`, los tres `.wasm`, `assets/` y
+los ejemplos) y nada de tests, codecs fuente ni scripts de build. Sigue en
+`"private": true`: `npm pack` genera un tarball para instalar en proyectos
+locales sin publicar en npm ni crear tokens.
+
+`api.js` + `api.d.ts` (`@cherry3d/web/api`) ofrecen una capa opcional y tipada
+sobre la memoria compartida del wasm: `createScene`, `mesh`, `geometry`,
+`material`, `light`, `pointLight`, `camera`, `crowd`, `clip`, `post`, `animate`,
+`onPick`, `resize`, `frame`, `pause`, `resume`, `dispose`. 3852 B brotli propios;
+`index.js` sigue en 5118 B de 5120. Funciona sin configuración con
+`<script type="module">` y con Vite. Guía y tabla three.js → cherry3d en
+`docs/migration-threejs.md` del repositorio.
+
+```sh
+sh js/web/test/api-npm-check.sh   # pack + instalación en proyectos vacíos + Chrome
+```
+
 ## Qué funciona
 
 - Cubo girando, esfera transparente y plano con luz ambiente y direccional.

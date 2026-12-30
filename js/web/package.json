@@ -9,17 +9,34 @@
     ".": {
       "types": "./index.d.ts",
       "default": "./index.js"
-    }
+    },
+    "./api": {
+      "types": "./api.d.ts",
+      "default": "./api.js"
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "index.js",
     "index.d.ts",
+    "api.js",
+    "api.d.ts",
     "webgpu.js",
     "wgsl/mesh.wgsl",
     "wgsl/pbr.wgsl",
+    "wgsl/prims.wgsl",
+    "wgsl/post.wgsl",
     "README.md",
     "examples/cube.html",
-    "examples/gltf.html",
+    "examples/api-cube.html",
+    "examples/api-gltf.html",
+    "examples/api-lights.html",
+    "examples/api-crowd.html",
+    "examples/api-post.html",
+    "examples/api-picking.html",
+    "assets/animated-cube.glb",
+    "assets/dejavu_sdf.bin",
+    "assets/sprite.bin",
     "dist/cherry3d-web.wasm",
     "dist/cherry3d-draco.wasm",
     "dist/cherry3d-ktx2.wasm",
