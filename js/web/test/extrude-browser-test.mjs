@@ -103,12 +103,12 @@ try {
       a.sf[11020 + i * 2] = pts[i][0];
       a.sf[11021 + i * 2] = pts[i][1];
     }
-    a.si[8265] = 1; a.si[8266] = pts.length; a.si[8268] = 0;
-    new Float32Array(a.si.buffer, a.si.byteOffset)[8267] = 0.6;
+    a.si[8280] = 1; a.si[8281] = pts.length; a.si[8283] = 0;
+    new Float32Array(a.si.buffer, a.si.byteOffset)[8282] = 0.6;
     window.bridge.frame(0); window.bridge.frame(0);
     const b = window.arrays();
     return { verts: b.si[96], indices: b.si[160], kind: b.si[192],
-      uploaded: b.si[32], draws: b.si[15], req: b.si[8265], err: gl.getError() };
+      uploaded: b.si[32], draws: b.si[15], req: b.si[8280], err: gl.getError() };
   })()`);
   if (setup.req !== 0 || setup.verts !== 36 || setup.indices !== 60 || setup.uploaded !== 1 || setup.err !== 0)
     fail(`extrusion did not build a custom geometry: ${JSON.stringify(setup)}`);

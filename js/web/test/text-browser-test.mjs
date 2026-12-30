@@ -101,7 +101,7 @@ try {
     a.sf[11008] = 1.3; a.sf[11009] = 0; a.sf[11010] = 0;
     window.setText = (s, size, align) => {
       const b = new TextEncoder().encode(s);
-      a.db.set(b, 23068672);
+      a.db.set(b, 23400000);
       a.si[8252] = b.length;
       a.si[8256] = align;
       a.sf[11000] = size;

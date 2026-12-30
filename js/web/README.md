@@ -45,6 +45,14 @@ solicita anisotropía (por defecto 1, como three.js).
   estatica y reproyeccion) y DOF (media resolucion con composicion CoC, radio
   hasta 4). Con todos los flags a
   0 la imagen y el coste son los del camino directo original.
+- Primitivas instanciadas desde Blood (`prims.blood`): líneas de grosor en
+  píxeles (guiones y uniones), puntos y sprites con textura y orden
+  transparente, texto SDF nítido a cualquier escala (atlas R8 de DejaVu Sans,
+  licencia libre en `THIRD-PARTY-NOTICES.md`, descargado solo si se usa;
+  multilinea, alineación, kerning, acentos y ñ) y extrusión de polígonos 2D.
+  Un draw instanciado por lote; sin primitivas activas la imagen legacy es
+  bit-exacta. `bridge.whenReady()` resuelve cuando se han descargado las
+  texturas solicitadas.
 
 ## Puente
 

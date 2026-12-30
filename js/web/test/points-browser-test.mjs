@@ -92,7 +92,7 @@ try {
     a.sf[9] = 0.9; a.sf[10] = 0.1; a.sf[11] = 100; a.sf[12] = c.width / c.height;
     a.sf[22] = 0.05; a.sf[23] = 0.06; a.sf[24] = 0.09;
     a.si[6] = 0; a.si[8230] = 0;
-    window.pointBase = 20971520;
+    window.pointBase = 16925760;
     window.putPoint = (i, v) => {
       const f = new Float32Array(a.db.buffer, a.db.byteOffset + window.pointBase + i * 64, 16);
       f.set(v);
