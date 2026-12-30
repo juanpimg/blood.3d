@@ -38,6 +38,8 @@ addPhysical(path.join(FX, 'texture.glb'), path.join(FX, 'sheen.glb'),
   'KHR_materials_sheen', { sheenColorFactor: [0.9, 0.3, 0.6] });
 addPhysical(path.join(FX, 'texture.glb'), path.join(FX, 'specular.glb'),
   'KHR_materials_specular', { specularFactor: 0.5 });
+addPhysical(path.join(FX, 'texture.glb'), path.join(FX, 'unlit.glb'),
+  'KHR_materials_unlit', {});
 
 const page = await launch({ '/repo/': ROOT, '/fx/': FX }, { pages: { '/pair.html': pairPage(320, 180) } });
 const { evalJS, goto, errors } = page;
@@ -56,7 +58,7 @@ try {
   // A canvas cannot change context type: each case starts on a fresh element.
   await evalJS(`window.fresh = () => { const c = document.getElementById('gpu'); c.replaceWith(c.cloneNode()); }`);
 
-  for (const material of ['clearcoat', 'transmission', 'iridescence', 'sheen', 'specular']) {
+  for (const material of ['clearcoat', 'transmission', 'iridescence', 'sheen', 'specular', 'unlit']) {
     const cc = await evalJS(`(async () => {
       window.a?.dispose(); window.b?.dispose(); window.a = window.b = null; fresh();
       const opened = await open2('/fx/${material}.glb');

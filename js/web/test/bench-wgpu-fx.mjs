@@ -89,6 +89,8 @@ const CASES = [
   { name: 'dof', kind: 'post', setup: `${MSAA_BASE} si[8230]=33;` },
   { name: 'dof_msaa', kind: 'post', tol: 'edge', setup: `${MSAA_BASE} si[8230]=97;` },
   ...Object.keys(MATERIALS).map(name => ({ name: `khr_${name}`, kind: 'mat', gltf: `/fx/${name}.glb`, setup: MAT_SETUP })),
+  { name: 'khr_unlit_post', kind: 'mat', gltf: '/fx/unlit.glb',
+    setup: `${MAT_SETUP} v.si[8230]=3; v.si[8231]=1;` },
 ];
 
 const wanted = arg('--cases', CASES.map(c => c.name).join(',')).split(',');
