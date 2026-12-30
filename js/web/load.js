@@ -1,6 +1,7 @@
 // On-demand asset loading for both renderers: HDR/GLB staging, sidecar codecs,
-// `db` growth, KTX2 worker dispatch and decoded images. Kept out of index.js to
-// fit the bridge budget without raising the ceiling.
+// `db` growth and decoded images. Kept out of index.js to fit the bridge budget
+// without raising the ceiling. Codec work runs in the workers of workers.js; the
+// main-thread sidecar instances below only cover what they did not decode.
 const CODECS = ["", "cherry3d-draco.wasm", "cherry3d-ktx2.wasm"];
 // KTX2 transcode targets as [linear, sRGB] GL formats: RGBA8, ASTC 4x4, BC7, ETC2.
 const GL_FORMATS = [[32856, 35907], [37808, 37840], [36492, 36493], [37496, 37500]];
@@ -37,7 +38,8 @@ function compressed(data) {
  * `sdk_codec` import, and updates the `db` pair of `a` when it has to grow.
  */
 export async function load(k, wasmUrl, envUrl, glbUrl) {
-    const x = k.x, a = k.a, transcoded = new Map();
+    const x = k.x, a = k.a;
+    let work = { draco: undefined, images: new Map() };
     const bytes = () => new Uint8Array(x.memory.buffer);
     const words = () => new Uint32Array(x.memory.buffer);
     // `si` word where Blood and the codecs report the `db` size they need.
@@ -57,14 +59,16 @@ export async function load(k, wasmUrl, envUrl, glbUrl) {
     };
     k.c = (op, input, length, output, capacity, aux) => {
         // A codec is ready when its sidecar is loaded or its work is already done.
-        if (!op) return k.f | (modules[1] ? 8 : 0) | (modules[2] || transcoded.size ? 16 : 0);
+        if (!op) return k.f | (modules[1] || work.draco !== undefined ? 8 : 0)
+            | (modules[2] || work.images.size ? 16 : 0);
         input >>>= 0;
         output >>>= 0;
         // Output too small: report the whole `db` size the retry needs.
         const short = n => (words()[need()] = output - (a[12] >>> 0) + n, -3);
         // KTX2: the target format is the low byte of `aux`, the image above it.
-        const ready = op === 2 && transcoded.get(aux >>> 8);
-        if (ready) {
+        const ready = op === 1 ? work.draco : work.images.get(aux >>> 8);
+        if (ready !== undefined) {
+            if (!ready) return -2;
             if (ready.length > capacity) return short(ready.length);
             bytes().set(ready, output);
             return ready.length;
@@ -108,9 +112,9 @@ export async function load(k, wasmUrl, envUrl, glbUrl) {
     const jlen = data.length >= 20 ? new DataView(data.buffer).getUint32(12, true) : 0;
     if (20 + jlen + 8 <= data.length) {
         const json = new TextDecoder().decode(data.subarray(20, 20 + jlen));
-        if (json.includes("image/ktx2") || json.includes("KHR_texture_basisu"))
-            await (await import(new URL("ktx2.js", wasmUrl).href))
-                .prepare(wasmUrl.href, data, k.f, transcoded, data, 0);
+        if (/KHR_draco_mesh_compression|KHR_texture_basisu|image\/ktx2/.test(json))
+            work = await (await import(new URL("workers.js", wasmUrl).href))
+                .prepare(wasmUrl, data, json, k.f);
     }
     let code;
     for (;;) {
@@ -125,6 +129,8 @@ export async function load(k, wasmUrl, envUrl, glbUrl) {
         const missing = words()[need()] || code - 69;
         await Promise.all([missing & 1 && codec(1), missing & 2 && codec(2)]);
     }
+    // `k.c` outlives the load: drop the decoded payloads it holds.
+    work = { draco: undefined, images: new Map() };
     if (code) throw new Error(`cherry3d: invalid GLB (C3D-00${code})`);
     const si = a[2] >>> 2, count = words()[si + 8198];
     for (let i = 0; i < count; i++) {

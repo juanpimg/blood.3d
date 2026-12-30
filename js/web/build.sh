@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.."
 export PATH="$HOME/.blood/bin:$PATH"
 export BLOOD_WASM_LD="$PWD/js/web/wasm-ld-undef.sh"
 mkdir -p js/web/dist
-cp js/web/ktx2.js js/web/dist/ktx2.js
+cp js/web/workers.js js/web/dist/workers.js
 cp js/web/load.js js/web/dist/load.js
 blood build examples/web-runtime --emit cdylib --target wasm32-unknown-unknown --release \
     -o js/web/dist/cherry3d-web.wasm
