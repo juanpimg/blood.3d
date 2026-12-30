@@ -3887,6 +3887,19 @@ const	web_runtime	P_SSAO	pub const P_SSAO: u32	Post program id: SSAO.	docs/llms-
 const	web_runtime	P_SSAO_APPLY	pub const P_SSAO_APPLY: u32	Post program id: SSAO blur and colour multiply.	docs/llms-full/web_runtime.md
 const	web_runtime	P_TAA	pub const P_TAA: u32	Post program id: TAA.	docs/llms-full/web_runtime.md
 const	web_runtime	P_TEXT	pub const P_TEXT: u32	Program id: instanced SDF text glyphs.	docs/llms-full/web_runtime.md
+const	web_runtime	P_WG_BLOOM_BRIGHT	pub const P_WG_BLOOM_BRIGHT: u32	WebGPU post program: bloom bright extraction + first downsample.	docs/llms-full/web_runtime.md
+const	web_runtime	P_WG_BLOOM_COMP	pub const P_WG_BLOOM_COMP: u32	WebGPU post program: bloom composite.	docs/llms-full/web_runtime.md
+const	web_runtime	P_WG_BLOOM_DOWN	pub const P_WG_BLOOM_DOWN: u32	WebGPU post program: bloom 5x5 Gaussian downsample.	docs/llms-full/web_runtime.md
+const	web_runtime	P_WG_BLOOM_DOWN_WIDE	pub const P_WG_BLOOM_DOWN_WIDE: u32	WebGPU post program: bloom wide 25-tap separable blur.	docs/llms-full/web_runtime.md
+const	web_runtime	P_WG_BLOOM_UP	pub const P_WG_BLOOM_UP: u32	WebGPU post program: bloom bilinear upsample add.	docs/llms-full/web_runtime.md
+const	web_runtime	P_WG_DEPTH_RESOLVE	pub const P_WG_DEPTH_RESOLVE: u32	WebGPU post program: 4x MSAA depth resolve.	docs/llms-full/web_runtime.md
+const	web_runtime	P_WG_DOF	pub const P_WG_DOF: u32	WebGPU post program: half-resolution depth of field.	docs/llms-full/web_runtime.md
+const	web_runtime	P_WG_DOF_COMP	pub const P_WG_DOF_COMP: u32	WebGPU post program: full-resolution DOF composite.	docs/llms-full/web_runtime.md
+const	web_runtime	P_WG_FXAA	pub const P_WG_FXAA: u32	WebGPU post program: FXAA 3.11.	docs/llms-full/web_runtime.md
+const	web_runtime	P_WG_OUTPUT	pub const P_WG_OUTPUT: u32	WebGPU post program: final output / tone mapping.	docs/llms-full/web_runtime.md
+const	web_runtime	P_WG_SSAO	pub const P_WG_SSAO: u32	WebGPU post program: SSAO hemisphere.	docs/llms-full/web_runtime.md
+const	web_runtime	P_WG_SSAO_APPLY	pub const P_WG_SSAO_APPLY: u32	WebGPU post program: SSAO blur and multiply.	docs/llms-full/web_runtime.md
+const	web_runtime	P_WG_TAA	pub const P_WG_TAA: u32	WebGPU post program: temporal antialiasing.	docs/llms-full/web_runtime.md
 const	web_runtime	SF_LEN	pub const SF_LEN: u64	Length in f32 words of the state float slice.	docs/llms-full/web_runtime.md
 const	web_runtime	SHADOW_SIZE	pub const SHADOW_SIZE: u32	Edge size of the directional shadow map.	docs/llms-full/web_runtime.md
 const	web_runtime	SH_BLOOM_BRIGHT	pub const SH_BLOOM_BRIGHT: u64	Shader slot: bloom bright extraction fragment shader.	docs/llms-full/web_runtime.md
@@ -4001,7 +4014,7 @@ const	web_runtime	WG_ENV_CUBE	pub const WG_ENV_CUBE: u32	Command: upload the env
 const	web_runtime	WG_ENV_LUT	pub const WG_ENV_LUT: u32	Command: upload the BRDF LUT (`db` offset `a`, edge `b`).	docs/llms-full/web_runtime.md
 const	web_runtime	WG_EXECUTE	pub const WG_EXECUTE: u32	Command: execute the recorded bundle in the open pass.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_FRAME	pub const WG_FRAME: u32	Command: write the frame uniform; `b` payload words follow inline.	docs/llms-full/web_runtime.md
-const	web_runtime	WG_FRAME_WORDS	pub const WG_FRAME_WORDS: u64	Words of the frame uniform: view-projection plus three vec4.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_FRAME_WORDS	pub const WG_FRAME_WORDS: u64	Words of the simple frame uniform: view-projection, 3 vec4 and view matrix.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_MATERIAL	pub const WG_MATERIAL: u32	Command: bind the textures of material `a`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_MATERIALS	pub const WG_MATERIALS: u32	Command: upload `b` materials of 64 floats from `df` word `a`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_MATERIAL_TEX	pub const WG_MATERIAL_TEX: u32	Command: textures of material `a`; image, sRGB flag and sampler per slot follow.	docs/llms-full/web_runtime.md
@@ -4009,8 +4022,16 @@ const	web_runtime	WG_MATERIAL_TEX_WORDS	pub const WG_MATERIAL_TEX_WORDS: u64	Inl
 const	web_runtime	WG_NO_PHYSICAL	pub const WG_NO_PHYSICAL: u32	Fallback reason: a loaded material uses a KHR_materials_* extension.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_NO_POST	pub const WG_NO_POST: u32	Fallback reason: post-processing is enabled.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_PASS	pub const WG_PASS: u32	Command: open the frame pass, clearing to the float bits `a, b, c`.	docs/llms-full/web_runtime.md
-const	web_runtime	WG_PBR_FRAME_WORDS	pub const WG_PBR_FRAME_WORDS: u64	Words of the GLB frame uniform: two matrices plus six vec4.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_PBR_FRAME_WORDS	pub const WG_PBR_FRAME_WORDS: u64	Words of the GLB frame uniform: three matrices plus six vec4.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_PIPELINE	pub const WG_PIPELINE: u32	Command: set pipeline: shader `a`, state `b`, vertex stride `c`, layout `d`. Layout 1 of the mesh shader reads store records as instance attributes.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_POST_DRAW	pub const WG_POST_DRAW: u32	Command: draw the full-screen triangle with uniform slot `a`, `b` texture bindings (unit, target id, depth flag) follow inline.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_POST_PASS	pub const WG_POST_PASS: u32	Command: open a pass on target `a` (0 = canvas), clear to float bits `b, c, d`.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_POST_PIPELINE	pub const WG_POST_PIPELINE: u32	Command: select post program `a` (`P_WG_*`).	docs/llms-full/web_runtime.md
+const	web_runtime	WG_POST_RESOLVE	pub const WG_POST_RESOLVE: u32	Command: resolve MSAA target `a` into target `b`; `c` = resolve depth too.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_POST_SUPPORTED	pub const WG_POST_SUPPORTED: u32	Post effects the WebGPU backend draws natively.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_POST_TARGET	pub const WG_POST_TARGET: u32	Command: create or resize post target `a` of `b` x `c`; `d` bit 0 = 4x MSAA, bit 1 = depth attachment (bit 2 = depth-only).	docs/llms-full/web_runtime.md
+const	web_runtime	WG_POST_UNIFORM	pub const WG_POST_UNIFORM: u32	Command: write uniform slot `a` (48 inline floats follow).	docs/llms-full/web_runtime.md
+const	web_runtime	WG_POST_UNIFORM_WORDS	pub const WG_POST_UNIFORM_WORDS: u64	Inline floats of `WG_POST_UNIFORM`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_PRIM_DRAW	pub const WG_PRIM_DRAW: u32	Command: instanced primitive draw (`a` kind 0 line / 1 point / 2 text, `b` count, `c` `db` byte offset, `d` bytes).	docs/llms-full/web_runtime.md
 const	web_runtime	WG_PRIM_TEX	pub const WG_PRIM_TEX: u32	Command: set the primitive atlas (`a` width, `b` height, `c` format, `d` `db` offset of the NUL-terminated URL, or 0 for a white texel).	docs/llms-full/web_runtime.md
 const	web_runtime	WG_PRIM_UNIFORM	pub const WG_PRIM_UNIFORM: u32	Command: write the primitive uniform; `b` payload words follow inline.	docs/llms-full/web_runtime.md
@@ -4018,11 +4039,14 @@ const	web_runtime	WG_PRIM_UNIFORM_WORDS	pub const WG_PRIM_UNIFORM_WORDS: u64	Inl
 const	web_runtime	WG_RECORDS	pub const WG_RECORDS: u32	Command: upload `b` draw records that start at output word `a`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_SHADER_MESH	pub const WG_SHADER_MESH: u32	Shader id of the flat-colour mesh program.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_SHADER_PBR	pub const WG_SHADER_PBR: u32	Shader id of the GLB PBR module (colour and shadow entry points).	docs/llms-full/web_runtime.md
+const	web_runtime	WG_SHADER_POST	pub const WG_SHADER_POST: u32	Shader id of the post-processing module (`post.wgsl`).	docs/llms-full/web_runtime.md
 const	web_runtime	WG_SHADER_PRIMS	pub const WG_SHADER_PRIMS: u32	Shader id of the primitive module (lines, points and text).	docs/llms-full/web_runtime.md
 const	web_runtime	WG_SHADOW_PASS	pub const WG_SHADOW_PASS: u32	Command: open the depth-only shadow pass of edge `a`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_STATE_BLEND	pub const WG_STATE_BLEND: u32	Pipeline state bit: alpha blending.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_STATE_CULL	pub const WG_STATE_CULL: u32	Pipeline state bit: back-face culling.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_STATE_DEPTH_WRITE	pub const WG_STATE_DEPTH_WRITE: u32	Pipeline state bit: depth writes.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_STATE_LINEAR	pub const WG_STATE_LINEAR: u32	Pipeline state bit: linear HDR colour output (post-processing input).	docs/llms-full/web_runtime.md
+const	web_runtime	WG_STATE_NORMAL	pub const WG_STATE_NORMAL: u32	Pipeline state bit: view-normal pre-pass for SSAO.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_STATE_SHADOW	pub const WG_STATE_SHADOW: u32	Pipeline state bit: depth-only shadow pipeline.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_VARIANT_SHIFT	pub const WG_VARIANT_SHIFT: u32	Bit offset of the material variant flags inside the pipeline state.	docs/llms-full/web_runtime.md
 enum	web_runtime	WebGltfError	pub enum WebGltfError	Error of the web GLB runtime.	docs/llms-full/web_runtime.md
@@ -4099,6 +4123,8 @@ fn	web_runtime	store_mesh_id	pub fn store_mesh_id(store_id: u32) -> u32	Scene id
 fn	web_runtime	store_open	pub fn store_open(mut si: [u32]) -> MeshStore	Takes the store out of its handle, creating an empty one on first use.	docs/llms-full/web_runtime.md
 fn	web_runtime	store_plan	pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8], stage: u64, gltf: bool, frustum: cherry3d.render.Frustum, view: math.Mat4, classic_depths: [f32]) -> StorePlan	Culls the store and writes the visible records into `db` from byte `stage`. Only the meshes of one kind are planned: the GLB instances (`gltf`) or the rest. `classic_depths` are the view depths of the other transparent draws (already...	docs/llms-full/web_runtime.md
 fn	web_runtime	store_program	pub fn store_program(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64	Selects the instanced program `prog`, defining it on first use; `vs`, `fs` are `(offset, length)` ranges of `db`.	docs/llms-full/web_runtime.md
+fn	web_runtime	wg_post_after_scene	pub fn wg_post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32], vp: math.Mat4, proj: math.Mat4, vp_plain: math.Mat4, w: u32, h: u32) -> u64	Emits the WebGPU post chain after the scene pass.	docs/llms-full/web_runtime.md
+fn	web_runtime	wg_post_prepare	pub fn wg_post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u64	Emits the WebGPU post render targets when the configuration changed.	docs/llms-full/web_runtime.md
 fn	web_runtime	wgpu_emit_prims	pub fn wgpu_emit_prims(sf: [f32], mut si: [u32], mut out: [u32], from: u64, vp: math.Mat4) -> (u64, u32)	Emits the WebGPU primitive draws after the scene pass; returns the new end of the stream and the number of instanced draws added.	docs/llms-full/web_runtime.md
 fn	web_runtime	wgpu_invalidate	pub fn wgpu_invalidate(mut si: [u32])	Forgets what the previous device already holds.	docs/llms-full/web_runtime.md
 fn	web_runtime	wgpu_request	pub fn wgpu_request(mut si: [u32], backend: u32) -> u32	`wgpu_select` behind the feature check: 0 when `backend` is in effect.	docs/llms-full/web_runtime.md

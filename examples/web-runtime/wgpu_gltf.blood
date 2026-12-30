@@ -45,11 +45,12 @@ fn emit_record_floats(mut out: [u32], at: u64, values: [f32]) -> u64 {
 }
 
 /// Pipeline state of material `mat` in the shadow or the colour pass.
-fn wg_gltf_state(df: [f32], du: [u32], mat: u64, shadow: bool) -> u32 {
+fn wg_gltf_state(df: [f32], du: [u32], mat: u64, shadow: bool, linear: bool) -> u32 {
     let mf = DF_MAT_BASE + mat * DF_MAT_STRIDE
     let cull = if df[mf + 15u64] > 0.5f32 { 0u32 } else { WG_STATE_CULL }
     if shadow { return WG_STATE_SHADOW | WG_STATE_DEPTH_WRITE | cull }
-    let variant = du[DU_MAT_VARIANT_BASE + mat * DU_MAT_VARIANT_STRIDE + 2u64]
+    let table = if linear { DU_MAT_LIN_VARIANT_BASE } else { DU_MAT_VARIANT_BASE }
+    let variant = du[table + mat * DU_MAT_VARIANT_STRIDE + 2u64]
     let blend = if df[mf + 13u64] > 1.5f32 { WG_STATE_BLEND } else { WG_STATE_DEPTH_WRITE }
     blend | cull | (variant << WG_VARIANT_SHIFT)
 }
@@ -68,7 +69,8 @@ fn wg_gltf_upload_prim(mut si: [u32], du: [u32], mut out: [u32], p: u64, prim: u
 /// Draws every primitive of `draws` once, in order, with the shadow or the
 /// colour state; their records start at `first`.
 fn wg_gltf_pass(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
-                draws: [GltfDrawSort], first: u64, shadow: bool) -> u64 {
+                draws: [GltfDrawSort], first: u64, shadow: bool,
+                normal: bool, linear: bool) -> u64 {
     let pipeline = u32.MAX
     let layout_key = u32.MAX
     let material = u32.MAX
@@ -80,7 +82,13 @@ fn wg_gltf_pass(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
         let doff = DU_DRAW_BASE + d * DU_DRAW_STRIDE
         let prim = du[doff + 1u64].to_u64()
         let mat = du[doff + 3u64]
-        let state = wg_gltf_state(df, du, mat.to_u64(), shadow)
+        let mf = DF_MAT_BASE + mat.to_u64() * DF_MAT_STRIDE
+        let cull = if df[mf + 15u64] > 0.5f32 { 0u32 } else { WG_STATE_CULL }
+        let variant = du[DU_MAT_VARIANT_BASE + mat.to_u64() * DU_MAT_VARIANT_STRIDE + 2u64]
+        let state = if normal {
+            WG_STATE_NORMAL | WG_STATE_DEPTH_WRITE | cull
+                | (variant & (1u32 << 9u32)) << WG_VARIANT_SHIFT
+        } else { wg_gltf_state(df, du, mat.to_u64(), shadow, linear) }
         let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
         let stride = du[po + 5u64]
         let layout = du[po + 7u64]
@@ -89,7 +97,7 @@ fn wg_gltf_pass(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
             layout_key = stride * 16u32 + layout
             p = emit_cmd(mut out, p, WG_PIPELINE, WG_SHADER_PBR, state, stride, layout)
         }
-        if !shadow && mat != material {
+        if !shadow && !normal && mat != material {
             material = mat
             p = emit_cmd(mut out, p, WG_MATERIAL, mat, 0u32, 0u32, 0u32)
         }
@@ -108,9 +116,11 @@ fn wg_gltf_pass(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
 /// `draws` are the solo ones; `plan` and `casters` the instanced ones.
 fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [u32],
                   draws: Vec<GltfDrawSort>, plan: Option<StorePlan>, casters: Vec<StoreBatch>,
-                  light: [f32; 3], lvp: math.Mat4, vp: math.Mat4, cam: [f32; 3]) -> u32 {
+                  light: [f32; 3], lvp: math.Mat4, vp: math.Mat4, proj: math.Mat4,
+                  vp_plain: math.Mat4, view: math.Mat4, cam: [f32; 3]) -> u32 {
     let total = draws.len()
-    let p = CMD_FIRST
+    let post_on = post_active(si)
+    let p = wg_post_prepare(mut si, mut out, CMD_FIRST, si[I_CANVAS_W], si[I_CANVAS_H])
     if si[I_ENV_READY] != 0u32 && si[I_ENV_UPLOADED] == 0u32 {
         p = emit_cmd(mut out, p, WG_ENV_CUBE, si[I_ENV_CUBE_OFF], si[I_ENV_SIZE],
             si[I_ENV_LEVELS], 0u32)
@@ -183,27 +193,35 @@ fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [
         sf[F_AMB_R], sf[F_AMB_G], sf[F_AMB_B], 0.0f32,
         use_ibl, sf[F_ENV_INTENSITY], max_lod, 0.0f32,
         0.0015f32, 1.0f32, 1.0f32, 1.0f32])
+    p = emit_floats(mut out, p, wg_m4(view))
     p = emit_cmd(mut out, p, WG_RECORDS, OUT_DRAWS.to_u32(), records.to_u32(), 0u32, 0u32)
     p = emit_cmd(mut out, p, WG_SHADOW_PASS, SHADOW_SIZE, 0u32, 0u32, 0u32)
-    p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of(), 0u64, true)
+    p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of(), 0u64, true, false, false)
     for batch in casters {
         p = wg_inst_batch(si, df, du, mut out, p, batch,
-            GLTF_CAST_SLOT + gltf_batch_draw(batch).to_u32(), 0u32, true)
+            GLTF_CAST_SLOT + gltf_batch_draw(batch).to_u32(), 0u32, true, false)
     }
     p = emit_cmd(mut out, p, WG_PASS, std.f32.to_bits(sf[F_CLEAR_R]),
-        std.f32.to_bits(sf[F_CLEAR_G]), std.f32.to_bits(sf[F_CLEAR_B]), 0u32)
+        std.f32.to_bits(sf[F_CLEAR_G]), std.f32.to_bits(sf[F_CLEAR_B]),
+        if post_on { post_scene_target(si) } else { 0u32 })
     let calls = total
     if plan is .Some(made) {
         let opaque = gltf_solo_opaque(df, du, draws.view_of())
-        p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of()[0u64..opaque], 0u64, false)
-        p = wg_inst_opaque(si, df, du, mut out, p, made)
-        p = wg_inst_glass(si, df, du, mut out, p, made, draws.view_of(), opaque)
+        p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of()[0u64..opaque], 0u64,
+            false, false, post_on)
+        p = wg_inst_opaque(si, df, du, mut out, p, made, post_on)
+        p = wg_inst_glass(si, df, du, mut out, p, made, draws.view_of(), opaque, post_on)
         calls += store_calls(made)
     } else {
-        p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of(), 0u64, false)
+        p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of(), 0u64,
+            false, false, post_on)
     }
     let prims = wgpu_emit_prims(sf, mut si, mut out, p, vp)
     p = prims.0
+    if post_on {
+        p = wg_post_after_scene(mut si, mut out, p, mut sf, vp, proj, vp_plain,
+            si[I_CANVAS_W], si[I_CANVAS_H])
+    }
     out[CMD_WORDS] = p.to_u32()
     si[I_DRAW_CALLS] = calls.to_u32()
     calls.to_u32()

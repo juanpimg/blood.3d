@@ -5,8 +5,9 @@ namespace web_runtime
 /// Inline payload words that follow a command header, as the JS bridge skips them.
 fn wg_payload_words(op: u32, b: u32, c: u32) -> u64 {
     if op == OP_UPLOAD { (c.to_u64() + 3u64) / 4u64 }
-    else if op == WG_FRAME || op == WG_PRIM_UNIFORM { b.to_u64() }
+    else if op == WG_FRAME || op == WG_PRIM_UNIFORM || op == WG_POST_UNIFORM { b.to_u64() }
     else if op == WG_MATERIAL_TEX { WG_MATERIAL_TEX_WORDS }
+    else if op == WG_POST_DRAW { 3u64 * b.to_u64() }
     else { 0u64 }
 }
 
@@ -122,7 +123,7 @@ test "web_runtime: webgpu records one render bundle and replays it until draws c
     assert wg_count(out.view_of(), WG_BUNDLE_BEGIN) == 1u32
 }
 
-test "web_runtime: webgpu declines post frames with their reasons" {
+test "web_runtime: webgpu rejects only post effects it has not implemented yet" {
     let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
     let si = Vec.filled<u32>(SI_LEN, 0u32)
     let ev = Vec.filled<u32>(EV_LEN, 0u32)
@@ -132,17 +133,26 @@ test "web_runtime: webgpu declines post frames with their reasons" {
     assert wgpu_request(mut si, BACKEND_WEBGPU) == 0u32
     assert build_frame(mut sf, mut si, mut ev, mut out) == 3u32
     assert out[CMD_FALLBACK] == 0u32
+    // HDR, tone mapping and MSAA are native now.
+    si[I_POST_FLAGS] = WG_POST_SUPPORTED
+    assert build_frame(mut sf, mut si, mut ev, mut out) == 3u32
+    assert out[CMD_FALLBACK] == 0u32
+    assert wg_count(out.view_of(), WG_POST_TARGET) == 2u32
+    assert wg_count(out.view_of(), WG_POST_RESOLVE) == 1u32
+    assert wg_count(out.view_of(), WG_POST_PASS) == 1u32
+    assert wg_count(out.view_of(), WG_POST_PIPELINE) == 1u32
+    assert wg_count(out.view_of(), WG_POST_UNIFORM) == 1u32
+    assert wg_count(out.view_of(), WG_POST_DRAW) == 1u32
+    assert wg_count(out.view_of(), OP_GPU) == 0u32
+    // Effects still missing decline with their reason.
     si[I_POST_FLAGS] = POST_FLAG_ALL
-    si[I_PRIM_LINE_COUNT] = 1u32
     assert build_frame(mut sf, mut si, mut ev, mut out) == 0u32
     assert out[CMD_FALLBACK] == WG_NO_POST
     assert out[CMD_WORDS].to_u64() == CMD_FIRST
-    // Asking again keeps WebGL2 and repeats the reasons.
     assert wgpu_request(mut si, BACKEND_WEBGPU) == WG_NO_POST
     assert si[I_BACKEND] == BACKEND_WEBGL2
     assert wgpu_request(mut si, BACKEND_WEBGL2) == 0u32
     si[I_POST_FLAGS] = 0u32
-    si[I_PRIM_LINE_COUNT] = 0u32
     si[I_GLTF_LOADED] = 1u32
     si[I_GLTF_HAS_PHYSICAL] = 1u32
     assert wgpu_unsupported(si.view_of()) == WG_NO_PHYSICAL

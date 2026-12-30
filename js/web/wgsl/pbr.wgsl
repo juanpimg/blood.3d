@@ -6,6 +6,7 @@
 // (hence the doubled bias and the flipped `v`).
 struct Frame {
     vp: mat4x4f, lvp: mat4x4f, cp: vec4f, ld: vec4f, lc: vec4f, amb: vec4f, ipar: vec4f, spar: vec4f,
+    view: mat4x4f,
 };
 struct Draw {
     model: mat4x4f, n: array<f32, 9>, morph: array<f32, 4>, material: u32, skin: u32, flat_normal: u32,
@@ -356,4 +357,16 @@ fn slot_uv(mat: u32, slot: u32, uv0: vec2f, uv1: vec2f) -> vec2f {
     }
     let outgoing = direct_diffuse + direct_specular + indirect_diffuse + indirect_specular + emissive;
     return vec4f(srgb(clamp(outgoing, vec3f(0.0), vec3f(1.0))), alpha);
+}
+
+/// View-space normal pre-pass for SSAO (`GLSL_WEB_POST_NORMAL_FS`).
+@fragment fn fs_normal(i: V, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+    let flat = normalize(cross(dpdx(i.world), -dpdy(i.world)));
+    var n = normalize(i.normal);
+    if i.flat_normal != 0u {
+        n = flat;
+    }
+    let vn = normalize(mat3x3f(frame.view[0].xyz, frame.view[1].xyz, frame.view[2].xyz) * n);
+    if !front { return vec4f(-vn * 0.5 + 0.5, 1.0); }
+    return vec4f(vn * 0.5 + 0.5, 1.0);
 }

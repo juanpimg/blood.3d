@@ -357,7 +357,7 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
     if si[I_BACKEND] == BACKEND_WEBGPU {
         if wgpu_declines(mut si, mut out) { return 0u32 }
         return wgpu_emit_gltf(mut sf, mut si, df, du, mut out, draws, plan, casters,
-            [ld.x, ld.y, ld.z], lvp, vp_plain, cam)
+            [ld.x, ld.y, ld.z], lvp, vp, proj_post, vp_plain, view, cam)
     }
     if si[I_GL_SHADOW_PROG] == 0u32 {
         p = emit_program_def(mut out, p, 1u32, si[I_GLTF_VS_OFF], si[I_GLTF_VS_LEN],
