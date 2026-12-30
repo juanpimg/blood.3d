@@ -259,7 +259,7 @@ def public_api(package, packages, by_module, docs):
                 "%s: %s has no doc comment the compiler can read (tools/check-docs.sh "
                 "requires one on every `pub` item)" % (package["name"], sig["name"])
             )
-        # 0.0.26 `blood map --sig` qualifies the declared name with its
+        # 0.0.28 `blood map --sig` qualifies the declared name with its
         # namespace (`pub fn pkg.mod.fn()`); the per-package pages keep the
         # historical short declaration so headings stay compact and stable.
         ns = namespace_of(sig["file"])
@@ -354,7 +354,7 @@ def render_index(packages, apis):
         "",
         "## Qué es",
         "",
-        "Gráficos 3D en tiempo real en **Blood 0.0.26**, paridad con three.js; "
+        "Gráficos 3D en tiempo real en **Blood 0.0.28**, paridad con three.js; "
         "wasm y nativo Linux/macOS, sin GC ni allocs en caliente. Presupuestos "
         "en `bench/budgets.blood` y `size-budget.json`.",
         "",
@@ -397,12 +397,12 @@ def render_index(packages, apis):
         "",
         "## Comandos",
         "",
-        "Toolchain pinneada: Blood 0.0.26 (`workspace.blood`). En la máquina "
+        "Toolchain pinneada: Blood 0.0.28 (`workspace.blood`). En la máquina "
         "de desarrollo vive en `~/.blood/bin/blood` y no está en `PATH`.",
         "",
         "```sh",
         "export PATH=\"$HOME/.blood/bin:$PATH\"",
-        "blood --version        # blood 0.0.26",
+        "blood --version        # blood 0.0.28",
         "",
         "blood check            # typecheck y ownership de todo el workspace",
         "blood test             # tests de todos los miembros",
@@ -411,7 +411,7 @@ def render_index(packages, apis):
         "",
         "blood map --sig pkg/cherry3d/core         # firmas de un paquete",
         "blood show --docs cherry3d.core.Arena     # el doc comment de un símbolo",
-        "blood guide std                          # la std real de 0.0.26",
+        "blood guide std                          # la std real de 0.0.28",
         "```",
         "",
         "Puertas de calidad (las mismas que la CI):",

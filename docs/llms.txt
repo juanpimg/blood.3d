@@ -4,7 +4,7 @@
 
 ## Qué es
 
-Gráficos 3D en tiempo real en **Blood 0.0.26**, paridad con three.js; wasm y nativo Linux/macOS, sin GC ni allocs en caliente. Presupuestos en `bench/budgets.blood` y `size-budget.json`.
+Gráficos 3D en tiempo real en **Blood 0.0.28**, paridad con three.js; wasm y nativo Linux/macOS, sin GC ni allocs en caliente. Presupuestos en `bench/budgets.blood` y `size-budget.json`.
 
 Índice generado de los doc comments `///`; manda el código.
 
@@ -83,11 +83,11 @@ Total: 4121 items `pub` documentados en 62 paquetes; API por paquete en `docs/ll
 
 ## Comandos
 
-Toolchain pinneada: Blood 0.0.26 (`workspace.blood`). En la máquina de desarrollo vive en `~/.blood/bin/blood` y no está en `PATH`.
+Toolchain pinneada: Blood 0.0.28 (`workspace.blood`). En la máquina de desarrollo vive en `~/.blood/bin/blood` y no está en `PATH`.
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-blood --version        # blood 0.0.26
+blood --version        # blood 0.0.28
 
 blood check            # typecheck y ownership de todo el workspace
 blood test             # tests de todos los miembros
@@ -96,7 +96,7 @@ blood test pkg/cherry3d/core -k arena     # un paquete o un filtro
 
 blood map --sig pkg/cherry3d/core         # firmas de un paquete
 blood show --docs cherry3d.core.Arena     # el doc comment de un símbolo
-blood guide std                          # la std real de 0.0.26
+blood guide std                          # la std real de 0.0.28
 ```
 
 Puertas de calidad (las mismas que la CI):

@@ -8,7 +8,7 @@
 
 ## Base verificable
 
-- **Toolchain:** Blood `0.0.26` pinneada (`workspace.blood`), en
+- **Toolchain:** Blood `0.0.28` pinneada (`workspace.blood`), en
   `~/.blood/bin/blood` (`export PATH="$HOME/.blood/bin:$PATH"`).
 - **Paquetes:** 54 paquetes en `pkg/` y `examples/` (incluido
   `examples/web-runtime`) + `films/showcase-pt` (62 filas en

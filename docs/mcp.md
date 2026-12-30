@@ -12,7 +12,7 @@ v2 en `docs/superpowers/plans/2026-12-25-realistic-render-engine-plan.md`
 
 ## Arranque rápido
 
-Requisitos: Blood 0.0.26 (`~/.blood/bin/blood`), Python 3 stdlib, `ffmpeg`.
+Requisitos: Blood 0.0.28 (`~/.blood/bin/blood`), Python 3 stdlib, `ffmpeg`.
 
 Configuración del cliente MCP (stdio, protocolo `2025-03-26`):
 

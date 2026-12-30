@@ -13,5 +13,6 @@
     "endian_suffix_missing",
     "silent_catch",
     "unused_needs"
-  ]
+  ],
+  "blood_repo": true
 }
