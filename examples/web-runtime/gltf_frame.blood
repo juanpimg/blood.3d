@@ -239,6 +239,7 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
     let total = draws.len().to_u32()
     out[0u64] = CMD_MAGIC
     out[CMD_DRAWS] = total
+    out[CMD_DROPPED] = 0u32
     out[CMD_OPAQUE] = opaque_count
     let p = CMD_FIRST
     let ld = math.Vec3.new(sf[F_LDIR_X], sf[F_LDIR_Y], sf[F_LDIR_Z]).normalize_or_zero()
@@ -483,7 +484,7 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
     if post_on {
         p = post_after_scene(mut si, mut out, p, mut sf, vp, proj_post, vp_plain, si[I_CANVAS_W], si[I_CANVAS_H])
     }
-    out[CMD_WORDS] = p.to_u32()
+    emit_end(mut si, mut out, p)
     si[I_DRAW_CALLS] = total
     total
 }

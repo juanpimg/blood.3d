@@ -3519,6 +3519,7 @@ fn	web_probe	main	pub fn main() -> u8	Runs the bridge both ways and asserts the 
 const	web_runtime	BACKEND_WEBGL2	pub const BACKEND_WEBGL2: u32	Backend selector value: WebGL2 command stream (default).	docs/llms-full/web_runtime.md
 const	web_runtime	BACKEND_WEBGPU	pub const BACKEND_WEBGPU: u32	Backend selector value: WebGPU command stream.	docs/llms-full/web_runtime.md
 const	web_runtime	CMD_DRAWS	pub const CMD_DRAWS: u64	Draw calls in the command buffer header.	docs/llms-full/web_runtime.md
+const	web_runtime	CMD_DROPPED	pub const CMD_DROPPED: u64	Header word set when a command of the frame did not fit the output buffer.	docs/llms-full/web_runtime.md
 const	web_runtime	CMD_FALLBACK	pub const CMD_FALLBACK: u64	Header word with the reasons the WebGPU backend declined the frame (0: drawn).	docs/llms-full/web_runtime.md
 const	web_runtime	CMD_FIRST	pub const CMD_FIRST: u64	First command word offset.	docs/llms-full/web_runtime.md
 const	web_runtime	CMD_HEADER	pub const CMD_HEADER: u64	Words in every fixed command header.	docs/llms-full/web_runtime.md

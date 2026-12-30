@@ -158,6 +158,7 @@ pub fn wgpu_unsupported(si: [u32]) -> u32 {
 fn wgpu_declines(mut si: [u32], mut out: [u32]) -> bool {
     let why = wgpu_unsupported(si)
     out[CMD_FALLBACK] = why
+    out[CMD_DROPPED] = 0u32
     if why == 0u32 { return false }
     out[0u64] = CMD_MAGIC
     out[CMD_WORDS] = CMD_FIRST.to_u32()

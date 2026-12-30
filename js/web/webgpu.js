@@ -11,10 +11,12 @@
 // them in the frame header and the same wasm state moves to WebGL2.
 
 // Slice lengths in words (bytes for `db`), as in abi.blood and gltf_abi.blood.
-const SF = 174080, SI = 46720, EV = 2048, OUT = 1048576, DF = 131072, DU = 65536, DB = 67108864;
+const SF = 174080, SI = 46720, EV = 2048, OUT = 1638400, DF = 131072, DU = 65536, DB = 67108864;
 // `out` header word with the `WG_NO_*` reasons of a frame Blood declined, and
 // their names in bit order.
-const CMD_FALLBACK = 4;
+const CMD_FALLBACK = 4, CMD_DROPPED = 5;
+// Largest backing store edge of a canvas.
+const MAX_EDGE = 8192;
 const REASONS = ['post-processing', 'instanced primitives', 'KHR_materials_* materials', 'room for the shaders in db',
   'canvas free of other contexts'];
 const NO_CANVAS = 16;
@@ -382,12 +384,19 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     u32[o] = kind; u32[o + 1] = a >>> 0; u32[o + 2] = b >>> 0; u32[o + 3] = x; u32[o + 4] = y;
     u32[base] = n + 1;
   };
-  let ratio = 0, lost = false, disposed = false, next = null, switching = null, bridge = null;
+  let warned = false, lost = false, disposed = false, next = null, switching = null, bridge = null;
+  // The canvas follows its CSS size, never its own backing store, up to MAX_EDGE.
   const resize = () => {
-    const dpr = window.devicePixelRatio || 1, w = Math.round(cssW() * dpr), h = Math.round(cssH() * dpr);
-    if (canvas.width === w && canvas.height === h && ratio === dpr) return;
-    ratio = dpr; canvas.width = w; canvas.height = h;
-    event(5, cssW(), cssH(), toBits(w), toBits(h));
+    const cw = canvas.clientWidth, ch = canvas.clientHeight;
+    if (!cw || !ch) return;
+    const scale = Math.min(window.devicePixelRatio || 1, MAX_EDGE / Math.max(cw, ch));
+    const w = Math.round(cw * scale), h = Math.round(ch * scale);
+    if (canvas.width === w && canvas.height === h) return;
+    canvas.width = w; canvas.height = h;
+    // Without a CSS size the layout follows the attribute: pin it.
+    if (Math.abs(canvas.clientWidth - cw) > 1) canvas.style.width = `${cw}px`;
+    if (Math.abs(canvas.clientHeight - ch) > 1) canvas.style.height = `${ch}px`;
+    event(5, cw, ch, toBits(w), toBits(h));
   };
   const request = backend => wasm.cherry3d_sdk_set_backend(state.si, SI, state.db, core.a[13], backend) >>> 0;
   const frame = time => {
@@ -399,6 +408,10 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     views();
     const why = u32[(state.out >>> 2) + CMD_FALLBACK];
     if (why) { fallback(why); return 0; }
+    if (u32[(state.out >>> 2) + CMD_DROPPED] && !warned) {
+      warned = true;
+      console.warn('cherry3d webgpu: frame too large, commands dropped');
+    }
     if (!context) {
       context = canvas.getContext('webgpu');
       if (!context) { fallback(NO_CANVAS); return 0; }

@@ -21,7 +21,9 @@ FONT = '/usr/share/fonts/TTF/DejaVuSans.ttf'
 CELL = 96
 GRID = 16
 EM_PX = 64
-SCALE = 4
+SCALE = 8
+# Advances and kerning keep the size they were first measured at.
+METRIC_SCALE = 4
 ORIGIN_X = 16
 ORIGIN_Y = 72
 SPREAD = 8.0
@@ -29,48 +31,13 @@ FIRST = 32
 COUNT = 224
 
 
-def edt_1d(f):
-    """Exact 1D squared Euclidean distance transform (Felzenszwalb/Huttenlocher)."""
-    n = len(f)
-    v = np.zeros(n, dtype=np.int32)
-    z = np.zeros(n + 1, dtype=np.float64)
-    k = 0
-    v[0] = 0
-    z[0] = -1e20
-    z[1] = 1e20
-    for q in range(1, n):
-        while True:
-            s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2.0 * q - 2.0 * v[k])
-            if s <= z[k]:
-                k -= 1
-            else:
-                break
-        k += 1
-        v[k] = q
-        z[k] = s
-        z[k + 1] = 1e20
-    k = 0
-    out = np.empty(n, dtype=np.float64)
-    for q in range(n):
-        while z[k + 1] < q:
-            k += 1
-        d = q - v[k]
-        out[q] = d * d + f[v[k]]
-    return out
-
-
-def edt_2d(binary):
-    """Distance to nearest False pixel for each True pixel (or vice versa)."""
-    inf = 1e12
-    rows, cols = binary.shape
-    f = np.where(binary, 0.0, inf)
-    g = np.empty_like(f)
-    for y in range(rows):
-        g[y] = edt_1d(f[y])
-    out = np.empty_like(g)
-    for x in range(cols):
-        out[:, x] = edt_1d(g[:, x])
-    return np.sqrt(out)
+def contour(inside):
+    """Points of the glyph outline: midpoints between samples of opposite coverage."""
+    ys, xs = np.nonzero(inside[:, 1:] != inside[:, :-1])
+    vertical = np.stack([xs + 1.0, ys + 0.5], axis=1)
+    ys, xs = np.nonzero(inside[1:, :] != inside[:-1, :])
+    horizontal = np.stack([xs + 0.5, ys + 1.0], axis=1)
+    return np.concatenate([vertical, horizontal])
 
 
 def make_cell(font, code):
@@ -78,27 +45,38 @@ def make_cell(font, code):
     draw = ImageDraw.Draw(canvas)
     ch = chr(code)
     draw.text((ORIGIN_X * SCALE, ORIGIN_Y * SCALE), ch, font=font, fill=255, anchor='ls')
-    hi = np.asarray(canvas, dtype=np.uint8)
-    # Sample the 4x supersampled coverage at cell-pixel centres.
-    cov = hi[1::SCALE, 1::SCALE] >= 128
-    inside = edt_2d(~cov) - 1.0
-    outside = edt_2d(cov)
-    signed = np.where(cov, inside, -outside)
+    inside = np.asarray(canvas, dtype=np.uint8) >= 128
+    points = contour(inside)
+    # The distance is measured to the supersampled outline, not to cell pixels:
+    # quantizing the coverage first left wavy edges at large magnification.
+    centres = (np.arange(CELL) + 0.5) * SCALE
+    distance = np.full((CELL, CELL), SPREAD * SCALE)
+    if len(points):
+        for row, y in enumerate(centres):
+            near = points[np.abs(points[:, 1] - y) <= SPREAD * SCALE]
+            if len(near):
+                dx = centres[:, None] - near[None, :, 0]
+                squared = dx * dx + (y - near[:, 1]) ** 2
+                distance[row] = np.minimum(np.sqrt(squared.min(axis=1)), SPREAD * SCALE)
+    at = centres.astype(int)
+    covered = inside[np.ix_(at, at)]
+    signed = np.where(covered, distance, -distance) / SCALE
     sdf = np.clip(0.5 + signed / (2.0 * SPREAD), 0.0, 1.0)
     return (sdf * 255.0 + 0.5).astype(np.uint8)
 
 
 def main():
     font = ImageFont.truetype(FONT, EM_PX * SCALE, layout_engine=ImageFont.Layout.BASIC)
+    metrics = ImageFont.truetype(FONT, EM_PX * METRIC_SCALE, layout_engine=ImageFont.Layout.BASIC)
 
     def length(s):
         try:
-            return font.getlength(s)
+            return metrics.getlength(s)
         except RuntimeError:
             return sum(length(ch) for ch in s)
 
     atlas = np.zeros((CELL * GRID, CELL * GRID), dtype=np.uint8)
-    advance = [length(chr(c)) / (EM_PX * SCALE) for c in range(FIRST, FIRST + COUNT)]
+    advance = [length(chr(c)) / (EM_PX * METRIC_SCALE) for c in range(FIRST, FIRST + COUNT)]
     for idx, code in enumerate(range(FIRST, FIRST + COUNT)):
         col, row = idx % GRID, idx // GRID
         cell = make_cell(font, code)
@@ -109,7 +87,7 @@ def main():
     for a in range(FIRST, FIRST + COUNT):
         la = length(chr(a))
         for b in range(FIRST, FIRST + COUNT):
-            k = (length(chr(a) + chr(b)) - la - length(chr(b))) / (EM_PX * SCALE)
+            k = (length(chr(a) + chr(b)) - la - length(chr(b))) / (EM_PX * METRIC_SCALE)
             if abs(k) > 0.0005:
                 kern[(a, b)] = k
     keys = sorted(kern)

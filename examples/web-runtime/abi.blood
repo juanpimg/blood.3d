@@ -15,7 +15,7 @@ pub const SI_LEN: u64 = 46720u64
 /// Length in u32 words of the raw event slice.
 pub const EV_LEN: u64 = 2048u64
 /// Length in u32 words of the GL command output slice.
-pub const CMD_LEN: u64 = 1048576u64
+pub const CMD_LEN: u64 = 1638400u64
 /// Maximum number of meshes in one scene.
 pub const MAX_MESHES: u32 = 10240u32
 /// Meshes held in the compact tables; later ids live in the extension areas.
@@ -188,6 +188,8 @@ pub const CMD_DRAWS: u64 = 2u64
 pub const CMD_OPAQUE: u64 = 3u64
 /// Header word with the reasons the WebGPU backend declined the frame (0: drawn).
 pub const CMD_FALLBACK: u64 = 4u64
+/// Header word set when a command of the frame did not fit the output buffer.
+pub const CMD_DROPPED: u64 = 5u64
 /// First command word offset.
 pub const CMD_FIRST: u64 = 8u64
 /// Uniform view_proj (mat4).
@@ -239,7 +241,7 @@ pub const D_BLEND: u64 = 30u64
 /// Word index of the normal matrix inside a draw record.
 pub const D_NORMAL: u64 = 16u64
 /// Base of the packed draw records in the command output.
-pub const OUT_DRAWS: u64 = 655360u64
+pub const OUT_DRAWS: u64 = 1310720u64
 /// Number of opaque draws in the command header.
 pub const OUT_OPAQUE_COUNT: u64 = CMD_OPAQUE
 /// f32 words per draw record.

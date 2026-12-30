@@ -272,3 +272,44 @@ test "prims: line batch emits program def, uniforms and one instanced draw" {
     assert defs == 1u32
     assert inst == 1u32
 }
+
+test "prims: the atlas keeps a straight glyph edge straight" {
+    provide { std.sys.Host } {
+        let atlas = std.sys.Fs.read("js/web/assets/dejavu_sdf.bin") ?? return
+        // Left edge of '/' (cell 15 of the top row, stored bottom-up).
+        let side = 16u64 * FONT_CELL
+        let x0 = 15u64 * FONT_CELL
+        let y0 = 15u64 * FONT_CELL
+        let xs = Vec.new<f32>()
+        let ys = Vec.new<f32>()
+        let row = 32u64
+        while row < 64u64 {
+            let x = 1u64
+            while x < FONT_CELL && atlas[(y0 + row) * side + x0 + x] < 128u8 { x += 1u64 }
+            assert x < FONT_CELL
+            let a = atlas[(y0 + row) * side + x0 + x - 1u64].to_u32().to_f32()
+            let b = atlas[(y0 + row) * side + x0 + x].to_u32().to_f32()
+            xs.push((x - 1u64).to_u32().to_f32() + (127.5f32 - a) / (b - a))
+            ys.push(row.to_u32().to_f32())
+            row += 1u64
+        }
+        // Least-squares line through the sub-pixel crossings.
+        let n = xs.len().to_u32().to_f32()
+        let sx = 0.0f32
+        let sy = 0.0f32
+        for i in 0u64..xs.len() { sx += xs[i]; sy += ys[i] }
+        let mx = sx / n
+        let my = sy / n
+        let cov = 0.0f32
+        let var = 0.0f32
+        for i in 0u64..xs.len() {
+            cov += (ys[i] - my) * (xs[i] - mx)
+            var += (ys[i] - my) * (ys[i] - my)
+        }
+        let slope = cov / var
+        for i in 0u64..xs.len() {
+            let off = xs[i] - mx - slope * (ys[i] - my)
+            assert off < 0.15f32 && off > -0.15f32
+        }
+    }
+}

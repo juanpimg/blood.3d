@@ -151,7 +151,7 @@ window.open2 = async (gltf, env) => {
 };
 window.views = br => { const m = br.exports.memory.buffer, s = br.state;
   return { sf: new Float32Array(m, s.sf, 174080), si: new Uint32Array(m, s.si, 46720),
-    out: new Uint32Array(m, s.out, 1048576) }; };
+    out: new Uint32Array(m, s.out, 1638400) }; };
 // Both reads run in the same task as the frame: a WebGPU texture expires on yield.
 window.grab = id => { const c = document.getElementById(id), k = new OffscreenCanvas(c.width, c.height).getContext('2d');
   k.drawImage(c, 0, 0); return k.getImageData(0, 0, c.width, c.height).data; };

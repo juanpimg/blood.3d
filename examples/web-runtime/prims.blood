@@ -540,11 +540,13 @@ pub fn prim_emit(mut si: [u32], mut out: [u32], p: u64,
     }
     let cur = cur
     if si[I_PRIM_TEX_URL_LEN] > 0u32 && si[I_PRIM_ATLAS_REQ] == 0u32 {
-        cur = emit_cmd(mut out, cur, OP_GPU, 6u32, si[I_PRIM_TEX_W],
+        let next = emit_cmd(mut out, cur, OP_GPU, 6u32, si[I_PRIM_TEX_W],
             si[I_PRIM_TEX_H], PRIM_URL_DB.to_u32())
-        out[cur] = si[I_PRIM_TEX_FMT]
-        cur += 1u64
-        si[I_PRIM_ATLAS_REQ] = 1u32
+        if next != cur {
+            out[next] = si[I_PRIM_TEX_FMT]
+            cur = next + 1u64
+            si[I_PRIM_ATLAS_REQ] = 1u32
+        }
     }
     let persp = h.to_f32() / (2.0f32 * std.f32.tan(fov * 0.5f32))
     let vp4 = [w.to_f32(), h.to_f32(), persp, 0.0f32]

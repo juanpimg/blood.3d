@@ -94,6 +94,7 @@ node js/web/test/lines-browser-test.mjs .
 node js/web/test/points-browser-test.mjs .
 node js/web/test/text-browser-test.mjs .
 node js/web/test/extrude-browser-test.mjs .
+node js/web/test/runtime-bugs-browser-test.mjs .
 node js/web/test/gltf-browser-test.mjs .
 node js/web/test/post-browser-test.mjs .
 node js/web/test/wgpu-browser-test.mjs .

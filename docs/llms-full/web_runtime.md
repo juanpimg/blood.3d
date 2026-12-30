@@ -15,13 +15,17 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 518 items en 21 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 519 items en 21 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
 ### `pub const CMD_DRAWS: u64`
 
 Draw calls in the command buffer header.
+
+### `pub const CMD_DROPPED: u64`
+
+Header word set when a command of the frame did not fit the output buffer.
 
 ### `pub const CMD_FALLBACK: u64`
 

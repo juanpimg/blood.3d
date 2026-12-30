@@ -15,8 +15,17 @@ struct DrawRec {
     index_count: u32
 }
 
+/// Largest inline payload that can follow a command header (the GLB frame
+/// uniform of WebGPU): reserved with the header so the two never split.
+const CMD_INLINE_MAX: u64 = 64u64
+
+/// Emits one command header. A command that does not fit sets `CMD_DROPPED` and
+/// nothing else follows it in the frame, so the stream stays well formed.
 fn emit_cmd_n(mut out: [u32], p: u64, limit: u64, op: u32, a: u32, b: u32, c: u32, d: u32) -> u64 {
-    if p + CMD_HEADER > limit { return p }
+    if out[CMD_DROPPED] != 0u32 || p + CMD_HEADER + CMD_INLINE_MAX > limit {
+        out[CMD_DROPPED] = 1u32
+        return p
+    }
     out[p] = op
     out[p + 1u64] = a
     out[p + 2u64] = b
@@ -26,7 +35,7 @@ fn emit_cmd_n(mut out: [u32], p: u64, limit: u64, op: u32, a: u32, b: u32, c: u3
 }
 
 fn emit_bits(mut out: [u32], p: u64, words: [u32]) -> u64 {
-    if p + words.len() > OUT_DRAWS { return p }
+    if out[CMD_DROPPED] != 0u32 { return p }
     let i = 0u64
     while i < words.len() {
         out[p + i] = words[i]
@@ -36,7 +45,7 @@ fn emit_bits(mut out: [u32], p: u64, words: [u32]) -> u64 {
 }
 
 fn emit_floats_n(mut out: [u32], p: u64, limit: u64, values: [f32]) -> u64 {
-    if p + values.len() > limit { return p }
+    if out[CMD_DROPPED] != 0u32 || p + values.len() > limit { return p }
     let i = 0u64
     while i < values.len() {
         out[p + i] = std.f32.to_bits(values[i])
@@ -66,6 +75,12 @@ fn emit_upload(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64, g: u32) -> 
     // happy when an attribute sits at a nonzero offset in a tightly packed VBO.
     let vbytes = (verts.len() * 4u64 + 32u64).to_u32()
     let ibytes = (idx.len() * 4u64 + 16u64).to_u32()
+    // Both uploads or neither: a geometry half sent must not count as uploaded.
+    let total = 2u64 * (CMD_HEADER + CMD_INLINE_MAX) + ((vbytes + ibytes) / 4u32).to_u64()
+    if out[CMD_DROPPED] != 0u32 || p + total > OUT_DRAWS {
+        out[CMD_DROPPED] = 1u32
+        return p
+    }
     let vp = p + CMD_HEADER
     let p1 = emit_cmd_n(mut out, p, OUT_DRAWS, OP_UPLOAD, 1u32, si[I_GEOM_ARRAY_SLOT_BASE + g.to_u64()], vbytes, vp.to_u32())
     let p2 = emit_floats_n(mut out, p1, OUT_DRAWS, verts.view_of())
@@ -75,6 +90,8 @@ fn emit_upload(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64, g: u32) -> 
     let p3b = emit_bits(mut out, p3, idx.view_of())
     let p4 = emit_bits(mut out, p3b, [0u32, 0u32, 0u32, 0u32])
     si[I_GEOM_UPLOADED_BASE + g.to_u64()] = 1u32
+    // Uploading unbinds the vertex array: the next draw has to bind it again.
+    si[I_GL_VAO] = u32.MAX
     p4
 }
 
@@ -110,6 +127,13 @@ fn emit_state_full_n(mut si: [u32], mut out: [u32], p: u64, limit: u64, blend: u
 
 fn emit_state_n(mut si: [u32], mut out: [u32], p: u64, limit: u64, blend: u32, depth_write: u32) -> u64 {
     emit_state_full_n(mut si, mut out, p, limit, blend, depth_write, 1u32, 1u32)
+}
+
+/// Writes the word count of a GL frame. One that dropped commands cannot know
+/// what reached the GPU, so every cached upload and state is sent again.
+fn emit_end(mut si: [u32], mut out: [u32], p: u64) {
+    out[CMD_WORDS] = p.to_u32()
+    if out[CMD_DROPPED] != 0u32 { invalidate_gl_cache(mut si) }
 }
 
 /// Builds the frame command stream and packed draw records; returns draw count.
@@ -207,6 +231,7 @@ pub fn build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) 
     out[0u64] = CMD_MAGIC
     out[CMD_DRAWS] = total.to_u32()
     out[CMD_OPAQUE] = opaques.len().to_u32()
+    out[CMD_DROPPED] = 0u32
     let post_on = post_active(si)
     let mut_cur = p
     if post_on {
@@ -246,9 +271,11 @@ pub fn build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) 
         mut_cur = emit_cmd(mut out, mut_cur, OP_GPU, 1u32, post_scene_target(si), 0u32, 0u32)
         mut_cur = emit_state(mut si, mut out, mut_cur, 0u32, 1u32)
     }
-    let cur = emit_cmd_n(mut out, mut_cur, OUT_DRAWS, OP_CLEAR, std.f32.to_bits(sf[F_CLEAR_R]),
+    // Depth writes have to be on for the clear to reach the depth buffer: the
+    // previous frame may have ended with transparents.
+    let cur = emit_state(mut si, mut out, mut_cur, 0u32, 1u32)
+    cur = emit_cmd(mut out, cur, OP_CLEAR, std.f32.to_bits(sf[F_CLEAR_R]),
         std.f32.to_bits(sf[F_CLEAR_G]), std.f32.to_bits(sf[F_CLEAR_B]), std.f32.to_bits(1.0f32))
-    cur = emit_state_n(mut si, mut out, cur, OUT_DRAWS, 0u32, 1u32)
     let prog0 = if post_on { P_SIMPLE } else { 0u32 }
     if si[I_GL_PROGRAM] != prog0 {
         si[I_GL_PROGRAM] = prog0
@@ -288,7 +315,7 @@ pub fn build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) 
     if post_on {
         cur = post_after_scene(mut si, mut out, cur, mut sf, vp_post, proj_post, vp, si[I_CANVAS_W], si[I_CANVAS_H])
     }
-    out[CMD_WORDS] = cur.to_u32()
+    emit_end(mut si, mut out, cur)
     si[I_DRAW_CALLS] = total.to_u32()
     total.to_u32()
 }

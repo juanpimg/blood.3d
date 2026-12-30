@@ -99,7 +99,7 @@ Pruebas píxel contra WebGL2 (Chrome headless): `test/wgpu-browser-test.mjs` y
 
 ## Puente
 
-`index.js` está minificado y cabe en ≤ 5120 B brotli (hoy 4606 B; la carga de
+`index.js` está minificado y cabe en ≤ 5120 B brotli (hoy 4716 B; la carga de
 HDR/GLB, los códecs y el despacho KTX2 viven en `dist/load.js` y `dist/ktx2.js`, bajo
 demanda). Carga el
 wasm, ejecuta el búfer lineal de comandos GL en una pasada (una sola llamada
