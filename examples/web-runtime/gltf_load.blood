@@ -189,6 +189,22 @@ fn write_default_material(mut df: [f32], mut du: [u32], mat: u32) {
         du[DU_MAT_SAMPLER_BASE + mat.to_u64() * DU_MAT_SAMPLER_STRIDE + s2] = 0u32
         s2 += 1u64
     }
+    let ph = DU_MAT_PHYS_BASE + mat.to_u64() * DU_MAT_PHYS_STRIDE
+    du[ph] = 0u32; du[ph + 1u64] = 0u32; du[ph + 2u64] = 0u32
+    du[ph + 3u64] = std.f32.to_bits(1.5f32)
+    du[ph + 4u64] = 0u32; du[ph + 5u64] = 0u32; du[ph + 6u64] = 0u32
+    du[ph + 7u64] = std.f32.to_bits(1.3f32)
+    du[ph + 8u64] = std.f32.to_bits(400.0f32)
+    du[ph + 9u64] = 0u32; du[ph + 10u64] = 0u32
+    du[ph + 11u64] = std.f32.to_bits(1.0f32)
+    du[ph + 12u64] = std.f32.to_bits(1.0f32)
+    du[ph + 13u64] = std.f32.to_bits(1.0f32)
+    du[ph + 14u64] = std.f32.to_bits(1.0f32)
+    du[ph + 15u64] = 0u32; du[ph + 16u64] = 0u32; du[ph + 17u64] = 0u32
+    du[ph + 18u64] = std.f32.to_bits(1.0f32)
+    du[ph + 19u64] = std.f32.to_bits(1.0f32)
+    du[ph + 20u64] = std.f32.to_bits(1.0f32)
+    du[ph + 21u64] = 0u32; du[ph + 22u64] = 0u32; du[ph + 23u64] = 0u32
 }
 
 fn write_material(mut df: [f32], mut du: [u32], m: cherry3d.loaders.gltf.Material,
@@ -234,6 +250,29 @@ fn write_material(mut df: [f32], mut du: [u32], m: cherry3d.loaders.gltf.Materia
     du[to + 3u64] = tex_ref(m.emissive_texture, img_count)
     du[to + 4u64] = tex_ref(m.occlusion_texture, img_count)
     du[to + 5u64] = tex_ref(m.alpha_texture, img_count)
+    let ph = DU_MAT_PHYS_BASE + mat.to_u64() * DU_MAT_PHYS_STRIDE
+    du[ph] = std.f32.to_bits(m.clearcoat)
+    du[ph + 1u64] = std.f32.to_bits(m.clearcoat_roughness)
+    du[ph + 2u64] = std.f32.to_bits(m.transmission)
+    du[ph + 3u64] = std.f32.to_bits(m.ior)
+    du[ph + 4u64] = std.f32.to_bits(m.sheen)
+    du[ph + 5u64] = std.f32.to_bits(m.sheen_roughness)
+    du[ph + 6u64] = std.f32.to_bits(m.iridescence)
+    du[ph + 7u64] = std.f32.to_bits(m.iridescence_ior)
+    du[ph + 8u64] = std.f32.to_bits(m.iridescence_thickness_max)
+    du[ph + 9u64] = std.f32.to_bits(m.thickness)
+    du[ph + 10u64] = std.f32.to_bits(m.attenuation_distance)
+    du[ph + 11u64] = std.f32.to_bits(m.specular_factor)
+    du[ph + 12u64] = std.f32.to_bits(m.specular_color[0u64])
+    du[ph + 13u64] = std.f32.to_bits(m.specular_color[1u64])
+    du[ph + 14u64] = std.f32.to_bits(m.specular_color[2u64])
+    du[ph + 15u64] = std.f32.to_bits(m.sheen_color[0u64])
+    du[ph + 16u64] = std.f32.to_bits(m.sheen_color[1u64])
+    du[ph + 17u64] = std.f32.to_bits(m.sheen_color[2u64])
+    du[ph + 18u64] = std.f32.to_bits(m.attenuation_color[0u64])
+    du[ph + 19u64] = std.f32.to_bits(m.attenuation_color[1u64])
+    du[ph + 20u64] = std.f32.to_bits(m.attenuation_color[2u64])
+    du[ph + 21u64] = 0u32; du[ph + 22u64] = 0u32; du[ph + 23u64] = 0u32
 }
 
 fn put_lit(mut db: [u8], mut dst: u64, s: str) -> u64 {
@@ -272,6 +311,11 @@ fn write_variant_shader(mut db: [u8], cursor: u64, src_off: u64, src_len: u64,
     if (flags & 512u32) != 0u32 { d = put_lit(mut db, mut d, "#define DOUBLE_SIDED\n") }
     if (flags & 1024u32) != 0u32 { d = put_lit(mut db, mut d, "#define NO_UV\n") }
     if (flags & 2048u32) != 0u32 { d = put_lit(mut db, mut d, "#define LINEAR_HDR\n") }
+    if (flags & 4096u32) != 0u32 { d = put_lit(mut db, mut d, "#define EXT_CLEARCOAT\n") }
+    if (flags & 8192u32) != 0u32 { d = put_lit(mut db, mut d, "#define EXT_TRANSMISSION\n") }
+    if (flags & 16384u32) != 0u32 { d = put_lit(mut db, mut d, "#define EXT_IRIDESCENCE\n") }
+    if (flags & 32768u32) != 0u32 { d = put_lit(mut db, mut d, "#define EXT_SHEEN\n") }
+    if (flags & 65536u32) != 0u32 { d = put_lit(mut db, mut d, "#define EXT_SPECULAR\n") }
     let j = hdr
     while j < src_len {
         db[d + (j - hdr)] = db[src_off + j]
@@ -308,6 +352,18 @@ fn material_variant_flags(df: [f32], du: [u32], mat: u64) -> u32 {
         s += 1u64
     }
     if no_uv { flags |= 1024u32 }
+    let ph = DU_MAT_PHYS_BASE + mat * DU_MAT_PHYS_STRIDE
+    if std.f32.from_bits(du[ph]) > 0.0f32 { flags |= 4096u32 }
+    if std.f32.from_bits(du[ph + 2u64]) > 0.0f32 { flags |= 8192u32 }
+    if std.f32.from_bits(du[ph + 6u64]) > 0.0f32 { flags |= 16384u32 }
+    if std.f32.from_bits(du[ph + 4u64]) > 0.0f32 { flags |= 32768u32 }
+    if std.f32.from_bits(du[ph + 3u64]) != 1.5f32
+        || std.f32.from_bits(du[ph + 11u64]) != 1.0f32
+        || std.f32.from_bits(du[ph + 12u64]) != 1.0f32
+        || std.f32.from_bits(du[ph + 13u64]) != 1.0f32
+        || std.f32.from_bits(du[ph + 14u64]) != 1.0f32 {
+        flags |= 65536u32
+    }
     flags
 }
 
@@ -560,6 +616,15 @@ pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32],
             s += 1u64
         }
         mi += 1u64
+    }
+
+    si[I_GLTF_HAS_TRANSMISSION] = 0u32
+    let tmi = 0u64
+    while tmi < mat_count {
+        if std.f32.from_bits(du[DU_MAT_PHYS_BASE + tmi * DU_MAT_PHYS_STRIDE + 2u64]) > 0.0f32 {
+            si[I_GLTF_HAS_TRANSMISSION] = 1u32
+        }
+        tmi += 1u64
     }
 
     // Specialized PBR fragment shaders per material (preprocessor variants).

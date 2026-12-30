@@ -570,6 +570,8 @@ Una imagen: sus bytes viven en un buffer view o en un `data:` URI.
 
 - `iridescenceFactor`: Iridescence strength.
 - `iridescenceIor`: Iridescence index of refraction.
+- `iridescenceThicknessMinimum`: Minimum thin-film thickness in nanometres.
+- `iridescenceThicknessMaximum`: Maximum thin-film thickness in nanometres.
 
 ### `pub struct RawLight`
 
@@ -824,6 +826,7 @@ Values block of a glTF sparse accessor.
 **Miembros:**
 
 - `specularFactor`: Specular factor.
+- `specularColorFactor`: Specular colour factor (linear RGB).
 
 ### `pub struct RawTexRef`
 
@@ -1256,7 +1259,12 @@ A material as glTF describes it, narrowed to what cherry3d shades.
 - `attenuation_color`: `KHR_materials_volume` attenuation colour.
 - `attenuation_distance`: `KHR_materials_volume` attenuation distance.
 - `iridescence`: `KHR_materials_iridescence` strength.
+- `iridescence_ior`: `KHR_materials_iridescence` thin-film IOR.
+- `iridescence_thickness_min`: `KHR_materials_iridescence` minimum thickness (nm).
+- `iridescence_thickness_max`: `KHR_materials_iridescence` maximum thickness (nm).
 - `specular_factor`: `KHR_materials_specular` factor.
+- `specular_color`: `KHR_materials_specular` linear RGB colour factor.
+- `thickness`: `KHR_materials_volume` thickness factor.
 - `emissive_strength`: Multiplier from `KHR_materials_emissive_strength` (default `1.0`).
 - `uv_offset`: UV offset from `KHR_texture_transform`.
 - `uv_scale`: UV scale from `KHR_texture_transform`.

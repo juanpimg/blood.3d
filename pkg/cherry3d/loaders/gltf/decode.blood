@@ -197,7 +197,12 @@ pub fn decode_materials(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
             let attenuation_color = [1.0f32, 1.0f32, 1.0f32]
             let attenuation_distance = 0.0f32
             let iridescence = 0.0f32
+            let iridescence_ior = 1.3f32
+            let iridescence_thickness_min = 100.0f32
+            let iridescence_thickness_max = 400.0f32
             let specular_factor = 1.0f32
+            let specular_color = [1.0f32, 1.0f32, 1.0f32]
+            let thickness = 0.0f32
             if m.extensions is .Some(e) {
                 unlit = e.KHR_materials_unlit is .Some(_)
                 if e.KHR_materials_emissive_strength is .Some(es) {
@@ -223,12 +228,17 @@ pub fn decode_materials(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
                 if e.KHR_materials_volume is .Some(vol) {
                     attenuation_color = vec3_or(vol.attenuationColor, attenuation_color)
                     attenuation_distance = vol.attenuationDistance ?? 0.0f32
+                    thickness = vol.thicknessFactor ?? 0.0f32
                 }
                 if e.KHR_materials_iridescence is .Some(ir) {
                     iridescence = ir.iridescenceFactor ?? 0.0f32
+                    iridescence_ior = ir.iridescenceIor ?? 1.3f32
+                    iridescence_thickness_min = ir.iridescenceThicknessMinimum ?? 100.0f32
+                    iridescence_thickness_max = ir.iridescenceThicknessMaximum ?? 400.0f32
                 }
                 if e.KHR_materials_specular is .Some(sp) {
                     specular_factor = sp.specularFactor ?? 1.0f32
+                    specular_color = vec3_or(sp.specularColorFactor, specular_color)
                 }
                 if e.KHR_materials_alpha is .Some(at) {
                     let (src, uv) = resolve_tex_ref(raw, at)?
@@ -251,7 +261,9 @@ pub fn decode_materials(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
                 clearcoat, clearcoat_roughness: clearcoat_rough,
                 sheen, sheen_roughness: sheen_rough, sheen_color,
                 transmission, ior, anisotropy, anisotropy_rotation: anisotropy_rot,
-                attenuation_color, attenuation_distance, iridescence, specular_factor,
+                attenuation_color, attenuation_distance, iridescence, iridescence_ior,
+                iridescence_thickness_min, iridescence_thickness_max,
+                specular_factor, specular_color, thickness,
                 emissive_strength: em_strength,
                 uv_offset: transforms[0u64].offset, uv_scale: transforms[0u64].scale,
                 alpha, alpha_mode,

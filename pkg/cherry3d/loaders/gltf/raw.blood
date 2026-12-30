@@ -495,13 +495,19 @@ pub struct RawIridescence {
     pub iridescenceFactor: Option<f32> = .None
     /// Iridescence index of refraction.
     pub iridescenceIor: Option<f32> = .None
+    /// Minimum thin-film thickness in nanometres.
+    pub iridescenceThicknessMinimum: Option<f32> = .None
+    /// Maximum thin-film thickness in nanometres.
+    pub iridescenceThicknessMaximum: Option<f32> = .None
 }
 
 /// `KHR_materials_specular`.
-@derive(Copy, std.Json)
+@derive(std.Json)
 pub struct RawSpecular {
     /// Specular factor.
     pub specularFactor: Option<f32> = .None
+    /// Specular colour factor (linear RGB).
+    pub specularColorFactor: Option<Vec<f32>> = .None
 }
 
 /// Un material.

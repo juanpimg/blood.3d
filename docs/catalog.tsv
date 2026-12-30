@@ -3550,6 +3550,8 @@ const	web_runtime	DU_DRAW_BASE	pub const DU_DRAW_BASE: u64	Draw instance table i
 const	web_runtime	DU_DRAW_STRIDE	pub const DU_DRAW_STRIDE: u64	u32 words per draw instance.	docs/llms-full/web_runtime.md
 const	web_runtime	DU_LEN	pub const DU_LEN: u64	Length in u32 words of the persistent GLB metadata slice.	docs/llms-full/web_runtime.md
 const	web_runtime	DU_MAT_LIN_VARIANT_BASE	pub const DU_MAT_LIN_VARIANT_BASE: u64	Per-material linear-HDR specialized fragment shader table in `du`.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_MAT_PHYS_BASE	pub const DU_MAT_PHYS_BASE: u64	Base of the per-material physical-extension parameter table in `du`.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_MAT_PHYS_STRIDE	pub const DU_MAT_PHYS_STRIDE: u64	u32 words per material physical-extension entry (f32 bits).	docs/llms-full/web_runtime.md
 const	web_runtime	DU_MAT_SAMPLER_BASE	pub const DU_MAT_SAMPLER_BASE: u64	Per-material packed glTF sampler codes (6 slots) in `du`.	docs/llms-full/web_runtime.md
 const	web_runtime	DU_MAT_SAMPLER_STRIDE	pub const DU_MAT_SAMPLER_STRIDE: u64	u32 words per material sampler table entry.	docs/llms-full/web_runtime.md
 const	web_runtime	DU_MAT_TEX_BASE	pub const DU_MAT_TEX_BASE: u64	Material texture image table (image index + 1, 0 for none) in `du`.	docs/llms-full/web_runtime.md
@@ -3655,6 +3657,7 @@ const	web_runtime	I_GLTF_DB_USED	pub const I_GLTF_DB_USED: u64	Current byte curs
 const	web_runtime	I_GLTF_DRAW_COUNT	pub const I_GLTF_DRAW_COUNT: u64	GLB draw count in `si`.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_FS_LEN	pub const I_GLTF_FS_LEN: u64	Byte length of the PBR fragment shader source.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_FS_OFF	pub const I_GLTF_FS_OFF: u64	Byte offset of the PBR fragment shader source in `db`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_HAS_TRANSMISSION	pub const I_GLTF_HAS_TRANSMISSION: u64	Flag set when the loaded GLB has any transmissive material.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_IMAGE_COUNT	pub const I_GLTF_IMAGE_COUNT: u64	GLB image count in `si`.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_IMG_BASE	pub const I_GLTF_IMG_BASE: u64	Per-image metadata table in `si`: kind, db offset, db length, spare.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_IMG_STRIDE	pub const I_GLTF_IMG_STRIDE: u64	u32 words per image metadata entry.	docs/llms-full/web_runtime.md
@@ -3698,6 +3701,7 @@ const	web_runtime	I_POST_TONEMAP	pub const I_POST_TONEMAP: u64	Integer state off
 const	web_runtime	I_SHADOW_FS_LEN	pub const I_SHADOW_FS_LEN: u64	Byte length of the shadow fragment shader source.	docs/llms-full/web_runtime.md
 const	web_runtime	I_SHADOW_FS_OFF	pub const I_SHADOW_FS_OFF: u64	Byte offset of the shadow fragment shader source in `db`.	docs/llms-full/web_runtime.md
 const	web_runtime	I_SHADOW_UPLOADED	pub const I_SHADOW_UPLOADED: u64	Flag set once the shadow render target was created for this GL context.	docs/llms-full/web_runtime.md
+const	web_runtime	I_TRANS_CONFIG	pub const I_TRANS_CONFIG: u64	Packed canvas size of the transmission render target (`w | h << 16`).	docs/llms-full/web_runtime.md
 const	web_runtime	I_USE_IMPORTS	pub const I_USE_IMPORTS: u64	Flag selecting the imports command path for benchmarking.	docs/llms-full/web_runtime.md
 const	web_runtime	I_VERSION	pub const I_VERSION: u64	State format version.	docs/llms-full/web_runtime.md
 const	web_runtime	MAGIC	pub const MAGIC: u32	Magic that marks an initialized state block.	docs/llms-full/web_runtime.md
@@ -3794,6 +3798,7 @@ const	web_runtime	T_H0	pub const T_H0: u32	TAA history target 0.	docs/llms-full/
 const	web_runtime	T_H1	pub const T_H1: u32	TAA history target 1.	docs/llms-full/web_runtime.md
 const	web_runtime	T_MSAA	pub const T_MSAA: u32	Render target id of the 4x MSAA scene (renderbuffers only).	docs/llms-full/web_runtime.md
 const	web_runtime	T_SCENE	pub const T_SCENE: u32	Render target id of the resolved HDR scene (color + depth texture).	docs/llms-full/web_runtime.md
+const	web_runtime	T_TRANS	pub const T_TRANS: u32	Render target id of the opaque transmission buffer.	docs/llms-full/web_runtime.md
 const	web_runtime	U_ALPHA_PARAMS	pub const U_ALPHA_PARAMS: u32	Uniform location index of `alpha_params` (vec4).	docs/llms-full/web_runtime.md
 const	web_runtime	U_AMBIENT	pub const U_AMBIENT: u32	Uniform ambient (vec3).	docs/llms-full/web_runtime.md
 const	web_runtime	U_BONES	pub const U_BONES: u32	Uniform location index of `bones[0]` (mat4 array).	docs/llms-full/web_runtime.md
@@ -3801,6 +3806,12 @@ const	web_runtime	U_BRDF_LUT	pub const U_BRDF_LUT: u32	Uniform location index of
 const	web_runtime	U_CAMERA_POS	pub const U_CAMERA_POS: u32	Uniform location index of `camera_pos` (vec3).	docs/llms-full/web_runtime.md
 const	web_runtime	U_COLOR	pub const U_COLOR: u32	Uniform base_color (vec4).	docs/llms-full/web_runtime.md
 const	web_runtime	U_EMISSIVE	pub const U_EMISSIVE: u32	Uniform location index of `emissive` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EXT0	pub const U_EXT0: u32	Uniform location index of extension parameters `x0` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EXT1	pub const U_EXT1: u32	Uniform location index of extension parameters `x1` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EXT2	pub const U_EXT2: u32	Uniform location index of extension parameters `x2` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EXT3	pub const U_EXT3: u32	Uniform location index of extension parameters `x3` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EXT4	pub const U_EXT4: u32	Uniform location index of extension parameters `x4` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EXT5	pub const U_EXT5: u32	Uniform location index of extension parameters `x5` (vec4).	docs/llms-full/web_runtime.md
 const	web_runtime	U_IBL_CUBE	pub const U_IBL_CUBE: u32	Uniform location index of `ibl_cube` (samplerCube).	docs/llms-full/web_runtime.md
 const	web_runtime	U_IBL_PARAMS	pub const U_IBL_PARAMS: u32	Uniform location index of `ibl_params` (vec4: use, intensity, maxLod, spare).	docs/llms-full/web_runtime.md
 const	web_runtime	U_LIGHT_COLOR	pub const U_LIGHT_COLOR: u32	Uniform light_color (vec3).	docs/llms-full/web_runtime.md
@@ -3815,6 +3826,8 @@ const	web_runtime	U_PBR_PARAMS	pub const U_PBR_PARAMS: u32	Uniform location inde
 const	web_runtime	U_SHADOW_MAP	pub const U_SHADOW_MAP: u32	Uniform location index of `shadow_map` (sampler2D).	docs/llms-full/web_runtime.md
 const	web_runtime	U_SHADOW_PARAMS	pub const U_SHADOW_PARAMS: u32	Uniform location index of `shadow_params` (vec4).	docs/llms-full/web_runtime.md
 const	web_runtime	U_SKIN_FLAG	pub const U_SKIN_FLAG: u32	Uniform location index of `skin_flag` (float).	docs/llms-full/web_runtime.md
+const	web_runtime	U_TRANS_TEX	pub const U_TRANS_TEX: u32	Uniform location index of the transmission sampler (`ts`).	docs/llms-full/web_runtime.md
+const	web_runtime	U_TRANS_UNIT	pub const U_TRANS_UNIT: u32	Texture unit of the transmission buffer.	docs/llms-full/web_runtime.md
 const	web_runtime	U_UV_META	pub const U_UV_META: u32	Uniform location index of `uv_meta[0]` (vec4 array).	docs/llms-full/web_runtime.md
 const	web_runtime	U_UV_PARAMS	pub const U_UV_PARAMS: u32	Uniform location index of `uv_params` (vec4).	docs/llms-full/web_runtime.md
 const	web_runtime	U_UV_XFORM	pub const U_UV_XFORM: u32	Uniform location index of `uv_xform[0]` (vec4 array).	docs/llms-full/web_runtime.md

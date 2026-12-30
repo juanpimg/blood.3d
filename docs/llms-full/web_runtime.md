@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 361 items en 16 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 374 items en 16 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -709,6 +709,14 @@ Length in u32 words of the persistent GLB metadata slice.
 
 Per-material linear-HDR specialized fragment shader table in `du`.
 
+### `pub const DU_MAT_PHYS_BASE: u64`
+
+Base of the per-material physical-extension parameter table in `du`.
+
+### `pub const DU_MAT_PHYS_STRIDE: u64`
+
+u32 words per material physical-extension entry (f32 bits).
+
 ### `pub const DU_MAT_SAMPLER_BASE: u64`
 
 Per-material packed glTF sampler codes (6 slots) in `du`.
@@ -841,6 +849,10 @@ Byte length of the PBR fragment shader source.
 
 Byte offset of the PBR fragment shader source in `db`.
 
+### `pub const I_GLTF_HAS_TRANSMISSION: u64`
+
+Flag set when the loaded GLB has any transmissive material.
+
 ### `pub const I_GLTF_IMAGE_COUNT: u64`
 
 GLB image count in `si`.
@@ -908,6 +920,10 @@ Byte offset of the shadow fragment shader source in `db`.
 ### `pub const I_SHADOW_UPLOADED: u64`
 
 Flag set once the shadow render target was created for this GL context.
+
+### `pub const I_TRANS_CONFIG: u64`
+
+Packed canvas size of the transmission render target (`w | h << 16`).
 
 ### `pub const MAX_GLTF_BONES: u32`
 
@@ -1021,6 +1037,10 @@ Material texture slot order: normal map.
 
 Material texture slot order: metallic-roughness map.
 
+### `pub const T_TRANS: u32`
+
+Render target id of the opaque transmission buffer.
+
 ### `pub const U_ALPHA_PARAMS: u32`
 
 Uniform location index of `alpha_params` (vec4).
@@ -1040,6 +1060,30 @@ Uniform location index of `camera_pos` (vec3).
 ### `pub const U_EMISSIVE: u32`
 
 Uniform location index of `emissive` (vec4).
+
+### `pub const U_EXT0: u32`
+
+Uniform location index of extension parameters `x0` (vec4).
+
+### `pub const U_EXT1: u32`
+
+Uniform location index of extension parameters `x1` (vec4).
+
+### `pub const U_EXT2: u32`
+
+Uniform location index of extension parameters `x2` (vec4).
+
+### `pub const U_EXT3: u32`
+
+Uniform location index of extension parameters `x3` (vec4).
+
+### `pub const U_EXT4: u32`
+
+Uniform location index of extension parameters `x4` (vec4).
+
+### `pub const U_EXT5: u32`
+
+Uniform location index of extension parameters `x5` (vec4).
 
 ### `pub const U_IBL_CUBE: u32`
 
@@ -1080,6 +1124,14 @@ Uniform location index of `shadow_params` (vec4).
 ### `pub const U_SKIN_FLAG: u32`
 
 Uniform location index of `skin_flag` (float).
+
+### `pub const U_TRANS_TEX: u32`
+
+Uniform location index of the transmission sampler (`ts`).
+
+### `pub const U_TRANS_UNIT: u32`
+
+Texture unit of the transmission buffer.
 
 ### `pub const U_UV_META: u32`
 

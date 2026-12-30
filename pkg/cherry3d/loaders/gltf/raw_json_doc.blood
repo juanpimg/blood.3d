@@ -163,13 +163,18 @@ fn j_read_iridescence(c: Jc) -> Option<(RawIridescence, Jc)> {
     .Some((RawIridescence {
         iridescenceFactor: j_opt_f32(c, "iridescenceFactor")
         iridescenceIor: j_opt_f32(c, "iridescenceIor")
+        iridescenceThicknessMinimum: j_opt_f32(c, "iridescenceThicknessMinimum")
+        iridescenceThicknessMaximum: j_opt_f32(c, "iridescenceThicknessMaximum")
     }, end))
 }
 
 @inline(never)
 fn j_read_specular(c: Jc) -> Option<(RawSpecular, Jc)> {
     let end = jc_obj_end(c)?
-    .Some((RawSpecular { specularFactor: j_opt_f32(c, "specularFactor") }, end))
+    .Some((RawSpecular {
+        specularFactor: j_opt_f32(c, "specularFactor")
+        specularColorFactor: j_opt_f32s(c, "specularColorFactor")
+    }, end))
 }
 
 @inline(never)

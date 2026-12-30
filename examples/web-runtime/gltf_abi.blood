@@ -100,6 +100,10 @@ pub const DU_MAT_VARIANT_BASE: u64 = 16384u64
 pub const DU_MAT_VARIANT_STRIDE: u64 = 4u64
 /// Per-material linear-HDR specialized fragment shader table in `du`.
 pub const DU_MAT_LIN_VARIANT_BASE: u64 = 16640u64
+/// Base of the per-material physical-extension parameter table in `du`.
+pub const DU_MAT_PHYS_BASE: u64 = 16896u64
+/// u32 words per material physical-extension entry (f32 bits).
+pub const DU_MAT_PHYS_STRIDE: u64 = 24u64
 
 /// GLB node count in `si`.
 pub const I_GLTF_NODE_COUNT: u64 = 8192u64
@@ -161,6 +165,10 @@ pub const I_LUT_UPLOADED: u64 = 8217u64
 pub const I_GLTF_NEED_BYTES: u64 = 8209u64
 /// Flag set once the shadow render target was created for this GL context.
 pub const I_SHADOW_UPLOADED: u64 = 8220u64
+/// Flag set when the loaded GLB has any transmissive material.
+pub const I_GLTF_HAS_TRANSMISSION: u64 = 8221u64
+/// Packed canvas size of the transmission render target (`w | h << 16`).
+pub const I_TRANS_CONFIG: u64 = 8222u64
 /// Edge size of the directional shadow map.
 pub const SHADOW_SIZE: u32 = 1024u32
 /// f32 state offset: environment intensity multiplier.
@@ -233,6 +241,25 @@ pub const U_LIGHT_VP: u32 = 28u32
 pub const U_SHADOW_MAP: u32 = 29u32
 /// Uniform location index of `shadow_params` (vec4).
 pub const U_SHADOW_PARAMS: u32 = 30u32
+/// Uniform location index of extension parameters `x0` (vec4).
+pub const U_EXT0: u32 = 31u32
+/// Uniform location index of extension parameters `x1` (vec4).
+pub const U_EXT1: u32 = 32u32
+/// Uniform location index of extension parameters `x2` (vec4).
+pub const U_EXT2: u32 = 33u32
+/// Uniform location index of extension parameters `x3` (vec4).
+pub const U_EXT3: u32 = 34u32
+/// Uniform location index of extension parameters `x4` (vec4).
+pub const U_EXT4: u32 = 35u32
+/// Uniform location index of extension parameters `x5` (vec4).
+pub const U_EXT5: u32 = 36u32
+/// Uniform location index of the transmission sampler (`ts`).
+pub const U_TRANS_TEX: u32 = 37u32
+
+/// Render target id of the opaque transmission buffer.
+pub const T_TRANS: u32 = 20u32
+/// Texture unit of the transmission buffer.
+pub const U_TRANS_UNIT: u32 = 9u32
 
 /// Material texture slot order: base colour.
 pub const SLOT_BASE: u64 = 0u64
