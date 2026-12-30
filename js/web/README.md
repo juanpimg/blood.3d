@@ -54,7 +54,8 @@ solicita anisotropía (por defecto 1, como three.js).
   arranca en 64 MiB y crece bajo demanda (`72` → `I_GLTF_NEED_BYTES`), así
   los modelos KTX2 grandes no tienen techo fijo y las escenas pequeñas no
   pagan más memoria.
-- Órbita con ratón o un dedo, zoom con rueda o pellizco, paneo con botón derecho.
+- Órbita con ratón o un dedo, zoom con **Ctrl/Cmd + rueda** o pellizco de dos dedos,
+  paneo con botón derecho. La rueda sin modificador no captura el scroll de la página.
 - Picking por clic (resultado en `si[I_LAST_PICK]` dentro de wasm).
 - Culling por frustum, opacos antes que transparentes y transparentes de atrás
   hacia delante con `BLEND` sin escritura de profundidad.
@@ -108,7 +109,7 @@ y `node test/bench-wgpu-three-fx.mjs --three <three@0.188.0> --repo <raíz>`.
 
 ## Puente
 
-`index.js` está minificado y cabe en ≤ 5120 B brotli (hoy 5097 B; la carga de
+`index.js` está minificado y cabe en ≤ 5120 B brotli (hoy 5118 B; la carga de
 HDR/GLB, los códecs y el despacho KTX2 viven en `dist/load.js` y `dist/ktx2.js`, bajo
 demanda). Carga el
 wasm, ejecuta el búfer lineal de comandos GL en una pasada (una sola llamada
