@@ -1,0 +1,16 @@
+namespace web_runtime
+
+test "web_runtime: light attenuation infinite range" {
+    assert light_attenuation(0.0f32, 0.0f32) == 1.0f32
+    assert light_attenuation(10.0f32, 0.0f32) < 1.0f32
+}
+
+test "web_runtime: light attenuation range cutoff" {
+    assert light_attenuation(5.0f32, 5.0f32) == 0.0f32
+    assert light_attenuation(2.5f32, 5.0f32) > 0.0f32
+}
+
+test "web_runtime: spot cone" {
+    assert spot_cone(1.0f32, 0.9f32, 0.5f32) == 1.0f32
+    assert spot_cone(0.0f32, 0.9f32, 0.5f32) == 0.0f32
+}

@@ -10,6 +10,7 @@ Package {
         Dep { name: "cherry3d.render.post", source: .Path { path: "../../pkg/cherry3d/render/post" } }
         Dep { name: "cherry3d.material", source: .Path { path: "../../pkg/cherry3d/material" } }
         Dep { name: "cherry3d.geometry", source: .Path { path: "../../pkg/cherry3d/geometry" } }
+        Dep { name: "cherry3d.core", source: .Path { path: "../../pkg/cherry3d/core" } }
         Dep { name: "cherry3d.controls", source: .Path { path: "../../pkg/cherry3d/controls" } }
         Dep { name: "cherry3d.pick", source: .Path { path: "../../pkg/cherry3d/pick" } }
         Dep { name: "cherry3d.scene", source: .Path { path: "../../pkg/cherry3d/scene" } }
