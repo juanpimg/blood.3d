@@ -50,10 +50,13 @@
   `/tmp/opencode/large.glb`) con cifras sin/con arranque de módulos, y Fox /
   DamagedHelmet del runtime; resultados y tabla en
   [`bench/comparison-threejs.md`](../bench/comparison-threejs.md).
-- **Deuda abierta conocida (Blood 0.0.26):** `examples/pt-showcase/verify-determinism.sh`
-  falla; 0.0.26 cambia `sin`/`cos` en ≤ 1 ULP y a 256 spp hay 107 píxeles con
-  más de 2/255, sin causa demostrada. No se actualiza su hash; queda pendiente
-  de diagnóstico.
+- **Deuda PT resuelta (30 dic 2026):** `examples/pt-showcase/verify-determinism.sh`
+  vuelve a pasar en Blood 0.0.28 con `fnv64=13692206702135032400`
+  (`sha256=79f882a7…`). El hash anterior (`16806433731208360467`,
+  `sha256=af98f277…`) era de Blood 0.0.23: el cambio de exactitud de
+  `std.f32.sin`/`cos` en 0.0.24 (#6561) lo desplazó, sin pérdida de
+  determinismo. Acta completa en «Deudas conocidas»; el chequeo está cableado
+  en `tools/ai-gates.sh` (`goldens`, `no-gpu`).
 
 ## Ola 16 (27–28 dic 2026 · verificación GPU + paridad + ratchet)
 
@@ -565,11 +568,39 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
 
 ## Deudas conocidas
 
-- **`verify-determinism.sh` (PT showcase) bajo Blood 0.0.26:** fallo abierto y
-  conocido; el cambio de `sin`/`cos` en ≤ 1 ULP deja 107 píxeles con más de
-  2/255 a 256 spp, sin causa demostrada. El hash esperado no se actualiza
-  mientras no se diagnostique. Bajo 0.0.28 el render es bit-idéntico a 0.0.26
-  (`fnv64=13692206702135032400`), por lo que la deuda es anterior a 0.0.26.
+- **RESUELTO · `verify-determinism.sh` (PT showcase, 30 dic 2026):** el hash
+  congelado `16806433731208360467` se fijó en `e7fe3e1` con Blood **0.0.23**;
+  no era un bug de cherry3d ni de determinismo, sino una mejora de exactitud
+  de `std.f32.sin`/`cos` en Blood **0.0.24** (`UPGRADE.md` #6561).
+  - **Biseción por toolchain** sobre código HEAD fijo: 0.0.23 →
+    `16806433731208360467` / `sha256=af98f277…`; 0.0.24, 0.0.25, 0.0.26,
+    0.0.27 y 0.0.28 → `13692206702135032400` / `sha256=79f882a7…`. El código
+    de la muestra no cambió entre `e7fe3e1` y HEAD: 0.0.23 sobre HEAD
+    reproduce exactamente el hash y el PNG de `e7fe3e1`.
+  - **Causa demostrada en IR LLVM:** en 0.0.23 `std.quadrant32`,
+    `std.reduced32`, `sin_kernel32` y `cos_kernel32` se compilan en `float`
+    (reducción de argumento y polinomios de Chebyshev en f32), con error de
+    hasta 1 ULP; en 0.0.24+ `reduce_small32` devuelve `(u32, f64)` y los
+    kernels operan en `double` con un único `fptrunc` final. Frente a una
+    referencia Decimal de 60 dígitos en 400 ángulos, 0.0.23 da 46 errores de
+    1 ULP en `sin` y 72 en `cos`; 0.0.24–0.0.28 dan 0 errores.
+  - **Aislamiento por píxel:** emulando el `sin`/`cos` de 0.0.23 bajo 0.0.28
+    únicamente en `pkg/cherry3d/render/pt/sampling.blood`
+    (`sample_cosine_hemisphere`, `sample_ggx_vndf`) y
+    `examples/pt-showcase/scene_setup.blood` (`add_cylinder`, `add_ember`) se
+    reproducen bit a bit el `fnv64` y el PNG de 0.0.23; el resto de llamadas
+    a `sin`/`cos` del workspace no afectan a esta muestra.
+  - **Referencia de muchas muestras (1024 spp, 0.0.28):** a 256 spp 0.0.23 vs
+    0.0.28 difieren en 107 píxeles > 2/255 (496 píxeles con algún cambio,
+    máx. 20/255, RMSE 0,223/255), pero contra la referencia de 1024 spp ambas
+    presentan el mismo error (RMSE 1,86216 vs 1,86127; media absoluta 0,52597
+    vs 0,52341/255) y su diferencia media firmada es −0,00041/255: sin sesgo
+    sistemático, cambio legítimo y 0.0.24+ más exacta (0 ULP vs ≤1 ULP).
+  - **Determinismo actual en 0.0.28:** 8 ejecuciones (2 repeticiones, `--dev`,
+    `--release`, workers 1/2/4/8/16) → `fnv64=13692206702135032400`
+    idéntico en todas. Se actualiza el hash en
+    `examples/pt-showcase/verify-determinism.sh` y se cablea en
+    `tools/ai-gates.sh` (`goldens`, `no-gpu`).
 - **Anclas actualizadas por redondeo de toolchain 0.0.27/0.0.28:** `torus_knot`
   (`builders_tests.blood`: `std.f32.sin_cos`, 255/1800 f32 con Δ≤2.38e-7,
   render 320×180 sin diff de píxel) y GLTF `flags=0` de `post-browser-test.mjs`
