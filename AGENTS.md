@@ -27,13 +27,17 @@ en `docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md`.
 ```text
 AGENTS.md            este fichero (≤ 300 líneas)
 README.md            portada, inicio rápido y estado
-docs/                roadmap, arquitectura, determinismo, rendimiento, layouts,
-                     paridad, errores C3D, migration-threejs, llms.txt y llms-full/
+docs/                vigente (índice en docs/README.md): estado, roadmap,
+                     arquitectura, paridad, errores C3D, llms.txt y llms-full/
+docs/history/        actas cerradas, briefs, decisiones y planes/specs terminados
 tools/               puertas deterministas de CI, generadores, arnés de medición y MCP de vídeo (`tools/mcp`)
 pkg/cherry3d/         54 paquetes de la biblioteca (núcleo, render, assets, hosts)
 pkg/bindings/        FFI opcional: basisu, draco
 examples/            17 apps nativas y wasm (índice en examples/INDEX.md)
-bench/               presupuestos B-*, baselines, calibración y comparativa web
+films/               películas deterministas y sus assets declarados
+js/web/              SDK web y pruebas de navegador
+bench/               presupuestos B-*, baselines, calibración, comparativa y arnés web
+                     (evidencia citada en out/threejs-suite/; el resto es generado)
 workspace.blood      workspace Blood: miembros y toolchain 0.0.28
 package.lock         lock de dependencias (versionado)
 size-budget.json     techos brotli enforceables por tools/size-check.sh
@@ -175,7 +179,9 @@ Resumen de los Global Constraints del plan; el detalle está en el roadmap.
 - **Bitácora de rendimiento:** toda optimización añade una entrada a
   `bench/perf-log.jsonl` (hipótesis, decisión, métricas y paridad exacta),
   validada por `tools/check-perf-log.sh` en `tools/ai-gates.sh docs`.
-- **No se commitea** `.blood/` ni `dist/` (ya están en `.gitignore`).
+- **No se commitea** lo generado (`.blood/`, `.cherry3d/`, `dist/`, `*.wasm`,
+  `bench/out/` ni salidas de `bench/browser/out/` salvo la evidencia citada):
+  ya está en `.gitignore`.
 
 ## Cómo verificar sin GPU
 
@@ -207,6 +213,7 @@ Ambas devuelven 0 cuando todo se cumple o el número del primer check que falla.
 
 | Necesitas | Lee |
 |---|---|
+| qué documentación está vigente, generada o cerrada | `docs/README.md` |
 | el estado vigente y las deudas conocidas | `docs/state.md` |
 | el índice para IA (qué es, paquetes, comandos, enlaces) | `docs/llms.txt` |
 | la API de un paquete con firmas y doc comments | `docs/llms-full/<paquete>.md` |
@@ -224,6 +231,7 @@ Ambas devuelven 0 cuando todo se cumple o el número del primer check que falla.
 | qué NO tendrá la 1.0 | `docs/parity-gaps.md` |
 | trabajar con soltura | `skills/cherry3d/SKILL.md` |
 | el plan | `docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md` |
+| actas y planes ya cerrados | `docs/history/` (índice en `docs/README.md`) |
 | un paquete concreto | su `AGENTS.md` |
 
 `docs/llms.txt`, `docs/llms-full.txt` y `docs/llms-full/*.md` son generados:

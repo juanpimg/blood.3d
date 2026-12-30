@@ -94,14 +94,18 @@ pkg/cherry3d/         54 paquetes: core, scene, geometry, material, shader, rend
                      host.native, animation, assets, controls, debug, pick, ...
 pkg/bindings/        FFI opcional (basisu, draco)
 examples/            17 apps nativas y wasm (ver examples/INDEX.md)
+films/               películas deterministas y sus assets declarados
+js/web/              SDK web y pruebas de navegador
 bench/               presupuestos B-*, baselines, calibración, comparativa y arnés web
 tools/               puertas deterministas de CI y generadores de documentación
-docs/                roadmap, arquitectura, determinismo, rendimiento, paridad,
-                     guía de migración, llms.txt y docs/llms-full/
+docs/                vigente (índice en docs/README.md): estado, roadmap,
+                     arquitectura, determinismo, paridad, llms.txt y llms-full/
+docs/history/        actas cerradas, briefs, decisiones y planes/specs terminados
 ```
 
 ## Documentación
 
+- [Índice de documentación](docs/README.md) (vigente / generado / histórico)
 - [Estado vigente y deudas (Ola 15)](docs/state.md) ·
   [Roadmap (29 hitos)](docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md)
 - [Arquitectura](docs/architecture.md) · [Determinismo](docs/determinism.md) · [Rendimiento](docs/performance.md)
