@@ -2,6 +2,7 @@
 // output: same wasm, same Blood scene, two canvases.
 //
 //   node js/web/test/wgpu-browser-test.mjs [repo]
+import fs from 'node:fs';
 import path from 'node:path';
 import { launch, PAIR_PAGE, CROWD_SETUP } from './wgpu-harness.mjs';
 
@@ -15,6 +16,9 @@ const check = (ok, name, data) => {
 };
 
 try {
+  // The shaders are fetched by the WebGPU bridge, so WebGL2 pages do not pay for them.
+  const wasm = fs.readFileSync(path.join(ROOT, 'js/web/dist/cherry3d-web.wasm'));
+  check(!wasm.includes('@vertex') && !wasm.includes('@fragment'), 'the wasm carries no WGSL', { bytes: wasm.length });
   await goto('/pair.html', 'window.ready === true');
   // Live GPU buffers and textures, to prove that dispose releases all of them.
   await evalJS(`(() => {

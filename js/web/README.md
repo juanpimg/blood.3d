@@ -83,7 +83,8 @@ solicita anisotropía (por defecto 1, como three.js).
 ## WebGPU
 
 `<canvas data-backend="webgpu">` (o `canvas.dataset.backend`) dibuja la misma
-escena con WebGPU; `webgpu.js` solo se descarga en ese caso. Sin adaptador se
+escena con WebGPU; `webgpu.js` y los shaders de `wgsl/` solo se descargan en
+ese caso (sirve `wgsl/` junto a `webgpu.js`). Sin adaptador o sin los shaders se
 usa WebGL2. Cubre mallas (las 128 del estado clásico y el almacén de hasta
 65536), transparencias, GLB con PBR, texturas,
 IBL, sombras, skinning y morph, redimensionado, pérdida de dispositivo y

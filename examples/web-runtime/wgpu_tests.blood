@@ -34,15 +34,12 @@ test "web_runtime: webgpu backend emits its own opcodes over the same records" {
     let si = Vec.filled<u32>(SI_LEN, 0u32)
     let ev = Vec.filled<u32>(EV_LEN, 0u32)
     let out = Vec.filled<u32>(CMD_LEN, 0u32)
-    let db = Vec.filled<u8>(65536u64, 0u8)
     state_init(mut sf, mut si, 320u32, 180u32)
     app_setup(mut sf, mut si)
-    assert wgpu_select(mut si, mut db, BACKEND_WEBGPU) == BACKEND_WEBGPU
-    assert si[I_WG_MESH_LEN] > 0u32
+    assert wgpu_select(mut si, BACKEND_WEBGPU) == BACKEND_WEBGPU
     let draws = build_frame(mut sf, mut si, mut ev, mut out)
     assert draws == 3u32
     let of = out.view_of()
-    assert wg_count(of, WG_SHADER) == 1u32
     assert wg_count(of, WG_FRAME) == 1u32
     assert wg_count(of, WG_RECORDS) == 1u32
     assert wg_count(of, WG_PASS) == 1u32
@@ -50,9 +47,8 @@ test "web_runtime: webgpu backend emits its own opcodes over the same records" {
     assert wg_count(of, OP_UPLOAD) == 6u32
     assert wg_count(of, OP_DRAW) == 0u32
     assert wg_count(of, OP_UNIFORM_MAT4) == 0u32
-    // Shader and geometry are only sent once per device.
+    // Geometry is only sent once per device.
     let _ = build_frame(mut sf, mut si, mut ev, mut out)
-    assert wg_count(out.view_of(), WG_SHADER) == 0u32
     assert wg_count(out.view_of(), OP_UPLOAD) == 0u32
 }
 
@@ -61,14 +57,13 @@ test "web_runtime: webgpu merges consecutive meshes of one geometry" {
     let si = Vec.filled<u32>(SI_LEN, 0u32)
     let ev = Vec.filled<u32>(EV_LEN, 0u32)
     let out = Vec.filled<u32>(CMD_LEN, 0u32)
-    let db = Vec.filled<u8>(65536u64, 0u8)
     state_init(mut sf, mut si, 320u32, 180u32)
     let g = state_add_geometry(mut sf, mut si, 0u32, 1.0f32, 1.0f32, 1.0f32, 0.0f32,
         Vec.new<f32>(), 0u64, Vec.new<u32>(), 0u64)
     let m = state_add_material(mut sf, mut si, [1.0f32, 0.0f32, 0.0f32, 1.0f32])
     let _ = state_add_mesh(mut sf, mut si, g, m)
     let _ = state_add_mesh(mut sf, mut si, g, m)
-    let _ = wgpu_select(mut si, mut db, BACKEND_WEBGPU)
+    let _ = wgpu_select(mut si, BACKEND_WEBGPU)
     assert build_frame(mut sf, mut si, mut ev, mut out) == 2u32
     let cmds = wg_commands(out.view_of())
     let merged = 0u32
@@ -105,10 +100,9 @@ test "web_runtime: webgpu records one render bundle and replays it until draws c
     let si = Vec.filled<u32>(SI_LEN, 0u32)
     let ev = Vec.filled<u32>(EV_LEN, 0u32)
     let out = Vec.filled<u32>(CMD_LEN, 0u32)
-    let db = Vec.filled<u8>(65536u64, 0u8)
     state_init(mut sf, mut si, 320u32, 180u32)
     wg_row(mut sf, mut si, MAX_MESHES)
-    let _ = wgpu_select(mut si, mut db, BACKEND_WEBGPU)
+    let _ = wgpu_select(mut si, BACKEND_WEBGPU)
     assert build_frame(mut sf, mut si, mut ev, mut out) == MAX_MESHES
     assert wg_count(out.view_of(), WG_BUNDLE_BEGIN) == 1u32
     assert wg_count(out.view_of(), WG_DRAW) == MAX_MESHES
@@ -133,10 +127,9 @@ test "web_runtime: webgpu declines post and primitive frames with their reasons"
     let si = Vec.filled<u32>(SI_LEN, 0u32)
     let ev = Vec.filled<u32>(EV_LEN, 0u32)
     let out = Vec.filled<u32>(CMD_LEN, 0u32)
-    let db = Vec.filled<u8>(65536u64, 0u8)
     state_init(mut sf, mut si, 320u32, 180u32)
     app_setup(mut sf, mut si)
-    assert wgpu_request(mut si, mut db, BACKEND_WEBGPU) == 0u32
+    assert wgpu_request(mut si, BACKEND_WEBGPU) == 0u32
     assert build_frame(mut sf, mut si, mut ev, mut out) == 3u32
     assert out[CMD_FALLBACK] == 0u32
     si[I_POST_FLAGS] = POST_FLAG_ALL
@@ -145,14 +138,11 @@ test "web_runtime: webgpu declines post and primitive frames with their reasons"
     assert out[CMD_FALLBACK] == (WG_NO_POST | WG_NO_PRIMS)
     assert out[CMD_WORDS].to_u64() == CMD_FIRST
     // Asking again keeps WebGL2 and repeats the reasons.
-    assert wgpu_request(mut si, mut db, BACKEND_WEBGPU) == (WG_NO_POST | WG_NO_PRIMS)
+    assert wgpu_request(mut si, BACKEND_WEBGPU) == (WG_NO_POST | WG_NO_PRIMS)
     assert si[I_BACKEND] == BACKEND_WEBGL2
-    assert wgpu_request(mut si, mut db, BACKEND_WEBGL2) == 0u32
-    // A `db` without room for the shaders is a reason of its own.
+    assert wgpu_request(mut si, BACKEND_WEBGL2) == 0u32
     si[I_POST_FLAGS] = 0u32
     si[I_PRIM_LINE_COUNT] = 0u32
-    let tiny = Vec.filled<u8>(16u64, 0u8)
-    assert wgpu_request(mut si, mut tiny, BACKEND_WEBGPU) == WG_NO_ROOM
     si[I_GLTF_LOADED] = 1u32
     si[I_GLTF_HAS_PHYSICAL] = 1u32
     assert wgpu_unsupported(si.view_of()) == WG_NO_PHYSICAL
@@ -170,12 +160,11 @@ test "web_runtime: webgpu GLB frame defines materials once and draws shadow then
         let db = Vec.filled<u8>(DB_LEN, 0u8)
         state_init(mut sf, mut si, 512u32, 512u32)
         gltf_init_shaders(mut si, mut db)
-        assert wgpu_select(mut si, mut db, BACKEND_WEBGPU) == BACKEND_WEBGPU
+        assert wgpu_select(mut si, BACKEND_WEBGPU) == BACKEND_WEBGPU
         assert gltf_load(mut sf, mut si, mut df, mut du, mut db, bytes.view_of()) == 0u32
         assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du) == 2u32
         let of = out.view_of()
-        assert wg_count(of, WG_SHADER) == 1u32
-        assert wg_count(of, WG_MATERIALS) == 1u32
+            assert wg_count(of, WG_MATERIALS) == 1u32
         assert wg_count(of, WG_MATERIAL_TEX) == 2u32
         assert wg_count(of, OP_UPLOAD_REF) == 4u32
         assert wg_count(of, WG_SHADOW_PASS) == 1u32
@@ -188,8 +177,7 @@ test "web_runtime: webgpu GLB frame defines materials once and draws shadow then
         let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du)
         assert wg_count(out.view_of(), WG_MATERIALS) == 0u32
         assert wg_count(out.view_of(), OP_UPLOAD_REF) == 0u32
-        assert wg_count(out.view_of(), WG_SHADER) == 0u32
-    }
+        }
 }
 
 /// A WebGPU frame with a store of `glass` transparent and `n` opaque meshes.
@@ -214,7 +202,7 @@ fn wg_store(mut sf: [f32], mut si: [u32], mut db: [u8], n: u32, glass: u32) {
         i += 1u32
     }
     store_close(mut si, move store)
-    let _ = wgpu_select(mut si, mut db, BACKEND_WEBGPU)
+    let _ = wgpu_select(mut si, BACKEND_WEBGPU)
 }
 
 test "web_runtime: webgpu draws the store instanced and uploads only what changes" {
@@ -248,7 +236,7 @@ test "web_runtime: webgpu draws the store instanced and uploads only what change
     let _ = build_frame_db(mut sf, mut si, mut ev, mut out, mut db)
     assert wg_count(out.view_of(), OP_UPLOAD_DB) == 2u32
     // Nor does WebGL2 after a change of backend.
-    let _ = wgpu_select(mut si, mut db, BACKEND_WEBGL2)
+    let _ = wgpu_select(mut si, BACKEND_WEBGL2)
     assert si[I_STORE_PROG_READY] == 0u32
 }
 

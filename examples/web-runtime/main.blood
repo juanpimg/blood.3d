@@ -64,8 +64,8 @@ pub fn sdk_load_env(mut si: [u32], mut db: [u8], bytes: [u8]) -> u32 {
 /// load. Returns 0 when it is in effect, or the `WG_NO_*` reasons why WebGPU
 /// cannot draw the scene, leaving WebGL2 selected.
 @export("cherry3d_sdk_set_backend")
-pub fn sdk_set_backend(mut si: [u32], mut db: [u8], backend: u32) -> u32 {
-    wgpu_request(mut si, mut db, backend)
+pub fn sdk_set_backend(mut si: [u32], backend: u32) -> u32 {
+    wgpu_request(mut si, backend)
 }
 
 /// Selects the imports command path for the buffer-vs-imports benchmark.

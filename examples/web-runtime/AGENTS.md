@@ -37,8 +37,8 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
   y hasta 65536 en el almacén de mallas. No hay otra vía para escenas grandes.
   El almacén se dibuja con `vs_inst` (registros de 112 B como atributos por
   instancia) y los tramos comparten un búfer con `first_instance`.
-- Al perder el dispositivo, `wgpu_invalidate` hace que Blood reenvíe shaders,
-  geometría, texturas y entorno.
+- Al perder el dispositivo, `wgpu_invalidate` hace que Blood reenvíe geometría,
+  texturas y entorno; el puente recompila los shaders.
 - Sin post-proceso ni primitivas instanciadas: se ignora su estado.
 
 ## Módulos
@@ -53,7 +53,8 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
 - `pick.blood`: `cherry3d.pick.PickIndex` + BVH SAH sobre un `Scene` construido
   desde el estado; `I_LAST_PICK` guarda el resultado del último clic.
 - `wgpu.blood`, `wgpu_gltf.blood`: protocolo WebGPU de mallas y de GLB.
-- `wgpu_mesh_wgsl.blood`, `wgpu_pbr_wgsl.blood`: WGSL; el PBR es un port
+- `js/web/wgsl/mesh.wgsl`, `pbr.wgsl`: WGSL que `webgpu.js` descarga al montar
+  (no pesa en el wasm; si falla la descarga se usa WebGL2). El PBR es un port
   literal de `web_pbr.blood` (las variantes son la constante `FLAGS`), así que
   un cambio en el GLSL se replica allí.
 - `imports.blood`: `ProbeGl` (`extern service`) para la medición comparativa.

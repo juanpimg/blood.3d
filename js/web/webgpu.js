@@ -17,16 +17,23 @@ const SF = 12288, SI = 16384, EV = 2048, OUT = 262144, DF = 131072, DU = 65536, 
 const CMD_FALLBACK = 4, CMD_DROPPED = 5;
 // Largest backing store edge of a canvas.
 const MAX_EDGE = 8192;
-const REASONS = ['post-processing', 'instanced primitives', 'KHR_materials_* materials', 'room for the shaders in db',
-  'canvas free of other contexts'];
-const NO_CANVAS = 16;
-const OP_UPLOAD = 4, OP_UPLOAD_REF = 12, WG_SHADER = 40, WG_FRAME = 41, WG_RECORDS = 42, WG_PASS = 43,
+const REASONS = ['post-processing', 'instanced primitives', 'KHR_materials_* materials', 'canvas free of other contexts'];
+const NO_CANVAS = 8;
+const OP_UPLOAD = 4, OP_UPLOAD_REF = 12, WG_FRAME = 41, WG_RECORDS = 42, WG_PASS = 43,
   WG_PIPELINE = 44, WG_BIND = 45, WG_DRAW = 46, WG_BUNDLE_BEGIN = 47, WG_BUNDLE_END = 48, WG_EXECUTE = 49,
   WG_ENV_CUBE = 50, WG_ENV_LUT = 51, WG_MATERIALS = 52, WG_MATERIAL_TEX = 53, WG_BONES = 54,
   WG_SHADOW_PASS = 55, WG_MATERIAL = 56;
 const RECORD_BYTES = 128, FRAME_BYTES = 256, MATERIAL_BYTES = 256, BONE_BYTES = 8 * 64 * 64;
 const BLEND = 1, DEPTH_WRITE = 2, CULL = 4, SHADOW = 8, VARIANT_SHIFT = 8;
 const SHADER_MESH = 0, DEPTH = 'depth24plus';
+// WGSL of each shader id (`WG_SHADER_*` in wgpu.blood), fetched once per bridge.
+const WGSL = ['mesh.wgsl', 'pbr.wgsl'];
+const loadShaders = () => Promise.all(WGSL.map(async name => {
+  const url = new URL(`./wgsl/${name}`, import.meta.url);
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+  return response.text();
+}));
 const WRAP = ['repeat', 'clamp-to-edge', 'mirror-repeat'];
 // glTF minification codes: 0 lin/mip-lin, 1 near, 2 lin, 3 near/mip-near, 4 lin/mip-near, 5 near/mip-lin.
 const MIN = ['linear', 'nearest', 'linear', 'nearest', 'linear', 'nearest'];
@@ -44,7 +51,7 @@ struct V { @builtin(position) p: vec4f, @location(0) uv: vec2f };
 
 // One device and every object created on it, filled on demand by the command
 // stream. `owned` holds what `dispose` must destroy. `null` without WebGPU.
-async function openDevice() {
+async function openDevice(sources) {
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
   const device = await adapter?.requestDevice().catch(() => null);
   if (!device) return null;
@@ -65,11 +72,12 @@ async function openDevice() {
     adapter, device, meshLayout, shadowLayout, pbrLayout, materialLayout,
     layouts: { mesh: pipelineLayout(meshLayout), shadow: pipelineLayout(shadowLayout),
       pbr: pipelineLayout(pbrLayout, materialLayout) },
-    owned: new Set(), shaders: [], buffers: [], pipelines: new Map(), textures: new Map(),
+    owned: new Set(), buffers: [], pipelines: new Map(), textures: new Map(),
     samplers: new Map(), materialGroups: [], records: null, depth: null, bundle: null,
     cube: null, lut: null, shadow: null, materials: null, mipmaps: null,
     groups: {},
   };
+  gpu.shaders = sources.map(code => device.createShaderModule({ code }));
   const own = object => (gpu.owned.add(object), object);
   gpu.buffer = (size, usage) => own(device.createBuffer({ size, usage }));
   gpu.texture = descriptor => own(device.createTexture(descriptor));
@@ -82,9 +90,10 @@ async function openDevice() {
 
 // `webgl` is index.js `mount`, which takes over a `core` already running.
 export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
-  let gpu = navigator.gpu && await openDevice();
+  const sources = navigator.gpu && await loadShaders().catch(e => e);
+  let gpu = Array.isArray(sources) && await openDevice(sources);
   if (!gpu) {
-    console.warn('cherry3d webgpu: unavailable; using WebGL2');
+    console.warn(`cherry3d webgpu: unavailable${sources instanceof Error ? ` (${sources.message})` : ''}; using WebGL2`);
     return null;
   }
   const format = navigator.gpu.getPreferredCanvasFormat();
@@ -290,8 +299,6 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
         }
         device.queue.writeBuffer(buffers[b], 0, memory, from, size);
         if (op === OP_UPLOAD) i += size >>> 2;
-      } else if (op === WG_SHADER) {
-        gpu.shaders[a] = device.createShaderModule({ code: decoder.decode(u8.subarray(state.db + b, state.db + b + c)) });
       } else if (op === WG_FRAME) {
         device.queue.writeBuffer(gpu.frameUniform, 0, memory, 4 * (base + a), 4 * b);
         i += b;
@@ -407,7 +414,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     if (Math.abs(canvas.clientHeight - ch) > 1) canvas.style.height = `${ch}px`;
     event(5, cw, ch, toBits(w), toBits(h));
   };
-  const request = backend => wasm.cherry3d_sdk_set_backend(state.si, SI, state.db, core.a[13], backend) >>> 0;
+  const request = backend => wasm.cherry3d_sdk_set_backend(state.si, SI, backend) >>> 0;
   const frame = time => {
     if (next) return next.frame(time);
     if (lost || disposed) return 0;
@@ -430,14 +437,14 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
   };
 
   // A lost device takes every object with it: open a new one and let Blood
-  // re-send shaders, geometry and textures through the context-restored event.
+  // re-send geometry and textures through the context-restored event.
   const watch = () => gpu.device.lost.then(async info => {
     if (disposed) return;
     lost = true;
     event(6, 0, 0, 0, 0);
     let next = null;
     for (let attempt = 0; attempt < 3 && !next && !disposed; attempt++) {
-      next = await openDevice();
+      next = await openDevice(sources);
       if (!next) await new Promise(r => setTimeout(r, 500));
     }
     if (disposed) return next?.device.destroy();

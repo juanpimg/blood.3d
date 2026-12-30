@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 567 items en 25 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 557 items en 23 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -1372,7 +1372,7 @@ Loads an HDR environment into the runtime; returns 0 or a numeric C3D code.
 
 Loads a GLB from wasm memory; returns 0 or a numeric C3D diagnostic code.
 
-### `pub fn sdk_set_backend(mut si: [u32], mut db: [u8], backend: u32) -> u32`
+### `pub fn sdk_set_backend(mut si: [u32], backend: u32) -> u32`
 
 Selects the command backend (0 WebGL2, 1 WebGPU) after init and any asset
 load. Returns 0 when it is in effect, or the `WG_NO_*` reasons why WebGPU
@@ -2255,30 +2255,6 @@ Backend selector value: WebGPU command stream.
 
 `si` flag set once materials and their textures were sent.
 
-### `pub const I_WG_MESH_LEN: u64`
-
-`si` offset of the mesh WGSL byte length.
-
-### `pub const I_WG_MESH_OFF: u64`
-
-`si` offset of the mesh WGSL byte offset in `db`.
-
-### `pub const I_WG_MESH_SENT: u64`
-
-`si` flag set once the mesh shader was sent to the current device.
-
-### `pub const I_WG_PBR_LEN: u64`
-
-`si` offset of the PBR WGSL byte length.
-
-### `pub const I_WG_PBR_OFF: u64`
-
-`si` offset of the PBR WGSL byte offset in `db`.
-
-### `pub const I_WG_PBR_SENT: u64`
-
-`si` flag set once the PBR shader was sent to the current device.
-
 ### `pub const WG_BIND: u32`
 
 Command: bind vertex buffer slot `a` and index buffer slot `b`; with `d` set,
@@ -2348,10 +2324,6 @@ Fallback reason: post-processing is enabled.
 
 Fallback reason: instanced lines, points, sprites or text are active.
 
-### `pub const WG_NO_ROOM: u32`
-
-Fallback reason: `db` cannot hold the WGSL sources.
-
 ### `pub const WG_PASS: u32`
 
 Command: open the frame pass, clearing to the float bits `a, b, c`.
@@ -2368,10 +2340,6 @@ Layout 1 of the mesh shader reads store records as instance attributes.
 ### `pub const WG_RECORDS: u32`
 
 Command: upload `b` draw records that start at output word `a`.
-
-### `pub const WG_SHADER: u32`
-
-Command: compile WGSL `a = shader id` from `db[b..b+c]`.
 
 ### `pub const WG_SHADER_MESH: u32`
 
@@ -2409,38 +2377,14 @@ Bit offset of the material variant flags inside the pipeline state.
 
 Forgets what the previous device already holds.
 
-### `pub fn wgpu_request(mut si: [u32], mut db: [u8], backend: u32) -> u32`
+### `pub fn wgpu_request(mut si: [u32], backend: u32) -> u32`
 
 `wgpu_select` behind the feature check: 0 when `backend` is in effect.
 
-### `pub fn wgpu_select(mut si: [u32], mut db: [u8], backend: u32) -> u32`
+### `pub fn wgpu_select(mut si: [u32], backend: u32) -> u32`
 
-Selects the command backend after `state_init`, staging the WGSL sources in
-`db`; returns the backend in effect (WebGL2 when `db` cannot hold them).
+Selects the command backend after `state_init`; anything but WebGPU is WebGL2.
 
 ### `pub fn wgpu_unsupported(si: [u32]) -> u32`
 
 Scene features the WebGPU backend does not draw yet, as `WG_NO_*` bits.
-
-## `examples/web-runtime/wgpu_mesh_wgsl.blood`
-
-### `pub const WGSL_WEB_MESH: str`
-
-WGSL of the web runtime's flat-colour meshes (ambient + one directional
-light), matching the WebGL2 program of the JS bridge output for output.
-
-Per-draw data lives in one read-only storage array indexed by
-`instance_index`; its 128-byte element is the runtime's 32-word draw record
-(model, normal matrix, colour, mesh id, blend flag, geometry id), so the
-records are uploaded verbatim.
-
-## `examples/web-runtime/wgpu_pbr_wgsl.blood`
-
-### `pub const WGSL_WEB_PBR: str`
-
-WGSL of the GLB pipeline: a port of `GLSL_WEB_PBR_VS`, `GLSL_WEB_PBR_FS`
-and `GLSL_WEB_SHADOW_FS` with the same math, so both backends give the same
-image. The preprocessor variants become the `FLAGS` pipeline constant (same
-bit values). Conventions that differ from WebGL2 are handled here: `dpdy`
-points down, and the shadow map stores `[0, 1]` depth with a top-left origin
-(hence the doubled bias and the flipped `v`).

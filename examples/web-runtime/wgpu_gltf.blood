@@ -96,10 +96,6 @@ fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [
                   vp: math.Mat4, cam: [f32; 3]) -> u32 {
     let total = draws.len()
     let p = CMD_FIRST
-    if si[I_WG_PBR_SENT] == 0u32 {
-        p = emit_cmd(mut out, p, WG_SHADER, WG_SHADER_PBR, si[I_WG_PBR_OFF], si[I_WG_PBR_LEN], 0u32)
-        si[I_WG_PBR_SENT] = 1u32
-    }
     if si[I_ENV_READY] != 0u32 && si[I_ENV_UPLOADED] == 0u32 {
         p = emit_cmd(mut out, p, WG_ENV_CUBE, si[I_ENV_CUBE_OFF], si[I_ENV_SIZE],
             si[I_ENV_LEVELS], 0u32)

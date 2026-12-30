@@ -12,22 +12,9 @@ pub const BACKEND_WEBGPU: u32 = 1u32
 
 /// `si` offset of the selected backend.
 pub const I_BACKEND: u64 = 18u64
-/// `si` offset of the mesh WGSL byte offset in `db`.
-pub const I_WG_MESH_OFF: u64 = 19u64
-/// `si` offset of the mesh WGSL byte length.
-pub const I_WG_MESH_LEN: u64 = 20u64
-/// `si` flag set once the mesh shader was sent to the current device.
-pub const I_WG_MESH_SENT: u64 = 21u64
-
 /// `si` offset of the draw-list signature of the recorded render bundle (0 = none).
 pub const I_WG_BUNDLE: u64 = 22u64
 
-/// `si` offset of the PBR WGSL byte offset in `db`.
-pub const I_WG_PBR_OFF: u64 = 23u64
-/// `si` offset of the PBR WGSL byte length.
-pub const I_WG_PBR_LEN: u64 = 24u64
-/// `si` flag set once the PBR shader was sent to the current device.
-pub const I_WG_PBR_SENT: u64 = 25u64
 /// `si` flag set once materials and their textures were sent.
 pub const I_WG_MATS_SENT: u64 = 26u64
 
@@ -37,11 +24,7 @@ pub const WG_NO_POST: u32 = 1u32
 pub const WG_NO_PRIMS: u32 = 2u32
 /// Fallback reason: a loaded material uses a KHR_materials_* extension.
 pub const WG_NO_PHYSICAL: u32 = 4u32
-/// Fallback reason: `db` cannot hold the WGSL sources.
-pub const WG_NO_ROOM: u32 = 8u32
 
-/// Command: compile WGSL `a = shader id` from `db[b..b+c]`.
-pub const WG_SHADER: u32 = 40u32
 /// Command: write the frame uniform; `b` payload words follow inline.
 pub const WG_FRAME: u32 = 41u32
 /// Command: upload `b` draw records that start at output word `a`.
@@ -104,49 +87,23 @@ const WG_STORE_READY: u32 = 0x80000000u32
 /// Words of the frame uniform: view-projection plus three vec4.
 pub const WG_FRAME_WORDS: u64 = 28u64
 
-fn wg_copy_str(mut db: [u8], at: u64, text: str) -> u64 {
-    let i = 0u64
-    while i < text.len() {
-        db[at + i] = text.byte(i)
-        i += 1u64
-    }
-    text.len()
-}
-
-/// Selects the command backend after `state_init`, staging the WGSL sources in
-/// `db`; returns the backend in effect (WebGL2 when `db` cannot hold them).
-pub fn wgpu_select(mut si: [u32], mut db: [u8], backend: u32) -> u32 {
+/// Selects the command backend after `state_init`; anything but WebGPU is WebGL2.
+pub fn wgpu_select(mut si: [u32], backend: u32) -> u32 {
     // Neither backend has the store buffers of the other.
     si[I_STORE_PROG_READY] = 0u32
-    if backend != BACKEND_WEBGPU {
-        si[I_BACKEND] = BACKEND_WEBGL2
-        return BACKEND_WEBGL2
-    }
-    let at = align4(si[I_GLTF_DB_USED].to_u64())
-    let pbr_at = align4(at + WGSL_WEB_MESH.len())
-    let end = align4(pbr_at + WGSL_WEB_PBR.len())
-    if end > db.len() { return BACKEND_WEBGL2 }
-    si[I_WG_MESH_OFF] = at.to_u32()
-    si[I_WG_MESH_LEN] = wg_copy_str(mut db, at, WGSL_WEB_MESH).to_u32()
-    si[I_WG_PBR_OFF] = pbr_at.to_u32()
-    si[I_WG_PBR_LEN] = wg_copy_str(mut db, pbr_at, WGSL_WEB_PBR).to_u32()
-    si[I_GLTF_DB_USED] = end.to_u32()
-    si[I_BACKEND] = BACKEND_WEBGPU
-    BACKEND_WEBGPU
+    si[I_BACKEND] = if backend == BACKEND_WEBGPU { BACKEND_WEBGPU } else { BACKEND_WEBGL2 }
+    si[I_BACKEND]
 }
 
 /// `wgpu_select` behind the feature check: 0 when `backend` is in effect.
-pub fn wgpu_request(mut si: [u32], mut db: [u8], backend: u32) -> u32 {
+pub fn wgpu_request(mut si: [u32], backend: u32) -> u32 {
     if backend != BACKEND_WEBGPU {
-        let _ = wgpu_select(mut si, mut db, backend)
+        let _ = wgpu_select(mut si, backend)
         return 0u32
     }
     let why = wgpu_unsupported(si)
-    if why != 0u32 {
-        let _ = wgpu_select(mut si, mut db, BACKEND_WEBGL2)
-        return why
-    }
-    if wgpu_select(mut si, mut db, backend) == backend { 0u32 } else { WG_NO_ROOM }
+    let _ = wgpu_select(mut si, if why == 0u32 { backend } else { BACKEND_WEBGL2 })
+    why
 }
 
 /// Scene features the WebGPU backend does not draw yet, as `WG_NO_*` bits.
@@ -176,10 +133,8 @@ fn wgpu_declines(mut si: [u32], mut out: [u32]) -> bool {
 
 /// Forgets what the previous device already holds.
 pub fn wgpu_invalidate(mut si: [u32]) {
-    si[I_WG_MESH_SENT] = 0u32
     si[I_WG_BUNDLE] = 0u32
     si[I_STORE_PROG_READY] = 0u32
-    si[I_WG_PBR_SENT] = 0u32
     si[I_WG_MATS_SENT] = 0u32
 }
 
@@ -303,10 +258,6 @@ fn wgpu_emit_meshes(mut sf: [f32], mut si: [u32], mut out: [u32],
     out[CMD_DRAWS] = total.to_u32()
     out[CMD_OPAQUE] = opaques.len().to_u32()
     let p = CMD_FIRST
-    if si[I_WG_MESH_SENT] == 0u32 {
-        p = emit_cmd(mut out, p, WG_SHADER, WG_SHADER_MESH, si[I_WG_MESH_OFF], si[I_WG_MESH_LEN], 0u32)
-        si[I_WG_MESH_SENT] = 1u32
-    }
     let runs = Vec.new<WgRun>()
     let k = 0u64
     while k < total {

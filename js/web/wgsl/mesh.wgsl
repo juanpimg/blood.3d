@@ -1,13 +1,10 @@
-namespace web_runtime
-
-/// WGSL of the web runtime's flat-colour meshes (ambient + one directional
-/// light), matching the WebGL2 program of the JS bridge output for output.
-///
-/// Per-draw data lives in one read-only storage array indexed by
-/// `instance_index`; its 128-byte element is the runtime's 32-word draw record
-/// (model, normal matrix, colour, mesh id, blend flag, geometry id), so the
-/// records are uploaded verbatim.
-pub const WGSL_WEB_MESH: str = """
+// WGSL of the web runtime's flat-colour meshes (ambient + one directional
+// light), matching the WebGL2 program of the JS bridge output for output.
+//
+// Per-draw data lives in one read-only storage array indexed by
+// `instance_index`; its 128-byte element is the runtime's 32-word draw record
+// (model, normal matrix, colour, mesh id, blend flag, geometry id), so the
+// records are uploaded verbatim.
 struct Frame { vp: mat4x4f, light_dir: vec4f, light_color: vec4f, ambient: vec4f };
 struct Draw { model: mat4x4f, n: array<f32, 9>, color: array<f32, 4>, mesh: u32, blend: u32, geom: u32 };
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -50,4 +47,3 @@ struct V {
     let lit = v.color.rgb * (frame.ambient.rgb + frame.light_color.rgb * d);
     return vec4f(clamp(lit, vec3f(0.0), vec3f(1.0)), v.color.a);
 }
-"""

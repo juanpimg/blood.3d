@@ -119,6 +119,22 @@ try {
     taken.backend === 'webgl2' && taken.draws === 3 && onTaken.length === 1 && onTaken[0].includes('other contexts'),
     { ...taken, warnings: onTaken });
 
+  const missing = await evalJS(`(async () => {
+    window.a.dispose(); window.b?.dispose(); window.a = window.b = null; fresh();
+    const real = window.fetch;
+    window.fetch = (url, ...rest) => String(url).endsWith('.wgsl')
+      ? Promise.resolve(new Response('', { status: 404 })) : real(url, ...rest);
+    try { await open2(); } finally { window.fetch = real; }
+    b.frame(0);
+    const draws = views(b).si[15];
+    b.dispose();
+    return { backend: b.backend || 'webgl2', draws };
+  })()`);
+  const onMissing = drain();
+  check('without its shader files WebGPU falls back to WebGL2, with a warning',
+    missing.backend === 'webgl2' && missing.draws === 3 && onMissing.length === 1 && onMissing[0].includes('.wgsl'),
+    { ...missing, warnings: onMissing });
+
   if (!failed) console.log('ALL WEBGPU FALLBACK CHECKS PASSED');
 } catch (e) {
   failed = true;

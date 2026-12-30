@@ -1,12 +1,9 @@
-namespace web_runtime
-
-/// WGSL of the GLB pipeline: a port of `GLSL_WEB_PBR_VS`, `GLSL_WEB_PBR_FS`
-/// and `GLSL_WEB_SHADOW_FS` with the same math, so both backends give the same
-/// image. The preprocessor variants become the `FLAGS` pipeline constant (same
-/// bit values). Conventions that differ from WebGL2 are handled here: `dpdy`
-/// points down, and the shadow map stores `[0, 1]` depth with a top-left origin
-/// (hence the doubled bias and the flipped `v`).
-pub const WGSL_WEB_PBR: str = """
+// WGSL of the GLB pipeline: a port of `GLSL_WEB_PBR_VS`, `GLSL_WEB_PBR_FS`
+// and `GLSL_WEB_SHADOW_FS` with the same math, so both backends give the same
+// image. The preprocessor variants become the `FLAGS` pipeline constant (same
+// bit values). Conventions that differ from WebGL2 are handled here: `dpdy`
+// points down, and the shadow map stores `[0, 1]` depth with a top-left origin
+// (hence the doubled bias and the flipped `v`).
 struct Frame {
     vp: mat4x4f, lvp: mat4x4f, cp: vec4f, ld: vec4f, lc: vec4f, amb: vec4f, ipar: vec4f, spar: vec4f,
 };
@@ -284,4 +281,3 @@ fn slot_uv(mat: u32, slot: u32, uv0: vec2f, uv1: vec2f) -> vec2f {
     let outgoing = direct_diffuse + direct_specular + indirect_diffuse + indirect_specular + emissive;
     return vec4f(srgb(clamp(outgoing, vec3f(0.0), vec3f(1.0))), alpha);
 }
-"""
