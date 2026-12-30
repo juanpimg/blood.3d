@@ -41,9 +41,8 @@ pub fn state_add_mesh(mut sf: [f32], mut si: [u32], geometry_id: u32, material_i
     n
 }
 
-/// Replaces the column-major model matrix of `mesh_id`; unknown ids are
-/// ignored. A caller that moves many meshes past `MAX_MESHES` every frame
-/// saves the handle round trip with `store_open` and `MeshStore.set_matrix`.
+/// Sets the column-major model matrix of `mesh_id`; unknown ids are ignored.
+/// For bulk moves past `MAX_MESHES`, use `store_open` / `MeshStore.set_matrix`.
 pub fn state_set_matrix(mut sf: [f32], mut si: [u32], mesh_id: u32, m: math.Mat4) {
     if mesh_id >= MAX_MESHES {
         if store_exists(si) {

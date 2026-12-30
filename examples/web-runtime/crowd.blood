@@ -125,9 +125,8 @@ pub fn crowd_tick(mut sf: [f32], mut si: [u32]) {
     }
 }
 
-/// The crowd of a loaded GLB: `I_CROWD_N` instances of every draw of the model,
-/// spaced by its size. Instance `i` of draw `d` is scene mesh
-/// `MAX_MESHES + i * draws + d`.
+/// `I_CROWD_N` instances of each GLB draw, spaced by model size; instance
+/// `i` of draw `d` is scene mesh `MAX_MESHES + i * draws + d`.
 pub fn crowd_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32]) {
     let n = si[I_CROWD_N]
     if n == 0u32 { return }

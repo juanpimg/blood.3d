@@ -56,9 +56,8 @@ fn gltf_moves(si: [u32], du: [u32], draw: u64) -> bool {
         || si[I_GLTF_CLIP_COUNT] > 0u32
 }
 
-/// Appends an instance of GLB draw `draw` placed by `m` over the model's own
-/// transform; returns its store id, or `u32.MAX` when it is rejected: an
-/// unknown draw, a primitive with four morph targets or a full store.
+/// Appends GLB draw `draw` at `m` over the model transform; returns its id
+/// or `u32.MAX` on unknown draw, four morph targets, or a full store.
 pub fn MeshStore.add_gltf(mut s: MeshStore, sf: [f32], si: [u32], df: [f32], du: [u32],
                           draw: u32, m: math.Mat4) -> u32 {
     if si[I_GLTF_LOADED] == 0u32 || draw >= si[I_GLTF_DRAW_COUNT] {

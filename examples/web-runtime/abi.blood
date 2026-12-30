@@ -16,12 +16,12 @@ pub const SI_LEN: u64 = 16384u64
 pub const EV_LEN: u64 = 2048u64
 /// Length in u32 words of the GL command output slice.
 pub const CMD_LEN: u64 = 262144u64
-/// Maximum number of meshes of the classic per-mesh state. Meshes added past it
+/// Max meshes of the classic per-mesh state. Meshes added past it
 /// move on to the mesh store (`scene.blood`).
 pub const MAX_MESHES: u32 = 128u32
-/// Maximum number of materials in one scene.
+/// Max materials in one scene.
 pub const MAX_MATERIALS: u32 = 32u32
-/// Maximum number of geometries in one scene.
+/// Max geometries in one scene.
 pub const MAX_GEOMETRIES: u32 = 32u32
 /// u32 words per raw event.
 pub const EV_WORDS: u64 = 8u64
@@ -110,7 +110,7 @@ pub const F_CUSTOM_BASE: u64 = 2688u64
 /// Capacity in f32 words of the custom vertex scratch area.
 pub const F_CUSTOM_CAP: u64 = 8192u64
 
-/// Integer state offset: state magic.
+/// `si` offset: state magic.
 pub const I_MAGIC: u64 = 0u64
 /// State format version.
 pub const I_VERSION: u64 = 1u64
@@ -227,7 +227,7 @@ pub const OP_UNIFORM_1F: u32 = 9u32
 pub const OP_UNIFORM_MAT3: u32 = 11u32
 /// Issue one indexed triangle draw.
 pub const OP_DRAW: u32 = 10u32
-/// Command opcode: post-processing GPU operation (sub-op in `a`).
+/// Opcode: post-processing GPU operation (sub-op in `a`).
 pub const OP_GPU: u32 = 23u32
 /// Words in every fixed command header.
 pub const CMD_HEADER: u64 = 5u64
@@ -303,6 +303,10 @@ pub fn state_init(mut sf: [f32], mut si: [u32], width: u32, height: u32) {
     sf[F_ENV_INTENSITY] = 1.0f32
     si[I_DYNRES_SCALE] = DYNRES_MAX
     post_state_defaults(mut sf, mut si)
+    lod_set_params(mut sf, 2.0f32, 0.2f32)
+    lod_set_enabled(mut si, 0u32)
+    particles_state_defaults(mut sf, mut si)
+    gi_state_defaults(mut sf, mut si)
 }
 
 /// Writes the orbit camera pose.

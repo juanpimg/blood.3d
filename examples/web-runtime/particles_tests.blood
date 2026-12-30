@@ -1,0 +1,116 @@
+namespace web_runtime
+
+fn particle_sentinel_at(out: [u32], p: u64) -> u32 {
+    // OP_UNIFORM_1F: [op, loc, bits, 0, 0] followed by 4 f32 payload words.
+    if out[p] != OP_UNIFORM_1F || out[p + 1u64] != U_EFFECT_MARK { return 0u32 }
+    out[p + 2u64]
+}
+
+fn particle_op(bits: u32) -> u32 { (bits >> 20u32) & 15u32 }
+fn particle_param(bits: u32) -> u32 { bits & 0xFFFFFu32 }
+
+test "particles: sentinel encodes a finite positive float with op and count" {
+    let s = particles_sentinel(PARTICLE_OP_STEP, 1000000u32)
+    let bits = std.f32.to_bits(s)
+    assert s > 0.0f32 && s == s
+    assert particle_op(bits) == PARTICLE_OP_STEP
+    assert particle_param(bits) == 1000000u32
+    let i = particles_sentinel(PARTICLE_OP_INIT, 1u32)
+    let d = particles_sentinel(PARTICLE_OP_DRAW, 1048575u32)
+    assert particle_op(std.f32.to_bits(i)) == PARTICLE_OP_INIT
+    assert particle_param(std.f32.to_bits(i)) == 1u32
+    assert particle_op(std.f32.to_bits(d)) == PARTICLE_OP_DRAW
+    assert particle_param(std.f32.to_bits(d)) == 1048575u32
+}
+
+test "particles: GLSL carries transform feedback varyings and deterministic hash" {
+    let init = cherry3d.host.web.gl.GLSL_WEB_TF_INIT_VS
+    let step = cherry3d.host.web.gl.GLSL_WEB_TF_STEP_VS
+    let draw = cherry3d.host.web.gl.GLSL_WEB_PARTICLE_DRAW_VS
+    assert init.contains("out vec4 v_pos_life;") && init.contains("out vec4 v_vel_seed;")
+    assert step.contains("in vec4 a_pos_life;") && step.contains("in vec4 a_vel_seed;")
+    assert step.contains("u_step") && step.contains("u_dt")
+    assert init.contains("c3d_hash") && step.contains("c3d_hash")
+    assert draw.contains("gl_PointSize")
+}
+
+test "particles: disabled emits no sentinel and keeps the legacy frame" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 640u32, 360u32)
+    state_camera(mut sf, 0.0f32, 0.0f32, 6.0f32, 0.0f32, 0.0f32, 0.0f32)
+    let stage = Vec.new<u8>()
+    let n = build_frame_db(mut sf, mut si, mut ev, mut out, mut stage)
+    let words = out[CMD_WORDS].to_u64()
+    let p = CMD_FIRST
+    let marks = 0u32
+    while p < words {
+        if out[p] == OP_UNIFORM_1F && out[p + 1u64] == U_EFFECT_MARK { marks += 1u32 }
+        p += 5u64
+        if out[p - 5u64] == OP_UNIFORM_MAT4 { p += 16u64 }
+        else if out[p - 5u64] == OP_UNIFORM_MAT3 { p += 12u64 }
+        else if out[p - 5u64] == OP_UNIFORM_VEC4 || out[p - 5u64] == OP_UNIFORM_VEC3 { p += 4u64 }
+        else if out[p - 5u64] == OP_UPLOAD { p += ((out[p - 2u64] + 3u32) >> 2u32).to_u64() }
+    }
+    assert n == 0u32 && marks == 0u32
+    assert sf[F_PARTICLE_DT] > 0.0f32 && si[I_PARTICLE_ENABLED] == 0u32
+}
+
+test "particles: init once, fixed step every frame, draw every frame" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 640u32, 360u32)
+    state_camera(mut sf, 0.0f32, 0.0f32, 6.0f32, 0.0f32, 0.0f32, 0.0f32)
+    particles_set_enabled(mut si, 1000u32)
+    assert si[I_PARTICLE_ENABLED] == 1u32 && si[I_PARTICLE_COUNT] == 1000u32
+    let p0 = CMD_FIRST
+    let p1 = particles_emit_begin(mut sf, mut si, mut out, p0)
+    let p2 = particles_emit_draw(si, mut out, p1)
+    let init = particle_sentinel_at(out.view_of(), p0)
+    let step = particle_sentinel_at(out.view_of(), p0 + 9u64)
+    let draw = particle_sentinel_at(out.view_of(), p1)
+    assert particle_op(init) == PARTICLE_OP_INIT && particle_param(init) == 1000u32
+    assert particle_op(step) == PARTICLE_OP_STEP && particle_param(step) == 1000u32
+    assert particle_op(draw) == PARTICLE_OP_DRAW && particle_param(draw) == 1000u32
+    assert si[I_PARTICLE_STEP] == 1u32 && sf[F_PARTICLE_STEP] == 1.0f32
+    let p3 = particles_emit_begin(mut sf, mut si, mut out, p2)
+    assert particle_op(particle_sentinel_at(out.view_of(), p2)) == PARTICLE_OP_STEP
+    let p4 = particles_emit_draw(si, mut out, p3)
+    assert particle_op(particle_sentinel_at(out.view_of(), p3)) == PARTICLE_OP_DRAW
+    assert p4 == p3 + 9u64
+    assert si[I_PARTICLE_STEP] == 2u32 && sf[F_PARTICLE_STEP] == 2.0f32
+    let stage = Vec.new<u8>()
+    assert build_frame_db(mut sf, mut si, mut ev, mut out, mut stage) == 0u32
+    assert si[I_PARTICLE_STEP] == 3u32
+}
+
+test "particles: shaders are staged into db with recorded ranges" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let db = Vec.filled<u8>(1048576u64, 0u8)
+    state_init(mut sf, mut si, 640u32, 360u32)
+    particles_init_shaders(mut si, mut db)
+    assert si[I_PARTICLE_SH_READY] == 1u32
+    let i = 0u64
+    while i < 5u64 {
+        let at = I_PARTICLE_SH_BASE + i * 2u64
+        assert si[at + 1u64] > 0u32
+        assert db[si[at].to_u64()] == 35u8 // '#version'
+        i += 1u64
+    }
+}
+
+test "particles: WebGPU declines with a warning instead of drawing" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    state_init(mut sf, mut si, 640u32, 360u32)
+    assert wgpu_request(mut si, BACKEND_WEBGPU) == 0u32
+    particles_set_enabled(mut si, 1000u32)
+    assert wgpu_unsupported(si.view_of()) == WG_NO_EFFECTS
+    assert wgpu_request(mut si, BACKEND_WEBGPU) == WG_NO_EFFECTS
+    assert si[I_BACKEND] == BACKEND_WEBGL2
+}

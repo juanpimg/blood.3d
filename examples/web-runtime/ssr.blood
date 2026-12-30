@@ -1,0 +1,82 @@
+namespace web_runtime
+
+// Screen-space reflections hook for the Blood-driven post pipeline. Everything
+// is emitted as standard OP_GPU commands when POST_FLAG_SSR is set; the flag is
+// off by default and leaves the legacy command stream bit-for-bit untouched.
+
+/// Post flag: hierarchical SSR.
+pub const POST_FLAG_SSR: u32 = 256u32
+/// Post program id: SSR composite pass.
+const P_SSR: u32 = 214u32
+/// Shader slot: SSR fragment shader.
+const SH_SSR: u64 = 16u64
+/// `sf` offset: effective surface roughness of the reflection (0..1).
+const F_POST_SSR_ROUGH: u64 = 64u64
+/// `sf` offset: reflection intensity multiplier.
+const F_POST_SSR_INTENSITY: u64 = 65u64
+/// `sf` offset: maximum ray distance in view units.
+const F_POST_SSR_MAX_DIST: u64 = 66u64
+/// `sf` offset: depth thickness tolerance for hit detection.
+const F_POST_SSR_THICKNESS: u64 = 67u64
+/// `sf` offset: screen-edge fade width in UV.
+const F_POST_SSR_FADE: u64 = 68u64
+/// `si` offset: number of hierarchical march steps (4..24).
+const I_POST_SSR_STEPS: u64 = 8244u64
+
+/// Sets SSR defaults (roughness 0.25, intensity 0.55, 16 steps).
+fn ssr_state_defaults(mut sf: [f32], mut si: [u32]) {
+    sf[F_POST_SSR_ROUGH] = 0.25f32
+    sf[F_POST_SSR_INTENSITY] = 0.55f32
+    sf[F_POST_SSR_MAX_DIST] = 8.0f32
+    sf[F_POST_SSR_THICKNESS] = 0.35f32
+    sf[F_POST_SSR_FADE] = 0.12f32
+    si[I_POST_SSR_STEPS] = 16u32
+}
+
+/// Defines the SSR program once when the flag is first enabled.
+fn ssr_emit_program(mut si: [u32], mut out: [u32], p: u64) -> u64 {
+    let vo = I_POST_SH_BASE + SH_POST_VS * I_POST_SH_STRIDE
+    let fo = I_POST_SH_BASE + SH_SSR * I_POST_SH_STRIDE
+    emit_program_def(mut out, p, P_SSR, si[vo], si[vo + 1u64], si[fo], si[fo + 1u64])
+}
+
+fn ssr_emit_gpu(mut out: [u32], p: u64, sub: u32, a: u32, b: u32, c: u32) -> u64 {
+    emit_cmd(mut out, p, OP_GPU, sub, a, b, c)
+}
+
+fn ssr_begin(mut si: [u32], mut out: [u32], p: u64, dst: u32) -> u64 {
+    let q = ssr_emit_gpu(mut out, p, 1u32, dst, 0u32, 0u32)
+    let q2 = emit_state_full(mut si, mut out, q, 0u32, 0u32, 0u32, 0u32)
+    if si[I_GL_PROGRAM] != P_SSR {
+        si[I_GL_PROGRAM] = P_SSR
+        return emit_cmd(mut out, q2, OP_PROGRAM, P_SSR, 0u32, 0u32, 0u32)
+    }
+    q2
+}
+
+/// Emits the hierarchical SSR pass into `dst`, reading `src` colour, the
+/// view-normal target and the scene depth texture. Returns the new cursor.
+fn ssr_emit_pass(mut si: [u32], mut out: [u32], p: u64, sf: [f32],
+                 proj: math.Mat4, vp_plain: math.Mat4, w: u32, h: u32,
+                 src: u32, dst: u32) -> u64 {
+    let inv_proj = math.Mat4.try_inverse(proj) ?? math.Mat4.IDENTITY
+    let view = math.Mat4.mul(inv_proj, vp_plain)
+    let inv_view = math.Mat4.try_inverse(view) ?? math.Mat4.IDENTITY
+    let q = ssr_begin(mut si, mut out, p, dst)
+    let q1 = ssr_emit_gpu(mut out, q, 3u32, 0u32, src, 0u32)
+    let q2 = ssr_emit_gpu(mut out, q1, 3u32, 1u32, T_NORMAL, 0u32)
+    let q3 = ssr_emit_gpu(mut out, q2, 3u32, 2u32, T_SCENE, 1u32)
+    let q4 = emit_mat4(mut out, q3, U_VIEW_PROJ, inv_proj)
+    let q5 = emit_mat4(mut out, q4, U_MODEL, proj)
+    let q6 = emit_mat4(mut out, q5, U_LIGHT_VP, inv_view)
+    let q7 = emit_vec4(mut out, q6, U_PBR_PARAMS,
+        [sf[F_NEAR], sf[F_FAR], sf[F_POST_SSR_MAX_DIST], sf[F_POST_SSR_ROUGH]])
+    let q8 = emit_vec4(mut out, q7, U_ALPHA_PARAMS,
+        [sf[F_POST_SSR_THICKNESS], sf[F_POST_SSR_INTENSITY],
+            si[I_POST_SSR_STEPS].to_f32(), sf[F_POST_SSR_FADE]])
+    let q9 = emit_vec4(mut out, q8, U_COLOR,
+        [sf[F_AMB_R] * 3.0f32, sf[F_AMB_G] * 3.0f32, sf[F_AMB_B] * 3.0f32, 0.5f32])
+    let _ = w
+    let _ = h
+    ssr_emit_gpu(mut out, q9, 4u32, 0u32, 0u32, 0u32)
+}

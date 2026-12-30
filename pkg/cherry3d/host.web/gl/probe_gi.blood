@@ -1,0 +1,61 @@
+namespace cherry3d.host.web.gl
+
+// GLSL ES 3.00 probe-grid global illumination for the glTF PBR shader. The
+// 8x8x8 irradiance volume stores SH9 coefficients in an RGBA32F atlas on
+// texture unit 10 (`lights`), with probe visibility in alpha to suppress light
+// leaking across occluders during trilinear interpolation.
+
+/// SH9 probe-grid irradiance function injected into the PBR fragment shader.
+pub const GLSL_WEB_PROBE_GI_FN: str = "#ifdef PROBE_GI
+uniform sampler2D lights;
+uniform vec4 tpar;
+vec3 c3d_probe_irradiance(vec3 wp, vec3 n) {
+    vec3 gmin = spar.yzw;
+    vec3 gmax = tpar.xyz;
+    float strength = spar.x;
+    int row_base = int(tpar.w + 0.5);
+    vec3 cell = clamp((wp - gmin) / max(gmax - gmin, vec3(0.001)), vec3(0.0), vec3(6.9999));
+    ivec3 base = ivec3(floor(cell));
+    vec3 f = fract(cell);
+    vec3 sh[9];
+    for (int b = 0; b < 9; b++) { sh[b] = vec3(0.0); }
+    float wsum = 0.0;
+    for (int dz = 0; dz < 2; dz++) {
+        for (int dy = 0; dy < 2; dy++) {
+            for (int dx = 0; dx < 2; dx++) {
+                ivec3 q = base + ivec3(dx, dy, dz);
+                vec3 w = mix(1.0 - f, f, vec3(float(dx), float(dy), float(dz)));
+                int probe = (q.z * 8 + q.y) * 8 + q.x;
+                int row = row_base + probe / 28;
+                int col = (probe % 28) * 9;
+                float vis = texelFetch(lights, ivec2(col, row), 0).a;
+                float wt = w.x * w.y * w.z * vis;
+                wsum += wt;
+                for (int b = 0; b < 9; b++) {
+                    sh[b] += texelFetch(lights, ivec2(col + b, row), 0).rgb * wt;
+                }
+            }
+        }
+    }
+    if (wsum < 0.001) { return vec3(-1.0); }
+    for (int b = 0; b < 9; b++) { sh[b] /= wsum; }
+    float x = n.x, y = n.y, z = n.z;
+    float t_xy = 0.858086f * x * y;
+    float t_yz = 0.858086f * y * z;
+    float t_zz = 0.743125f * z * z - 0.247708f;
+    float t_xz = 0.858086f * x * z;
+    float t_xx_yy = 0.429043f * (x * x - y * y);
+    vec3 irr = sh[0] * 0.886227f
+        + (sh[1] * y + sh[2] * z + sh[3] * x) * 1.023328f
+        + sh[4] * t_xy + sh[5] * t_yz + sh[6] * t_zz + sh[7] * t_xz + sh[8] * t_xx_yy;
+    return max(irr, vec3(0.0)) * strength;
+}
+#endif
+"
+
+/// Replacement line that blends probe irradiance into the PBR indirect diffuse.
+pub const GLSL_WEB_PROBE_GI_APPLY: str = "#ifdef PROBE_GI
+    vec3 giIrr = c3d_probe_irradiance(v_world_pos, geometryNormal);
+    if (giIrr.x >= 0.0) { irradiance = giIrr; }
+#endif
+    vec3 indirectDiffuse = irradiance * (diffuseContribution * RECIPROCAL_PI) * (1.0 - single - multi);"

@@ -20,11 +20,11 @@ pub const CODEC_TOO_SMALL: u32 = 0xFFFFFFFDu32
 pub const CODEC_READY_DRACO: u32 = 8u32
 /// Ready bit of `CODEC_OP_CAPS`: `cherry3d-ktx2.wasm` is loaded.
 pub const CODEC_READY_KTX2: u32 = 16u32
-/// Bit of `aux` telling the bridge it keeps the payload itself: the host
-/// returns only its length, and indexes the transcoded blob by image.
+/// `aux` bit: the bridge keeps the payload, returns its length and indexes
+/// the transcoded blob by image.
 pub const CODEC_FLAG_HOST_PAYLOAD: u32 = 0x1000000u32
-/// Bit of `flags` asking `codec_ktx2_transcode` to reserve staging from the
-/// header alone, so wasm can parse the GLB while the workers transcode.
+/// `flags` bit: reserve staging from the KTX2 header alone so wasm can parse
+/// the GLB while workers transcode.
 pub const CODEC_FLAG_DEFER_KTX2: u32 = 0x2000000u32
 /// Internal return code: JS must grow `db` and retry the load.
 pub const CODE_NEED_DB: u32 = 72u32

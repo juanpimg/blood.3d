@@ -1,0 +1,477 @@
+namespace web_runtime
+
+// Automatic level of detail for the classic scene path. Levels are built once
+// in Blood with Garland-Heckbert quadric edge collapses (position + normal
+// quadrics) and selected per frame by projected pixel error with hysteresis.
+// The reduced geometry is regenerated deterministically on upload, so no extra
+// `db` arena or mutable global is needed. With LOD off (default) the command
+// stream stays bit-for-bit identical to the legacy path.
+
+/// Number of LOD levels per geometry (level 0 is the original mesh).
+const LOD_LEVELS: u64 = 4u64
+/// `si`: automatic LOD enabled (0/1).
+pub const I_LOD_ENABLED: u64 = 9500u64
+/// `si` offset: 1 once the LOD error table was computed for the current geometries.
+const I_LOD_BUILT: u64 = 9501u64
+/// `si` offset: currently selected LOD level per geometry (`MAX_GEOMETRIES`).
+const I_LOD_LEVEL_BASE: u64 = 9520u64
+/// `si` base: cumulative quadric error in f32 bits, `LOD_LEVELS` per geometry.
+const I_LOD_ERR_BASE: u64 = 9600u64
+/// `si` base: index count of each level, `LOD_LEVELS` per geometry.
+const I_LOD_COUNT_BASE: u64 = 9760u64
+/// `sf` offset: screen-space error threshold in pixels (default 2.0).
+const F_LOD_ERR_PX: u64 = 12000u64
+/// `sf` offset: hysteresis band as a fraction of the threshold (default 0.2).
+const F_LOD_HYSTERESIS: u64 = 12001u64
+
+/// Enables or disables automatic LOD (0 or 1). The error table recomputes on
+/// the next frame and all geometries return to level 0.
+fn lod_set_enabled(mut si: [u32], enabled: u32) {
+    si[I_LOD_ENABLED] = if enabled == 0u32 { 0u32 } else { 1u32 }
+    si[I_LOD_BUILT] = 0u32
+    let i = 0u64
+    while i < MAX_GEOMETRIES {
+        si[I_LOD_LEVEL_BASE + i] = 0u32
+        i += 1u64
+    }
+}
+
+/// Sets the target screen-space error in pixels and hysteresis fraction.
+fn lod_set_params(mut sf: [f32], err_px: f32, hysteresis: f32) {
+    sf[F_LOD_ERR_PX] = if err_px > 0.05f32 { err_px } else { 0.05f32 }
+    sf[F_LOD_HYSTERESIS] = if hysteresis < 0.0f32 { 0.0f32 }
+        else if hysteresis > 0.9f32 { 0.9f32 } else { hysteresis }
+}
+
+fn lod_cell(base: u64, g: u32, level: u64) -> u64 {
+    base + g.to_u64() * LOD_LEVELS + level
+}
+
+fn lod_err(si: [u32], g: u32, level: u64) -> f32 {
+    std.f32.from_bits(si[lod_cell(I_LOD_ERR_BASE, g, level)])
+}
+
+/// True when automatic LOD is active and has built its error table.
+fn lod_active(si: [u32]) -> bool {
+    si[I_LOD_ENABLED] != 0u32 && si[I_LOD_BUILT] != 0u32
+}
+
+/// Selected LOD level of geometry `g` (0 before the first selection).
+fn lod_level(si: [u32], g: u32) -> u32 {
+    if !lod_active(si) { return 0u32 }
+    let lv = si[I_LOD_LEVEL_BASE + g.to_u64()]
+    if lv < LOD_LEVELS { lv } else { 0u32 }
+}
+
+/// Index count of the currently selected LOD of geometry `g`.
+fn lod_index_count(si: [u32], g: u32) -> u32 {
+    if !lod_active(si) { return si[I_GEOM_INDEX_COUNT_BASE + g.to_u64()] }
+    let lv = lod_level(si, g)
+    let n = si[lod_cell(I_LOD_COUNT_BASE, g, lv.to_u64())]
+    if n == 0u32 { return si[I_GEOM_INDEX_COUNT_BASE + g.to_u64()] }
+    n
+}
+
+// ---------------------------------------------------------------------------
+// Quadric error metric edge-collapse simplification.
+
+@derive(Copy)
+struct LodEdge {
+    a: u32
+    b: u32
+    err: f32
+}
+
+fn lod_q_plane(mut q: [f32; 10], p: [f32; 4]) {
+    q[0u64] += p[0u64] * p[0u64]
+    q[1u64] += p[0u64] * p[1u64]
+    q[2u64] += p[0u64] * p[2u64]
+    q[3u64] += p[0u64] * p[3u64]
+    q[4u64] += p[1u64] * p[1u64]
+    q[5u64] += p[1u64] * p[2u64]
+    q[6u64] += p[1u64] * p[3u64]
+    q[7u64] += p[2u64] * p[2u64]
+    q[8u64] += p[2u64] * p[3u64]
+    q[9u64] += p[3u64] * p[3u64]
+}
+
+fn lod_q_eval(q: [f32; 10], x: f32, y: f32, z: f32) -> f32 {
+    q[0u64] * x * x + 2.0f32 * q[1u64] * x * y + 2.0f32 * q[2u64] * x * z
+        + 2.0f32 * q[3u64] * x + q[4u64] * y * y + 2.0f32 * q[5u64] * y * z
+        + 2.0f32 * q[6u64] * y + q[7u64] * z * z + 2.0f32 * q[8u64] * z + q[9u64]
+}
+
+/// Optimal collapse position for `q = q_a + q_b`, clamped to the bounding box
+/// of the two endpoints expanded by 10% so a degenerate quadric cannot explode.
+fn lod_optimal_pos(q: [f32; 10], a: u32, b: u32, verts: [f32]) -> [f32; 3] {
+    let ax = verts[a.to_u64() * 6u64]
+    let ay = verts[a.to_u64() * 6u64 + 1u64]
+    let az = verts[a.to_u64() * 6u64 + 2u64]
+    let bx = verts[b.to_u64() * 6u64]
+    let by = verts[b.to_u64() * 6u64 + 1u64]
+    let bz = verts[b.to_u64() * 6u64 + 2u64]
+    let out = [(ax + bx) * 0.5f32, (ay + by) * 0.5f32, (az + bz) * 0.5f32]
+    let c00 = q[0u64]; let c01 = q[1u64]; let c02 = q[2u64]
+    let c11 = q[4u64]; let c12 = q[5u64]; let c22 = q[7u64]
+    let c0 = -q[3u64]; let c1 = -q[6u64]; let c2 = -q[8u64]
+    let t0 = c11 * c22 - c12 * c12
+    let t1 = c02 * c12 - c01 * c22
+    let t2 = c01 * c12 - c02 * c11
+    let det = c00 * t0 + c01 * t1 + c02 * t2
+    if det > 1.0e-9f32 || det < -1.0e-9f32 {
+        let inv = 1.0f32 / det
+        let x = (t0 * c0 + t1 * c1 + t2 * c2) * inv
+        let y = (t1 * c0 + (c00 * c22 - c02 * c02) * c1 + (c02 * c01 - c00 * c12) * c2) * inv
+        let z = (t2 * c0 + (c02 * c01 - c00 * c12) * c1 + (c00 * c11 - c01 * c01) * c2) * inv
+        if x == x && y == y && z == z {
+            let lo = [ax, ay, az]
+            let hi = [bx, by, bz]
+            let i = 0u64
+            while i < 3u64 {
+                let mn = if lo[i] < hi[i] { lo[i] } else { hi[i] }
+                let mx = if lo[i] > hi[i] { lo[i] } else { hi[i] }
+                let span = (mx - mn) * 0.1f32 + 1.0e-4f32
+                let v = [x, y, z][i]
+                out[i] = if v < mn - span { mn - span }
+                    else if v > mx + span { mx + span } else { v }
+                i += 1u64
+            }
+        }
+    }
+    out
+}
+
+fn lod_root(parent: [u32], x0: u32) -> u32 {
+    let x = x0
+    let steps = 0u64
+    while parent[x.to_u64()] != x && steps < 1024u64 {
+        x = parent[x.to_u64()]
+        steps += 1u64
+    }
+    x
+}
+
+/// Collapses edges of `verts`/`idx` until at most `target_tris` triangles remain.
+/// Returns `(vertices, indices, max_collapse_error)`.
+fn lod_simplify(verts: [f32], idx: [u32], target_tris: u32)
+    -> (Vec<f32>, Vec<u32>, f32) {
+    let nv = verts.len() / 6u64
+    let nt = idx.len() / 3u64
+    if nv < 4u64 || nt < 4u64 || target_tris >= nt {
+        let v: Vec<f32> = Vec.new()
+        let k: Vec<u32> = Vec.new()
+        let i = 0u64
+        while i < verts.len() { v.push(verts[i]); i += 1u64 }
+        let j = 0u64
+        while j < idx.len() { k.push(idx[j]); j += 1u64 }
+        return (v, k, 0.0f32)
+    }
+    let work: Vec<f32> = Vec.filled(verts.len(), 0.0f32)
+    let i = 0u64
+    while i < verts.len() { work[i] = verts[i]; i += 1u64 }
+    let quads: Vec<[f32; 10]> = Vec.filled(nv, [0.0f32; 10])
+    let alive: Vec<bool> = Vec.filled(nv, true)
+    let parent: Vec<u32> = Vec.with_capacity(nv)
+    let i = 0u64
+    while i < nv { parent.push(i.to_u32()); i += 1u64 }
+
+    // One plane quadric per triangle, plus a soft normal-consistency term so
+    // sharp creases resist collapsing before flat regions.
+    let t = 0u64
+    while t < nt {
+        let ia = idx[t * 3u64].to_u64()
+        let ib = idx[t * 3u64 + 1u64].to_u64()
+        let ic = idx[t * 3u64 + 2u64].to_u64()
+        if ia >= nv || ib >= nv || ic >= nv { t += 1u64; continue }
+        let ax = work[ia * 6u64]; let ay = work[ia * 6u64 + 1u64]; let az = work[ia * 6u64 + 2u64]
+        let bx = work[ib * 6u64]; let by = work[ib * 6u64 + 1u64]; let bz = work[ib * 6u64 + 2u64]
+        let cx = work[ic * 6u64]; let cy = work[ic * 6u64 + 1u64]; let cz = work[ic * 6u64 + 2u64]
+        let e1x = bx - ax; let e1y = by - ay; let e1z = bz - az
+        let e2x = cx - ax; let e2y = cy - ay; let e2z = cz - az
+        let nx = e1y * e2z - e1z * e2y
+        let ny = e1z * e2x - e1x * e2z
+        let nz = e1x * e2y - e1y * e2x
+        let len = std.f32.sqrt(nx * nx + ny * ny + nz * nz)
+        if len > 1.0e-10f32 {
+            let inv = 1.0f32 / len
+            let p = [nx * inv, ny * inv, nz * inv,
+                -(nx * inv * ax + ny * inv * ay + nz * inv * az)]
+            lod_q_plane(mut quads[ia], p)
+            lod_q_plane(mut quads[ib], p)
+            lod_q_plane(mut quads[ic], p)
+        }
+        t += 1u64
+    }
+    let v = 0u64
+    while v < nv {
+        let nx = work[v * 6u64 + 3u64]
+        let ny = work[v * 6u64 + 4u64]
+        let nz = work[v * 6u64 + 5u64]
+        lod_q_plane(mut quads[v], [nx, ny, nz, 0.0f32])
+        v += 1u64
+    }
+
+    let edges: Vec<LodEdge> = Vec.new()
+    let t = 0u64
+    while t < nt {
+        let a = idx[t * 3u64]
+        let b = idx[t * 3u64 + 1u64]
+        let c = idx[t * 3u64 + 2u64]
+        let ab = if a < b { LodEdge { a, b, err: 0.0f32 } } else { LodEdge { a: b, b: a, err: 0.0f32 } }
+        let bc = if b < c { LodEdge { a: b, b: c, err: 0.0f32 } } else { LodEdge { a: c, b: b, err: 0.0f32 } }
+        let ca = if c < a { LodEdge { a: c, b: a, err: 0.0f32 } } else { LodEdge { a: a, b: c, err: 0.0f32 } }
+        edges.push(ab); edges.push(bc); edges.push(ca)
+        t += 1u64
+    }
+    let _ = edges.sort_by { (x, y) -> std.Ordering =>
+        if x.a < y.a { std.Ordering.Less }
+        else if x.a > y.a { std.Ordering.Greater }
+        else if x.b < y.b { std.Ordering.Less }
+        else if x.b > y.b { std.Ordering.Greater }
+        else { std.Ordering.Equal } }
+    let uniq: Vec<LodEdge> = Vec.with_capacity(edges.len())
+    let i = 0u64
+    while i < edges.len() {
+        if i == 0u64 || edges[i].a != edges[i - 1u64].a || edges[i].b != edges[i - 1u64].b {
+            uniq.push(edges[i])
+        }
+        i += 1u64
+    }
+    let i = 0u64
+    while i < uniq.len() {
+        let a = uniq[i].a
+        let b = uniq[i].b
+        let q: [f32; 10] = [0.0f32; 10]
+        let k = 0u64
+        while k < 10u64 { q[k] = quads[a.to_u64()][k] + quads[b.to_u64()][k]; k += 1u64 }
+        let p = lod_optimal_pos(q, a, b, work.view_of())
+        let err = lod_q_eval(q, p[0u64], p[1u64], p[2u64])
+        let na = [work[a.to_u64() * 6u64 + 3u64], work[a.to_u64() * 6u64 + 4u64], work[a.to_u64() * 6u64 + 5u64]]
+        let nb = [work[b.to_u64() * 6u64 + 3u64], work[b.to_u64() * 6u64 + 4u64], work[b.to_u64() * 6u64 + 5u64]]
+        let dotn = na[0u64] * nb[0u64] + na[1u64] * nb[1u64] + na[2u64] * nb[2u64]
+        uniq[i].err = err + 0.02f32 * (1.0f32 - dotn)
+        i += 1u64
+    }
+    let _ = uniq.sort_by { (x, y) -> std.Ordering =>
+        if x.err < y.err { std.Ordering.Less }
+        else if x.err > y.err { std.Ordering.Greater }
+        else if x.a < y.a { std.Ordering.Less }
+        else if x.a > y.a { std.Ordering.Greater }
+        else if x.b < y.b { std.Ordering.Less }
+        else if x.b > y.b { std.Ordering.Greater }
+        else { std.Ordering.Equal } }
+
+    let live_tris = nt
+    let max_err = 0.0f32
+    let e = 0u64
+    while e < uniq.len() && live_tris > target_tris.to_u64() {
+        let a = lod_root(parent.view_of(), uniq[e].a)
+        let b = lod_root(parent.view_of(), uniq[e].b)
+        if a == b || !alive[a.to_u64()] || !alive[b.to_u64()] { e += 1u64; continue }
+        let q: [f32; 10] = [0.0f32; 10]
+        let k = 0u64
+        while k < 10u64 { q[k] = quads[a.to_u64()][k] + quads[b.to_u64()][k]; k += 1u64 }
+        let p = lod_optimal_pos(q, a, b, work.view_of())
+        let qv = lod_q_eval(q, p[0u64], p[1u64], p[2u64])
+        let qerr = std.f32.sqrt(if qv > 0.0f32 { qv } else { 0.0f32 })
+        let dax = p[0u64] - work[a.to_u64() * 6u64]
+        let day = p[1u64] - work[a.to_u64() * 6u64 + 1u64]
+        let daz = p[2u64] - work[a.to_u64() * 6u64 + 2u64]
+        let dbx = p[0u64] - work[b.to_u64() * 6u64]
+        let dby = p[1u64] - work[b.to_u64() * 6u64 + 1u64]
+        let dbz = p[2u64] - work[b.to_u64() * 6u64 + 2u64]
+        let da = std.f32.sqrt(dax * dax + day * day + daz * daz)
+        let db = std.f32.sqrt(dbx * dbx + dby * dby + dbz * dbz)
+        let moved = if da > db { da } else { db }
+        let err = if qerr < moved { qerr } else { moved }
+        if err > max_err { max_err = err }
+        work[a.to_u64() * 6u64] = p[0u64]
+        work[a.to_u64() * 6u64 + 1u64] = p[1u64]
+        work[a.to_u64() * 6u64 + 2u64] = p[2u64]
+        let n = [work[a.to_u64() * 6u64 + 3u64] + work[b.to_u64() * 6u64 + 3u64],
+            work[a.to_u64() * 6u64 + 4u64] + work[b.to_u64() * 6u64 + 4u64],
+            work[a.to_u64() * 6u64 + 5u64] + work[b.to_u64() * 6u64 + 5u64]]
+        let nl = std.f32.sqrt(n[0u64] * n[0u64] + n[1u64] * n[1u64] + n[2u64] * n[2u64])
+        if nl > 1.0e-8f32 {
+            work[a.to_u64() * 6u64 + 3u64] = n[0u64] / nl
+            work[a.to_u64() * 6u64 + 4u64] = n[1u64] / nl
+            work[a.to_u64() * 6u64 + 5u64] = n[2u64] / nl
+        }
+        let k = 0u64
+        while k < 10u64 { quads[a.to_u64()][k] = q[k]; k += 1u64 }
+        alive[b.to_u64()] = false
+        parent[b.to_u64()] = a
+        let count = 0u64
+        let t = 0u64
+        while t < nt {
+            if alive[idx[t * 3u64].to_u64()] && alive[idx[t * 3u64 + 1u64].to_u64()]
+                && alive[idx[t * 3u64 + 2u64].to_u64()] { count += 1u64 }
+            t += 1u64
+        }
+        live_tris = count
+        e += 1u64
+    }
+
+    let remap: Vec<u32> = Vec.filled(nv, u32.MAX)
+    let out_v: Vec<f32> = Vec.new()
+    let v = 0u64
+    while v < nv {
+        if alive[v] {
+            remap[v] = (out_v.len() / 6u64).to_u32()
+            let k = 0u64
+            while k < 6u64 { out_v.push(work[v * 6u64 + k]); k += 1u64 }
+        }
+        v += 1u64
+    }
+    let out_i: Vec<u32> = Vec.new()
+    let t = 0u64
+    while t < nt {
+        let i0 = remap[lod_root(parent.view_of(), idx[t * 3u64]).to_u64()]
+        let i1 = remap[lod_root(parent.view_of(), idx[t * 3u64 + 1u64]).to_u64()]
+        let i2 = remap[lod_root(parent.view_of(), idx[t * 3u64 + 2u64]).to_u64()]
+        if i0 != u32.MAX && i1 != u32.MAX && i2 != u32.MAX
+            && i0 != i1 && i1 != i2 && i0 != i2 {
+            let ax = out_v[i0.to_u64() * 6u64]; let ay = out_v[i0.to_u64() * 6u64 + 1u64]; let az = out_v[i0.to_u64() * 6u64 + 2u64]
+            let bx = out_v[i1.to_u64() * 6u64]; let by = out_v[i1.to_u64() * 6u64 + 1u64]; let bz = out_v[i1.to_u64() * 6u64 + 2u64]
+            let cx = out_v[i2.to_u64() * 6u64]; let cy = out_v[i2.to_u64() * 6u64 + 1u64]; let cz = out_v[i2.to_u64() * 6u64 + 2u64]
+            let nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay)
+            let ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az)
+            let nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+            let sx = out_v[i0.to_u64() * 6u64 + 3u64] + out_v[i1.to_u64() * 6u64 + 3u64] + out_v[i2.to_u64() * 6u64 + 3u64]
+            let sy = out_v[i0.to_u64() * 6u64 + 4u64] + out_v[i1.to_u64() * 6u64 + 4u64] + out_v[i2.to_u64() * 6u64 + 4u64]
+            let sz = out_v[i0.to_u64() * 6u64 + 5u64] + out_v[i1.to_u64() * 6u64 + 5u64] + out_v[i2.to_u64() * 6u64 + 5u64]
+            if nx * sx + ny * sy + nz * sz < 0.0f32 {
+                out_i.push(i0); out_i.push(i2); out_i.push(i1)
+            } else {
+                out_i.push(i0); out_i.push(i1); out_i.push(i2)
+            }
+        }
+        t += 1u64
+    }
+    (out_v, out_i, max_err)
+}
+
+/// Target triangle count of `lv` from `tris` triangles of the previous level.
+fn lod_target(tris: u64, lv: u64) -> u64 {
+    if tris <= 12u64 { return tris }
+    if lv == 1u64 { tris / 2u64 }
+    else if lv == 2u64 { tris / 2u64 } else { (tris * 5u64) / 16u64 }
+}
+
+/// Precomputes the cumulative quadric error and index count of every LOD level
+/// of every classic geometry into `si` (once after enabling LOD or adding a
+/// geometry). Returns the number of geometries processed.
+fn lod_ensure(mut sf: [f32], mut si: [u32]) -> u32 {
+    if si[I_LOD_ENABLED] == 0u32 || si[I_LOD_BUILT] != 0u32 { return 0u32 }
+    si[I_LOD_BUILT] = 1u32
+    sf[F_LOD_ERR_PX] = if sf[F_LOD_ERR_PX] > 0.05f32 { sf[F_LOD_ERR_PX] } else { 2.0f32 }
+    sf[F_LOD_HYSTERESIS] = if sf[F_LOD_HYSTERESIS] < 0.0f32 { 0.2f32 } else { sf[F_LOD_HYSTERESIS] }
+    let g = 0u32
+    while g < si[I_GEOM_COUNT] && g < MAX_GEOMETRIES {
+        let (verts, idx, _) = geometry_data(sf, si, g)
+        si[lod_cell(I_LOD_ERR_BASE, g, 0u64)] = 0u32
+        si[lod_cell(I_LOD_COUNT_BASE, g, 0u64)] = idx.len().to_u32()
+        let cur_v = verts
+        let cur_i = idx
+        let cum_err = 0.0f32
+        let lv = 1u64
+        while lv < LOD_LEVELS {
+            let target = lod_target(cur_i.len() / 3u64, lv)
+            if cur_v.len() == 0u64 || cur_i.len() == 0u64 || target >= cur_i.len() / 3u64 {
+                si[lod_cell(I_LOD_ERR_BASE, g, lv)] = std.f32.to_bits(cum_err)
+                si[lod_cell(I_LOD_COUNT_BASE, g, lv)] = cur_i.len().to_u32()
+            } else {
+                let (nv, ni, err) = lod_simplify(cur_v.view_of(), cur_i.view_of(), target.to_u32())
+                cum_err = if err > cum_err { err } else { cum_err }
+                si[lod_cell(I_LOD_ERR_BASE, g, lv)] = std.f32.to_bits(cum_err)
+                si[lod_cell(I_LOD_COUNT_BASE, g, lv)] = ni.len().to_u32()
+                cur_v = nv
+                cur_i = ni
+            }
+            lv += 1u64
+        }
+        g += 1u32
+    }
+    g
+}
+
+/// Materializes the selected LOD of geometry `id` into caller-owned slices.
+/// Deterministically regenerates the reduction on upload (only on level change).
+fn lod_geometry_data(sf: [f32], si: [u32], id: u32) -> (Vec<f32>, Vec<u32>, u32) {
+    let (verts, idx, _) = geometry_data(sf, si, id)
+    if !lod_active(si) { return (verts, idx, idx.len().to_u32()) }
+    let lv = lod_level(si, id)
+    let k = 1u64
+    while k <= lv.to_u64() && verts.len() > 0u64 {
+        let target = lod_target(idx.len() / 3u64, k)
+        if target >= idx.len() / 3u64 { break }
+        let (nv, ni, _) = lod_simplify(verts.view_of(), idx.view_of(), target.to_u32())
+        verts = nv
+        idx = ni
+        k += 1u64
+    }
+    (verts, idx, idx.len().to_u32())
+}
+
+/// Projected error in pixels of level `lv` at distance `dist` for viewport
+/// height `h` and vertical field of view `fov`.
+fn lod_pixel_error(err_world: f32, dist: f32, h: u32, fov: f32) -> f32 {
+    if err_world <= 0.0f32 { return 0.0f32 }
+    let d = if dist > 0.001f32 { dist } else { 0.001f32 }
+    let focal = h.to_f32() / (2.0f32 * std.f32.tan(fov * 0.5f32))
+    err_world * focal / d
+}
+
+/// Selects a LOD level per geometry from projected error with hysteresis and
+/// invalidates the GL upload of any geometry whose level changed.
+fn lod_select(mut sf: [f32], mut si: [u32], cam_pos: math.Vec3) {
+    if !lod_active(si) { return }
+    let limit = sf[F_LOD_ERR_PX]
+    let hyst = sf[F_LOD_HYSTERESIS]
+    let h = if si[I_CANVAS_H] == 0u32 { 360u32 } else { si[I_CANVAS_H] }
+    let fov = if sf[F_FOV] > 0.01f32 { sf[F_FOV] } else { 1.0f32 }
+    let g = 0u32
+    while g < si[I_GEOM_COUNT] && g < MAX_GEOMETRIES {
+        let dist = 0.0f32
+        let m = 0u32
+        while m < si[I_MESH_COUNT] {
+            if si[mesh_ref_off(m)] == g && si[mesh_visible_off(m)] != 0u32 {
+                let mf = mesh_matrix_off(m)
+                let dx = sf[mf + 12u64] - cam_pos.x
+                let dy = sf[mf + 13u64] - cam_pos.y
+                let dz = sf[mf + 14u64] - cam_pos.z
+                let d = std.f32.sqrt(dx * dx + dy * dy + dz * dz)
+                if d > dist { dist = d }
+            }
+            m += 1u32
+        }
+        let cur = si[I_LOD_LEVEL_BASE + g.to_u64()]
+        let desired = 0u32
+        let guard = 0u64
+        while guard < LOD_LEVELS && desired.to_u64() + 1u64 < LOD_LEVELS
+            && lod_pixel_error(lod_err(si, g, desired.to_u64() + 1u64), dist, h, fov)
+                <= limit {
+            desired += 1u32
+            guard += 1u64
+        }
+        let lv = if cur >= LOD_LEVELS { 0u32 } else { cur }
+        if desired > lv {
+            // Only coarsen once the coarser level is comfortably under budget.
+            if lod_pixel_error(lod_err(si, g, desired.to_u64()), dist, h, fov)
+                > limit * (1.0f32 - hyst) { desired = lv }
+            lv = desired
+        } else if desired < lv {
+            // Only refine once the current level clearly exceeds the budget.
+            if lod_pixel_error(lod_err(si, g, lv.to_u64()), dist, h, fov)
+                <= limit * (1.0f32 + hyst) { desired = lv }
+            lv = desired
+        }
+        if lv != si[I_LOD_LEVEL_BASE + g.to_u64()] {
+            si[I_LOD_LEVEL_BASE + g.to_u64()] = lv
+            si[I_GEOM_UPLOADED_BASE + g.to_u64()] = 0u32
+            si[I_GL_VAO] = u32.MAX
+        }
+        g += 1u32
+    }
+}
+

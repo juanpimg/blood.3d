@@ -120,10 +120,8 @@ pub fn geometry_custom(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen
     indices.len().to_u32()
 }
 
-/// Registers geometry `kind` (0 box, 1 sphere, 2 plane, 3 custom) and its local AABB.
-///
-/// Custom buffers are copied into the state block; builtin shapes are
-/// regenerated deterministically whenever the GL cache needs an upload.
+/// Registers geometry `kind` (0 box, 1 sphere, 2 plane, 3 custom) and its AABB.
+/// Custom buffers are copied; builtins regenerate on GL upload.
 pub fn state_add_geometry(mut sf: [f32], mut si: [u32], kind: u32,
                           p0: f32, p1: f32, p2: f32, p3: f32,
                           verts: [f32], vlen: u64, idx: [u32], ilen: u64) -> u32 {
@@ -196,9 +194,8 @@ pub fn state_add_geometry(mut sf: [f32], mut si: [u32], kind: u32,
     n
 }
 
-/// Materializes the vertices and indices of geometry `id` into caller-owned slices.
-///
-/// Returns `(vertex_floats, index_words, index_count)`.
+/// Returns `(vertex_floats, index_words, index_count)` of geometry `id`
+/// in caller-owned slices.
 pub fn geometry_data(sf: [f32], si: [u32], id: u32) -> (Vec<f32>, Vec<u32>, u32) {
     let kind = si[I_GEOM_KIND_BASE + id.to_u64()]
     let f = F_GEOM_BASE + id.to_u64() * F_GEOM_STRIDE

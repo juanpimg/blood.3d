@@ -69,35 +69,35 @@ pub const T_NORMAL: u32 = 14u32
 /// Half-resolution depth-of-field target.
 pub const T_DOF_HALF: u32 = 24u32
 
-/// Post program id: final output/tonemap pass.
+/// Post program: final output/tonemap pass.
 pub const P_OUTPUT: u32 = 200u32
-/// Post program id: bloom bright extraction + first downsample.
+/// Post program: bloom bright extraction + first downsample.
 pub const P_BLOOM_BRIGHT: u32 = 201u32
-/// Post program id: bloom 2x2 downsample.
+/// Post program: bloom 2x2 downsample.
 pub const P_BLOOM_DOWN: u32 = 202u32
-/// Post program id: bloom bilinear upsample add.
+/// Post program: bloom bilinear upsample add.
 pub const P_BLOOM_UP: u32 = 203u32
-/// Post program id: bloom composite.
+/// Post program: bloom composite.
 pub const P_BLOOM_COMP: u32 = 204u32
-/// Post program id: SSAO.
+/// Post program: SSAO.
 pub const P_SSAO: u32 = 205u32
-/// Post program id: FXAA.
+/// Post program: FXAA.
 pub const P_FXAA: u32 = 206u32
-/// Post program id: TAA.
+/// Post program: TAA.
 pub const P_TAA: u32 = 207u32
-/// Post program id: depth of field.
+/// Post program: depth of field.
 pub const P_DOF: u32 = 208u32
-/// Post program id: SSAO blur and colour multiply.
+/// Post program: SSAO blur and colour multiply.
 pub const P_SSAO_APPLY: u32 = 209u32
-/// Post program id: glTF PBR vertex + view-normal pre-pass.
+/// Post program: glTF PBR vertex + view-normal pre-pass.
 pub const P_NORMAL: u32 = 210u32
-/// Post program id: simple scene vertex + view-normal pre-pass.
+/// Post program: simple scene vertex + view-normal pre-pass.
 pub const P_SIMPLE_NORMAL: u32 = 211u32
-/// Post program id: DOF full-resolution CoC composite.
+/// Post program: DOF full-resolution CoC composite.
 pub const P_DOF_COMP: u32 = 212u32
-/// Post program id: bloom wide coarse downsample.
+/// Post program: bloom wide coarse downsample.
 pub const P_BLOOM_DOWN_WIDE: u32 = 213u32
-/// Post program id: linear HDR simple scene shader.
+/// Post program: linear HDR simple scene shader.
 pub const P_SIMPLE: u32 = 900u32
 
 /// Shader slot: shared post full-screen vertex shader.
@@ -160,54 +160,54 @@ const P_WG_DOF: u32 = 11u32
 /// WebGPU post program: full-resolution DOF composite.
 const P_WG_DOF_COMP: u32 = 12u32
 
-/// Integer state offset: post effect flags.
+/// `si` offset: post effect flags.
 pub const I_POST_FLAGS: u64 = 8230u64
-/// Integer state offset: tone mapping selector.
+/// `si` offset: tone mapping selector.
 pub const I_POST_TONEMAP: u64 = 8231u64
-/// Integer state offset: post shader table ready flag.
+/// `si` offset: post shader table ready flag.
 pub const I_POST_SH_READY: u64 = 8232u64
-/// Integer state offset: post program definitions ready flag.
+/// `si` offset: post program definitions ready flag.
 pub const I_POST_PROG_READY: u64 = 8233u64
-/// Integer state offset: post targets ready flag.
+/// `si` offset: post targets ready flag.
 pub const I_POST_TARGETS_READY: u64 = 8234u64
-/// Integer state offset: last target configuration signature.
+/// `si` offset: last target configuration signature.
 pub const I_POST_TGT_SIG: u64 = 8235u64
-/// Integer state offset: TAA previous view-projection valid flag.
+/// `si` offset: TAA previous view-projection valid flag.
 pub const I_POST_HAS_PREV: u64 = 8236u64
-/// Integer state offset: current TAA history target id (0 = none).
+/// `si` offset: current TAA history target id (0 = none).
 pub const I_POST_TAA_CUR: u64 = 8237u64
-/// Integer state offset: accumulated TAA frames in the current history.
+/// `si` offset: accumulated TAA frames in the current history.
 pub const I_POST_TAA_FRAMES: u64 = 8242u64
-/// Integer state offset: glTF linear PBR variants compiled flag.
+/// `si` offset: glTF linear PBR variants compiled flag.
 pub const I_GLTF_PBR_LIN_READY: u64 = 8238u64
-/// Integer state offset: shadow program definition emitted flag.
+/// `si` offset: shadow program definition emitted flag.
 pub const I_GL_SHADOW_PROG: u64 = 8239u64
-/// Integer state offset: DOF maximum CoC radius in pixels.
+/// `si` offset: DOF maximum CoC radius in pixels.
 pub const I_POST_DOF_RADIUS: u64 = 8240u64
-/// Integer state offset: SSAO hemisphere radius in hundredths of a unit.
+/// `si` offset: SSAO hemisphere radius in hundredths of a unit.
 pub const I_POST_SSAO_RADIUS: u64 = 8241u64
-/// Integer state offset: base of the post shader offset/length table.
+/// `si` offset: base of the post shader offset/length table.
 pub const I_POST_SH_BASE: u64 = 8300u64
 /// u32 words per shader table entry (byte offset, byte length).
 pub const I_POST_SH_STRIDE: u64 = 2u64
 
-/// Float state offset: previous TAA view-projection matrix (16 f32).
+/// `sf` offset: previous TAA view-projection matrix (16 f32).
 pub const F_POST_PREV_VP: u64 = 40u64
-/// Float state offset: exposure multiplier.
+/// `sf` offset: exposure multiplier.
 pub const F_POST_EXPOSURE: u64 = 56u64
-/// Float state offset: bloom luminance threshold.
+/// `sf` offset: bloom luminance threshold.
 pub const F_POST_BLOOM_THRESH: u64 = 57u64
-/// Float state offset: bloom strength.
+/// `sf` offset: bloom strength.
 pub const F_POST_BLOOM_STRENGTH: u64 = 58u64
-/// Float state offset: SSAO depth bias.
+/// `sf` offset: SSAO depth bias.
 pub const F_POST_SSAO_BIAS: u64 = 59u64
-/// Float state offset: SSAO intensity.
+/// `sf` offset: SSAO intensity.
 pub const F_POST_SSAO_INTENSITY: u64 = 60u64
-/// Float state offset: TAA current-frame blend weight.
+/// `sf` offset: TAA current-frame blend weight.
 pub const F_POST_TAA_BLEND: u64 = 61u64
-/// Float state offset: DOF focus depth in normalized linear depth.
+/// `sf` offset: DOF focus depth in normalized linear depth.
 pub const F_POST_DOF_FOCUS: u64 = 62u64
-/// Float state offset: DOF aperture (CoC pixels per depth unit).
+/// `sf` offset: DOF aperture (CoC pixels per depth unit).
 pub const F_POST_DOF_APERTURE: u64 = 63u64
 
 /// Initializes post-processing defaults (all effects off).
@@ -222,6 +222,7 @@ pub fn post_state_defaults(mut sf: [f32], mut si: [u32]) {
     sf[F_POST_DOF_APERTURE] = 12.0f32
     si[I_POST_DOF_RADIUS] = 4u32
     si[I_POST_SSAO_RADIUS] = 25u32
+    ssr_state_defaults(mut sf, mut si)
 }
 
 fn post_put_shader(mut si: [u32], mut db: [u8], slot: u64, src: str, cursor: u64) -> u64 {
@@ -274,14 +275,15 @@ pub fn post_init_shaders(mut si: [u32], mut db: [u8]) {
         cherry3d.host.web.gl.GLSL_WEB_POST_DOF_COMP, c13)
     let c15 = post_put_shader(mut si, mut db, SH_BLOOM_DOWN_WIDE,
         cherry3d.host.web.gl.GLSL_WEB_POST_BLOOM_DOWN_WIDE, c14)
-    let c3 = c15
-    si[I_GLTF_DB_USED] = c3.to_u32()
+    let c16 = post_put_shader(mut si, mut db, SH_SSR,
+        cherry3d.host.web.gl.GLSL_WEB_POST_SSR_FS, c15)
+    si[I_GLTF_DB_USED] = c16.to_u32()
     si[I_POST_SH_READY] = 1u32
 }
 
 /// True when any post-processing flag is active.
 pub fn post_active(si: [u32]) -> bool {
-    (si[I_POST_FLAGS] & POST_FLAG_ALL) != 0u32
+    (si[I_POST_FLAGS] & (POST_FLAG_ALL | POST_FLAG_SSR)) != 0u32
 }
 
 fn post_emit_gpu(mut out: [u32], p: u64, sub: u32, a: u32, b: u32, c: u32) -> u64 {
@@ -312,7 +314,7 @@ fn post_emit_program_def(mut out: [u32], p: u64, si: [u32], prog: u32,
 /// Emits the post program definitions and render-target setup when needed.
 pub fn post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u64 {
     if !post_active(si) { return p }
-    let sig = si[I_POST_FLAGS] & POST_FLAG_ALL
+    let sig = si[I_POST_FLAGS] & (POST_FLAG_ALL | POST_FLAG_SSR)
     if sig != si[I_POST_TGT_SIG] {
         si[I_POST_TGT_SIG] = sig
         si[I_POST_TARGETS_READY] = 0u32
@@ -329,6 +331,7 @@ pub fn post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u6
         | (if (flags & POST_FLAG_FXAA) != 0u32 { 8u32 } else { 0u32 })
         | (if (flags & POST_FLAG_TAA) != 0u32 { 16u32 } else { 0u32 })
         | (if (flags & POST_FLAG_DOF) != 0u32 { 32u32 | 256u32 } else { 0u32 })
+        | (if (flags & POST_FLAG_SSR) != 0u32 { 1024u32 } else { 0u32 })
     let mut_p = cur
     if (have & want) != want { si[I_GL_PROGRAM] = u32.MAX }
     if (have & 1u32) == 0u32 {
@@ -343,6 +346,9 @@ pub fn post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u6
     }
     if (flags & POST_FLAG_BLOOM) != 0u32 && (have & 512u32) == 0u32 {
         mut_p = post_emit_program_def(mut out, mut_p, si, P_BLOOM_DOWN_WIDE, SH_POST_VS, SH_BLOOM_DOWN_WIDE)
+    }
+    if (flags & POST_FLAG_SSR) != 0u32 && (have & 1024u32) == 0u32 {
+        mut_p = ssr_emit_program(mut si, mut out, mut_p)
     }
     if (flags & POST_FLAG_SSAO) != 0u32 && (have & 4u32) == 0u32 {
         mut_p = post_emit_program_def(mut out, mut_p, si, P_SSAO, SH_POST_VS, SH_SSAO)
@@ -374,12 +380,12 @@ pub fn post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u6
         if (flags & POST_FLAG_MSAA) != 0u32 {
             mut_t = post_emit_target(mut out, mut_t, T_MSAA, w, h, 2u32)
         }
-        let need_ping = (flags & (POST_FLAG_BLOOM | POST_FLAG_SSAO | POST_FLAG_FXAA | POST_FLAG_DOF)) != 0u32
+        let need_ping = (flags & (POST_FLAG_BLOOM | POST_FLAG_SSAO | POST_FLAG_FXAA | POST_FLAG_DOF | POST_FLAG_SSR)) != 0u32
         if need_ping {
             mut_t = post_emit_target(mut out, mut_t, T_A, w, h, 0u32)
             mut_t = post_emit_target(mut out, mut_t, T_B, w, h, 0u32)
         }
-        if (flags & POST_FLAG_SSAO) != 0u32 {
+        if (flags & (POST_FLAG_SSAO | POST_FLAG_SSR)) != 0u32 {
             mut_t = post_emit_target(mut out, mut_t, T_NORMAL, w, h, 1u32)
         }
         if (flags & POST_FLAG_DOF) != 0u32 {
@@ -507,6 +513,11 @@ pub fn post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32], vp
     let dst = T_A
     let mut_src = src
     let mut_dst = dst
+    if (flags & POST_FLAG_SSR) != 0u32 {
+        mut_p = ssr_emit_pass(mut si, mut out, mut_p, sf, proj, vp_plain, w, h, mut_src, mut_dst)
+        mut_src = mut_dst
+        mut_dst = if mut_src == T_A { T_B } else { T_A }
+    }
     if (flags & POST_FLAG_SSAO) != 0u32 {
         let inv_proj = math.Mat4.try_inverse(proj) ?? math.Mat4.IDENTITY
         let radius = si[I_POST_SSAO_RADIUS].to_f32() * 0.01f32
@@ -723,7 +734,7 @@ fn wg_post_resolve(mut out: [u32], p: u64, src: u32, dst: u32, depth: u32) -> u6
 
 /// Emits the WebGPU post render targets when the configuration changed.
 fn wg_post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u64 {
-    let sig = si[I_POST_FLAGS] & POST_FLAG_ALL
+    let sig = si[I_POST_FLAGS] & (POST_FLAG_ALL | POST_FLAG_SSR)
     if sig != si[I_POST_TGT_SIG] {
         if sig == 0u32 && si[I_POST_TGT_SIG] != 0u32 {
             si[I_POST_TGT_SIG] = 0u32
@@ -742,7 +753,7 @@ fn wg_post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u64
     if (flags & POST_FLAG_MSAA) != 0u32 {
         mut_t = wg_post_target(mut out, mut_t, T_MSAA, w, h, 3u32)
     }
-    let need_ping = (flags & (POST_FLAG_BLOOM | POST_FLAG_SSAO | POST_FLAG_FXAA | POST_FLAG_DOF)) != 0u32
+    let need_ping = (flags & (POST_FLAG_BLOOM | POST_FLAG_SSAO | POST_FLAG_FXAA | POST_FLAG_DOF | POST_FLAG_SSR)) != 0u32
     if need_ping {
         mut_t = wg_post_target(mut out, mut_t, T_A, w, h, 0u32)
         mut_t = wg_post_target(mut out, mut_t, T_B, w, h, 0u32)

@@ -832,6 +832,8 @@ const	cherry3d.host.web.gl	GLSL_WEB_LIGHTS_DECL	pub const GLSL_WEB_LIGHTS_DECL: 
 const	cherry3d.host.web.gl	GLSL_WEB_LIGHTS_LOOP	pub const GLSL_WEB_LIGHTS_LOOP: str	GLSL ES 3.00 punctual light evaluation shared by the simple and PBR web shaders. With `PBR_LIGHTS` defined it accumulates into `directDiffuse` and `directSpecular`; otherwise it accumulates into `lit`. Attenuation and spot penumbra match...	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_LINE_FS	pub const GLSL_WEB_LINE_FS: str	Instanced line fragment shader: screen-space dashes and round caps/joins.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_LINE_VS	pub const GLSL_WEB_LINE_VS: str	Instanced line vertex shader: screen-space expansion to exact pixel width.	docs/llms-full/cherry3d.host.web.gl.md
+const	cherry3d.host.web.gl	GLSL_WEB_PARTICLE_DRAW_FS	pub const GLSL_WEB_PARTICLE_DRAW_FS: str	Point-sprite fragment shader: soft round additive particle.	docs/llms-full/cherry3d.host.web.gl.md
+const	cherry3d.host.web.gl	GLSL_WEB_PARTICLE_DRAW_VS	pub const GLSL_WEB_PARTICLE_DRAW_VS: str	Point-sprite vertex shader for the simulated GPU particles.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_PBR_FS	pub const GLSL_WEB_PBR_FS: str	GLSL ES 3.00 fragment shader of the web runtime PBR pipeline: metallic- roughness GGX, split-sum IBL with prefiltered cubemap mips + BRDF LUT, hemisphere fallback, six glTF maps with per-slot UV transforms, alpha modes, double-sided normal...	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_PBR_PUNCT_FS	pub const GLSL_WEB_PBR_PUNCT_FS: str	Full PBR fragment shader with shadow atlas and punctual lights, used by the punctual program variants. Opt-out defines strip what a frame does not use: `NO_PUNCTUAL`, `DIRECT_LIGHTS` (no tile masks), `NO_PSHADOW`, `PLAIN_POINTS` (no spots,...	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_PBR_VS	pub const GLSL_WEB_PBR_VS: str	GLSL ES 3.00 vertex shader of the web runtime PBR pipeline: morph targets, linear-blend skinning, normal matrix, UV0/UV1 and world-space varyings.	docs/llms-full/cherry3d.host.web.gl.md
@@ -851,12 +853,18 @@ const	cherry3d.host.web.gl	GLSL_WEB_POST_SIMPLE_FS	pub const GLSL_WEB_POST_SIMPL
 const	cherry3d.host.web.gl	GLSL_WEB_POST_SIMPLE_VS	pub const GLSL_WEB_POST_SIMPLE_VS: str	Linear HDR vertex shader of the simple (non-glTF) web scene.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_SSAO	pub const GLSL_WEB_POST_SSAO: str	Screen-space ambient occlusion: 96-tap 4D-Halton hemisphere with view normals.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_SSAO_APPLY	pub const GLSL_WEB_POST_SSAO_APPLY: str	SSAO exact 5x5 box blur in 9 bilinear taps and multiply onto linear HDR colour.	docs/llms-full/cherry3d.host.web.gl.md
+const	cherry3d.host.web.gl	GLSL_WEB_POST_SSR_FS	pub const GLSL_WEB_POST_SSR_FS: str	Hierarchical SSR fragment shader with binary refinement and IBL fallback.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_TAA	pub const GLSL_WEB_POST_TAA: str	Temporal antialiasing: 32-point jitter reprojection with 3x3 history clamp.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_VS	pub const GLSL_WEB_POST_VS: str	Full-screen triangle vertex shader shared by all post-processing passes.	docs/llms-full/cherry3d.host.web.gl.md
+const	cherry3d.host.web.gl	GLSL_WEB_PROBE_GI_APPLY	pub const GLSL_WEB_PROBE_GI_APPLY: str	Replacement line that blends probe irradiance into the PBR indirect diffuse.	docs/llms-full/cherry3d.host.web.gl.md
+const	cherry3d.host.web.gl	GLSL_WEB_PROBE_GI_FN	pub const GLSL_WEB_PROBE_GI_FN: str	SH9 probe-grid irradiance function injected into the PBR fragment shader.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_SHADOW_FS	pub const GLSL_WEB_SHADOW_FS: str	GLSL ES 3.00 fragment shader of the depth-only shadow pass (the PBR vertex shader supplies morph/skinning and positions).	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_SIMPLE_LIT_VS	pub const GLSL_WEB_SIMPLE_LIT_VS: str	Simple scene vertex shader with a world-position varying for punctual lights.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_TEXT_FS	pub const GLSL_WEB_TEXT_FS: str	Instanced SDF text fragment shader: derivative-based antialiasing at any scale.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_TEXT_VS	pub const GLSL_WEB_TEXT_VS: str	Instanced SDF/MSDF text vertex shader: one quad per glyph cell.	docs/llms-full/cherry3d.host.web.gl.md
+const	cherry3d.host.web.gl	GLSL_WEB_TF_FS	pub const GLSL_WEB_TF_FS: str	Fragment shader used by the transform feedback passes (rasterizer discard).	docs/llms-full/cherry3d.host.web.gl.md
+const	cherry3d.host.web.gl	GLSL_WEB_TF_INIT_VS	pub const GLSL_WEB_TF_INIT_VS: str	Transform feedback vertex shader: generates the initial state from seed and vertex id, writing two interleaved vec4 varyings (32 B per particle).	docs/llms-full/cherry3d.host.web.gl.md
+const	cherry3d.host.web.gl	GLSL_WEB_TF_STEP_VS	pub const GLSL_WEB_TF_STEP_VS: str	Transform feedback vertex shader: one fixed deterministic integration step.	docs/llms-full/cherry3d.host.web.gl.md
 enum	cherry3d.host.web.gl	GlBufferKind	pub enum GlBufferKind	Which resident buffer family an incremental update targets.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	GlBufferKind.code	pub fn GlBufferKind.code(k: GlBufferKind) -> u32	The `Gl.map_resource` / `Gl.update_buffer` code of `k`.	docs/llms-full/cherry3d.host.web.gl.md
 struct	cherry3d.host.web.gl	GlDraw	pub struct GlDraw	A draw the replay emits: one indexed range with its own model matrix and albedo.	docs/llms-full/cherry3d.host.web.gl.md
@@ -3541,8 +3549,8 @@ const	web_runtime	CMD_OPAQUE	pub const CMD_OPAQUE: u64	Opaque draw count in the 
 const	web_runtime	CMD_SCENE_ERROR	pub const CMD_SCENE_ERROR: u64	Header word with the `C3D_MESH_*` number of meshes rejected since the last frame (0: none).	docs/llms-full/web_runtime.md
 const	web_runtime	CMD_WORDS	pub const CMD_WORDS: u64	Word count in the command buffer header.	docs/llms-full/web_runtime.md
 const	web_runtime	CODEC_FAILED	pub const CODEC_FAILED: u32	Bridge return value when the sidecar rejected corrupt/unsupported input.	docs/llms-full/web_runtime.md
-const	web_runtime	CODEC_FLAG_DEFER_KTX2	pub const CODEC_FLAG_DEFER_KTX2: u32	Bit of `flags` asking `codec_ktx2_transcode` to reserve staging from the header alone, so wasm can parse the GLB while the workers transcode.	docs/llms-full/web_runtime.md
-const	web_runtime	CODEC_FLAG_HOST_PAYLOAD	pub const CODEC_FLAG_HOST_PAYLOAD: u32	Bit of `aux` telling the bridge it keeps the payload itself: the host returns only its length, and indexes the transcoded blob by image.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_FLAG_DEFER_KTX2	pub const CODEC_FLAG_DEFER_KTX2: u32	`flags` bit: reserve staging from the KTX2 header alone so wasm can parse the GLB while workers transcode.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_FLAG_HOST_PAYLOAD	pub const CODEC_FLAG_HOST_PAYLOAD: u32	`aux` bit: the bridge keeps the payload, returns its length and indexes the transcoded blob by image.	docs/llms-full/web_runtime.md
 const	web_runtime	CODEC_MISSING	pub const CODEC_MISSING: u32	Bridge return value when the requested sidecar wasm is not loaded yet.	docs/llms-full/web_runtime.md
 const	web_runtime	CODEC_OP_CAPS	pub const CODEC_OP_CAPS: u32	Codec operations understood by `sdk_codec` in the JS bridge.	docs/llms-full/web_runtime.md
 const	web_runtime	CODEC_OP_DRACO	pub const CODEC_OP_DRACO: u32	Decode KHR_draco_mesh_compression primitives from a GLB.	docs/llms-full/web_runtime.md
@@ -3560,7 +3568,7 @@ const	web_runtime	CROWD_HIDE	pub const CROWD_HIDE: u32	Every seventh mesh is hid
 const	web_runtime	CROWD_MOVE	pub const CROWD_MOVE: u32	Every mesh moves each frame.	docs/llms-full/web_runtime.md
 const	web_runtime	CROWD_SCENE	pub const CROWD_SCENE: u32	Add the meshes through the scene API (classic state, then the store) instead of straight into the store.	docs/llms-full/web_runtime.md
 const	web_runtime	CROWD_STACK	pub const CROWD_STACK: u32	Meshes overlap their neighbours, sharing their top and bottom planes.	docs/llms-full/web_runtime.md
-const	web_runtime	DB_LEN	pub const DB_LEN: u64	Initial length in bytes of the staging slice (shaders, encoded images, geometry). The JS bridge grows it on demand when a load returns `72`.	docs/llms-full/web_runtime.md
+const	web_runtime	DB_LEN	pub const DB_LEN: u64	Initial staging slice length (shaders, encoded images, geometry); the JS bridge grows it on demand when a load returns `72`.	docs/llms-full/web_runtime.md
 const	web_runtime	DF_ANIM_BASE	pub const DF_ANIM_BASE: u64	Base of the animation times and values in `df`.	docs/llms-full/web_runtime.md
 const	web_runtime	DF_LEN	pub const DF_LEN: u64	Length in f32 words of the persistent GLB data slice.	docs/llms-full/web_runtime.md
 const	web_runtime	DF_MAT_BASE	pub const DF_MAT_BASE: u64	Base of the material parameter table in `df`.	docs/llms-full/web_runtime.md
@@ -3630,10 +3638,10 @@ const	web_runtime	F_AMB_B	pub const F_AMB_B: u64	Ambient light blue.	docs/llms-f
 const	web_runtime	F_AMB_G	pub const F_AMB_G: u64	Ambient light green.	docs/llms-full/web_runtime.md
 const	web_runtime	F_AMB_R	pub const F_AMB_R: u64	Ambient light red.	docs/llms-full/web_runtime.md
 const	web_runtime	F_ASPECT	pub const F_ASPECT: u64	Aspect ratio.	docs/llms-full/web_runtime.md
-const	web_runtime	F_BOUNDS_CX	pub const F_BOUNDS_CX: u64	f32 state offset: scene bounds centre X.	docs/llms-full/web_runtime.md
-const	web_runtime	F_BOUNDS_CY	pub const F_BOUNDS_CY: u64	f32 state offset: scene bounds centre Y.	docs/llms-full/web_runtime.md
-const	web_runtime	F_BOUNDS_CZ	pub const F_BOUNDS_CZ: u64	f32 state offset: scene bounds centre Z.	docs/llms-full/web_runtime.md
-const	web_runtime	F_BOUNDS_R	pub const F_BOUNDS_R: u64	f32 state offset: scene bounds radius.	docs/llms-full/web_runtime.md
+const	web_runtime	F_BOUNDS_CX	pub const F_BOUNDS_CX: u64	`sf` offset: scene bounds centre X.	docs/llms-full/web_runtime.md
+const	web_runtime	F_BOUNDS_CY	pub const F_BOUNDS_CY: u64	`sf` offset: scene bounds centre Y.	docs/llms-full/web_runtime.md
+const	web_runtime	F_BOUNDS_CZ	pub const F_BOUNDS_CZ: u64	`sf` offset: scene bounds centre Z.	docs/llms-full/web_runtime.md
+const	web_runtime	F_BOUNDS_R	pub const F_BOUNDS_R: u64	`sf` offset: scene bounds radius.	docs/llms-full/web_runtime.md
 const	web_runtime	F_CAM_DIST	pub const F_CAM_DIST: u64	Orbit distance.	docs/llms-full/web_runtime.md
 const	web_runtime	F_CAM_PITCH	pub const F_CAM_PITCH: u64	Orbit pitch in radians.	docs/llms-full/web_runtime.md
 const	web_runtime	F_CAM_X	pub const F_CAM_X: u64	Camera world X, cached for draw sorting.	docs/llms-full/web_runtime.md
@@ -3647,7 +3655,7 @@ const	web_runtime	F_CUSTOM_BASE	pub const F_CUSTOM_BASE: u64	Base of the custom 
 const	web_runtime	F_CUSTOM_CAP	pub const F_CUSTOM_CAP: u64	Capacity in f32 words of the custom vertex scratch area.	docs/llms-full/web_runtime.md
 const	web_runtime	F_DT	pub const F_DT: u64	Fixed timestep in seconds.	docs/llms-full/web_runtime.md
 const	web_runtime	F_DYNRES_EMA_MS	pub const F_DYNRES_EMA_MS: u64	Float state slot: smoothed frame time in milliseconds.	docs/llms-full/web_runtime.md
-const	web_runtime	F_ENV_INTENSITY	pub const F_ENV_INTENSITY: u64	f32 state offset: environment intensity multiplier.	docs/llms-full/web_runtime.md
+const	web_runtime	F_ENV_INTENSITY	pub const F_ENV_INTENSITY: u64	`sf` offset: environment intensity multiplier.	docs/llms-full/web_runtime.md
 const	web_runtime	F_FAR	pub const F_FAR: u64	Far plane.	docs/llms-full/web_runtime.md
 const	web_runtime	F_FOV	pub const F_FOV: u64	Vertical field of view in radians.	docs/llms-full/web_runtime.md
 const	web_runtime	F_GEOM_BASE	pub const F_GEOM_BASE: u64	Base of the geometry parameter table (12 f32 per geometry).	docs/llms-full/web_runtime.md
@@ -3662,28 +3670,28 @@ const	web_runtime	F_LDIR_Z	pub const F_LDIR_Z: u64	Directional light direction Z
 const	web_runtime	F_MAT_BASE	pub const F_MAT_BASE: u64	Base of the material table (4 f32 per material).	docs/llms-full/web_runtime.md
 const	web_runtime	F_MESH_BASE	pub const F_MESH_BASE: u64	Base of the mesh model matrices (16 f32 per mesh).	docs/llms-full/web_runtime.md
 const	web_runtime	F_NEAR	pub const F_NEAR: u64	Near plane.	docs/llms-full/web_runtime.md
-const	web_runtime	F_POST_BLOOM_STRENGTH	pub const F_POST_BLOOM_STRENGTH: u64	Float state offset: bloom strength.	docs/llms-full/web_runtime.md
-const	web_runtime	F_POST_BLOOM_THRESH	pub const F_POST_BLOOM_THRESH: u64	Float state offset: bloom luminance threshold.	docs/llms-full/web_runtime.md
-const	web_runtime	F_POST_DOF_APERTURE	pub const F_POST_DOF_APERTURE: u64	Float state offset: DOF aperture (CoC pixels per depth unit).	docs/llms-full/web_runtime.md
-const	web_runtime	F_POST_DOF_FOCUS	pub const F_POST_DOF_FOCUS: u64	Float state offset: DOF focus depth in normalized linear depth.	docs/llms-full/web_runtime.md
-const	web_runtime	F_POST_EXPOSURE	pub const F_POST_EXPOSURE: u64	Float state offset: exposure multiplier.	docs/llms-full/web_runtime.md
-const	web_runtime	F_POST_PREV_VP	pub const F_POST_PREV_VP: u64	Float state offset: previous TAA view-projection matrix (16 f32).	docs/llms-full/web_runtime.md
-const	web_runtime	F_POST_SSAO_BIAS	pub const F_POST_SSAO_BIAS: u64	Float state offset: SSAO depth bias.	docs/llms-full/web_runtime.md
-const	web_runtime	F_POST_SSAO_INTENSITY	pub const F_POST_SSAO_INTENSITY: u64	Float state offset: SSAO intensity.	docs/llms-full/web_runtime.md
-const	web_runtime	F_POST_TAA_BLEND	pub const F_POST_TAA_BLEND: u64	Float state offset: TAA current-frame blend weight.	docs/llms-full/web_runtime.md
-const	web_runtime	F_PRIM_EXTRUDE_PTS	pub const F_PRIM_EXTRUDE_PTS: u64	Float state offset: base of pending 2D extrusion points (x, y pairs).	docs/llms-full/web_runtime.md
-const	web_runtime	F_PRIM_PERSP_SCALE	pub const F_PRIM_PERSP_SCALE: u64	Float state offset: perspective size scale `(h / (2 * tan(fov/2)))`.	docs/llms-full/web_runtime.md
-const	web_runtime	F_PRIM_TEXT_A	pub const F_PRIM_TEXT_A: u64	Float state offset: text colour alpha.	docs/llms-full/web_runtime.md
-const	web_runtime	F_PRIM_TEXT_B	pub const F_PRIM_TEXT_B: u64	Float state offset: text colour blue.	docs/llms-full/web_runtime.md
-const	web_runtime	F_PRIM_TEXT_G	pub const F_PRIM_TEXT_G: u64	Float state offset: text colour green.	docs/llms-full/web_runtime.md
-const	web_runtime	F_PRIM_TEXT_LINE_HEIGHT	pub const F_PRIM_TEXT_LINE_HEIGHT: u64	Float state offset: text line height in em.	docs/llms-full/web_runtime.md
-const	web_runtime	F_PRIM_TEXT_MAX_WIDTH	pub const F_PRIM_TEXT_MAX_WIDTH: u64	Float state offset: text wrap width in pixels (0 = no wrap).	docs/llms-full/web_runtime.md
-const	web_runtime	F_PRIM_TEXT_PERSPECTIVE	pub const F_PRIM_TEXT_PERSPECTIVE: u64	Float state offset: text perspective size flag.	docs/llms-full/web_runtime.md
-const	web_runtime	F_PRIM_TEXT_R	pub const F_PRIM_TEXT_R: u64	Float state offset: text colour red.	docs/llms-full/web_runtime.md
-const	web_runtime	F_PRIM_TEXT_SIZE	pub const F_PRIM_TEXT_SIZE: u64	Float state offset: text font size in pixels.	docs/llms-full/web_runtime.md
-const	web_runtime	F_PRIM_TEXT_X	pub const F_PRIM_TEXT_X: u64	Float state offset: text anchor world X.	docs/llms-full/web_runtime.md
-const	web_runtime	F_PRIM_TEXT_Y	pub const F_PRIM_TEXT_Y: u64	Float state offset: text anchor world Y.	docs/llms-full/web_runtime.md
-const	web_runtime	F_PRIM_TEXT_Z	pub const F_PRIM_TEXT_Z: u64	Float state offset: text anchor world Z.	docs/llms-full/web_runtime.md
+const	web_runtime	F_POST_BLOOM_STRENGTH	pub const F_POST_BLOOM_STRENGTH: u64	`sf` offset: bloom strength.	docs/llms-full/web_runtime.md
+const	web_runtime	F_POST_BLOOM_THRESH	pub const F_POST_BLOOM_THRESH: u64	`sf` offset: bloom luminance threshold.	docs/llms-full/web_runtime.md
+const	web_runtime	F_POST_DOF_APERTURE	pub const F_POST_DOF_APERTURE: u64	`sf` offset: DOF aperture (CoC pixels per depth unit).	docs/llms-full/web_runtime.md
+const	web_runtime	F_POST_DOF_FOCUS	pub const F_POST_DOF_FOCUS: u64	`sf` offset: DOF focus depth in normalized linear depth.	docs/llms-full/web_runtime.md
+const	web_runtime	F_POST_EXPOSURE	pub const F_POST_EXPOSURE: u64	`sf` offset: exposure multiplier.	docs/llms-full/web_runtime.md
+const	web_runtime	F_POST_PREV_VP	pub const F_POST_PREV_VP: u64	`sf` offset: previous TAA view-projection matrix (16 f32).	docs/llms-full/web_runtime.md
+const	web_runtime	F_POST_SSAO_BIAS	pub const F_POST_SSAO_BIAS: u64	`sf` offset: SSAO depth bias.	docs/llms-full/web_runtime.md
+const	web_runtime	F_POST_SSAO_INTENSITY	pub const F_POST_SSAO_INTENSITY: u64	`sf` offset: SSAO intensity.	docs/llms-full/web_runtime.md
+const	web_runtime	F_POST_TAA_BLEND	pub const F_POST_TAA_BLEND: u64	`sf` offset: TAA current-frame blend weight.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_EXTRUDE_PTS	pub const F_PRIM_EXTRUDE_PTS: u64	`sf` offset: base of pending 2D extrusion points (x, y pairs).	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_PERSP_SCALE	pub const F_PRIM_PERSP_SCALE: u64	`sf` offset: perspective size scale `(h / (2 * tan(fov/2)))`.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_A	pub const F_PRIM_TEXT_A: u64	`sf` offset: text colour alpha.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_B	pub const F_PRIM_TEXT_B: u64	`sf` offset: text colour blue.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_G	pub const F_PRIM_TEXT_G: u64	`sf` offset: text colour green.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_LINE_HEIGHT	pub const F_PRIM_TEXT_LINE_HEIGHT: u64	`sf` offset: text line height in em.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_MAX_WIDTH	pub const F_PRIM_TEXT_MAX_WIDTH: u64	`sf` offset: text wrap width in pixels (0 = no wrap).	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_PERSPECTIVE	pub const F_PRIM_TEXT_PERSPECTIVE: u64	`sf` offset: text perspective size flag.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_R	pub const F_PRIM_TEXT_R: u64	`sf` offset: text colour red.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_SIZE	pub const F_PRIM_TEXT_SIZE: u64	`sf` offset: text font size in pixels.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_X	pub const F_PRIM_TEXT_X: u64	`sf` offset: text anchor world X.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_Y	pub const F_PRIM_TEXT_Y: u64	`sf` offset: text anchor world Y.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_Z	pub const F_PRIM_TEXT_Z: u64	`sf` offset: text anchor world Z.	docs/llms-full/web_runtime.md
 const	web_runtime	F_TARGET_X	pub const F_TARGET_X: u64	Orbit target X.	docs/llms-full/web_runtime.md
 const	web_runtime	F_TARGET_Y	pub const F_TARGET_Y: u64	Orbit target Y.	docs/llms-full/web_runtime.md
 const	web_runtime	F_TARGET_Z	pub const F_TARGET_Z: u64	Orbit target Z.	docs/llms-full/web_runtime.md
@@ -3703,10 +3711,10 @@ const	web_runtime	I_CROWD_N	pub const I_CROWD_N: u64	`si` word: requested number
 const	web_runtime	I_CUSTOM_IDX_BASE	pub const I_CUSTOM_IDX_BASE: u64	Custom index scratch area.	docs/llms-full/web_runtime.md
 const	web_runtime	I_CUSTOM_IDX_CAP	pub const I_CUSTOM_IDX_CAP: u64	Capacity in u32 words of the custom index scratch area.	docs/llms-full/web_runtime.md
 const	web_runtime	I_DRAW_CALLS	pub const I_DRAW_CALLS: u64	Number of gl.drawElements calls in the last frame.	docs/llms-full/web_runtime.md
-const	web_runtime	I_DYNRES_CHANGES	pub const I_DYNRES_CHANGES: u64	Integer state slot: number of scale changes applied since init.	docs/llms-full/web_runtime.md
-const	web_runtime	I_DYNRES_COOLDOWN	pub const I_DYNRES_COOLDOWN: u64	Integer state slot: frames left before another scale step is allowed.	docs/llms-full/web_runtime.md
-const	web_runtime	I_DYNRES_ENABLE	pub const I_DYNRES_ENABLE: u64	Integer state slot: 1 enables adaptive resolution (0 by default).	docs/llms-full/web_runtime.md
-const	web_runtime	I_DYNRES_SCALE	pub const I_DYNRES_SCALE: u64	Integer state slot: current render scale as a percentage (60..100).	docs/llms-full/web_runtime.md
+const	web_runtime	I_DYNRES_CHANGES	pub const I_DYNRES_CHANGES: u64	`si` slot: number of scale changes applied since init.	docs/llms-full/web_runtime.md
+const	web_runtime	I_DYNRES_COOLDOWN	pub const I_DYNRES_COOLDOWN: u64	`si` slot: frames left before another scale step is allowed.	docs/llms-full/web_runtime.md
+const	web_runtime	I_DYNRES_ENABLE	pub const I_DYNRES_ENABLE: u64	`si` slot: 1 enables adaptive resolution (0 by default).	docs/llms-full/web_runtime.md
+const	web_runtime	I_DYNRES_SCALE	pub const I_DYNRES_SCALE: u64	`si` slot: current render scale as a percentage (60..100).	docs/llms-full/web_runtime.md
 const	web_runtime	I_ENV_CUBE_OFF	pub const I_ENV_CUBE_OFF: u64	Byte offset of the prefiltered cubemap mip chain in `db`.	docs/llms-full/web_runtime.md
 const	web_runtime	I_ENV_LEVELS	pub const I_ENV_LEVELS: u64	Number of cubemap mip levels.	docs/llms-full/web_runtime.md
 const	web_runtime	I_ENV_LUT_OFF	pub const I_ENV_LUT_OFF: u64	Byte offset of the BRDF LUT in `db`.	docs/llms-full/web_runtime.md
@@ -3725,6 +3733,7 @@ const	web_runtime	I_GEOM_KIND_BASE	pub const I_GEOM_KIND_BASE: u64	Per-geometry 
 const	web_runtime	I_GEOM_UPLOADED_BASE	pub const I_GEOM_UPLOADED_BASE: u64	Per-geometry upload flag (0 = pending, 1 = resident).	docs/llms-full/web_runtime.md
 const	web_runtime	I_GEOM_VERT_COUNT_BASE	pub const I_GEOM_VERT_COUNT_BASE: u64	Per-geometry vertex count.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GEOM_VERT_OFF_BASE	pub const I_GEOM_VERT_OFF_BASE: u64	Per-geometry custom vertex word offset.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GI_ENABLED	pub const I_GI_ENABLED: u64	`si`: probe-grid GI enabled (0/1).	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_CLIP	pub const I_GLTF_CLIP: u64	Active animation clip index.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_CLIP_COUNT	pub const I_GLTF_CLIP_COUNT: u64	GLB clip count in `si`.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_DB_USED	pub const I_GLTF_DB_USED: u64	Current byte cursor of the staging slice.	docs/llms-full/web_runtime.md
@@ -3743,7 +3752,7 @@ const	web_runtime	I_GLTF_LOADS	pub const I_GLTF_LOADS: u64	`si` word: how many G
 const	web_runtime	I_GLTF_MAT_COUNT	pub const I_GLTF_MAT_COUNT: u64	GLB material count in `si`.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_NEED_BYTES	pub const I_GLTF_NEED_BYTES: u64	Requested `db` byte size when a load returns `72` (`CODE_NEED_DB`).	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_NODE_COUNT	pub const I_GLTF_NODE_COUNT: u64	GLB node count in `si`.	docs/llms-full/web_runtime.md
-const	web_runtime	I_GLTF_PBR_LIN_READY	pub const I_GLTF_PBR_LIN_READY: u64	Integer state offset: glTF linear PBR variants compiled flag.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_PBR_LIN_READY	pub const I_GLTF_PBR_LIN_READY: u64	`si` offset: glTF linear PBR variants compiled flag.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_PBR_READY	pub const I_GLTF_PBR_READY: u64	Flag set once the PBR program definition was emitted for this GL context.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_PRIM_COUNT	pub const I_GLTF_PRIM_COUNT: u64	GLB primitive count in `si`.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_SKIN_COUNT	pub const I_GLTF_SKIN_COUNT: u64	GLB skin count in `si`.	docs/llms-full/web_runtime.md
@@ -3754,51 +3763,55 @@ const	web_runtime	I_GL_BLEND	pub const I_GL_BLEND: u64	Cached GL blend state (0 
 const	web_runtime	I_GL_CULL	pub const I_GL_CULL: u64	Cached GL cull-face state (0 or 1).	docs/llms-full/web_runtime.md
 const	web_runtime	I_GL_DEPTH_WRITE	pub const I_GL_DEPTH_WRITE: u64	Cached GL depth-write state (0 or 1).	docs/llms-full/web_runtime.md
 const	web_runtime	I_GL_PROGRAM	pub const I_GL_PROGRAM: u64	Cached GL program state.	docs/llms-full/web_runtime.md
-const	web_runtime	I_GL_SHADOW_PROG	pub const I_GL_SHADOW_PROG: u64	Integer state offset: shadow program definition emitted flag.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GL_SHADOW_PROG	pub const I_GL_SHADOW_PROG: u64	`si` offset: shadow program definition emitted flag.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GL_VAO	pub const I_GL_VAO: u64	Cached bound VAO key.	docs/llms-full/web_runtime.md
 const	web_runtime	I_LAST_PICK	pub const I_LAST_PICK: u64	Result of the last click pick, or u32.MAX on a miss.	docs/llms-full/web_runtime.md
+const	web_runtime	I_LOD_ENABLED	pub const I_LOD_ENABLED: u64	`si`: automatic LOD enabled (0/1).	docs/llms-full/web_runtime.md
 const	web_runtime	I_LUT_UPLOADED	pub const I_LUT_UPLOADED: u64	Flag set once the BRDF LUT was uploaded for this GL context.	docs/llms-full/web_runtime.md
-const	web_runtime	I_MAGIC	pub const I_MAGIC: u64	Integer state offset: state magic.	docs/llms-full/web_runtime.md
+const	web_runtime	I_MAGIC	pub const I_MAGIC: u64	`si` offset: state magic.	docs/llms-full/web_runtime.md
 const	web_runtime	I_MAT_COUNT	pub const I_MAT_COUNT: u64	Number of materials in the scene.	docs/llms-full/web_runtime.md
 const	web_runtime	I_MESH_BASE	pub const I_MESH_BASE: u64	Per-mesh (geometry_id, material_id) pairs.	docs/llms-full/web_runtime.md
 const	web_runtime	I_MESH_COUNT	pub const I_MESH_COUNT: u64	Number of meshes in the scene.	docs/llms-full/web_runtime.md
 const	web_runtime	I_MESH_VISIBLE_BASE	pub const I_MESH_VISIBLE_BASE: u64	Per-mesh visibility flag.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PARTICLE_COUNT	pub const I_PARTICLE_COUNT: u64	`si`: particle count (1..1048575).	docs/llms-full/web_runtime.md
+const	web_runtime	I_PARTICLE_ENABLED	pub const I_PARTICLE_ENABLED: u64	`si`: GPU particles enabled (0/1).	docs/llms-full/web_runtime.md
+const	web_runtime	I_PARTICLE_STEP	pub const I_PARTICLE_STEP: u64	`si`: fixed integration steps executed.	docs/llms-full/web_runtime.md
 const	web_runtime	I_PICK_SEQ	pub const I_PICK_SEQ: u64	Sequence number incremented on every pick.	docs/llms-full/web_runtime.md
-const	web_runtime	I_POST_DOF_RADIUS	pub const I_POST_DOF_RADIUS: u64	Integer state offset: DOF maximum CoC radius in pixels.	docs/llms-full/web_runtime.md
-const	web_runtime	I_POST_FLAGS	pub const I_POST_FLAGS: u64	Integer state offset: post effect flags.	docs/llms-full/web_runtime.md
-const	web_runtime	I_POST_HAS_PREV	pub const I_POST_HAS_PREV: u64	Integer state offset: TAA previous view-projection valid flag.	docs/llms-full/web_runtime.md
-const	web_runtime	I_POST_PROG_READY	pub const I_POST_PROG_READY: u64	Integer state offset: post program definitions ready flag.	docs/llms-full/web_runtime.md
-const	web_runtime	I_POST_SH_BASE	pub const I_POST_SH_BASE: u64	Integer state offset: base of the post shader offset/length table.	docs/llms-full/web_runtime.md
-const	web_runtime	I_POST_SH_READY	pub const I_POST_SH_READY: u64	Integer state offset: post shader table ready flag.	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_DOF_RADIUS	pub const I_POST_DOF_RADIUS: u64	`si` offset: DOF maximum CoC radius in pixels.	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_FLAGS	pub const I_POST_FLAGS: u64	`si` offset: post effect flags.	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_HAS_PREV	pub const I_POST_HAS_PREV: u64	`si` offset: TAA previous view-projection valid flag.	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_PROG_READY	pub const I_POST_PROG_READY: u64	`si` offset: post program definitions ready flag.	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_SH_BASE	pub const I_POST_SH_BASE: u64	`si` offset: base of the post shader offset/length table.	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_SH_READY	pub const I_POST_SH_READY: u64	`si` offset: post shader table ready flag.	docs/llms-full/web_runtime.md
 const	web_runtime	I_POST_SH_STRIDE	pub const I_POST_SH_STRIDE: u64	u32 words per shader table entry (byte offset, byte length).	docs/llms-full/web_runtime.md
-const	web_runtime	I_POST_SSAO_RADIUS	pub const I_POST_SSAO_RADIUS: u64	Integer state offset: SSAO hemisphere radius in hundredths of a unit.	docs/llms-full/web_runtime.md
-const	web_runtime	I_POST_TAA_CUR	pub const I_POST_TAA_CUR: u64	Integer state offset: current TAA history target id (0 = none).	docs/llms-full/web_runtime.md
-const	web_runtime	I_POST_TAA_FRAMES	pub const I_POST_TAA_FRAMES: u64	Integer state offset: accumulated TAA frames in the current history.	docs/llms-full/web_runtime.md
-const	web_runtime	I_POST_TARGETS_READY	pub const I_POST_TARGETS_READY: u64	Integer state offset: post targets ready flag.	docs/llms-full/web_runtime.md
-const	web_runtime	I_POST_TGT_SIG	pub const I_POST_TGT_SIG: u64	Integer state offset: last target configuration signature.	docs/llms-full/web_runtime.md
-const	web_runtime	I_POST_TONEMAP	pub const I_POST_TONEMAP: u64	Integer state offset: tone mapping selector.	docs/llms-full/web_runtime.md
-const	web_runtime	I_PRIM_ALPHA	pub const I_PRIM_ALPHA: u64	Integer state offset: cached transparency of the batches (1 lines, 2 points).	docs/llms-full/web_runtime.md
-const	web_runtime	I_PRIM_ATLAS_REQ	pub const I_PRIM_ATLAS_REQ: u64	Integer state offset: texture fetch request flag.	docs/llms-full/web_runtime.md
-const	web_runtime	I_PRIM_DIRTY	pub const I_PRIM_DIRTY: u64	Integer state offset: dirty bits (1 lines, 2 points, 4 text) for buffer uploads.	docs/llms-full/web_runtime.md
-const	web_runtime	I_PRIM_DRAW_CALLS	pub const I_PRIM_DRAW_CALLS: u64	Integer state offset: instanced draws emitted in the last frame.	docs/llms-full/web_runtime.md
-const	web_runtime	I_PRIM_EXTRUDE_COUNT	pub const I_PRIM_EXTRUDE_COUNT: u64	Integer state offset: number of 2D polygon points for extrusion.	docs/llms-full/web_runtime.md
-const	web_runtime	I_PRIM_EXTRUDE_DEPTH	pub const I_PRIM_EXTRUDE_DEPTH: u64	Integer state offset: extrusion depth bits (f32).	docs/llms-full/web_runtime.md
-const	web_runtime	I_PRIM_EXTRUDE_GEOM	pub const I_PRIM_EXTRUDE_GEOM: u64	Integer state offset: target geometry id for extrusion.	docs/llms-full/web_runtime.md
-const	web_runtime	I_PRIM_EXTRUDE_REQ	pub const I_PRIM_EXTRUDE_REQ: u64	Integer state offset: pending polygon extrusion request flag.	docs/llms-full/web_runtime.md
-const	web_runtime	I_PRIM_LAST_GLYPHS	pub const I_PRIM_LAST_GLYPHS: u64	Integer state offset: glyph instances generated by the last text layout.	docs/llms-full/web_runtime.md
-const	web_runtime	I_PRIM_LAST_LINE_COUNT	pub const I_PRIM_LAST_LINE_COUNT: u64	Integer state offset: uploaded line instance count.	docs/llms-full/web_runtime.md
-const	web_runtime	I_PRIM_LAST_POINT_COUNT	pub const I_PRIM_LAST_POINT_COUNT: u64	Integer state offset: uploaded point instance count.	docs/llms-full/web_runtime.md
-const	web_runtime	I_PRIM_LINE_COUNT	pub const I_PRIM_LINE_COUNT: u64	Integer state offset: number of line instances in `db`.	docs/llms-full/web_runtime.md
-const	web_runtime	I_PRIM_POINT_COUNT	pub const I_PRIM_POINT_COUNT: u64	Integer state offset: number of point/sprite instances in `db`.	docs/llms-full/web_runtime.md
-const	web_runtime	I_PRIM_PROG_READY	pub const I_PRIM_PROG_READY: u64	Integer state offset: primitive program definitions ready flag.	docs/llms-full/web_runtime.md
-const	web_runtime	I_PRIM_SH_BASE	pub const I_PRIM_SH_BASE: u64	Integer state offset: base of the primitive shader offset/length table.	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_SSAO_RADIUS	pub const I_POST_SSAO_RADIUS: u64	`si` offset: SSAO hemisphere radius in hundredths of a unit.	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_TAA_CUR	pub const I_POST_TAA_CUR: u64	`si` offset: current TAA history target id (0 = none).	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_TAA_FRAMES	pub const I_POST_TAA_FRAMES: u64	`si` offset: accumulated TAA frames in the current history.	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_TARGETS_READY	pub const I_POST_TARGETS_READY: u64	`si` offset: post targets ready flag.	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_TGT_SIG	pub const I_POST_TGT_SIG: u64	`si` offset: last target configuration signature.	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_TONEMAP	pub const I_POST_TONEMAP: u64	`si` offset: tone mapping selector.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_ALPHA	pub const I_PRIM_ALPHA: u64	`si` offset: cached transparency of the batches (1 lines, 2 points).	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_ATLAS_REQ	pub const I_PRIM_ATLAS_REQ: u64	`si` offset: texture fetch request flag.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_DIRTY	pub const I_PRIM_DIRTY: u64	`si` offset: dirty bits (1 lines, 2 points, 4 text) for buffer uploads.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_DRAW_CALLS	pub const I_PRIM_DRAW_CALLS: u64	`si` offset: instanced draws emitted in the last frame.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_EXTRUDE_COUNT	pub const I_PRIM_EXTRUDE_COUNT: u64	`si` offset: number of 2D polygon points for extrusion.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_EXTRUDE_DEPTH	pub const I_PRIM_EXTRUDE_DEPTH: u64	`si` offset: extrusion depth bits (f32).	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_EXTRUDE_GEOM	pub const I_PRIM_EXTRUDE_GEOM: u64	`si` offset: target geometry id for extrusion.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_EXTRUDE_REQ	pub const I_PRIM_EXTRUDE_REQ: u64	`si` offset: pending polygon extrusion request flag.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_LAST_GLYPHS	pub const I_PRIM_LAST_GLYPHS: u64	`si` offset: glyph instances generated by the last text layout.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_LAST_LINE_COUNT	pub const I_PRIM_LAST_LINE_COUNT: u64	`si` offset: uploaded line instance count.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_LAST_POINT_COUNT	pub const I_PRIM_LAST_POINT_COUNT: u64	`si` offset: uploaded point instance count.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_LINE_COUNT	pub const I_PRIM_LINE_COUNT: u64	`si` offset: number of line instances in `db`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_POINT_COUNT	pub const I_PRIM_POINT_COUNT: u64	`si` offset: number of point/sprite instances in `db`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_PROG_READY	pub const I_PRIM_PROG_READY: u64	`si` offset: primitive program definitions ready flag.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_SH_BASE	pub const I_PRIM_SH_BASE: u64	`si` offset: base of the primitive shader offset/length table.	docs/llms-full/web_runtime.md
 const	web_runtime	I_PRIM_SH_STRIDE	pub const I_PRIM_SH_STRIDE: u64	u32 words per primitive shader table entry (byte offset, byte length).	docs/llms-full/web_runtime.md
-const	web_runtime	I_PRIM_TEXT_ALIGN	pub const I_PRIM_TEXT_ALIGN: u64	Integer state offset: text horizontal alignment (0 left, 1 centre, 2 right).	docs/llms-full/web_runtime.md
-const	web_runtime	I_PRIM_TEXT_LEN	pub const I_PRIM_TEXT_LEN: u64	Integer state offset: byte length of the UTF-8 text source in `db`.	docs/llms-full/web_runtime.md
-const	web_runtime	I_PRIM_TEX_FMT	pub const I_PRIM_TEX_FMT: u64	Integer state offset: requested texture format (0 = R8, 1 = RGBA8).	docs/llms-full/web_runtime.md
-const	web_runtime	I_PRIM_TEX_H	pub const I_PRIM_TEX_H: u64	Integer state offset: requested texture height in pixels.	docs/llms-full/web_runtime.md
-const	web_runtime	I_PRIM_TEX_URL_LEN	pub const I_PRIM_TEX_URL_LEN: u64	Integer state offset: length of the NUL-terminated texture URL in `db`.	docs/llms-full/web_runtime.md
-const	web_runtime	I_PRIM_TEX_W	pub const I_PRIM_TEX_W: u64	Integer state offset: requested texture width in pixels.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_TEXT_ALIGN	pub const I_PRIM_TEXT_ALIGN: u64	`si` offset: text horizontal alignment (0 left, 1 centre, 2 right).	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_TEXT_LEN	pub const I_PRIM_TEXT_LEN: u64	`si` offset: byte length of the UTF-8 text source in `db`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_TEX_FMT	pub const I_PRIM_TEX_FMT: u64	`si` offset: requested texture format (0 = R8, 1 = RGBA8).	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_TEX_H	pub const I_PRIM_TEX_H: u64	`si` offset: requested texture height in pixels.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_TEX_URL_LEN	pub const I_PRIM_TEX_URL_LEN: u64	`si` offset: length of the NUL-terminated texture URL in `db`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_TEX_W	pub const I_PRIM_TEX_W: u64	`si` offset: requested texture width in pixels.	docs/llms-full/web_runtime.md
 const	web_runtime	I_SCENE_ERROR	pub const I_SCENE_ERROR: u64	`si` word: `C3D_MESH_*` number of the last rejected mesh, until reported.	docs/llms-full/web_runtime.md
 const	web_runtime	I_SHADOW_FS_LEN	pub const I_SHADOW_FS_LEN: u64	Byte length of the shadow fragment shader source.	docs/llms-full/web_runtime.md
 const	web_runtime	I_SHADOW_FS_OFF	pub const I_SHADOW_FS_OFF: u64	Byte offset of the shadow fragment shader source in `db`.	docs/llms-full/web_runtime.md
@@ -3815,51 +3828,51 @@ const	web_runtime	I_VERSION	pub const I_VERSION: u64	State format version.	docs/
 const	web_runtime	I_WG_BUNDLE	pub const I_WG_BUNDLE: u64	`si` offset of the draw-list signature of the recorded render bundle (0 = none).	docs/llms-full/web_runtime.md
 const	web_runtime	I_WG_MATS_SENT	pub const I_WG_MATS_SENT: u64	`si` flag set once materials and their textures were sent.	docs/llms-full/web_runtime.md
 const	web_runtime	MAGIC	pub const MAGIC: u32	Magic that marks an initialized state block.	docs/llms-full/web_runtime.md
-const	web_runtime	MAX_GEOMETRIES	pub const MAX_GEOMETRIES: u32	Maximum number of geometries in one scene.	docs/llms-full/web_runtime.md
-const	web_runtime	MAX_GLTF_BONES	pub const MAX_GLTF_BONES: u32	Maximum number of bones per skin supported by the shader.	docs/llms-full/web_runtime.md
-const	web_runtime	MAX_GLTF_CHANNELS	pub const MAX_GLTF_CHANNELS: u32	Maximum number of glTF animation channels supported.	docs/llms-full/web_runtime.md
-const	web_runtime	MAX_GLTF_CLIPS	pub const MAX_GLTF_CLIPS: u32	Maximum number of glTF animation clips supported.	docs/llms-full/web_runtime.md
-const	web_runtime	MAX_GLTF_DRAWS	pub const MAX_GLTF_DRAWS: u32	Maximum number of glTF draw instances supported.	docs/llms-full/web_runtime.md
-const	web_runtime	MAX_GLTF_IMAGES	pub const MAX_GLTF_IMAGES: u32	Maximum number of glTF images supported.	docs/llms-full/web_runtime.md
-const	web_runtime	MAX_GLTF_MATERIALS	pub const MAX_GLTF_MATERIALS: u32	Maximum number of glTF materials supported.	docs/llms-full/web_runtime.md
-const	web_runtime	MAX_GLTF_MORPHS	pub const MAX_GLTF_MORPHS: u32	Maximum number of morph targets per primitive supported.	docs/llms-full/web_runtime.md
-const	web_runtime	MAX_GLTF_NODES	pub const MAX_GLTF_NODES: u32	Maximum number of glTF nodes supported.	docs/llms-full/web_runtime.md
-const	web_runtime	MAX_GLTF_PRIMS	pub const MAX_GLTF_PRIMS: u32	Maximum number of glTF primitives supported.	docs/llms-full/web_runtime.md
-const	web_runtime	MAX_GLTF_SKINS	pub const MAX_GLTF_SKINS: u32	Maximum number of glTF skins supported.	docs/llms-full/web_runtime.md
-const	web_runtime	MAX_MATERIALS	pub const MAX_MATERIALS: u32	Maximum number of materials in one scene.	docs/llms-full/web_runtime.md
-const	web_runtime	MAX_MESHES	pub const MAX_MESHES: u32	Maximum number of meshes of the classic per-mesh state. Meshes added past it move on to the mesh store (`scene.blood`).	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_GEOMETRIES	pub const MAX_GEOMETRIES: u32	Max geometries in one scene.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_GLTF_BONES	pub const MAX_GLTF_BONES: u32	Max bones per skin supported by the shader.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_GLTF_CHANNELS	pub const MAX_GLTF_CHANNELS: u32	Max glTF animation channels supported.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_GLTF_CLIPS	pub const MAX_GLTF_CLIPS: u32	Max glTF animation clips supported.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_GLTF_DRAWS	pub const MAX_GLTF_DRAWS: u32	Max glTF draw instances supported.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_GLTF_IMAGES	pub const MAX_GLTF_IMAGES: u32	Max glTF images supported.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_GLTF_MATERIALS	pub const MAX_GLTF_MATERIALS: u32	Max glTF materials supported.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_GLTF_MORPHS	pub const MAX_GLTF_MORPHS: u32	Max morph targets per primitive supported.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_GLTF_NODES	pub const MAX_GLTF_NODES: u32	Max glTF nodes supported.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_GLTF_PRIMS	pub const MAX_GLTF_PRIMS: u32	Max glTF primitives supported.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_GLTF_SKINS	pub const MAX_GLTF_SKINS: u32	Max glTF skins supported.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_MATERIALS	pub const MAX_MATERIALS: u32	Max materials in one scene.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_MESHES	pub const MAX_MESHES: u32	Max meshes of the classic per-mesh state. Meshes added past it move on to the mesh store (`scene.blood`).	docs/llms-full/web_runtime.md
 const	web_runtime	MAX_STORE_MESHES	pub const MAX_STORE_MESHES: u32	Capacity of the store in meshes.	docs/llms-full/web_runtime.md
 struct	web_runtime	MeshStore	pub struct MeshStore	The large-scene mesh store. Obtain it with `store_open` and give it back with `store_close` before the frame is built.	docs/llms-full/web_runtime.md
-fn	web_runtime	MeshStore.add	pub fn MeshStore.add(mut s: MeshStore, sf: [f32], si: [u32], geometry_id: u32, material_id: u32, m: math.Mat4) -> u32	Appends a mesh of `geometry_id` and `material_id` placed by the affine matrix `m`; returns its id, or `u32.MAX` when the store is full or an id is unknown. A mesh rejected by a full store is reported by the next frame.	docs/llms-full/web_runtime.md
-fn	web_runtime	MeshStore.add_gltf	pub fn MeshStore.add_gltf(mut s: MeshStore, sf: [f32], si: [u32], df: [f32], du: [u32], draw: u32, m: math.Mat4) -> u32	Appends an instance of GLB draw `draw` placed by `m` over the model's own transform; returns its store id, or `u32.MAX` when it is rejected: an unknown draw, a primitive with four morph targets or a full store.	docs/llms-full/web_runtime.md
+fn	web_runtime	MeshStore.add	pub fn MeshStore.add(mut s: MeshStore, sf: [f32], si: [u32], geometry_id: u32, material_id: u32, m: math.Mat4) -> u32	Appends a mesh of `geometry_id` and `material_id` at `m`; returns its id or `u32.MAX` on full store or unknown id (reported on the next frame).	docs/llms-full/web_runtime.md
+fn	web_runtime	MeshStore.add_gltf	pub fn MeshStore.add_gltf(mut s: MeshStore, sf: [f32], si: [u32], df: [f32], du: [u32], draw: u32, m: math.Mat4) -> u32	Appends GLB draw `draw` at `m` over the model transform; returns its id or `u32.MAX` on unknown draw, four morph targets, or a full store.	docs/llms-full/web_runtime.md
 fn	web_runtime	MeshStore.len	pub fn MeshStore.len(s: MeshStore) -> u64	Number of meshes in the store.	docs/llms-full/web_runtime.md
 fn	web_runtime	MeshStore.pick	pub fn MeshStore.pick(mut s: MeshStore, sf: [f32], si: [u32], ray: math.Ray, max_t: f32) -> StoreHit	The closest shown mesh the ray meets before `max_t`. Of two at the same distance the later id wins, which is the one drawn on top.	docs/llms-full/web_runtime.md
 fn	web_runtime	MeshStore.set_matrix	pub fn MeshStore.set_matrix(mut s: MeshStore, id: u32, m: math.Mat4)	Places mesh `id` with the affine matrix `m`; unknown ids are ignored.	docs/llms-full/web_runtime.md
 fn	web_runtime	MeshStore.set_visible	pub fn MeshStore.set_visible(mut s: MeshStore, id: u32, visible: bool)	Shows or hides mesh `id`; unknown ids are ignored.	docs/llms-full/web_runtime.md
 const	web_runtime	OP_BIND	pub const OP_BIND: u32	Bind an array + index buffer pair.	docs/llms-full/web_runtime.md
-const	web_runtime	OP_BIND_ENV	pub const OP_BIND_ENV: u32	Command opcode: bind the environment cubemap (0) or LUT (1).	docs/llms-full/web_runtime.md
-const	web_runtime	OP_BIND_SHADOW_FBO	pub const OP_BIND_SHADOW_FBO: u32	Command opcode: bind the shadow FBO (1) or the default framebuffer (0).	docs/llms-full/web_runtime.md
-const	web_runtime	OP_BIND_SHADOW_TEX	pub const OP_BIND_SHADOW_TEX: u32	Command opcode: bind the shadow depth texture to a texture unit.	docs/llms-full/web_runtime.md
+const	web_runtime	OP_BIND_ENV	pub const OP_BIND_ENV: u32	Opcode: bind the environment cubemap (0) or LUT (1).	docs/llms-full/web_runtime.md
+const	web_runtime	OP_BIND_SHADOW_FBO	pub const OP_BIND_SHADOW_FBO: u32	Opcode: bind the shadow FBO (1) or the default framebuffer (0).	docs/llms-full/web_runtime.md
+const	web_runtime	OP_BIND_SHADOW_TEX	pub const OP_BIND_SHADOW_TEX: u32	Opcode: bind the shadow depth texture to a texture unit.	docs/llms-full/web_runtime.md
 const	web_runtime	OP_CLEAR	pub const OP_CLEAR: u32	GL command opcodes.	docs/llms-full/web_runtime.md
 const	web_runtime	OP_DRAW	pub const OP_DRAW: u32	Issue one indexed triangle draw.	docs/llms-full/web_runtime.md
-const	web_runtime	OP_ENV_CUBE	pub const OP_ENV_CUBE: u32	Command opcode: upload the prefiltered environment cubemap mip chain.	docs/llms-full/web_runtime.md
-const	web_runtime	OP_ENV_LUT	pub const OP_ENV_LUT: u32	Command opcode: upload the environment BRDF LUT.	docs/llms-full/web_runtime.md
-const	web_runtime	OP_GPU	pub const OP_GPU: u32	Command opcode: post-processing GPU operation (sub-op in `a`).	docs/llms-full/web_runtime.md
+const	web_runtime	OP_ENV_CUBE	pub const OP_ENV_CUBE: u32	Opcode: upload the prefiltered environment cubemap mip chain.	docs/llms-full/web_runtime.md
+const	web_runtime	OP_ENV_LUT	pub const OP_ENV_LUT: u32	Opcode: upload the environment BRDF LUT.	docs/llms-full/web_runtime.md
+const	web_runtime	OP_GPU	pub const OP_GPU: u32	Opcode: post-processing GPU operation (sub-op in `a`).	docs/llms-full/web_runtime.md
 const	web_runtime	OP_PROGRAM	pub const OP_PROGRAM: u32	Select the program.	docs/llms-full/web_runtime.md
-const	web_runtime	OP_PROGRAM_DEF	pub const OP_PROGRAM_DEF: u32	Command opcode: define a GL program from two shader sources in `db`.	docs/llms-full/web_runtime.md
-const	web_runtime	OP_SHADOW_INIT	pub const OP_SHADOW_INIT: u32	Command opcode: create the shadow depth render target.	docs/llms-full/web_runtime.md
+const	web_runtime	OP_PROGRAM_DEF	pub const OP_PROGRAM_DEF: u32	Opcode: define a GL program from two shader sources in `db`.	docs/llms-full/web_runtime.md
+const	web_runtime	OP_SHADOW_INIT	pub const OP_SHADOW_INIT: u32	Opcode: create the shadow depth render target.	docs/llms-full/web_runtime.md
 const	web_runtime	OP_STATE	pub const OP_STATE: u32	Set blend, depth-write, cull and depth-test state.	docs/llms-full/web_runtime.md
-const	web_runtime	OP_TEXTURE_BIND	pub const OP_TEXTURE_BIND: u32	Command opcode: bind a decoded image to a texture unit.	docs/llms-full/web_runtime.md
+const	web_runtime	OP_TEXTURE_BIND	pub const OP_TEXTURE_BIND: u32	Opcode: bind a decoded image to a texture unit.	docs/llms-full/web_runtime.md
 const	web_runtime	OP_UNIFORM_1F	pub const OP_UNIFORM_1F: u32	Set a float uniform, bits in `a`.	docs/llms-full/web_runtime.md
 const	web_runtime	OP_UNIFORM_MAT3	pub const OP_UNIFORM_MAT3: u32	Set a mat3 uniform (9 f32 payload words, padded to 12).	docs/llms-full/web_runtime.md
 const	web_runtime	OP_UNIFORM_MAT4	pub const OP_UNIFORM_MAT4: u32	Set a mat4 uniform (16 f32 payload words follow).	docs/llms-full/web_runtime.md
-const	web_runtime	OP_UNIFORM_MAT4_N	pub const OP_UNIFORM_MAT4_N: u32	Command opcode: upload a matrix array referenced in `df`.	docs/llms-full/web_runtime.md
+const	web_runtime	OP_UNIFORM_MAT4_N	pub const OP_UNIFORM_MAT4_N: u32	Opcode: upload a matrix array referenced in `df`.	docs/llms-full/web_runtime.md
 const	web_runtime	OP_UNIFORM_VEC3	pub const OP_UNIFORM_VEC3: u32	Set a vec3 uniform (4 f32 payload words follow).	docs/llms-full/web_runtime.md
 const	web_runtime	OP_UNIFORM_VEC4	pub const OP_UNIFORM_VEC4: u32	Set a vec4 uniform (4 f32 payload words follow).	docs/llms-full/web_runtime.md
-const	web_runtime	OP_UNIFORM_VEC4_N	pub const OP_UNIFORM_VEC4_N: u32	Command opcode: upload a vec4 array referenced in `df`.	docs/llms-full/web_runtime.md
+const	web_runtime	OP_UNIFORM_VEC4_N	pub const OP_UNIFORM_VEC4_N: u32	Opcode: upload a vec4 array referenced in `df`.	docs/llms-full/web_runtime.md
 const	web_runtime	OP_UPLOAD	pub const OP_UPLOAD: u32	Upload a vertex or index buffer (payload bytes follow).	docs/llms-full/web_runtime.md
-const	web_runtime	OP_UPLOAD_DB	pub const OP_UPLOAD_DB: u32	Command opcode: upload `db` bytes into a buffer slot (JS `bufferData`).	docs/llms-full/web_runtime.md
-const	web_runtime	OP_UPLOAD_REF	pub const OP_UPLOAD_REF: u32	Command opcode: upload a buffer slice referenced in `db`.	docs/llms-full/web_runtime.md
+const	web_runtime	OP_UPLOAD_DB	pub const OP_UPLOAD_DB: u32	Opcode: upload `db` bytes into a buffer slot (JS `bufferData`).	docs/llms-full/web_runtime.md
+const	web_runtime	OP_UPLOAD_REF	pub const OP_UPLOAD_REF: u32	Opcode: upload a buffer slice referenced in `db`.	docs/llms-full/web_runtime.md
 const	web_runtime	OUT_DRAWS	pub const OUT_DRAWS: u64	Base of the packed draw records in the command output.	docs/llms-full/web_runtime.md
 const	web_runtime	OUT_OPAQUE_COUNT	pub const OUT_OPAQUE_COUNT: u64	Number of opaque draws in the command header.	docs/llms-full/web_runtime.md
 const	web_runtime	POST_FLAG_ALL	pub const POST_FLAG_ALL: u32	Mask of all post flags.	docs/llms-full/web_runtime.md
@@ -3869,11 +3882,12 @@ const	web_runtime	POST_FLAG_FXAA	pub const POST_FLAG_FXAA: u32	Enable luma-guide
 const	web_runtime	POST_FLAG_HDR	pub const POST_FLAG_HDR: u32	Enable the HDR post pipeline (RGBA16F target, tone map and sRGB output).	docs/llms-full/web_runtime.md
 const	web_runtime	POST_FLAG_MSAA	pub const POST_FLAG_MSAA: u32	Enable 4x MSAA on the scene target (resolved into the HDR target).	docs/llms-full/web_runtime.md
 const	web_runtime	POST_FLAG_SSAO	pub const POST_FLAG_SSAO: u32	Enable screen-space ambient occlusion.	docs/llms-full/web_runtime.md
+const	web_runtime	POST_FLAG_SSR	pub const POST_FLAG_SSR: u32	Post flag: hierarchical SSR.	docs/llms-full/web_runtime.md
 const	web_runtime	POST_FLAG_TAA	pub const POST_FLAG_TAA: u32	Enable temporal antialiasing with jitter and reprojection.	docs/llms-full/web_runtime.md
 const	web_runtime	POST_TONEMAP_ACES	pub const POST_TONEMAP_ACES: u32	Tone mapping selector: Narkowicz ACES.	docs/llms-full/web_runtime.md
 const	web_runtime	POST_TONEMAP_AGX	pub const POST_TONEMAP_AGX: u32	Tone mapping selector: AgX.	docs/llms-full/web_runtime.md
 const	web_runtime	POST_TONEMAP_NEUTRAL	pub const POST_TONEMAP_NEUTRAL: u32	Tone mapping selector: neutral (linear clamp).	docs/llms-full/web_runtime.md
-const	web_runtime	PRIM_EXTRUDE_MAX_POINTS	pub const PRIM_EXTRUDE_MAX_POINTS: u32	Maximum number of 2D polygon points accepted for extrusion.	docs/llms-full/web_runtime.md
+const	web_runtime	PRIM_EXTRUDE_MAX_POINTS	pub const PRIM_EXTRUDE_MAX_POINTS: u32	Max 2D polygon points accepted for extrusion.	docs/llms-full/web_runtime.md
 const	web_runtime	PRIM_INSTANCE_BYTES	pub const PRIM_INSTANCE_BYTES: u64	Bytes per instance.	docs/llms-full/web_runtime.md
 const	web_runtime	PRIM_LINE_DB	pub const PRIM_LINE_DB: u64	Byte offset in `db` of the line instance array (capacity 100000).	docs/llms-full/web_runtime.md
 const	web_runtime	PRIM_POINT_DB	pub const PRIM_POINT_DB: u64	Byte offset in `db` of the point/sprite instance array (capacity 100000).	docs/llms-full/web_runtime.md
@@ -3882,14 +3896,14 @@ const	web_runtime	PRIM_TEXT_DB	pub const PRIM_TEXT_DB: u64	Byte offset in `db` o
 const	web_runtime	PRIM_TEXT_SRC	pub const PRIM_TEXT_SRC: u64	Byte offset in `db` of the UTF-8 text source.	docs/llms-full/web_runtime.md
 const	web_runtime	PRIM_TEX_KEY	pub const PRIM_TEX_KEY: u32	Texture cache key of the primitive atlas/sprite (`bmap` sampler unit 0).	docs/llms-full/web_runtime.md
 const	web_runtime	PRIM_URL_DB	pub const PRIM_URL_DB: u64	Byte offset in `db` of the NUL-terminated texture URL string.	docs/llms-full/web_runtime.md
-const	web_runtime	P_BLOOM_BRIGHT	pub const P_BLOOM_BRIGHT: u32	Post program id: bloom bright extraction + first downsample.	docs/llms-full/web_runtime.md
-const	web_runtime	P_BLOOM_COMP	pub const P_BLOOM_COMP: u32	Post program id: bloom composite.	docs/llms-full/web_runtime.md
-const	web_runtime	P_BLOOM_DOWN	pub const P_BLOOM_DOWN: u32	Post program id: bloom 2x2 downsample.	docs/llms-full/web_runtime.md
-const	web_runtime	P_BLOOM_DOWN_WIDE	pub const P_BLOOM_DOWN_WIDE: u32	Post program id: bloom wide coarse downsample.	docs/llms-full/web_runtime.md
-const	web_runtime	P_BLOOM_UP	pub const P_BLOOM_UP: u32	Post program id: bloom bilinear upsample add.	docs/llms-full/web_runtime.md
-const	web_runtime	P_DOF	pub const P_DOF: u32	Post program id: depth of field.	docs/llms-full/web_runtime.md
-const	web_runtime	P_DOF_COMP	pub const P_DOF_COMP: u32	Post program id: DOF full-resolution CoC composite.	docs/llms-full/web_runtime.md
-const	web_runtime	P_FXAA	pub const P_FXAA: u32	Post program id: FXAA.	docs/llms-full/web_runtime.md
+const	web_runtime	P_BLOOM_BRIGHT	pub const P_BLOOM_BRIGHT: u32	Post program: bloom bright extraction + first downsample.	docs/llms-full/web_runtime.md
+const	web_runtime	P_BLOOM_COMP	pub const P_BLOOM_COMP: u32	Post program: bloom composite.	docs/llms-full/web_runtime.md
+const	web_runtime	P_BLOOM_DOWN	pub const P_BLOOM_DOWN: u32	Post program: bloom 2x2 downsample.	docs/llms-full/web_runtime.md
+const	web_runtime	P_BLOOM_DOWN_WIDE	pub const P_BLOOM_DOWN_WIDE: u32	Post program: bloom wide coarse downsample.	docs/llms-full/web_runtime.md
+const	web_runtime	P_BLOOM_UP	pub const P_BLOOM_UP: u32	Post program: bloom bilinear upsample add.	docs/llms-full/web_runtime.md
+const	web_runtime	P_DOF	pub const P_DOF: u32	Post program: depth of field.	docs/llms-full/web_runtime.md
+const	web_runtime	P_DOF_COMP	pub const P_DOF_COMP: u32	Post program: DOF full-resolution CoC composite.	docs/llms-full/web_runtime.md
+const	web_runtime	P_FXAA	pub const P_FXAA: u32	Post program: FXAA.	docs/llms-full/web_runtime.md
 const	web_runtime	P_GLTF_INST	pub const P_GLTF_INST: u32	Instanced PBR program of material `m` is `P_GLTF_INST + m`.	docs/llms-full/web_runtime.md
 const	web_runtime	P_GLTF_INST_LINEAR	pub const P_GLTF_INST_LINEAR: u32	Instanced linear PBR program of material `m` is `P_GLTF_INST_LINEAR + m`.	docs/llms-full/web_runtime.md
 const	web_runtime	P_GLTF_INST_NORMAL	pub const P_GLTF_INST_NORMAL: u32	Program id of the instanced view-normal pass.	docs/llms-full/web_runtime.md
@@ -3900,14 +3914,14 @@ const	web_runtime	P_INST_LIT	pub const P_INST_LIT: u32	Punctual-lit instanced pr
 const	web_runtime	P_INST_LIT_LINEAR	pub const P_INST_LIT_LINEAR: u32	Punctual-lit instanced program for linear HDR post-processing input.	docs/llms-full/web_runtime.md
 const	web_runtime	P_INST_NORMAL	pub const P_INST_NORMAL: u32	Program id of the instanced view-normal shader (SSAO pass).	docs/llms-full/web_runtime.md
 const	web_runtime	P_LINE	pub const P_LINE: u32	Program id: instanced pixel-width lines.	docs/llms-full/web_runtime.md
-const	web_runtime	P_NORMAL	pub const P_NORMAL: u32	Post program id: glTF PBR vertex + view-normal pre-pass.	docs/llms-full/web_runtime.md
-const	web_runtime	P_OUTPUT	pub const P_OUTPUT: u32	Post program id: final output/tonemap pass.	docs/llms-full/web_runtime.md
+const	web_runtime	P_NORMAL	pub const P_NORMAL: u32	Post program: glTF PBR vertex + view-normal pre-pass.	docs/llms-full/web_runtime.md
+const	web_runtime	P_OUTPUT	pub const P_OUTPUT: u32	Post program: final output/tonemap pass.	docs/llms-full/web_runtime.md
 const	web_runtime	P_POINT	pub const P_POINT: u32	Program id: instanced points and sprites.	docs/llms-full/web_runtime.md
-const	web_runtime	P_SIMPLE	pub const P_SIMPLE: u32	Post program id: linear HDR simple scene shader.	docs/llms-full/web_runtime.md
-const	web_runtime	P_SIMPLE_NORMAL	pub const P_SIMPLE_NORMAL: u32	Post program id: simple scene vertex + view-normal pre-pass.	docs/llms-full/web_runtime.md
-const	web_runtime	P_SSAO	pub const P_SSAO: u32	Post program id: SSAO.	docs/llms-full/web_runtime.md
-const	web_runtime	P_SSAO_APPLY	pub const P_SSAO_APPLY: u32	Post program id: SSAO blur and colour multiply.	docs/llms-full/web_runtime.md
-const	web_runtime	P_TAA	pub const P_TAA: u32	Post program id: TAA.	docs/llms-full/web_runtime.md
+const	web_runtime	P_SIMPLE	pub const P_SIMPLE: u32	Post program: linear HDR simple scene shader.	docs/llms-full/web_runtime.md
+const	web_runtime	P_SIMPLE_NORMAL	pub const P_SIMPLE_NORMAL: u32	Post program: simple scene vertex + view-normal pre-pass.	docs/llms-full/web_runtime.md
+const	web_runtime	P_SSAO	pub const P_SSAO: u32	Post program: SSAO.	docs/llms-full/web_runtime.md
+const	web_runtime	P_SSAO_APPLY	pub const P_SSAO_APPLY: u32	Post program: SSAO blur and colour multiply.	docs/llms-full/web_runtime.md
+const	web_runtime	P_TAA	pub const P_TAA: u32	Post program: TAA.	docs/llms-full/web_runtime.md
 const	web_runtime	P_TEXT	pub const P_TEXT: u32	Program id: instanced SDF text glyphs.	docs/llms-full/web_runtime.md
 const	web_runtime	SF_LEN	pub const SF_LEN: u64	Length in f32 words of the state float slice.	docs/llms-full/web_runtime.md
 const	web_runtime	SHADOW_SIZE	pub const SHADOW_SIZE: u32	Edge size of the directional shadow map.	docs/llms-full/web_runtime.md
@@ -3942,7 +3956,7 @@ const	web_runtime	SLOT_NORMAL	pub const SLOT_NORMAL: u64	Material texture slot o
 const	web_runtime	SLOT_ORM	pub const SLOT_ORM: u64	Material texture slot order: metallic-roughness map.	docs/llms-full/web_runtime.md
 const	web_runtime	STORE_CHUNK	pub const STORE_CHUNK: u64	Meshes per culling chunk (one visibility bit each).	docs/llms-full/web_runtime.md
 const	web_runtime	STORE_GEOMS	pub const STORE_GEOMS: u32	Store geometries: the classic ones and the GLB draws.	docs/llms-full/web_runtime.md
-const	web_runtime	STORE_GLTF_GEOM	pub const STORE_GLTF_GEOM: u32	Store geometry of GLB draw `d` is `STORE_GLTF_GEOM + d`; its material is `MAX_MATERIALS` + the GLB material.	docs/llms-full/web_runtime.md
+const	web_runtime	STORE_GLTF_GEOM	pub const STORE_GLTF_GEOM: u32	Store geometry of GLB draw `d` is `STORE_GLTF_GEOM + d`; material is `MAX_MATERIALS` + the GLB material.	docs/llms-full/web_runtime.md
 const	web_runtime	STORE_MAX_RUNS	pub const STORE_MAX_RUNS: u64	Ordered transparent runs per pass before they are merged by geometry.	docs/llms-full/web_runtime.md
 const	web_runtime	STORE_RECORD	pub const STORE_RECORD: u64	Bytes of one instance record: model (3 vec4), normal (3 vec4), colour.	docs/llms-full/web_runtime.md
 const	web_runtime	STORE_REGROUP_FRAMES	pub const STORE_REGROUP_FRAMES: u32	Fewest frames between two regroupings forced by inflated chunk bounds.	docs/llms-full/web_runtime.md
@@ -3978,43 +3992,43 @@ const	web_runtime	T_MSAA	pub const T_MSAA: u32	Render target id of the 4x MSAA s
 const	web_runtime	T_NORMAL	pub const T_NORMAL: u32	SSAO normal pre-pass target (colour + depth texture).	docs/llms-full/web_runtime.md
 const	web_runtime	T_SCENE	pub const T_SCENE: u32	Render target id of the resolved HDR scene (color + depth texture).	docs/llms-full/web_runtime.md
 const	web_runtime	T_TRANS	pub const T_TRANS: u32	Render target id of the opaque transmission buffer.	docs/llms-full/web_runtime.md
-const	web_runtime	U_ALPHA_PARAMS	pub const U_ALPHA_PARAMS: u32	Uniform location index of `alpha_params` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_ALPHA_PARAMS	pub const U_ALPHA_PARAMS: u32	Uniform location: `alpha_params` (vec4).	docs/llms-full/web_runtime.md
 const	web_runtime	U_AMBIENT	pub const U_AMBIENT: u32	Uniform ambient (vec3).	docs/llms-full/web_runtime.md
-const	web_runtime	U_BONES	pub const U_BONES: u32	Uniform location index of `bones[0]` (mat4 array).	docs/llms-full/web_runtime.md
-const	web_runtime	U_BRDF_LUT	pub const U_BRDF_LUT: u32	Uniform location index of `brdf_lut` (sampler2D).	docs/llms-full/web_runtime.md
-const	web_runtime	U_CAMERA_POS	pub const U_CAMERA_POS: u32	Uniform location index of `camera_pos` (vec3).	docs/llms-full/web_runtime.md
+const	web_runtime	U_BONES	pub const U_BONES: u32	Uniform location: `bones[0]` (mat4 array).	docs/llms-full/web_runtime.md
+const	web_runtime	U_BRDF_LUT	pub const U_BRDF_LUT: u32	Uniform location: `brdf_lut` (sampler2D).	docs/llms-full/web_runtime.md
+const	web_runtime	U_CAMERA_POS	pub const U_CAMERA_POS: u32	Uniform location: `camera_pos` (vec3).	docs/llms-full/web_runtime.md
 const	web_runtime	U_COLOR	pub const U_COLOR: u32	Uniform base_color (vec4).	docs/llms-full/web_runtime.md
-const	web_runtime	U_EMISSIVE	pub const U_EMISSIVE: u32	Uniform location index of `emissive` (vec4).	docs/llms-full/web_runtime.md
-const	web_runtime	U_EXT0	pub const U_EXT0: u32	Uniform location index of extension parameters `x0` (vec4).	docs/llms-full/web_runtime.md
-const	web_runtime	U_EXT1	pub const U_EXT1: u32	Uniform location index of extension parameters `x1` (vec4).	docs/llms-full/web_runtime.md
-const	web_runtime	U_EXT2	pub const U_EXT2: u32	Uniform location index of extension parameters `x2` (vec4).	docs/llms-full/web_runtime.md
-const	web_runtime	U_EXT3	pub const U_EXT3: u32	Uniform location index of extension parameters `x3` (vec4).	docs/llms-full/web_runtime.md
-const	web_runtime	U_EXT4	pub const U_EXT4: u32	Uniform location index of extension parameters `x4` (vec4).	docs/llms-full/web_runtime.md
-const	web_runtime	U_EXT5	pub const U_EXT5: u32	Uniform location index of extension parameters `x5` (vec4).	docs/llms-full/web_runtime.md
-const	web_runtime	U_IBL_CUBE	pub const U_IBL_CUBE: u32	Uniform location index of `ibl_cube` (samplerCube).	docs/llms-full/web_runtime.md
-const	web_runtime	U_IBL_PARAMS	pub const U_IBL_PARAMS: u32	Uniform location index of `ibl_params` (vec4: use, intensity, maxLod, spare).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EMISSIVE	pub const U_EMISSIVE: u32	Uniform location: `emissive` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EXT0	pub const U_EXT0: u32	Uniform loc: extension param `x0` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EXT1	pub const U_EXT1: u32	Uniform loc: extension param `x1` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EXT2	pub const U_EXT2: u32	Uniform loc: extension param `x2` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EXT3	pub const U_EXT3: u32	Uniform loc: extension param `x3` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EXT4	pub const U_EXT4: u32	Uniform loc: extension param `x4` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EXT5	pub const U_EXT5: u32	Uniform loc: extension param `x5` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_IBL_CUBE	pub const U_IBL_CUBE: u32	Uniform location: `ibl_cube` (samplerCube).	docs/llms-full/web_runtime.md
+const	web_runtime	U_IBL_PARAMS	pub const U_IBL_PARAMS: u32	Uniform location: `ibl_params` (vec4: use, intensity, maxLod, spare).	docs/llms-full/web_runtime.md
 const	web_runtime	U_LIGHT_COLOR	pub const U_LIGHT_COLOR: u32	Uniform light_color (vec3).	docs/llms-full/web_runtime.md
 const	web_runtime	U_LIGHT_DIR	pub const U_LIGHT_DIR: u32	Uniform light_dir (vec3).	docs/llms-full/web_runtime.md
-const	web_runtime	U_LIGHT_VP	pub const U_LIGHT_VP: u32	Uniform location index of `light_view_proj` (mat4).	docs/llms-full/web_runtime.md
-const	web_runtime	U_MAP_FLAGS	pub const U_MAP_FLAGS: u32	Uniform location index of `map_flags` (vec4).	docs/llms-full/web_runtime.md
-const	web_runtime	U_MAP_FLAGS2	pub const U_MAP_FLAGS2: u32	Uniform location index of `map_flags2` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_LIGHT_VP	pub const U_LIGHT_VP: u32	Uniform location: `light_view_proj` (mat4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_MAP_FLAGS	pub const U_MAP_FLAGS: u32	Uniform location: `map_flags` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_MAP_FLAGS2	pub const U_MAP_FLAGS2: u32	Uniform location: `map_flags2` (vec4).	docs/llms-full/web_runtime.md
 const	web_runtime	U_MODEL	pub const U_MODEL: u32	Uniform model (mat4).	docs/llms-full/web_runtime.md
-const	web_runtime	U_MORPH_WEIGHTS	pub const U_MORPH_WEIGHTS: u32	Uniform location index of `morph_weights` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_MORPH_WEIGHTS	pub const U_MORPH_WEIGHTS: u32	Uniform location: `morph_weights` (vec4).	docs/llms-full/web_runtime.md
 const	web_runtime	U_NORMAL	pub const U_NORMAL: u32	Uniform normal_matrix (mat3).	docs/llms-full/web_runtime.md
-const	web_runtime	U_PBR_PARAMS	pub const U_PBR_PARAMS: u32	Uniform location index of `pbr_params` (vec4).	docs/llms-full/web_runtime.md
-const	web_runtime	U_PRIM_SDF	pub const U_PRIM_SDF: u32	Uniform location index of the SDF params vec4 `(threshold, aa_scale, 0, 0)`.	docs/llms-full/web_runtime.md
-const	web_runtime	U_PRIM_VIEWPORT	pub const U_PRIM_VIEWPORT: u32	Uniform location index of the viewport vec4 `(w, h, perspective_scale, sdf_range)`.	docs/llms-full/web_runtime.md
-const	web_runtime	U_SHADOW_MAP	pub const U_SHADOW_MAP: u32	Uniform location index of `shadow_map` (sampler2D).	docs/llms-full/web_runtime.md
-const	web_runtime	U_SHADOW_PARAMS	pub const U_SHADOW_PARAMS: u32	Uniform location index of `shadow_params` (vec4).	docs/llms-full/web_runtime.md
-const	web_runtime	U_SKIN_FLAG	pub const U_SKIN_FLAG: u32	Uniform location index of `skin_flag` (float).	docs/llms-full/web_runtime.md
-const	web_runtime	U_TRANS_TEX	pub const U_TRANS_TEX: u32	Uniform location index of the transmission sampler (`ts`).	docs/llms-full/web_runtime.md
+const	web_runtime	U_PBR_PARAMS	pub const U_PBR_PARAMS: u32	Uniform location: `pbr_params` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_PRIM_SDF	pub const U_PRIM_SDF: u32	Uniform location: the SDF params vec4 `(threshold, aa_scale, 0, 0)`.	docs/llms-full/web_runtime.md
+const	web_runtime	U_PRIM_VIEWPORT	pub const U_PRIM_VIEWPORT: u32	Uniform location: the viewport vec4 `(w, h, perspective_scale, sdf_range)`.	docs/llms-full/web_runtime.md
+const	web_runtime	U_SHADOW_MAP	pub const U_SHADOW_MAP: u32	Uniform location: `shadow_map` (sampler2D).	docs/llms-full/web_runtime.md
+const	web_runtime	U_SHADOW_PARAMS	pub const U_SHADOW_PARAMS: u32	Uniform location: `shadow_params` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_SKIN_FLAG	pub const U_SKIN_FLAG: u32	Uniform location: `skin_flag` (float).	docs/llms-full/web_runtime.md
+const	web_runtime	U_TRANS_TEX	pub const U_TRANS_TEX: u32	Uniform location: the transmission sampler (`ts`).	docs/llms-full/web_runtime.md
 const	web_runtime	U_TRANS_UNIT	pub const U_TRANS_UNIT: u32	Texture unit of the transmission buffer.	docs/llms-full/web_runtime.md
-const	web_runtime	U_UV_META	pub const U_UV_META: u32	Uniform location index of `uv_meta[0]` (vec4 array).	docs/llms-full/web_runtime.md
-const	web_runtime	U_UV_PARAMS	pub const U_UV_PARAMS: u32	Uniform location index of `uv_params` (vec4).	docs/llms-full/web_runtime.md
-const	web_runtime	U_UV_XFORM	pub const U_UV_XFORM: u32	Uniform location index of `uv_xform[0]` (vec4 array).	docs/llms-full/web_runtime.md
+const	web_runtime	U_UV_META	pub const U_UV_META: u32	Uniform location: `uv_meta[0]` (vec4 array).	docs/llms-full/web_runtime.md
+const	web_runtime	U_UV_PARAMS	pub const U_UV_PARAMS: u32	Uniform location: `uv_params` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_UV_XFORM	pub const U_UV_XFORM: u32	Uniform location: `uv_xform[0]` (vec4 array).	docs/llms-full/web_runtime.md
 const	web_runtime	U_VIEW_PROJ	pub const U_VIEW_PROJ: u32	Uniform view_proj (mat4).	docs/llms-full/web_runtime.md
 const	web_runtime	VERSION	pub const VERSION: u32	Format version of the state and command protocol.	docs/llms-full/web_runtime.md
-const	web_runtime	WG_BIND	pub const WG_BIND: u32	Command: bind vertex buffer slot `a` and index buffer slot `b`; with `d` set, slot `c` holds the per-instance records of the mesh store.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_BIND	pub const WG_BIND: u32	Bind vertex slot `a` and index slot `b`; with `d`, slot `c` holds store instance records.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_BONES	pub const WG_BONES: u32	Command: upload `c` bone matrices from `df` word `a` to palette index `b`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_BUNDLE_BEGIN	pub const WG_BUNDLE_BEGIN: u32	Command: start recording the render bundle; pipeline, bind and draw follow.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_BUNDLE_END	pub const WG_BUNDLE_END: u32	Command: finish the render bundle.	docs/llms-full/web_runtime.md
@@ -4027,13 +4041,14 @@ const	web_runtime	WG_MATERIAL	pub const WG_MATERIAL: u32	Command: bind the textu
 const	web_runtime	WG_MATERIALS	pub const WG_MATERIALS: u32	Command: upload `b` materials of 64 floats from `df` word `a`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_MATERIAL_TEX	pub const WG_MATERIAL_TEX: u32	Command: textures of material `a`; image, sRGB flag and sampler per slot follow.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_MATERIAL_TEX_WORDS	pub const WG_MATERIAL_TEX_WORDS: u64	Inline words of `WG_MATERIAL_TEX`: six images, six sRGB flags, six samplers.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_NO_EFFECTS	pub const WG_NO_EFFECTS: u32	Declines WebGPU when LOD, particles, SSR or probe GI is on.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_NO_LIGHTS	pub const WG_NO_LIGHTS: u32	Fallback reason: punctual lights or cascades are active (GL-only shader).	docs/llms-full/web_runtime.md
 const	web_runtime	WG_NO_PHYSICAL	pub const WG_NO_PHYSICAL: u32	Fallback reason: a loaded material uses a KHR_materials_* extension.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_NO_POST	pub const WG_NO_POST: u32	Fallback reason: post-processing is enabled.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_PASS	pub const WG_PASS: u32	Command: open the frame pass, clearing to the float bits `a, b, c`.	docs/llms-full/web_runtime.md
-const	web_runtime	WG_PIPELINE	pub const WG_PIPELINE: u32	Command: set pipeline: shader `a`, state `b`, vertex stride `c`, layout `d`. Layout 1 of the mesh shader reads store records as instance attributes.	docs/llms-full/web_runtime.md
-const	web_runtime	WG_PRIM_DRAW	pub const WG_PRIM_DRAW: u32	Command: instanced primitive draw (`a` kind 0 line / 1 point / 2 text, `b` count, `c` `db` byte offset, `d` bytes).	docs/llms-full/web_runtime.md
-const	web_runtime	WG_PRIM_TEX	pub const WG_PRIM_TEX: u32	Command: set the primitive atlas (`a` width, `b` height, `c` format, `d` `db` offset of the NUL-terminated URL, or 0 for a white texel).	docs/llms-full/web_runtime.md
+const	web_runtime	WG_PIPELINE	pub const WG_PIPELINE: u32	Set pipeline: shader `a`, state `b`, stride `c`, layout `d`; layout 1 reads store records as instance attributes.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_PRIM_DRAW	pub const WG_PRIM_DRAW: u32	Instanced primitive draw: `a` kind (0 line / 1 point / 2 text), `b` count, `c` `db` offset, `d` bytes.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_PRIM_TEX	pub const WG_PRIM_TEX: u32	Set primitive atlas: `a` width, `b` height, `c` format, `d` `db` offset of the NUL-terminated URL (0 = white texel).	docs/llms-full/web_runtime.md
 const	web_runtime	WG_PRIM_UNIFORM	pub const WG_PRIM_UNIFORM: u32	Command: write the primitive uniform; `b` payload words follow inline.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_PRIM_UNIFORM_WORDS	pub const WG_PRIM_UNIFORM_WORDS: u64	Inline words of `WG_PRIM_UNIFORM`: view-projection plus cp, bc and ap.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_RECORDS	pub const WG_RECORDS: u32	Command: upload `b` draw records that start at output word `a`.	docs/llms-full/web_runtime.md
@@ -4056,18 +4071,18 @@ fn	web_runtime	build_frame_db	pub fn build_frame_db(mut sf: [f32], mut si: [u32]
 fn	web_runtime	build_gltf_frame	pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32], mut out: [u32], mut db: [u8], vp: math.Mat4, proj_post: math.Mat4, vp_plain: math.Mat4, view: math.Mat4, cam: [f32; 3]) -> u32	Builds the GLB frame command stream and returns the number of draws.	docs/llms-full/web_runtime.md
 fn	web_runtime	cascade_split	pub fn cascade_split(i: u32, n: u32, near: f32, far: f32, lambda: f32) -> f32	Logarithmic cascade split distance.	docs/llms-full/web_runtime.md
 fn	web_runtime	consume_events	pub fn consume_events(mut sf: [f32], mut si: [u32], mut ev: [u32])	Converts raw pointer, wheel, resize and context events into orbit motion.	docs/llms-full/web_runtime.md
-fn	web_runtime	crowd_gltf	pub fn crowd_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32])	The crowd of a loaded GLB: `I_CROWD_N` instances of every draw of the model, spaced by its size. Instance `i` of draw `d` is scene mesh `MAX_MESHES + i * draws + d`.	docs/llms-full/web_runtime.md
+fn	web_runtime	crowd_gltf	pub fn crowd_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32])	`I_CROWD_N` instances of each GLB draw, spaced by model size; instance `i` of draw `d` is scene mesh `MAX_MESHES + i * draws + d`.	docs/llms-full/web_runtime.md
 fn	web_runtime	crowd_tick	pub fn crowd_tick(mut sf: [f32], mut si: [u32])	Builds the requested crowd once and animates it when asked to.	docs/llms-full/web_runtime.md
 fn	web_runtime	cube_face	pub fn cube_face(d: [f32]) -> u32	Selects a cube-map face index (0..5) from a direction.	docs/llms-full/web_runtime.md
 fn	web_runtime	df_get_mat4	pub fn df_get_mat4(df: [f32], off: u64) -> math.Mat4	Reads a column-major `Mat4` from `df` at float offset `off`.	docs/llms-full/web_runtime.md
 fn	web_runtime	df_set_mat4	pub fn df_set_mat4(mut df: [f32], off: u64, m: math.Mat4)	Writes a column-major `Mat4` into `df` at float offset `off`.	docs/llms-full/web_runtime.md
-fn	web_runtime	dynres_step	pub fn dynres_step(mut sf: [f32], mut si: [u32], frame_ms: f32) -> u32	Advances the controller with one injected frame duration in milliseconds. Returns the current scale percentage. Hysteresis (14.5..24 ms), an EMA and a 30-frame cooldown keep the scale from oscillating or resizing buffers on consecutive...	docs/llms-full/web_runtime.md
+fn	web_runtime	dynres_step	pub fn dynres_step(mut sf: [f32], mut si: [u32], frame_ms: f32) -> u32	Advances the controller by `frame_ms` and returns the scale percentage. Hysteresis (14.5..24 ms), EMA and 30-frame cooldown prevent oscillation.	docs/llms-full/web_runtime.md
 fn	web_runtime	geometry_box	pub fn geometry_box(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, size: [f32]) -> u32	Appends a box as interleaved position + normal and u32 indices; returns index count.	docs/llms-full/web_runtime.md
 fn	web_runtime	geometry_capsule	pub fn geometry_capsule(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, radius: f32, length: f32, cap_segments: u32, radial_segments: u32) -> u32	Appends a capsule, returns index count.	docs/llms-full/web_runtime.md
 fn	web_runtime	geometry_cone	pub fn geometry_cone(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, radius: f32, height: f32, radial_segments: u32, height_segments: u32, open_ended: bool) -> u32	Appends a cone, returns index count.	docs/llms-full/web_runtime.md
 fn	web_runtime	geometry_custom	pub fn geometry_custom(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, positions: [f32], normals: [f32], indices: [u32]) -> u32	Appends custom interleaved position + normal vertices and u32 indices.	docs/llms-full/web_runtime.md
 fn	web_runtime	geometry_cylinder	pub fn geometry_cylinder(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, radius_top: f32, radius_bottom: f32, height: f32, radial_segments: u32, height_segments: u32, open_ended: bool) -> u32	Appends a cylinder, returns index count.	docs/llms-full/web_runtime.md
-fn	web_runtime	geometry_data	pub fn geometry_data(sf: [f32], si: [u32], id: u32) -> (Vec<f32>, Vec<u32>, u32)	Materializes the vertices and indices of geometry `id` into caller-owned slices.	docs/llms-full/web_runtime.md
+fn	web_runtime	geometry_data	pub fn geometry_data(sf: [f32], si: [u32], id: u32) -> (Vec<f32>, Vec<u32>, u32)	Returns `(vertex_floats, index_words, index_count)` of geometry `id` in caller-owned slices.	docs/llms-full/web_runtime.md
 fn	web_runtime	geometry_extrude	pub fn geometry_extrude(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, points: [[f32; 2]], depth: f32) -> u32	Appends an extruded 2D polygon along `+Z` as interleaved position + normal and u32 indices; returns the index count, or 0 on invalid input.	docs/llms-full/web_runtime.md
 fn	web_runtime	geometry_local_box	pub fn geometry_local_box(sf: [f32], id: u32) -> math.Aabb	Local AABB of geometry `id`.	docs/llms-full/web_runtime.md
 fn	web_runtime	geometry_plane	pub fn geometry_plane(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, width: f32, height: f32) -> u32	Appends a plane in XY (normal +Z), returns index count.	docs/llms-full/web_runtime.md
@@ -4076,12 +4091,18 @@ fn	web_runtime	geometry_torus	pub fn geometry_torus(mut verts: [f32], mut vlen: 
 fn	web_runtime	gltf_animate	pub fn gltf_animate(sf: [f32], si: [u32], mut df: [f32], du: [u32])	Samples the active clip at `sf[F_TIME]`, updates node locals, morph weights, node world matrices and skin palette matrices.	docs/llms-full/web_runtime.md
 fn	web_runtime	gltf_build_frame	pub fn gltf_build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], du: [u32], mut db: [u8]) -> u32	Builds a GLB frame after consuming browser events and computing the camera.	docs/llms-full/web_runtime.md
 fn	web_runtime	gltf_load_env	pub fn gltf_load_env(mut si: [u32], mut db: [u8], bytes: [u8]) -> u32	Loads and prefilter an HDR environment; returns 0 or a C3D code (60..62, 80).	docs/llms-full/web_runtime.md
-fn	web_runtime	gltf_write_primitive	pub fn gltf_write_primitive(mut db: [u8], mut cursor: u64, mut si: [u32], p: cherry3d.loaders.gltf.Primitive, prim_index: u32, material_id: u32, mut du: [u32]) -> u32	Appends one glTF primitive to `db` and records its table entry in `du`.	docs/llms-full/web_runtime.md
+fn	web_runtime	gltf_write_primitive	pub fn gltf_write_primitive(mut db: [u8], mut cursor: u64, mut si: [u32], p: cherry3d.loaders.gltf.Primitive, prim_index: u32, material_id: u32, mut du: [u32]) -> u32	Appends one glTF primitive to `db` and its entry to `du`; returns `0` or `80` (`C3D-0080`) when a fixed table overflows.	docs/llms-full/web_runtime.md
 fn	web_runtime	invalidate_gl_cache	pub fn invalidate_gl_cache(mut si: [u32])	Invalidates the GL upload and state caches after a context change or resize.	docs/llms-full/web_runtime.md
 fn	web_runtime	main	pub fn main() -> u8	Entry point required by the package.	docs/llms-full/web_runtime.md
 fn	web_runtime	mesh_matrix_off	pub fn mesh_matrix_off(mesh_id: u32) -> u64	`sf` offset of the 16-word model matrix of `mesh_id`.	docs/llms-full/web_runtime.md
 fn	web_runtime	mesh_ref_off	pub fn mesh_ref_off(mesh_id: u32) -> u64	`si` offset of the `(geometry, material)` pair of `mesh_id`.	docs/llms-full/web_runtime.md
 fn	web_runtime	mesh_visible_off	pub fn mesh_visible_off(mesh_id: u32) -> u64	`si` offset of the visibility flag of `mesh_id`.	docs/llms-full/web_runtime.md
+fn	web_runtime	particles_emit_begin	pub fn particles_emit_begin(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64) -> u64	Emits init and fixed-step sentinels at frame start.	docs/llms-full/web_runtime.md
+fn	web_runtime	particles_emit_draw	pub fn particles_emit_draw(si: [u32], mut out: [u32], p: u64) -> u64	Emits the point-draw sentinel into the scene pass.	docs/llms-full/web_runtime.md
+fn	web_runtime	particles_init_shaders	pub fn particles_init_shaders(mut si: [u32], mut db: [u8])	Copies five particle GLSL sources into `db`, recording ranges.	docs/llms-full/web_runtime.md
+fn	web_runtime	particles_sentinel	pub fn particles_sentinel(op: u32, param: u32) -> f32	Encodes `op` and `param` in a finite positive f32.	docs/llms-full/web_runtime.md
+fn	web_runtime	particles_set_enabled	pub fn particles_set_enabled(mut si: [u32], count: u32)	Sets particle count (0 disables) and resets deterministic state.	docs/llms-full/web_runtime.md
+fn	web_runtime	particles_state_defaults	pub fn particles_state_defaults(mut sf: [f32], mut si: [u32])	Defaults: disabled, fixed step 1/60 s, seed 0x1a2b3c4d.	docs/llms-full/web_runtime.md
 fn	web_runtime	pick_scene	pub fn pick_scene(sf: [f32], si: [u32], ray: math.Ray) -> (u32, f32)	The closest classic mesh hit by `ray` and its ray parameter, or `(u32.MAX, INFINITY)` on a miss.	docs/llms-full/web_runtime.md
 fn	web_runtime	post_active	pub fn post_active(si: [u32]) -> bool	True when any post-processing flag is active.	docs/llms-full/web_runtime.md
 fn	web_runtime	post_after_scene	pub fn post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32], vp: math.Mat4, proj: math.Mat4, vp_plain: math.Mat4, w: u32, h: u32) -> u64	Emits the post-processing chain after the scene was drawn and resolves MSAA.	docs/llms-full/web_runtime.md
@@ -4101,15 +4122,15 @@ fn	web_runtime	sdk_frame	pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: 
 fn	web_runtime	sdk_init	pub fn sdk_init(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], mut du: [u32], mut db: [u8], width: u32, height: u32) -> u32	Initializes the state block and runs the app's Blood setup; returns 1.	docs/llms-full/web_runtime.md
 fn	web_runtime	sdk_load_env	pub fn sdk_load_env(mut si: [u32], mut db: [u8], bytes: [u8]) -> u32	Loads an HDR environment into the runtime; returns 0 or a numeric C3D code.	docs/llms-full/web_runtime.md
 fn	web_runtime	sdk_load_glb	pub fn sdk_load_glb(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32	Loads a GLB from wasm memory; returns 0 or a numeric C3D diagnostic code.	docs/llms-full/web_runtime.md
-fn	web_runtime	sdk_set_backend	pub fn sdk_set_backend(mut si: [u32], backend: u32) -> u32	Selects the command backend (0 WebGL2, 1 WebGPU) after init and any asset load. Returns 0 when it is in effect, or the `WG_NO_*` reasons why WebGPU cannot draw the scene, leaving WebGL2 selected.	docs/llms-full/web_runtime.md
+fn	web_runtime	sdk_set_backend	pub fn sdk_set_backend(mut si: [u32], backend: u32) -> u32	Selects backend (0 WebGL2, 1 WebGPU) after init/load; returns 0 or the `WG_NO_*` reasons WebGPU was declined, leaving WebGL2 selected.	docs/llms-full/web_runtime.md
 fn	web_runtime	sdk_set_imports	pub fn sdk_set_imports(mut si: [u32], enabled: u32) -> u32	Selects the imports command path for the buffer-vs-imports benchmark.	docs/llms-full/web_runtime.md
-fn	web_runtime	state_add_geometry	pub fn state_add_geometry(mut sf: [f32], mut si: [u32], kind: u32, p0: f32, p1: f32, p2: f32, p3: f32, verts: [f32], vlen: u64, idx: [u32], ilen: u64) -> u32	Registers geometry `kind` (0 box, 1 sphere, 2 plane, 3 custom) and its local AABB.	docs/llms-full/web_runtime.md
+fn	web_runtime	state_add_geometry	pub fn state_add_geometry(mut sf: [f32], mut si: [u32], kind: u32, p0: f32, p1: f32, p2: f32, p3: f32, verts: [f32], vlen: u64, idx: [u32], ilen: u64) -> u32	Registers geometry `kind` (0 box, 1 sphere, 2 plane, 3 custom) and its AABB. Custom buffers are copied; builtins regenerate on GL upload.	docs/llms-full/web_runtime.md
 fn	web_runtime	state_add_material	pub fn state_add_material(mut sf: [f32], mut si: [u32], rgba: [f32]) -> u32	Appends a material and returns its id, or `u32.MAX` when full.	docs/llms-full/web_runtime.md
 fn	web_runtime	state_add_mesh	pub fn state_add_mesh(mut sf: [f32], mut si: [u32], geometry_id: u32, material_id: u32) -> u32	Appends a mesh referencing `geometry_id` and `material_id`, with identity transform; returns its id, or `u32.MAX` when it is rejected.	docs/llms-full/web_runtime.md
 fn	web_runtime	state_init	pub fn state_init(mut sf: [f32], mut si: [u32], width: u32, height: u32)	Initializes the state block with default camera, lights and clear colour.	docs/llms-full/web_runtime.md
 fn	web_runtime	state_set_clear	pub fn state_set_clear(mut sf: [f32], rgb: [f32])	Sets the clear colour.	docs/llms-full/web_runtime.md
 fn	web_runtime	state_set_lights	pub fn state_set_lights(mut sf: [f32], ambient: [f32], light_dir: [f32], light_color: [f32])	Sets ambient, directional direction and directional colour.	docs/llms-full/web_runtime.md
-fn	web_runtime	state_set_matrix	pub fn state_set_matrix(mut sf: [f32], mut si: [u32], mesh_id: u32, m: math.Mat4)	Replaces the column-major model matrix of `mesh_id`; unknown ids are ignored. A caller that moves many meshes past `MAX_MESHES` every frame saves the handle round trip with `store_open` and `MeshStore.set_matrix`.	docs/llms-full/web_runtime.md
+fn	web_runtime	state_set_matrix	pub fn state_set_matrix(mut sf: [f32], mut si: [u32], mesh_id: u32, m: math.Mat4)	Sets the column-major model matrix of `mesh_id`; unknown ids are ignored. For bulk moves past `MAX_MESHES`, use `store_open` / `MeshStore.set_matrix`.	docs/llms-full/web_runtime.md
 fn	web_runtime	state_set_visible	pub fn state_set_visible(mut si: [u32], mesh_id: u32, visible: bool)	Sets the visibility of `mesh_id`; unknown ids are ignored.	docs/llms-full/web_runtime.md
 fn	web_runtime	state_valid	pub fn state_valid(sf: [f32], si: [u32]) -> bool	True when `si` holds an initialized state block.	docs/llms-full/web_runtime.md
 fn	web_runtime	store_calls	pub fn store_calls(plan: StorePlan) -> u64	Draw calls of the store in this plan.	docs/llms-full/web_runtime.md
@@ -4120,13 +4141,13 @@ fn	web_runtime	store_init_shaders	pub fn store_init_shaders(mut si: [u32], mut d
 fn	web_runtime	store_lights	pub fn store_lights(mut out: [u32], p: u64, sf: [f32], vp: math.Mat4) -> u64	Sets the camera and light uniforms of the selected instanced program.	docs/llms-full/web_runtime.md
 fn	web_runtime	store_mesh_id	pub fn store_mesh_id(store_id: u32) -> u32	Scene id of the mesh `store_id` of the mesh store.	docs/llms-full/web_runtime.md
 fn	web_runtime	store_open	pub fn store_open(mut si: [u32]) -> MeshStore	Takes the store out of its handle, creating an empty one on first use.	docs/llms-full/web_runtime.md
-fn	web_runtime	store_plan	pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8], stage: u64, gltf: bool, frustum: cherry3d.render.Frustum, view: math.Mat4, classic_depths: [f32]) -> StorePlan	Culls the store and writes the visible records into `db` from byte `stage`. Only the meshes of one kind are planned: the GLB instances (`gltf`) or the rest. `classic_depths` are the view depths of the other transparent draws (already...	docs/llms-full/web_runtime.md
+fn	web_runtime	store_plan	pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8], stage: u64, gltf: bool, frustum: cherry3d.render.Frustum, view: math.Mat4, classic_depths: [f32]) -> StorePlan	Culls the store into `db` from `stage`, planning GLB instances (`gltf`) or the rest. `classic_depths` are depths of interleaved transparent draws.	docs/llms-full/web_runtime.md
 fn	web_runtime	store_program	pub fn store_program(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64	Selects the instanced program `prog`, defining it on first use; `vs`, `fs` are `(offset, length)` ranges of `db`.	docs/llms-full/web_runtime.md
 fn	web_runtime	wgpu_emit_prims	pub fn wgpu_emit_prims(sf: [f32], mut si: [u32], mut out: [u32], from: u64, vp: math.Mat4) -> (u64, u32)	Emits the WebGPU primitive draws after the scene pass; returns the new end of the stream and the number of instanced draws added.	docs/llms-full/web_runtime.md
 fn	web_runtime	wgpu_invalidate	pub fn wgpu_invalidate(mut si: [u32])	Forgets what the previous device already holds.	docs/llms-full/web_runtime.md
 fn	web_runtime	wgpu_request	pub fn wgpu_request(mut si: [u32], backend: u32) -> u32	`wgpu_select` behind the feature check: 0 when `backend` is in effect.	docs/llms-full/web_runtime.md
 fn	web_runtime	wgpu_select	pub fn wgpu_select(mut si: [u32], backend: u32) -> u32	Selects the command backend after `state_init`; anything but WebGPU is WebGL2.	docs/llms-full/web_runtime.md
-fn	web_runtime	wgpu_unsupported	pub fn wgpu_unsupported(si: [u32]) -> u32	Scene features the WebGPU backend does not draw yet, as `WG_NO_*` bits. The complete post chain and all KHR_materials_* extensions are native now; punctual lights and cascades still move to WebGL2 with a warning.	docs/llms-full/web_runtime.md
+fn	web_runtime	wgpu_unsupported	pub fn wgpu_unsupported(si: [u32]) -> u32	`WG_NO_*` bits for features WebGPU cannot draw yet: post and KHR_materials_* are native; punctual lights and cascades fall back to GL.	docs/llms-full/web_runtime.md
 fn	web_scene	cube_floor	pub fn cube_floor(width: u32, height: u32, session: u32) -> u32	Legacy entry point kept for `cherry3d-bench.html`: init once, then draw.	docs/llms-full/web_scene.md
 fn	web_scene	cube_floor_frame	pub fn cube_floor_frame(width: u32, height: u32, session: u32, scene: u32) -> u32	One frame of the cached scene: uniforms and draws only, no geometry work.	docs/llms-full/web_scene.md
 fn	web_scene	main	pub fn main() -> u8	Entry point: the page calls the exports, not this, but a package needs one.	docs/llms-full/web_scene.md

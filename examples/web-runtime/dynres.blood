@@ -5,13 +5,13 @@ namespace web_runtime
 // The controller is pure and takes the frame time in milliseconds from an
 // injected clock, so its behaviour is deterministic in tests.
 
-/// Integer state slot: 1 enables adaptive resolution (0 by default).
+/// `si` slot: 1 enables adaptive resolution (0 by default).
 pub const I_DYNRES_ENABLE: u64 = 9100u64
-/// Integer state slot: current render scale as a percentage (60..100).
+/// `si` slot: current render scale as a percentage (60..100).
 pub const I_DYNRES_SCALE: u64 = 9101u64
-/// Integer state slot: frames left before another scale step is allowed.
+/// `si` slot: frames left before another scale step is allowed.
 pub const I_DYNRES_COOLDOWN: u64 = 9102u64
-/// Integer state slot: number of scale changes applied since init.
+/// `si` slot: number of scale changes applied since init.
 pub const I_DYNRES_CHANGES: u64 = 9103u64
 /// Float state slot: smoothed frame time in milliseconds.
 pub const F_DYNRES_EMA_MS: u64 = 30u64
@@ -41,10 +41,8 @@ pub fn sdk_dynres(mut si: [u32], enabled: u32) -> u32 {
     si[I_DYNRES_ENABLE]
 }
 
-/// Advances the controller with one injected frame duration in milliseconds.
-/// Returns the current scale percentage. Hysteresis (14.5..24 ms), an EMA and
-/// a 30-frame cooldown keep the scale from oscillating or resizing buffers on
-/// consecutive frames.
+/// Advances the controller by `frame_ms` and returns the scale percentage.
+/// Hysteresis (14.5..24 ms), EMA and 30-frame cooldown prevent oscillation.
 pub fn dynres_step(mut sf: [f32], mut si: [u32], frame_ms: f32) -> u32 {
     if si[I_DYNRES_ENABLE] == 0u32 { return DYNRES_MAX }
     let ms = if frame_ms == frame_ms && frame_ms > 0.0f32 {

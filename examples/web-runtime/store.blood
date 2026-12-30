@@ -15,7 +15,7 @@ namespace web_runtime
 // mesh lives only in its 112-byte instance record and is recomputed when it
 // changes; its normal matrix is computed when a changed mesh is drawn.
 
-/// Store geometry of GLB draw `d` is `STORE_GLTF_GEOM + d`; its material is
+/// Store geometry of GLB draw `d` is `STORE_GLTF_GEOM + d`; material is
 /// `MAX_MATERIALS` + the GLB material.
 pub const STORE_GLTF_GEOM: u32 = MAX_GEOMETRIES
 /// Store geometries: the classic ones and the GLB draws.
@@ -52,9 +52,9 @@ pub struct StoreChunk {
     count: u64
     min: [f32; 3]
     max: [f32; 3]
-    /// Visible (shown) meshes of the chunk, one bit per slot.
+    /// Shown meshes of the chunk, one bit per slot.
     shown: u64
-    /// Visible bits of the instances the GPU buffer currently holds.
+    /// Visible bits present in the GPU instance buffer.
     drawn: u64
     /// Half surface area of the bounds.
     area: f32
@@ -89,25 +89,25 @@ pub struct MeshStore {
     groups: Vec<StoreGroup>
     chunks: Vec<StoreChunk>
     chunk_of: Vec<u32>
-    /// First chunk of the order sensitive opaque meshes.
+    /// First chunk of order sensitive opaque meshes.
     tied_chunks: u64
     glass_chunks: u64
     stale: bool
-    /// 1 per id when the mesh has to keep its drawing order.
+    /// 1 per id when the mesh must keep drawing order.
     tied: Vec<u8>
-    /// Ids moved since the last frame, up to `STORE_TIE_MOVES`.
+    /// Ids moved this frame, up to `STORE_TIE_MOVES`.
     moved: Vec<u32>
-    /// The order check has to look at every mesh again.
+    /// The order check must scan every mesh again.
     retie: bool
     /// A mesh moved since the last frame.
     touched: bool
-    /// `C3D-00xx` number of the last mesh rejected since the last frame, or 0.
+    /// `C3D-00xx` of the last mesh rejected this frame, or 0.
     rejected: u32
-    /// Meshes held of each geometry.
+    /// Meshes held per geometry.
     held: Vec<u32>
-    /// A GLB instance changed: the shadow set and the bounds are stale.
+    /// A GLB instance changed: shadow set and bounds are stale.
     cast_stale: bool
-    /// Instances casting shadows, per GLB draw, as the GPU holds them.
+    /// Shadow-casting instances per GLB draw on the GPU.
     casters: Vec<StoreBatch>
     /// Bounds of the shown GLB instances.
     cast_min: [f32; 3]
@@ -116,7 +116,7 @@ pub struct MeshStore {
     shapes_load: u32
     glass: Vec<StoreGlass>
     masks: Vec<u64>
-    /// Sum of the chunk areas, and what it was right after the last layout.
+    /// Chunk area sum and its value right after the last layout.
     area: f64
     laid_area: f64
     /// Frames since the last layout.
@@ -189,9 +189,8 @@ pub fn store_close(mut si: [u32], move store: MeshStore) {
 /// Number of meshes in the store.
 pub fn MeshStore.len(s: MeshStore) -> u64 { s.geom.len() }
 
-/// Appends a mesh of `geometry_id` and `material_id` placed by the affine
-/// matrix `m`; returns its id, or `u32.MAX` when the store is full or an id is
-/// unknown. A mesh rejected by a full store is reported by the next frame.
+/// Appends a mesh of `geometry_id` and `material_id` at `m`; returns its id
+/// or `u32.MAX` on full store or unknown id (reported on the next frame).
 pub fn MeshStore.add(mut s: MeshStore, sf: [f32], si: [u32], geometry_id: u32,
                      material_id: u32, m: math.Mat4) -> u32 {
     if geometry_id >= si[I_GEOM_COUNT] || material_id >= si[I_MAT_COUNT] { return u32.MAX }

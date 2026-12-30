@@ -5,7 +5,7 @@ namespace web_runtime
 // geometry plus back-to-front runs for transparents. Uploads use `OP_UPLOAD_DB`
 // (bytes of `db` into a GL buffer) and `OP_DRAW` with an instance count.
 
-/// Command opcode: upload `db` bytes into a buffer slot (JS `bufferData`).
+/// Opcode: upload `db` bytes into a buffer slot (JS `bufferData`).
 pub const OP_UPLOAD_DB: u32 = 12u32
 
 /// Program id of the instanced direct shader.
@@ -198,10 +198,8 @@ fn store_gather(mut s: MeshStore, mut db: [u8], at: u64, c: u64, mask: u64) -> u
     end
 }
 
-/// Culls the store and writes the visible records into `db` from byte `stage`.
-/// Only the meshes of one kind are planned: the GLB instances (`gltf`) or the
-/// rest. `classic_depths` are the view depths of the other transparent draws
-/// (already back-to-front) that the store runs interleave with.
+/// Culls the store into `db` from `stage`, planning GLB instances (`gltf`)
+/// or the rest. `classic_depths` are depths of interleaved transparent draws.
 pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8], stage: u64,
                   gltf: bool, frustum: cherry3d.render.Frustum, view: math.Mat4,
                   classic_depths: [f32]) -> StorePlan {
