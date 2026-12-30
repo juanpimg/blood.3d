@@ -1,13 +1,13 @@
 # Guía de migración desde three.js
 
-Esta guía mapea los conceptos más habituales de **three.js** a sus equivalentes en **cherry3d** (Blood 0.0.19). Está pensada tanto para humanos como para sesiones de IA que portan escenas, utilidades o flujos de render.
+Esta guía mapea los conceptos más habituales de **three.js** a sus equivalentes en **cherry3d** (Blood 0.0.28, v0.1.0 pre-release). Está pensada tanto para humanos como para sesiones de IA que portan escenas, utilidades o flujos de render.
 
 > **Principio general:** cherry3d sustituye referencias mutables con GC por **handles generacionales** de 8 B (`Handle`, `NodeId`, `AssetId`, …), ownership explícito con `close()` y servicios explícitos sin globales mutables ni singletons ocultos.
 
 ## 0. Inicio rápido en la web (`@cherry3d/web/api`)
 
 El paquete `js/web` (`@cherry3d/web`, `private: true`) incluye un puente mínimo
-(`index.js`, 5118 B brotli sin cambios) y una capa opcional y tipada
+(`index.js`, 5084 B brotli de un techo de 5120) y una capa opcional y tipada
 (`api.js` + `api.d.ts`, 3855 B brotli) que **solo escribe palabras en la memoria
 compartida del wasm**: la escena, la animación, el culling, el picking, las
 sombras y el postproceso siguen en Blood (`examples/web-runtime/*.blood`) y el
@@ -69,6 +69,14 @@ el almacén de Blood); hasta 256 luces puntuales. Los GLB con Draco o KTX2
 cargan los sidecars `.wasm` hermanos solo si el modelo los necesita. Para
 acceder al estado crudo sin cambiar de API: `app.sf()`, `app.si()`, `app.df()` y
 `app.bridge` (documentados en `js/web/index.d.ts` y `js/web/api.d.ts`).
+
+En v0.1.0 el runtime añade, dirigidos por flags en memoria wasm y desactivados
+por defecto: LOD automático, partículas GPU (transform feedback, hasta 1 M),
+SSR jerárquico, GI por sondas SH9, GTAO y TAA, luces puntuales/focales/cascadas
+con atlas de sombras y resolución dinámica. WebGPU dibuja luces, post-proceso y
+draw dirigido por GPU, pero declina LOD/partículas/SSR/GI (`WG_NO_EFFECTS`) y
+vuelve a WebGL2; con 50 000 objetos el camino GPU-driven es ~3,8× más lento que
+`three.js` r188 WebGPURenderer en RTX 4060 (`bench/comparison-threejs.md`).
 
 La sección siguiente describe la API **nativa de Blood** (handles y servicios
 explícitos); para aplicación web usa la capa `@cherry3d/web/api` de arriba.

@@ -61,7 +61,14 @@ BLOOD_NO_VERDICT_CACHE=1 blood test pkg/cherry3d/host.web.wgpu
 blood build examples/web-wgpu --emit cdylib --release --target wasm32-unknown-unknown -o dist/web-wgpu.wasm
 ```
 
-La medición en adaptador real vive en `bench/browser/webgpu-wasm.html`.
+La medición en adaptador real vive en `bench/browser/webgpu-wasm.html`. El
+runtime web completo (`js/web/webgpu.js`, `js/web/wgsl/*.wgsl`,
+`examples/web-runtime/wgpu*.blood`) añade luces puntuales/focales/cascadas con
+atlas de sombras (`wgpu_lights.blood`), draw dirigido por GPU con compute
+culling, `drawIndexedIndirect` y Hi-Z temporal (`wgpu_gpu_draw.blood`) y la
+cadena completa de post-proceso (`post.wgsl`). En 50 000 objetos (RTX 4060) el
+camino GPU-driven da conjunto visible idéntico pero tarda **4,2 ms frente a
+1,1 ms** de three.js r188 WebGPURenderer (~3,8× más lento; camino CPU 3,8 ms).
 
 ## Modelo físico y deuda de paridad
 

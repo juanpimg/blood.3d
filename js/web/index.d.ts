@@ -28,10 +28,11 @@ export interface Bridge {
 /** Carga el wasm, opcionalmente un GLB y un HDR equirectangular, y arranca el bucle de render.
  *  `canvas.dataset.aniso` solicita anisotropía (por defecto 1, como three.js).
  *  `canvas.dataset.backend = 'webgpu'` pide WebGPU; sin adaptador, o si la escena
- *  usa algo que WebGPU aún no dibuja (post-proceso, primitivas instanciadas,
- *  materiales KHR_materials_*), se avisa por consola y se usa WebGL2. Si WebGPU
- *  ya había dibujado, el canvas se sustituye por un clon (`bridge.canvas`) y se
- *  emite `cherry3d:fallback`.
+ *  usa efectos que WebGPU aún no dibuja (LOD, partículas, SSR, sondas GI;
+ *  `WG_NO_EFFECTS`), se avisa por consola y se usa WebGL2. Post-proceso,
+ *  primitivas instanciadas, materiales `KHR_materials_*` y luces con atlas de
+ *  sombras sí se dibujan en WebGPU. Si WebGPU ya había dibujado, el canvas se
+ *  sustituye por un clon (`bridge.canvas`) y se emite `cherry3d:fallback`.
  *  Los GLB con Draco o KTX2 descargan `cherry3d-draco.wasm` / `cherry3d-ktx2.wasm`
  *  hermanos de `wasmUrl` solo cuando el modelo los necesita. */
 export function mount(canvas: HTMLCanvasElement, wasmUrl: string | URL, gltfUrl?: string | URL,

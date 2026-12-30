@@ -43,11 +43,17 @@ Los `@export("nombre")` son la otra dirección: JS llama a Blood.
  "js_called_blood":42,"bridge_ok":true}
 ```
 
-## Deuda conocida
+## Estado y deuda conocida
 
+- Este paquete es el puente mínimo de `bench/browser` (sin JS de aplicación); el SDK web
+  de producción vive en `js/web/index.js` (5084 B brotli, 1 llamada JS→wasm por
+  frame) con backend WebGL2 por defecto y WebGPU opcional
+  (`js/web/webgpu.js`), que ya dibuja luces con sombras, post-proceso,
+  primitivas y materiales `KHR_materials_*`.
 - `navigator.gpu` con SwiftShader no ofrece adaptador (`requestAdapter()` →
   `null`), pero con `--enable-unsafe-webgpu --enable-features=Vulkan` sobre la
   GPU real sí lo hay: el servicio `Wgpu` de `cherry3d.host.web.wgpu` ejecuta el
   tape de comandos desde wasm contra un adaptador real (`bench/browser/wgpu-host.js`,
   `bench/browser/webgpu-wasm.html`) y lee píxeles por buffer offscreen
-  (`copyTextureToBuffer`). El backend por defecto sobre este puente sigue siendo WebGL2.
+  (`copyTextureToBuffer`). En el runtime web, LOD/partículas/SSR/GI declinan en
+  WebGPU (`WG_NO_EFFECTS`) y vuelven a WebGL2.

@@ -1,7 +1,9 @@
 # Quickstart de agente · cherry3d (5 minutos)
 
 Guía operativa para una sesión de IA sin contexto previo. Todo comando aquí
-está verificado contra el estado **M28 · Release 1.0**.
+está verificado contra el estado **v0.1.0 (pre-release)**; «M28 · Release 1.0»
+es un nombre de hito, no una release publicada. Demo:
+<https://cherry3d-web.pages.dev/>.
 
 ## Qué es cherry3d, en 5 líneas
 
@@ -9,10 +11,10 @@ está verificado contra el estado **M28 · Release 1.0**.
    paridad funcional con three.js r188 (330/330 familias cubiertas, 43 huecos).
 2. Corre nativa en Linux/macOS y compilada a `wasm32-unknown-unknown` para
    navegador; sin GC ni asignaciones en el camino caliente.
-3. 54 paquetes (incluido `films/showcase-pt`), 1596 tests,
-   51 presupuestos `B-*`, 78 códigos `C3D`, 34 layouts, determinismo bit-exacto
+3. 54 paquetes (incluido `films/showcase-pt`), **1698 tests**,
+   51 presupuestos `B-*`, **83 códigos `C3D`**, 34 layouts, determinismo bit-exacto
    (timestep fijo, semilla fija, sin reloj real ni azar del sistema); estado
-   vigente (Ola 15) y deudas en [`state.md`](state.md).
+   vigente y deudas/derrotas medidas en [`state.md`](state.md).
 4. Render CPU (`cpu_raster`, `cpu_pt`) y GPU real (`webgl2`, `webgpu`), con
    showcase PBR (`films/showcase`) y comparativa por píxeles frente a three.js.
 5. Incluye un servidor MCP de vídeo v2 (`python3 tools/mcp/cherry3d_mcp.py`)
@@ -22,10 +24,10 @@ está verificado contra el estado **M28 · Release 1.0**.
 
 | Orden | Fichero | Tamaño | Para qué |
 |---|---|---|---|
-| 1 | [`state.md`](state.md) | 485 líneas / 32,0 KiB | estado vigente (Ola 15) y deudas abiertas |
-| 2 | [`../AGENTS.md`](../AGENTS.md) | 268 líneas / 13,2 KiB | mapa, convenciones duras, comandos exactos |
+| 1 | [`state.md`](state.md) | 681 líneas / 45,5 KiB | estado vigente (v0.1.0), actas de olas y deudas abiertas |
+| 2 | [`../AGENTS.md`](../AGENTS.md) | 295 líneas / 14,7 KiB | mapa, convenciones duras, comandos exactos |
 | 3 | [`../skills/cherry3d/SKILL.md`](../skills/cherry3d/SKILL.md) | 242 líneas / 13,0 KiB | skill operativa: paquetes, CLI `tools/cherry3d`, flujo JSON-RPC del MCP, pitfalls |
-| 4 | [`llms.txt`](llms.txt) | 221 líneas / 24,2 KiB (techo 26 KiB) | índice generado de 60 paquetes y comandos |
+| 4 | [`llms.txt`](llms.txt) | 229 líneas / 26,0 KiB (techo 32 KiB) | índice generado de 62 paquetes y comandos |
 | 5 | `AGENTS.md` del paquete/proyecto que toques | ≤ 200 líneas | API, invariantes y cómo probar |
 | 6 | [`ai-recipes.md`](ai-recipes.md), [`mcp.md`](mcp.md) | bajo demanda | recetas verificadas y contrato del MCP |
 
@@ -61,7 +63,7 @@ blood run data_smoke.main              # 0 si recursos/geometría/cámara/luz OK
 blood run geometry_gallery.main        # 0 si todos los builders OK
 ```
 
-Puertas (las mismas que la CI):
+Puertas locales (los disparadores automáticos de GitHub Actions están desactivados):
 
 ```sh
 tools/ai-gates.sh no-gpu        # goldens --dev/--release/--guard + check-docs + test + no-mutable-globals
@@ -80,7 +82,7 @@ tools/ci.sh wasm                # builds wasm + size-check.sh
 ```
 
 CLI de agente (`tools/cherry3d`, ver `examples/native-cli/AGENTS.md`):
-`catalog` busca en `docs/catalog.tsv` (3486 entradas), `params`/`verify`
+`catalog` busca en `docs/catalog.tsv` (4186 entradas), `params`/`verify`
 inspeccionan y precomprueban una película sin renderizar, `pick`/`measure`
 operan sobre PNG, `stills`/`proof`/`qa` cubren frames y vídeo decodificado:
 

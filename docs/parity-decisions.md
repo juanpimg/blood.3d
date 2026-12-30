@@ -1,5 +1,14 @@
 # Decisiones de paridad
 
+> **Estado v0.1.0 (30 dic 2026):** la partición vigente es **330/330 familias
+> cubiertas** (P0 71 · P1 92 · P2 109 · P3 58) con **43 huecos documentados**
+> en `docs/parity-gaps.md`, verificada por `tools/parity/check.sh`. Estas
+> decisiones cubren la paridad **funcional de API/utilidades frente a three.js
+> r188**; los efectos en vivo del runtime web (LOD, partículas, SSR, sondas GI,
+> GTAO/TAA, luces y draw dirigido por GPU en WebGPU) se documentan en
+> `docs/state.md`, `js/web/README.md` y `bench/comparison-threejs.md`, donde
+> también se publican las derrotas medidas frente a r188.
+
 Las diferencias intencionales con three.js y las decisiones de tier que las
 acompañan. Cada `D-xx` de esta tabla está referenciada desde
 `docs/parity-status.json` (`decision_id`) cuando una familia la necesita, y
@@ -114,7 +123,7 @@ una familia duplicada ni cambiar los conteos:
   P1 (el canonical del inventario pina `owner`), igual que `M-23`/`M-24`,
   aunque la implementación y sus tests viven en `cherry3d.geometry`.
 
-## Cierre de 17 huecos P2 (318 → 328 familias)
+## Cierre de 17 huecos P2 (318 → 328 familias, acta histórica)
 
 Se añaden diez familias P2 (`tools/parity/p23.tsv`, `docs/parity-status.json`)
 para utilidades puras de `examples/jsm/{math,utils,geometries,textures}` y

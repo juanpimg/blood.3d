@@ -5,7 +5,8 @@ su cuenta. cherry3d sigue siendo solo el motor: el agente escribe el vídeo en
 código Blood, pide fotos de prueba, mira el resultado y obtiene un vídeo cuya
 fidelidad se puede comprobar.
 
-El diseño completo está en
+En v0.1.0 los disparadores automáticos de GitHub Actions están desactivados: el
+MCP y todas las puertas se verifican en local. El diseño completo está en
 `docs/history/superpowers/specs/2026-12-24-cherry3d-mcp-video-design.md` y el contrato
 v2 en `docs/history/superpowers/plans/2026-12-25-realistic-render-engine-plan.md`
 (L12/C7/C8).
@@ -339,7 +340,7 @@ sin abrir Chrome salvo que la herramienta lo pida:
 ```sh
 python3 tools/mcp/cherry3d_mcp.py --call engine_info
 python3 tools/mcp/cherry3d_mcp.py --call preview_frame '{"project":"films/showcase","frame":0}' \
-    --out-dir /tmp/opencode/stills
+    --out-dir "$TMPDIR/stills"
 ```
 
 `--call TOOL [JSON] [--out-dir DIR] [--json-only]` valida el nombre de la

@@ -1,13 +1,15 @@
 # Documentación · cherry3d
 
 Índice rápido para distinguir lo vigente de lo generado y lo histórico. El
-estado completo y las deudas abiertas están en [`state.md`](state.md).
+estado completo (v0.1.0 pre-release), las deudas abiertas y las derrotas medidas
+están en [`state.md`](state.md); el registro de cambios en
+[`../CHANGELOG.md`](../CHANGELOG.md).
 
 ## Vigente
 
 - [`state.md`](state.md) — foto actual, cifras y deudas abiertas.
 - [`superpowers/plans/2026-12-23-cherry3d-roadmap.md`](superpowers/plans/2026-12-23-cherry3d-roadmap.md) — roadmap de los 29 hitos.
-- [`architecture.md`](architecture.md), [`determinism.md`](determinism.md), [`performance.md`](performance.md), [`layouts.md`](layouts.md), [`gpu-contract.md`](gpu-contract.md), [`gpu-sim.md`](gpu-sim.md).
+- [`architecture.md`](architecture.md), [`determinism.md`](determinism.md), [`performance.md`](performance.md), [`layouts.md`](layouts.md), [`gpu-contract.md`](gpu-contract.md) (contrato M0 sobre `pkg/gpu` 0.0.19 con nota de estado vigente), [`gpu-sim.md`](gpu-sim.md).
 - [`parity-inventory.md`](parity-inventory.md), [`parity-decisions.md`](parity-decisions.md), [`parity-gaps.md`](parity-gaps.md), [`migration-threejs.md`](migration-threejs.md), [`errors.md`](errors.md).
 - [`agent-quickstart.md`](agent-quickstart.md), [`ai-recipes.md`](ai-recipes.md), [`GLOSSARY.md`](GLOSSARY.md), [`style.md`](style.md), [`ai-eval.md`](ai-eval.md), [`mcp.md`](mcp.md), [`spikes.md`](spikes.md).
 

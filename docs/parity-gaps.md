@@ -1,5 +1,10 @@
 # Huecos de paridad con three.js
 
+> **Estado v0.1.0 (30 dic 2026):** 330/330 familias cubiertas y **43 huecos**
+> reales (`docs/parity-status.json`). Los huecos de esta lista son de API y
+> utilidades frente a three.js r188; no describen los efectos en vivo del
+> runtime web, que se detallan en `docs/state.md` y `js/web/README.md`.
+>
 > **Nota histórica (M0):** este documento refleja la partición inicial de 313
 > filas. La partición vigente tras el cierre de 17 huecos añadidos como familias
 > P2 es **330/330 familias cubiertas** (`docs/parity-status.json`, verificada por

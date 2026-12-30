@@ -5,7 +5,31 @@ Resumen de §4 y §5.4 del
 de presupuestos `B-*` vive en el roadmap (§4) y, desde M0, en
 `bench/budgets.blood` (51 filas: 31 congeladas, 11 calibradas y 9
 provisionales — 3 de hot paths de M28 y 6 del Tren 2); los techos de tamaño
-wasm que aplica la CI están en `size-budget.json`.
+wasm que aplican las puertas locales están en `size-budget.json`.
+**Los disparadores automáticos de GitHub Actions están desactivados**: todas
+las verificaciones se ejecutan en local (`tools/ai-gates.sh`, `tools/ci.sh`).
+
+## Estado vigente v0.1.0 (30 dic 2026)
+
+Comparativas reproducibles con three.js r188 en GPU real
+([`bench/comparison-threejs.md`](../bench/comparison-threejs.md),
+[`bench/perf-log.jsonl`](../bench/perf-log.jsonl)):
+
+| Caso (mismo trabajo en ambos motores) | cherry3d | three.js r188 | Resultado |
+|---|---:|---:|---|
+| `grid.glb`, Intel Iris Xe, 640×360, 30 frames | 0,80 ms (1 draw) | 1,50 ms (300 draws) | victoria |
+| Avocado Draco/KTX2, carga fría (15 cargas) | 232,30 ms | 246,50 ms | 0,94× |
+| CarConcept Draco/KTX2, carga de página (15 cargas) | 137,70 ms | 213,70 ms | 0,64× |
+| FlightHelmet Draco/KTX2, carga fría (15 cargas) | 1032,10 ms | 981,00 ms | **derrota 1,05×** |
+| SSAO `corner · v0` MAE vs AO por trazado | 0,1624 | 0,2394 | victoria (8/9 vistas) |
+| TAA estático `corner · v0` edge RMSE | 8,233 | 2,862 | **derrota** |
+| 50 000 objetos WebGPU GPU-driven (RTX 4060) | 4,2 ms (CPU: 3,8 ms) | 1,1 ms | **derrota ~3,8×** |
+
+Tamaños brotli medidos (calidad 11): `js/web/index.js` 5084 B (techo 5120),
+`js/web/api.js` 3855 B, `js/web/dist/cherry3d-web.wasm` 219 876 B,
+`dist/wasm-smoke.wasm` 5744 B. Las secciones «Resultados del motor realista
+(Tren 2)» y posteriores conservan las cifras históricas medidas con Blood
+0.0.19 como acta, sin reescribirse.
 
 ## Unidades canónicas
 
@@ -26,7 +50,7 @@ Una cifra sin unidad no entra en un presupuesto.
 `provisional` en M0, se calibran en el hito que las mide por primera vez y se
 congelan en M26 con acta en `bench/calibration.md`.
 
-- La CI **bloquea** las filas `calibrado` y `congelado`.
+- Las puertas locales **bloquean** las filas `calibrado` y `congelado`.
 - Las `provisional` se miden y se publican, pero no bloquean.
 - Cambiar un techo o un estado exige un PR con la medición adjunta y un acta en
   `bench/calibration.md`.
@@ -61,7 +85,7 @@ campo `ordered` solo mantiene los mínimos en orden creciente.
 - `best_p95 × 1.05` (o la banda de ruido de la métrica) para tiempo.
 
 **Jerarquía invariante:** el presupuesto de un subconjunto nunca supera el de su
-superconjunto. La CI la comprueba desde M0.
+superconjunto. Las puertas locales la comprueban desde M0.
 
 ## Protocolo único de benchmark (§5.4)
 
@@ -208,7 +232,7 @@ codificaciones idénticas producen el mismo `video_sha256`. Los 10 tests
 `tools/mcp/test_cherry3d_mcp.py` cubren protocolo, política, caché, formatos,
 límite/timeout y re-renderizado/verificación, y se ejecutan en `tools/ci.sh native`.
 
-## Resultados del motor realista (Tren 2)
+## Resultados del motor realista (Tren 2 · acta histórica, Blood 0.0.19)
 
 Comparación **antes → después** del motor v1 (hito M28) frente al motor
 realista del plan x100 (Tren 1 + Tren 2). Todas las cifras se reproducen en la
@@ -235,9 +259,9 @@ La suite `pkg/cherry3d/testing/perceptual_tests.blood` aporta `psnr`, `ssim`
 `perceptual_compare` con los umbrales del plan (ΔE < 2, SSIM > 0,97 en la
 carta de materiales). `tools/ci.sh native` la ejecuta junto con la validación
 de los 51 presupuestos y `tools/check-budgets.sh`; el carril GPU queda
-programable/manual en `.github/workflows/ci.yml` con
-`tools/measure-gpu-budgets.sh` y `bench/browser/compare-current.sh`, sin
-bloquear la CI normal. El corto de escaparate (`films/showcase`, 1080×1920,
+disponible de forma manual (`.github/workflows/ci.yml` no tiene disparadores
+automáticos) con `tools/measure-gpu-budgets.sh` y
+`bench/browser/compare-current.sh`, sin bloquear las puertas locales. El corto de escaparate (`films/showcase`, 1080×1920,
 8 s a 24 fps, `run_v2`) integra L5 + L2 + L3 + L4 + L6 + L1 + L9 + L11 y su
 QA visual está en `/tmp/opencode/showcase-qa/`.
 

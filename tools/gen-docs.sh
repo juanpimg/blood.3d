@@ -336,14 +336,14 @@ def render_package(package, api):
 
 
 def milestone():
-    """The milestone the README declares as current ("**M0 · Fundación.**").
-    The index quotes it instead of hardcoding a state that goes stale."""
-    readme = ROOT / "README.md"
-    if readme.is_file():
-        match = re.search(r"^\*\*(M\d+ · [^*]+)\.?\*\*", readme.read_text(encoding="utf-8"), re.M)
+    """The published version from js/web/package.json (v0.1.0 pre-release).
+    A roadmap milestone name is not a release, so the index quotes the version."""
+    pkg = ROOT / "js/web/package.json"
+    if pkg.is_file():
+        match = re.search(r'"version"\s*:\s*"([^"]+)"', pkg.read_text(encoding="utf-8"))
         if match:
-            return match.group(1).strip().rstrip(".")
-    return "milestone sin declarar en README.md"
+            return "v%s pre-release" % match.group(1)
+    return "versión sin declarar en js/web/package.json"
 
 
 def render_index(packages, apis):

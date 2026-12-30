@@ -1,14 +1,15 @@
 ---
 name: cherry3d
-description: Trabajar en cherry3d (biblioteca de gráficos 3D en Blood 0.0.28, M28 · Release 1.0, 54 paquetes, wasm y nativa). Úsala para localizar paquetes y símbolos, escribir código con TDD, añadir tests/budgets/goldens, crear y verificar vídeos con el MCP v2, y verificar con las puertas de CI.
+description: Trabajar en cherry3d (biblioteca de gráficos 3D en Blood 0.0.28, v0.1.0 pre-release, 54 paquetes, wasm y nativa). Úsala para localizar paquetes y símbolos, escribir código con TDD, añadir tests/budgets/goldens, crear y verificar vídeos con el MCP v2, y verificar con las puertas locales.
 ---
 
 # cherry3d · skill de agente
 
-Estado vigente: **M28 · Release 1.0**, 54 paquetes (incluido
-`films/showcase-pt`), 1547 tests, 51 presupuestos `B-*`, 78 códigos `C3D`,
-330/330 familias de paridad con three.js r188 (43 huecos), deudas en
-[`docs/state.md`](../../docs/state.md).
+Estado vigente: **v0.1.0 (pre-release)** («M28 · Release 1.0» es el nombre de un
+hito, no una release publicada), 54 paquetes (incluido `films/showcase-pt`),
+**1698 tests**, 51 presupuestos `B-*`, **83 códigos `C3D`**, 330/330 familias de
+paridad con three.js r188 (43 huecos), deudas y derrotas medidas en
+[`docs/state.md`](../../docs/state.md). Demo: <https://cherry3d-web.pages.dev/>.
 Toolchain **Blood 0.0.28** pinneada (`workspace.blood`), en `~/.blood/bin/blood`
 (no está en `PATH`). Arranca siempre con `export PATH="$HOME/.blood/bin:$PATH"`.
 
@@ -70,9 +71,11 @@ tools/check-docs.sh             # C3D, ///, contexto, docs generadas, cifras y c
 ```
 
 Las 8 subórdenes de `tools/ai-gates.sh` están cableadas (`check lint test goldens
-size bench docs no-gpu`); las que no proceden no se omiten. Carriles completos
-de CI: `tools/ci.sh native` (check, tests, lint, paridad, goldens, budgets, MCP)
-y `tools/ci.sh wasm` (builds + `tools/size-check.sh`). Para paridad y presupuestos:
+size bench docs no-gpu`); las que no proceden no se omiten. Los disparadores
+automáticos de GitHub Actions están desactivados: los carriles completos se
+ejecutan en local con `tools/ci.sh native` (check, tests, lint, paridad, goldens,
+budgets, MCP) y `tools/ci.sh wasm` (builds + `tools/size-check.sh`). Para paridad
+y presupuestos:
 `tools/parity/check.sh`, `tools/check-budgets.sh`, `tools/gen-docs.sh --check`.
 Gates de disciplina en `tools/ai-gates.sh docs`/`goldens`:
 `tools/check-structure.sh`, `tools/check-lexicon.sh`, `tools/check-dag.sh`,
@@ -89,7 +92,7 @@ y `stills` en el puente one-shot del MCP (`docs/mcp.md`). Referencia completa:
 ```sh
 tools/cherry3d help
 tools/cherry3d info --json
-tools/cherry3d catalog "shadow" --json --limit 3   # 3486 entradas de docs/catalog.tsv
+tools/cherry3d catalog "shadow" --json --limit 3   # 4186 entradas de docs/catalog.tsv
 tools/cherry3d params films/showcase --json --set ssaa=1
 tools/cherry3d verify films/showcase --json         # esquema, assets y plan_v2, sin renderizar
 tools/cherry3d pick examples/native-cli/fixtures/pick_2x2.png 0,0 --json
@@ -211,6 +214,15 @@ sin enlazar Draco → `C3D-0063`).
   prosa en español. Un commit por tarea.
 - **`docs/llms.txt`, `docs/llms-full.txt` y `docs/llms-full/*.md` son generados**:
   no se editan a mano; regenera con `tools/gen-docs.sh --write`.
+
+## Límites conocidos (medidos en v0.1.0)
+
+- 50 000 objetos en WebGPU GPU-driven: 4,2 ms frente a 1,1 ms de three.js r188
+  WebGPURenderer (~3,8× más lento; camino CPU de cherry3d en WebGPU: 3,8 ms).
+- TAA estático detrás de three.js por la diferencia del PBR base; SSAO gana
+  en 8/9 vistas frente al AO por trazado independiente.
+- Carga fría de FlightHelmet (Draco/KTX2): 1032,10 vs 981,00 ms de r188 (1,05×).
+- Última build no probada en iPhone; giro del dispositivo no probado.
 
 ## Pitfalls frecuentes
 

@@ -6,16 +6,21 @@
 [![Presupuestos](https://img.shields.io/badge/budgets-51%20total%20%2B%209%20provisional-brightgreen)](bench/budgets.blood)
 [![Licencia](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
+**v0.1.0 (pre-release)** · Demo web: <https://cherry3d-web.pages.dev/>
+
 Biblioteca de gráficos 3D en tiempo real escrita en **Blood 0.0.28**, con
 paridad funcional con three.js r188, diseñada para correr como
-`wasm32-unknown-unknown` en el navegador y de forma nativa en Linux/macOS.
-Sin GC, sin asignaciones en el camino caliente, determinismo bit-exacto y
-presupuestos de memoria, tamaño y draw calls verificados por la CI.
+`wasm32-unknown-unknown` en el navegador y de forma nativa en Linux/macOS. Sin
+GC, sin asignaciones en el camino caliente, determinismo bit-exacto y
+presupuestos de memoria, tamaño y draw calls verificados por puertas locales.
 
-**M28 · Release 1.0.** Estado completo: 54 paquetes, 1698 tests en verde,
-330/330 familias de paridad cubiertas (43 huecos documentados), 51 presupuestos (31 congelados, 11
-calibrados y 9 provisionales de hot paths), 19 goldens PNG bit-exactos en
-`--dev`, `--release` y `--release --guard`.
+Estado publicado: 54 paquetes, 1698 tests en verde, 330/330 familias de
+paridad** cubiertas (43 huecos documentados), **51 presupuestos `B-*`** (31
+congelados, 11 calibrados, 9 provisionales), **83 códigos `C3D`**, 34 layouts
+congelados, 19 goldens PNG bit-exactos en `--dev`, `--release` y
+`--release --guard`. «M28 · Release 1.0» es el nombre de un hito del roadmap,
+**no una release publicada**; la primera versión pública es `0.1.0`
+([`CHANGELOG.md`](CHANGELOG.md)).
 
 ## Inicio rápido
 
@@ -54,6 +59,22 @@ tools/cherry3d pick examples/native-cli/fixtures/pick_2x2.png 0,0 --json
 tools/cherry3d qa <video> --json
 ```
 
+## SDK web (`@cherry3d/web` 0.1.0)
+
+`js/web` publica un tarball local (`npm pack`, `private: true`) con LICENSE,
+NOTICE y `THIRD-PARTY-NOTICES.md`, el puente mínimo (`index.js`, 5084 B brotli
+de un techo de 5120 B), la API opcional tipada (`api.js` + `api.d.ts`, 3855 B
+brotli), el wasm base (219 876 B brotli), códecs Draco/KTX2 bajo demanda y
+shaders WGSL. Una llamada JS→wasm por frame, 0 wasm→JS.
+
+```sh
+sh js/web/build.sh
+sh js/web/test/api-npm-check.sh        # pack + instalación + Chrome headless
+```
+
+Ver [`js/web/README.md`](js/web/README.md) y
+[`docs/migration-threejs.md`](docs/migration-threejs.md).
+
 ## Qué incluye
 
 | Área | Capacidades |
@@ -62,12 +83,13 @@ tools/cherry3d qa <video> --json
 | **Escena** | grafo denso con generaciones, TRS/cámaras/luces, LOD, niebla, `ParticleSystem`, `Skin`/`Morph`/`Instance`, audio espacial |
 | **Geometría y materiales** | 11 builders, curvas, extrusión, `#include`-free `ShaderLib`, `MaterialKind` cerrado, PBR metallic-roughness |
 | **Render CPU** | clipping homogéneo, perspectiva-correcta, texturas, blending, sombras (PCF/VSM/CSM), `DrawItem` de 56 B / `RenderList` ≤ 128 B, 0 allocs/draw |
-| **Render GPU** | `GpuResources`, `FrameRecording`, `GpuCommand`, `PassGraph`, WebGL2 y WebGPU reales desde wasm (`host.web.gl` / `host.web.wgpu`) |
-| **Assets** | glTF 2.0/GLB (jerarquía, texturas, skins, morphs, animaciones, sparse, meshopt, multi-primitiva), streaming por ventanas de 1 MiB, OBJ/MTL, PLY, STL, FBX, USD, 3MF, HDR/TGA/PPM/EXR/KTX2/DDS, exportadores |
+| **Render GPU** | `GpuResources`, `FrameRecording`, `GpuCommand`, `PassGraph`, WebGL2 y WebGPU reales desde wasm (`host.web.gl` / `host.web.wgpu`), draw dirigido por GPU |
+| **Efectos del runtime web** | LOD por cuádrica, partículas GPU por transform feedback (hasta 1 M), SSR jerárquico, GI por sondas SH9, GTAO con bilateral, TAA YCoCg/Catmull-Rom, post HDR, luces puntuales/focales/cascadas con atlas de sombras y resolución dinámica (off por defecto) |
+| **Assets** | glTF 2.0/GLB (jerarquía, texturas, skins, morphs, animaciones, sparse, meshopt, Draco/KTX2 bajo demanda), streaming por ventanas de 1 MiB, OBJ/MTL, PLY, STL, FBX, USD, 3MF, HDR/TGA/PPM/EXR/KTX2/DDS, exportadores |
 | **Interacción y depuración** | picking con BVH SAH, 9 controles de cámara, `Stats`, `InspectorSnapshot`, helpers de línea |
-| **Hosts y herramientas** | puentes wasm↔WebGL2/WebGPU, backend nativo headless, `AssetStore` LRU, `TaskScheduler`, arnés de benchmarks, comparativa, CLI `tools/cherry3d` y MCP de vídeo determinista para agentes (`docs/mcp.md`, `examples/native-cli/AGENTS.md`) |
+| **Hosts y herramientas** | puentes wasm↔WebGL2/WebGPU, backend nativo headless, `AssetStore` LRU, `TaskScheduler`, arnés de benchmarks, comparativa, CLI `tools/cherry3d` y MCP de vídeo determinista (`docs/mcp.md`, `examples/native-cli/AGENTS.md`) |
 
-## Rendimiento medido
+## Rendimiento medido (y derrotas)
 
 Mismo `grid.glb` (300 cubos, textura PNG embebida), misma cámara y **58 344
 píxeles dibujados en ambos motores**, 640×360, 30 frames:
@@ -78,8 +100,28 @@ píxeles dibujados en ambos motores**, 640×360, 30 frames:
 | **NVIDIA RTX 4060 (WebGPU)** | **0,10 ms** | — | 1 |
 | SwiftShader WebGL2 | 0,60–0,70 ms | 3,60–3,80 ms | 1 vs 300 |
 
-`examples/web-gltf.wasm`: 40 554 B brotli con el servicio WebGL2 completo;
-`dist/wasm-smoke.wasm`: 5 718 B brotli. Todas las cifras, comandos y actas en
+Cifras honestas del runtime web frente a three.js r188 (actas en
+[`bench/comparison-threejs.md`](bench/comparison-threejs.md) y
+[`bench/perf-log.jsonl`](bench/perf-log.jsonl)):
+
+- **Carga con Draco/KTX2 (15 cargas alternas):** Avocado fría 232,30 vs 246,50 ms
+  (0,94×), caliente 112,30 vs 142,10 ms (0,79×); CarConcept página 137,70 vs
+  213,70 ms (0,64×); **FlightHelmet fría 1032,10 vs 981,00 ms (1,05×, derrota)**
+  y caliente 525,10 vs 546,30 ms (0,96×).
+- **SSAO (referencia independiente por trazado):** gana en 8/9 vistas
+  (`corner · v0` MAE 0,1624 frente a 0,2394 de r188). **TAA estático queda
+  detrás** en todas las vistas (`corner · v0` edge RMSE 8,233 frente a 2,862),
+  por diferencias del PBR base; TAA es más rápido en 9/9 configuraciones.
+- **50 000 objetos en WebGPU (RTX 4060):** el camino GPU-driven
+  (compute + `drawIndexedIndirect` + Hi-Z) tarda **4,2 ms** frente a **1,1 ms**
+  de `three.js` r188 WebGPURenderer (~3,8× más lento); el camino CPU de
+  cherry3d en WebGPU tarda 3,8 ms. El conjunto visible es idéntico y sin
+  objetos perdidos.
+- **Móvil:** última build **no probada en iPhone** tras los últimos cambios;
+  en la sesión parcial con canvas parcheado cargaron 9/9 demos, pero la batería
+  de 3 min quedó pendiente. El **giro del dispositivo no está probado**.
+
+`dist/wasm-smoke.wasm`: 5744 B brotli. Todas las cifras, comandos y actas en
 [`bench/comparison-threejs.md`](bench/comparison-threejs.md) y
 [`bench/calibration.md`](bench/calibration.md).
 
@@ -87,26 +129,26 @@ píxeles dibujados en ambos motores**, 640×360, 30 frames:
 
 ```text
 AGENTS.md            contexto para agentes de IA y humanos (≤ 300 líneas)
-README.md            este fichero
-LICENSE / NOTICE     MIT
+README.md            portada, inicio rápido y estado
+LICENSE / NOTICE / THIRD-PARTY-NOTICES.md   MIT y licencias de terceros
 pkg/cherry3d/         54 paquetes: core, scene, geometry, material, shader, render,
-                     render.cpu, render.gpu, render.post, loaders, host.web,
-                     host.native, animation, assets, controls, debug, pick, ...
+                      render.cpu, render.gpu, render.post, loaders, host.web,
+                      host.native, animation, assets, controls, debug, pick, ...
 pkg/bindings/        FFI opcional (basisu, draco)
-examples/            17 apps nativas y wasm (ver examples/INDEX.md)
-films/               películas deterministas y sus assets declarados
-js/web/              SDK web y pruebas de navegador
+examples/            19 apps nativas y wasm (ver examples/INDEX.md)
+films/               3 películas deterministas y sus assets declarados
+js/web/              SDK web, pruebas de navegador y tarball npm
 bench/               presupuestos B-*, baselines, calibración, comparativa y arnés web
-tools/               puertas deterministas de CI y generadores de documentación
+tools/               puertas locales, generadores, arnés de medición y MCP de vídeo
 docs/                vigente (índice en docs/README.md): estado, roadmap,
-                     arquitectura, determinismo, paridad, llms.txt y llms-full/
+                      arquitectura, paridad, errores C3D, llms.txt y llms-full/
 docs/history/        actas cerradas, briefs, decisiones y planes/specs terminados
 ```
 
 ## Documentación
 
 - [Índice de documentación](docs/README.md) (vigente / generado / histórico)
-- [Estado vigente y deudas (Ola 15)](docs/state.md) ·
+- [Estado vigente y deudas (v0.1.0)](docs/state.md) ·
   [Roadmap (29 hitos)](docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md)
 - [Arquitectura](docs/architecture.md) · [Determinismo](docs/determinism.md) · [Rendimiento](docs/performance.md)
 - [Catálogo de API](docs/catalog.tsv) · [Glosario](docs/GLOSSARY.md) · [Estilo](docs/style.md) · [Bitácora de experimentos](bench/perf-log.jsonl)
@@ -116,4 +158,5 @@ docs/history/        actas cerradas, briefs, decisiones y planes/specs terminado
 
 ## Licencia
 
-MIT. Ver [`LICENSE`](LICENSE) y [`NOTICE`](NOTICE).
+MIT. Ver [`LICENSE`](LICENSE), [`NOTICE`](NOTICE) y
+[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).

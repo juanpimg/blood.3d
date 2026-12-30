@@ -48,10 +48,14 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
   `wgpu_prims.blood` (mismos 64 B/instancia que `prims.blood`). La cadena
   completa de post-proceso (`post.wgsl`, comandos `WG_POST_*`) y los materiales
   `KHR_materials_*` (`pbr.wgsl`, `WG_MATERIAL_PHYS`, `WG_TRANS_BIND`) son
-  nativos, al igual que las luces puntuales y cascadas con sombras
-  (`wgpu_lights.blood`); LOD, partículas, SSR y sondas GI siguen avisando con
-  `WG_NO_EFFECTS` y vuelven a WebGL2, al igual que un canvas con otro contexto
-  o ficheros WGSL ausentes.
+  nativos, al igual que las luces puntuales, focales y cascadas con atlas de
+  sombras (`wgpu_lights.blood`) y el draw dirigido por GPU (`wgpu_gpu_draw.blood`:
+  culling por compute shader, `drawIndexedIndirect` y pirámide Hi-Z temporal).
+  LOD, partículas, SSR y sondas GI declinan con `WG_NO_EFFECTS` y vuelven a
+  WebGL2, al igual que un canvas con otro contexto o ficheros WGSL ausentes.
+  **Derrota medida (50 000 objetos, RTX 4060):** GPU-driven 4,2 ms frente a
+  1,1 ms de three.js r188 WebGPURenderer (~3,8× más lento; camino CPU 3,8 ms),
+  con conjunto visible idéntico y sin objetos perdidos.
 
 ## Módulos
 
@@ -78,7 +82,14 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
   movimiento infla las cotas (área > 3× la del último reparto), `store_sync`
   reagrupa, como mucho cada `STORE_REGROUP_FRAMES`.
 - `wgpu.blood`, `wgpu_gltf.blood`, `wgpu_prims.blood`: protocolo WebGPU de
-  mallas, GLB y primitivas.
+  mallas, GLB y primitivas; `wgpu_lights.blood` (luces y sombras),
+  `wgpu_gpu_draw.blood` (culling compute + indirect + Hi-Z).
+- `lod.blood` (`I_LOD_ENABLED`), `particles.blood` (`I_PARTICLE_ENABLED`),
+  `ssr.blood` (`POST_FLAG_SSR`, `SH_SSR`), `gi.blood` (`I_GI_ENABLED`),
+  `dynres.blood` (`I_DYNRES_ENABLE`, `I_DYNRES_SCALE`),
+  `lights_abi.blood`/`lights_frame.blood`/`lights_shadow.blood`: efectos y
+  luces del runtime web, todos desactivados por defecto excepto las luces
+  básicas; con flags a 0 la imagen es bit a bit idéntica a la legacy.
 - `store_gltf.blood`, `store_gltf_draw.blood`: instancias de GLB en el almacén
   (creación, sombras, pases de color, normales y picking; `I_CROWD_N` las
   levanta en `crowd_gltf`).
@@ -163,4 +174,12 @@ node js/web/test/crowd-browser-test.mjs .
 node js/web/test/store-gltf-browser-test.mjs .
 node js/web/test/wgpu-prims-browser-test.mjs .
 node js/web/test/bench-crowd.mjs --three <three@0.188.0>
+node js/web/test/lod-browser-test.mjs .
+node js/web/test/particles-browser-test.mjs .
+node js/web/test/ssr-browser-test.mjs .
+node js/web/test/gi-browser-test.mjs .
+node js/web/test/wgpu-gpu-draw-browser-test.mjs .
 ```
+
+`blood test examples/web-runtime` cubre además los tests unitarios de `lod`,
+`particles`, `ssr`, `gi`, `dynres`, `lights`, `post`, `store` y `wgpu`.

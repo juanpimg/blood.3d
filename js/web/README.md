@@ -29,15 +29,16 @@ solicita anisotropía (por defecto 1, como three.js).
 
 `package.json` declara `files` con todo lo que el runtime carga (los cuatro
 `wgsl/*.wgsl`, `dist/load.js`, `dist/workers.js`, los tres `.wasm`, `assets/` y
-los ejemplos) y nada de tests, codecs fuente ni scripts de build. Sigue en
-`"private": true`: `npm pack` genera un tarball para instalar en proyectos
-locales sin publicar en npm ni crear tokens.
+los ejemplos), más `LICENSE`, `NOTICE` y `THIRD-PARTY-NOTICES.md` (Draco,
+Basis/KTX2, DejaVu Sans, FXAA y assets de ejemplo), y nada de tests, codecs
+fuente ni scripts de build. Sigue en `"private": true`: `npm pack` genera un
+tarball para instalar en proyectos locales sin publicar en npm ni crear tokens.
 
 `api.js` + `api.d.ts` (`@cherry3d/web/api`) ofrecen una capa opcional y tipada
 sobre la memoria compartida del wasm: `createScene`, `mesh`, `geometry`,
 `material`, `light`, `pointLight`, `camera`, `crowd`, `clip`, `post`, `animate`,
 `onPick`, `resize`, `frame`, `pause`, `resume`, `dispose`. `index.js` sigue en
-5118 B de 5120; `api.js` añade 3855 B brotli propios. Funciona sin configuración
+5084 B brotli de 5120; `api.js` añade 3855 B brotli propios. Funciona sin configuración
 con `<script type="module">` y con Vite. Guía y tabla three.js → cherry3d en
 `docs/migration-threejs.md` del repositorio.
 
@@ -55,11 +56,14 @@ sh js/web/test/api-npm-check.sh   # pack + instalación en proyectos vacíos + C
 - Compresión bajo demanda: `KHR_draco_mesh_compression` (posiciones, normales,
   UV, joints/weights e índices) y `KHR_texture_basisu` (KTX2 ETC1S/UASTC con
   mips y sRGB), transcodificados a ASTC, BC7, ETC2 o RGBA8 según lo que admita
-  la GPU. Las texturas KTX2 se reparten entre hasta 4 Web Workers planos
-  (`dist/ktx2.js`, cargado solo cuando el GLB lo pide; sin `SharedArrayBuffer`,
-  sin cabeceras COOP/COEP) y el puente sirve los resultados desde caché en el
+  la GPU. Draco y KTX2 comparten un pool de hasta 8 Web Workers planos
+  (`dist/workers.js`, cargado bajo demanda; sin `SharedArrayBuffer`, sin
+  cabeceras COOP/COEP) y el puente sirve los resultados desde caché en el
   reintento de carga. El puente solo descarga el sidecar que el modelo necesita;
   un GLB corrupto devuelve `C3D-0081`/`C3D-0082`/`C3D-0040` sin trap.
+  Carga comprimida frente a three.js r188 (15 cargas alternas): Avocado caliente
+  112,30 vs 142,10 ms (0,79×), CarConcept página 137,70 vs 213,70 ms (0,64×);
+  **FlightHelmet fría 1032,10 vs 981,00 ms (1,05×, derrota declarada)**.
 - Extensiones físicas glTF por variante de shader (solo las paga el material que
   las usa): `KHR_materials_clearcoat`, `KHR_materials_transmission` (con
   `ior`, `thickness` y atenuación volumétrica mediante buffer de transmisión),
@@ -85,13 +89,27 @@ sh js/web/test/api-npm-check.sh   # pack + instalación en proyectos vacíos + C
   bit a bit la de un draw por malla.
 - Redimensionado con `devicePixelRatio`, recuperación de `webglcontextlost` y
   `dispose()`.
-- Post-proceso dirigido desde Blood con flags en `si[I_POST_FLAGS]`: HDR
-  RGBA16F (fallback RGBA8), tone mapping neutro/ACES/AgX, MSAA 4x, bloom
-  (5 niveles con downsample/upsample progresivo), SSAO (pase de normales +
-  96 taps hemisferio + blur 5x5), FXAA 3.11, TAA (jitter 32 puntos, acumulacion
-  estatica y reproyeccion) y DOF (media resolucion con composicion CoC, radio
-  hasta 4). Con todos los flags a
-  0 la imagen y el coste son los del camino directo original.
+- Efectos dirigidos desde Blood por flags (desactivados por defecto; con todos
+  a 0 la imagen y el coste son los del camino directo original):
+  - **Post-proceso** (`si[I_POST_FLAGS]`): HDR RGBA16F (fallback RGBA8), tone
+    mapping neutro/ACES/AgX, MSAA 4x, bloom de 5 niveles, **GTAO** (8 sectores
+    × 6 pasos con ruido IGN y blur bilateral 5x5 guiado por profundidad y
+    normal), FXAA 3.11, **TAA** (jitter de 32 puntos, recorte YCoCg, filtro
+    Catmull-Rom y rechazo por profundidad) y DOF con CoC. SSAO gana en 8/9
+    vistas frente al AO por trazado independiente; **TAA estático sigue detrás
+    de three.js** por la diferencia del PBR base (`bench/comparison-threejs.md`).
+  - **LOD automático** (`si[I_LOD_ENABLED]`): selección por cuádrica y error en
+    píxel con histéresis.
+  - **Partículas GPU** (`si[I_PARTICLE_ENABLED]`): transform feedback
+    determinista hasta 1 M de partículas.
+  - **SSR jerárquico** (`POST_FLAG_SSR`): refinado, rugosidad y fallback IBL.
+  - **GI por sondas SH9** (`si[I_GI_ENABLED]`): rejilla precalculada en Blood
+    mezclada en la irradiancia indirecta del PBR.
+  - **Luces** (`api.pointLight`): puntuales, focales y direccionales/cascadas
+    con atlas de sombras; hasta 256 luces puntuales.
+  - **Resolución dinámica** (`si[I_DYNRES_ENABLE]`): EMA, histéresis 14,5–24 ms,
+    pasos del 10 %, suelo 60 % y cooldown de 30 frames; off por defecto y nunca
+    activa en la comparativa.
 - Primitivas instanciadas desde Blood (`prims.blood`): líneas de grosor en
   píxeles (guiones y uniones), puntos y sprites con textura y orden
   transparente, texto SDF nítido a cualquier escala (atlas R8 de DejaVu Sans,
@@ -113,12 +131,17 @@ pérdida de dispositivo y `dispose()`, y GLB con Draco o KTX2 (las texturas KTX2
 se suben en RGBA8). `bridge.adapter` dice qué adaptador dibuja.
 
 Cubre también la cadena completa de post-proceso (destino HDR, tone mapping
-neutro/ACES/AgX, MSAA 4x, bloom, SSAO, FXAA, TAA y DOF) y los materiales
+neutro/ACES/AgX, MSAA 4x, bloom, GTAO, FXAA, TAA y DOF), los materiales
 `KHR_materials_*` (clearcoat, transmission, iridescence, sheen, specular y
-unlit) con los mismos flags y parámetros que WebGL2. Solo vuelve a WebGL2 con
-un aviso si el canvas ya tiene otro contexto o faltan los ficheros WGSL; en
-ese caso mantiene el estado wasm y emite `cherry3d:fallback`. Las texturas KTX2
-cargadas por esta vía quedan en RGBA8.
+unlit), las luces puntuales/focales/cascadas con atlas de sombras y el draw
+dirigido por GPU (compute culling, `drawIndexedIndirect` y Hi-Z temporal), con
+los mismos flags y parámetros que WebGL2. LOD, partículas, SSR y sondas GI
+declinan con `WG_NO_EFFECTS` y vuelven a WebGL2, igual que si el canvas ya tiene
+otro contexto o faltan los ficheros WGSL; en ese caso mantiene el estado wasm y
+emite `cherry3d:fallback`. Las texturas KTX2 cargadas por esta vía quedan en
+RGBA8. **Derrota declarada:** con 50 000 objetos el camino GPU-driven tarda
+4,2 ms frente a 1,1 ms de `three.js` r188 WebGPURenderer (~3,8× más lento) en
+RTX 4060; el camino CPU de cherry3d en WebGPU tarda 3,8 ms.
 
 Pruebas píxel contra WebGL2 (Chrome headless): `test/wgpu-browser-test.mjs`,
 `test/wgpu-gltf-browser-test.mjs`, `test/store-gltf-browser-test.mjs`,
@@ -129,7 +152,7 @@ y `node test/bench-wgpu-three-fx.mjs --three <three@0.188.0> --repo <raíz>`.
 
 ## Puente
 
-`index.js` está minificado y cabe en ≤ 5120 B brotli (hoy 5118 B; la carga de
+`index.js` está minificado y cabe en ≤ 5120 B brotli (hoy 5084 B; la carga de
 HDR/GLB, los códecs y el despacho KTX2 viven en `dist/load.js` y `dist/ktx2.js`, bajo
 demanda). Carga el
 wasm, ejecuta el búfer lineal de comandos GL en una pasada (una sola llamada

@@ -4,6 +4,31 @@ Resumen de la arquitectura de cherry3d a partir de §2 del roadmap
 ([`docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md`](superpowers/plans/2026-12-23-cherry3d-roadmap.md)).
 El roadmap es la especificación: si algo diverge, manda el roadmap.
 
+## Estado vigente (v0.1.0, Blood 0.0.28)
+
+El árbol de módulos y los contratos de las secciones siguientes describen el
+núcleo en Blood y el plano M0–M28. Sobre ese núcleo, el runtime web
+`examples/web-runtime` ejecuta **toda la lógica de escena en Blood** y expone
+cuatro slices en memoria lineal (`sf`/`si`/`ev`/`out`) al puente mínimo
+`js/web/index.js` (5084 B brotli, 1 llamada JS→wasm por frame, 0 wasm→JS):
+
+- `js/web/api.js` + `api.d.ts` (3855 B brotli): API tipada opcional que solo
+  escribe palabras en la memoria compartida.
+- `js/web/load.js`, `workers.js`, `effects.js`: carga GLB/IBR y códecs Draco /
+  KTX2 bajo demanda con pool compartido de hasta 8 workers, y carga diferida
+  de efectos.
+- `pkg/cherry3d/host.web.gl/{post,particles,ssr,probe_gi,lights}.blood` y
+  `examples/web-runtime/{lod,particles,ssr,gi,dynres,wgpu_gpu_draw,wgpu_lights}.blood`:
+  LOD, partículas GPU, SSR, sondas GI SH9, GTAO/TAA y resolución dinámica,
+  todos desactivados por defecto (flags a 0 → imagen bit a bit idéntica).
+- `pkg/cherry3d/host.web.wgpu` + `js/web/webgpu.js` + `js/web/wgsl/*.wgsl`:
+  WebGPU real desde wasm con luces/atlas de sombras y draw dirigido (compute
+  culling, `drawIndexedIndirect`, Hi-Z); LOD/partículas/SSR/GI declinan con
+  `WG_NO_EFFECTS` y vuelven a WebGL2.
+- `docs/gpu-contract.md` y `docs/gpu-sim.md` documentan el contrato **histórico
+  de M0 sobre `pkg/gpu` 0.0.19**; el backend real actual es
+  `host.web.gl` / `host.web.wgpu` sobre Blood 0.0.28.
+
 ## 1. Árbol de módulos
 
 ```text

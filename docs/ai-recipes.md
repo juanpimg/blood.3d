@@ -4,16 +4,18 @@ Recetas para una sesión de IA (o un humano con prisa) que trabaja en cherry3d.
 Cada receta tiene tres partes: **checklist** (qué hacer, en orden), **ejemplo
 canónico** (código real del repo, no inventado) y **validación** (el comando o
 la puerta que demuestra que está bien). Si un comando de esta página no existe,
-`tools/check-doc-commands.sh` hace fallar la CI.
+`tools/check-doc-commands.sh` hace fallar la puerta local.
 
 Contexto mínimo antes de empezar: [`docs/state.md`](state.md) (estado vigente y
 deudas), [`AGENTS.md`](../AGENTS.md) raíz, el `AGENTS.md` del paquete que vas a
 tocar y [`docs/llms.txt`](llms.txt) para saber qué hay. Para una puerta de
 entrada de 5 minutos, [`docs/agent-quickstart.md`](agent-quickstart.md).
 
-Estado: **M28 · Release 1.0**, 54 paquetes, 1583 tests, 51 presupuestos `B-*`, 78 códigos
-`C3D`, 330/330 familias de paridad con three.js r188 (43 huecos), MCP de vídeo v2 y
-backends `cpu_raster`/`cpu_pt`/`webgl2`/`webgpu`.
+Estado: **v0.1.0 (pre-release)** («M28 · Release 1.0» es un nombre de hito), 54
+paquetes, **1698 tests**, 51 presupuestos `B-*`, **83 códigos `C3D`**, 330/330
+familias de paridad con three.js r188 (43 huecos), MCP de vídeo v2 y backends
+`cpu_raster`/`cpu_pt`/`webgl2`/`webgpu`. Los disparadores automáticos de GitHub
+Actions están desactivados: todas las puertas se ejecutan en local.
 
 ## Reglas que valen en todas las recetas
 
@@ -601,7 +603,7 @@ one-shot). Los subcomandos de inspección **no renderizan ni escriben
 
 **Checklist**
 
-1. Descubre símbolos con `catalog` sobre `docs/catalog.tsv` (3486 entradas de
+1. Descubre símbolos con `catalog` sobre `docs/catalog.tsv` (4186 entradas de
    6 columnas generadas desde `docs/llms-full/*.md` y `docs/ai-recipes.md` con
    `tools/gen-catalog.sh --write`); confirma la firma exacta con
    `blood show --sig <sym>` antes de escribir código.

@@ -1,5 +1,17 @@
 # Contrato GPU
 
+> **Nota de vigencia (v0.1.0, Blood 0.0.28):** el cuerpo de este documento es el
+> **acta del contrato M0** contra `pkg/gpu` 0.0.19 y se conserva sin reescribir
+> como referencia histórica. Hoy los backends reales están en
+> `pkg/cherry3d/host.web.gl` (WebGL2) y `pkg/cherry3d/host.web.wgpu` (WebGPU
+> desde wasm), con `js/web/webgpu.js` y `js/web/wgsl/*.wgsl`: incluyen PBR/IBL,
+> post-proceso completo, primitivas instanciadas, materiales `KHR_materials_*`,
+> luces puntuales/focales/direccionales con cascadas y atlas de sombras, y draw
+> dirigido por GPU (compute culling + `drawIndexedIndirect` + Hi-Z). Ya **no** es
+> cierto que WebGPU carezca de luces o post-proceso; LOD, partículas, SSR y
+> sondas GI declinan en WebGPU (`WG_NO_EFFECTS`) y vuelven a WebGL2. Estado y
+> deudas vigentes en [`state.md`](state.md).
+
 Qué necesita `cherry3d` de la capa GPU, qué ofrece hoy `pkg/gpu` 0.0.19 y qué
 hacemos en M0 con cada hueco. La fuente de verdad del "hoy" es el código del
 paquete pinneado (`gpu 0.1.0`, tag `v0.0.19`, commit `2d107f137191`), leído con

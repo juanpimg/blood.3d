@@ -1,34 +1,83 @@
 # Estado vigente · cherry3d
 
-> **Estado vigente (29 dic 2026, Ola 15 / M28 · Release 1.0 + integración
-> web-1).** Foto actual del checkout para agentes de IA, no acta histórica: las
-> mediciones por ola están en [`bench/calibration.md`](../bench/calibration.md)
-> y el plan (29 hitos) en
-> [`docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md`](superpowers/plans/2026-12-23-cherry3d-roadmap.md).
+> **Estado vigente (30 dic 2026, v0.1.0 pre-release).** Foto actual del checkout
+> para agentes de IA, no acta histórica: las mediciones por ola están en
+> [`bench/calibration.md`](../bench/calibration.md) y las comparativas web en
+> [`bench/comparison-threejs.md`](../bench/comparison-threejs.md). El plan
+> (29 hitos) está en
+> [`superpowers/plans/2026-12-23-cherry3d-roadmap.md`](superpowers/plans/2026-12-23-cherry3d-roadmap.md).
+> «M28 · Release 1.0» es el nombre de un hito, **no una versión publicada**: la
+> primera versión pública es `0.1.0` ([`CHANGELOG.md`](../CHANGELOG.md)). Demo:
+> <https://cherry3d-web.pages.dev/>.
 
 ## Base verificable
 
 - **Toolchain:** Blood `0.0.28` pinneada (`workspace.blood`), en
   `~/.blood/bin/blood` (`export PATH="$HOME/.blood/bin:$PATH"`).
+- **Versión:** `0.1.0` en `js/web/package.json` y los `package.blood`;
+  `@cherry3d/web` sigue `private: true` y se distribuye por `npm pack`.
 - **Paquetes:** 54 paquetes en `pkg/` y `examples/` (incluido
-  `examples/web-runtime`) + `films/showcase-pt` (62 filas en
+  `examples/web-runtime`) + 3 películas en `films/` (66 filas en
   `docs/packages.md`, 19 apps).
-- **Tests:** 1598/1598, goldens PNG (19 tests golden) bit-exactos en
+- **Tests:** **1698/1698**, goldens PNG (19 tests golden) bit-exactos en
   `--dev`/`--release`/`--release --guard`, `blood lint` 0 findings; MCP de
   vídeo 53/53 tests (51 de contrato + 2 de layout modular), sin Chrome real.
 - **Puertas:** 8 subórdenes en `tools/ai-gates.sh` (`check lint test goldens
   size bench docs no-gpu`); verificación sin GPU: `tools/ai-gates.sh no-gpu`.
-  Gates de disciplina: `tools/check-structure.sh`, `tools/check-lexicon.sh`,
-  `tools/check-dag.sh`, `tools/check-copy-notices.sh`,
-  `tools/check-perf-log.sh`, `tools/pictures.sh --check` (en `docs`/`goldens`).
+  Los disparadores automáticos de GitHub Actions están desactivados
+  (`.github/workflows/ci.yml` solo `workflow_dispatch`): las puertas se
+  ejecutan en local. Gates de disciplina: `tools/check-structure.sh`,
+  `tools/check-lexicon.sh`, `tools/check-dag.sh`,
+  `tools/check-copy-notices.sh`, `tools/check-perf-log.sh`,
+  `tools/pictures.sh --check` (en `docs`/`goldens`).
 - **Herramientas de agente:** `tools/cherry3d` (`help`, `info`, `catalog`,
   `params`/`--set`, `verify`, `pick`, `measure`, `stills`, `proof`, `qa`,
-  `pictures-actual`), `docs/catalog.tsv` (3777 entradas),
-  `bench/perf-log.jsonl`, `docs/GLOSSARY.md`, `docs/style.md`.
+  `pictures-actual`), `docs/catalog.tsv` (4186 entradas),
+  `bench/perf-log.jsonl` (33 entradas), `docs/GLOSSARY.md`, `docs/style.md`.
 - **Presupuestos y paridad:** 51 `B-*` (31 congelados, 11 calibrados, 9
   provisionales) sin cambios de techo; 330/330 familias frente a three.js r188
-  (43 huecos documentados en `docs/parity-gaps.md`); 79 códigos `C3D`;
-  34 layouts; 54 paquetes, 19 apps; `docs/llms.txt` 26 582 B (techo 26 KiB).
+  (43 huecos documentados en `docs/parity-gaps.md`); **83 códigos `C3D`**;
+  34 layouts; `docs/llms.txt` 26 621 B (techo 32 KiB).
+- **Tamaños medidos:** `js/web/index.js` 5084 B brotli (techo 5120),
+  `js/web/api.js` 3855 B brotli, `js/web/dist/cherry3d-web.wasm` 219 876 B
+  brotli, `dist/wasm-smoke.wasm` 5744 B brotli.
+
+## v0.1.0 · integración del 30 dic 2026
+
+Ramas fusionadas en `main` sin push ni tags: paquete/API npm (`@cherry3d/web`),
+carga Draco/KTX2 con pool compartido y solapamiento, resolución dinámica y
+arreglo de canvas iOS, LOD, partículas GPU, SSR, GI con sondas SH9,
+SSAO/TAA (GTAO + YCoCg/Catmull-Rom), luces puntuales/focales/cascadas y draw
+dirigido por GPU en WebGPU, envoltura `sdk_dynres`, causa del hash de
+determinismo del PT showcase y limpieza de actas a `docs/history/`.
+
+- **Verificación:** `blood check`, `blood lint` (0), `blood test` (1698/1698),
+  `tools/ai-gates.sh no-gpu`/`docs`/`size`, `tools/check-repo.sh`,
+  `sh js/web/test/api-npm-check.sh` (26→29 ficheros en `npm pack`, con
+  LICENSE/NOTICE/THIRD-PARTY-NOTICES.md) y los
+  `js/web/test/*browser-test.mjs` del arnés local.
+- **Compresión y carga (15 cargas alternas, `bench/comparison-threejs.md`):**
+  Avocado fría 232,30 vs 246,50 ms de r188 (0,94×), caliente 112,30 vs 142,10
+  (0,79×); CarConcept página 137,70 vs 213,70 (0,64×), caliente 252,60 vs
+  248,40 (1,02×, empate <5 %); FlightHelmet caliente 525,10 vs 546,30 (0,96×),
+  **fría 1032,10 vs 981,00 ms (1,05×, derrota declarada)**. Con todos los
+  flags a 0 la imagen es bit a bit idéntica a la ruta previa.
+- **Calidad (`bench/comparison-threejs.md`):** SSAO frente al AO por trazado
+  independiente gana en 8/9 vistas (p. ej. `corner · v0` MAE 0,1624 frente a
+  0,2394 de r188); **TAA estático queda detrás** en todas las vistas (`corner ·
+  v0` edge RMSE 8,233 frente a 2,862) por la diferencia del PBR base, aunque
+  TAA es más rápido en 9/9 configuraciones.
+- **WebGPU (50 000 objetos, RTX 4060):** compute culling + `drawIndexedIndirect`
+  + Hi-Z temporal dan conjunto visible idéntico sin objetos perdidos, pero
+  **4,2 ms frente a 1,1 ms de `three.js` r188 WebGPURenderer (~3,8× más lento)**;
+  el camino CPU de cherry3d en WebGPU es 3,8 ms. `store_order`/`store_morton`
+  empaquetan el id en 16 bits (`MAX_STORE_MESHES = 65536`).
+- **Móvil:** controlador de resolución dinámica determinista en Blood (EMA,
+  histéresis 14,5–24 ms, pasos del 10 %, suelo 60 %, cooldown 30 frames; off
+  por defecto y nunca activo en la comparativa). La última build **no está
+  probada en iPhone**: la sesión parcial con canvas parcheado cargó 9/9 demos
+  (crowd 27,0 fps / 35,0 ms) pero se desconectó antes de la batería de 3 min.
+  El **giro del dispositivo no está probado**.
 
 ## Integración web-1 (29 dic 2026 · `integration/web-1`)
 
@@ -510,13 +559,10 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
 
 ## Estado del corto (vigente)
 
-- **Look vigente: v9 (13B); render final de 900 frames pendiente.** El último
-  render CPU completo (`video_sha256=ab2a6963…` / `recipe_hash=aaf92982…`, 9B,
-  look 8B, 63,0 min, 6 workers, 4,20 s/frame, `verify_artifact ok=true` con
-  audio `415cebda…`, 13,0 MiB) queda **histórico/invalidado** por el look v9;
-  el `video_sha256` de v9 se registrará tras re-renderizar en Ola 14. Igualmente
-  históricos: `25d776fb…` / `ab89cdf9…` (7B), `172a8e79…`, `bb2a7310…`,
-  `399106c4…`, `d8a0a356…` y sus recetas. Anclas v9 arriba (Ola 13 · 13B).
+- **Look vigente: v9 (13B); render final CPU de 900 frames completado en Ola 14**
+  (`video_sha256=c458aa20…` / `recipe_hash=ccaa6ee8…`, 4497,0 s, 5,00 s/frame,
+  `verify_artifact ok=true` bit-exacto, detalle en Ola 14 arriba). El render
+  9B (`ab2a6963…` / `aaf92982…`, look 8B) y los anteriores quedan históricos.
 - **PT vigente (13C):** póster 1080×1920 32 spp
   `sha256=4de1c775eb5801082ad79bdaf44e948b3d215885e876b1db309021ea5b234078` /
   `fnv64=1606782513555139390`; demo `films/showcase-pt`
@@ -615,8 +661,15 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   WebGL2 mín 32,86 dB / 0,9942, WebGPU mín 32,95 dB / 0,9960 (C9 ≥30 dB /
   ≥0,95 SSIM). Limitación residual ~0,005 RMSE lineal en IBL especular.
 - **Pixel-exactitud GPU D2 (verificada 2026-12-27):** `tools/check-bit-exact.sh --frames 0,180,405,540,870 --backend both --require d2 --exact --json` → **D2 en los 5 anclas para WebGL2 Y WebGPU**: max 0, mean 0, p99 0, 100 % idénticos, SSIM 1.0 en los 10 renders (5 anclas × 2 backends). Modo exacto CPU-autoritativo. Chrome 159 con WebGPU disponible y verificado. **900 frames renderizados en modo exacto** (video_sha256=8c72b55a7ad8150c2ba8fd503af26b7c58460c8163356c57611d995680d8f840, determinista, policy bit-exact). Pendiente: shading GPU propio (M1/M2).
-- Sin **GI en tiempo real, SSR, TAA ni DOF** en el render en vivo de la 1.0
-  (la cobertura TSL de `docs/parity-inventory.md` no da esos efectos en vídeo).
+- **Efectos del runtime web (0.1.0):** LOD, partículas GPU, SSR, GI por sondas
+  SH9, GTAO y TAA están implementados en `examples/web-runtime` /
+  `pkg/cherry3d/host.web.gl` y se activan por flags (off por defecto). En
+  WebGPU, LOD/partículas/SSR/GI declinan con `WG_NO_EFFECTS` y vuelven a
+  WebGL2; el arnés de vídeo MCP sigue sin ofrecerlos en `scene.blood`. Derrotas
+  medidas arriba: TAA estático detrás de three.js y WebGPU GPU-driven ~3,8×
+  más lento con 50 000 objetos.
+- **Móvil no verificado al completo:** última build sin probar en iPhone y giro
+  del dispositivo sin probar.
 - La evaluación T1–T6 y el delta T6↔T1 siguen sin ejecutarse:
   [`bench/ai_readiness.md`](../bench/ai_readiness.md) solo registra métricas
   observables, sin estimaciones.
