@@ -1,0 +1,165 @@
+namespace web_runtime
+
+// TDD: a GLB primitive repeated through the mesh store draws with one instanced
+// call per pass and can be picked.
+
+/// The two-primitive corpus GLB loaded with the runtime's shaders, or `.None`
+/// without the file.
+fn inst_rig() -> Option<GltfLoaded> needs { std.sys.Host } {
+    let bytes = std.sys.Fs.read("pkg/cherry3d/loaders/gltf/corpus/multi_primitives.glb") ?? return .None
+    provide { web_runtime.Codec.Fake } {
+        let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+        let si = Vec.filled<u32>(SI_LEN, 0u32)
+        let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+        let du = Vec.filled<u32>(DU_LEN, 0u32)
+        let db = Vec.filled<u8>(DB_LEN, 0u8)
+        state_init(mut sf, mut si, 640u32, 360u32)
+        gltf_init_shaders(mut si, mut db)
+        store_init_shaders(mut si, mut db)
+        let code = gltf_load(mut sf, mut si, mut df, mut du, mut db, bytes.view_of())
+        .Some(GltfLoaded { code, sf, si, df, du, db })
+    }
+}
+
+fn inst_frame(mut l: GltfLoaded, mut ev: [u32], mut out: [u32]) -> u32 {
+    gltf_build_frame(mut l.sf, mut l.si, mut ev, mut out, mut l.df, l.du, mut l.db)
+}
+
+/// `(op, a, b, c, d)` of every command of the stream.
+fn gl_commands(out: [u32]) -> Vec<(u32, u32, u32, u32, u32)> {
+    let found = Vec.new<(u32, u32, u32, u32, u32)>()
+    let p = CMD_FIRST
+    while p < out[CMD_WORDS].to_u64() {
+        let op = out[p]
+        let a = out[p + 1u64]
+        let b = out[p + 2u64]
+        let c = out[p + 3u64]
+        let d = out[p + 4u64]
+        found.push((op, a, b, c, d))
+        p += CMD_HEADER
+        if op == OP_UNIFORM_MAT4 { p += 16u64 }
+        else if op == OP_UNIFORM_MAT3 { p += 12u64 }
+        else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { p += 4u64 }
+        else if op == OP_UPLOAD { p += (c.to_u64() + 3u64) / 4u64 }
+        else if op == OP_PROGRAM_DEF { p += 1u64 }
+    }
+    found
+}
+
+/// Instance counts of the indexed draws of the stream.
+fn gl_instances(out: [u32]) -> Vec<u32> {
+    let found = Vec.new<u32>()
+    for (op, _, _, c, _) in gl_commands(out) { if op == OP_DRAW { found.push(c) } }
+    found
+}
+
+/// Places `n` instances of both draws side by side along x.
+fn inst_row(mut l: GltfLoaded, n: u32) {
+    let i = 0u32
+    while i < n {
+        let d = 0u32
+        while d < 2u32 {
+            let id = scene_add_gltf(mut l.sf, mut l.si, l.df, l.du, d,
+                math.Mat4.from_translation(math.Vec3.new(i.to_f32() * 1.5f32, 0.0f32, 0.0f32)))
+            assert id == MAX_MESHES + i * 2u32 + d
+            d += 1u32
+        }
+        i += 1u32
+    }
+}
+
+test "web_runtime gltf instances: one instanced draw per primitive and pass" {
+    provide { std.sys.Host } {
+        let l = inst_rig() ?? return
+        assert l.code == 0u32
+        inst_row(mut l, 3u32)
+        let ev = Vec.filled<u32>(EV_LEN, 0u32)
+        let out = Vec.filled<u32>(CMD_LEN, 0u32)
+        let _ = inst_frame(mut l, mut ev, mut out)
+        assert out[CMD_DROPPED] == 0u32
+        assert out[CMD_SCENE_ERROR] == 0u32
+        // Shadow then colour, both primitives each, three instances per draw.
+        let draws = gl_instances(out)
+        assert draws.len() == 4u64
+        for count in draws { assert count == 3u32 }
+        assert l.si[I_DRAW_CALLS] == 2u32
+    }
+}
+
+test "web_runtime gltf instances: the WebGPU stream instances them too" {
+    provide { std.sys.Host } {
+        let l = inst_rig() ?? return
+        inst_row(mut l, 3u32)
+        assert wgpu_request(mut l.si, BACKEND_WEBGPU) == 0u32
+        let ev = Vec.filled<u32>(EV_LEN, 0u32)
+        let out = Vec.filled<u32>(CMD_LEN, 0u32)
+        let _ = inst_frame(mut l, mut ev, mut out)
+        assert out[CMD_DROPPED] == 0u32
+        let draws = 0u32
+        let p = CMD_FIRST
+        while p < out[CMD_WORDS].to_u64() {
+            let op = out[p]
+            if op == WG_DRAW {
+                assert out[p + 2u64] == 3u32
+                draws += 1u32
+            }
+            p += CMD_HEADER
+            if op == WG_FRAME { p += out[p - 3u64].to_u64() }
+            else if op == WG_MATERIAL_TEX { p += WG_MATERIAL_TEX_WORDS }
+        }
+        // Shadow and colour, both primitives each.
+        assert draws == 4u32
+    }
+}
+
+test "web_runtime gltf instances: rejected draws are reported, never dropped" {
+    provide { std.sys.Host } {
+        let l = inst_rig() ?? return
+        assert scene_add_gltf(mut l.sf, mut l.si, l.df, l.du, 7u32, math.Mat4.IDENTITY) == u32.MAX
+        let ev = Vec.filled<u32>(EV_LEN, 0u32)
+        let out = Vec.filled<u32>(CMD_LEN, 0u32)
+        let _ = inst_frame(mut l, mut ev, mut out)
+        assert out[CMD_SCENE_ERROR] == C3D_MESH_UNKNOWN
+        // Four morph targets leave no vertex attribute for the instance matrix.
+        l.du[DU_PRIM_BASE + 7u64] = 5u32
+        assert scene_add_gltf(mut l.sf, mut l.si, l.df, l.du, 0u32, math.Mat4.IDENTITY) == u32.MAX
+        let _ = inst_frame(mut l, mut ev, mut out)
+        assert out[CMD_SCENE_ERROR] == 80u32
+    }
+}
+
+test "web_runtime gltf instances: a click finds the instance under it" {
+    provide { std.sys.Host } {
+        let l = inst_rig() ?? return
+        inst_row(mut l, 3u32)
+        // Look at the triangle of the first primitive of the second instance.
+        let p = DU_PRIM_BASE
+        let at = l.du[p + 3u64].to_u64()
+        let stride = l.du[p + 5u64].to_u64()
+        let x = 0.0f32
+        let y = 0.0f32
+        let z = 0.0f32
+        let v = 0u64
+        while v < 3u64 {
+            let o = at + v * stride
+            x += db_f32(l.db, o) / 3.0f32
+            y += db_f32(l.db, o + 4u64) / 3.0f32
+            z += db_f32(l.db, o + 8u64) / 3.0f32
+            v += 1u64
+        }
+        let world = df_get_mat4(l.df, DF_NODE_WORLD)
+        let target = math.Mat4.transform_point3(world, math.Vec3.new(x, y, z))
+        l.sf[F_TARGET_X] = target.x + 1.5f32
+        l.sf[F_TARGET_Y] = target.y
+        l.sf[F_TARGET_Z] = target.z
+        l.sf[F_CAM_YAW] = 0.0f32
+        l.sf[F_CAM_PITCH] = 0.0f32
+        let ev = Vec.filled<u32>(EV_LEN, 0u32)
+        let out = Vec.filled<u32>(CMD_LEN, 0u32)
+        test_event(mut ev, EV_POINTER_DOWN, 1u32, 0u32, 320.0f32, 180.0f32)
+        test_event(mut ev, EV_POINTER_UP, 1u32, 0u32, 320.0f32, 180.0f32)
+        let _ = inst_frame(mut l, mut ev, mut out)
+        assert l.si[I_PICK_SEQ] == 1u32
+        assert l.si[I_LAST_PICK] == MAX_MESHES + 2u32
+    }
+}

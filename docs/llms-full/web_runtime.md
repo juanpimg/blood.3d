@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 558 items en 23 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 585 items en 27 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -50,6 +50,11 @@ Command magic written to the head of the output buffer.
 ### `pub const CMD_OPAQUE: u64`
 
 Opaque draw count in the command buffer header.
+
+### `pub const CMD_SCENE_ERROR: u64`
+
+Header word with the `C3D_MESH_*` number of meshes rejected since the last
+frame (0: none).
 
 ### `pub const CMD_WORDS: u64`
 
@@ -381,8 +386,8 @@ Maximum number of materials in one scene.
 
 ### `pub const MAX_MESHES: u32`
 
-Maximum number of meshes of the classic per-mesh state. Larger scenes go to
-the mesh store (`store.blood`).
+Maximum number of meshes of the classic per-mesh state. Meshes added past it
+move on to the mesh store (`scene.blood`).
 
 ### `pub const OP_BIND: u32`
 
@@ -496,10 +501,6 @@ Format version of the state and command protocol.
 
 Appends a material and returns its id, or `u32.MAX` when full.
 
-### `pub fn state_add_mesh(mut sf: [f32], mut si: [u32], geometry_id: u32, material_id: u32) -> u32`
-
-Appends a mesh referencing `geometry_id` and `material_id`, with identity transform.
-
 ### `pub fn state_init(mut sf: [f32], mut si: [u32], width: u32, height: u32)`
 
 Initializes the state block with default camera, lights and clear colour.
@@ -512,14 +513,6 @@ Sets the clear colour.
 
 Sets ambient, directional direction and directional colour.
 
-### `pub fn state_set_matrix(mut sf: [f32], mesh_id: u32, m: math.Mat4)`
-
-Replaces the column-major model matrix of `mesh_id`.
-
-### `pub fn state_set_visible(mut si: [u32], mesh_id: u32, visible: bool)`
-
-Sets the visibility of `mesh_id`.
-
 ### `pub fn state_valid(sf: [f32], si: [u32]) -> bool`
 
 True when `si` holds an initialized state block.
@@ -530,7 +523,7 @@ True when `si` holds an initialized state block.
 
 Builds the scene once from runtime primitives.
 
-### `pub fn app_tick(mut sf: [f32], si: [u32])`
+### `pub fn app_tick(mut sf: [f32], mut si: [u32])`
 
 Advances the animation with a fixed timestep.
 
@@ -605,10 +598,6 @@ Invalidates the GL upload and state caches after a context change or resize.
 
 ## `examples/web-runtime/crowd.blood`
 
-### `pub const CROWD_CLASSIC: u32`
-
-Use the classic per-mesh state (at most `MAX_MESHES`), for comparisons.
-
 ### `pub const CROWD_GLASS: u32`
 
 Two of the four materials are half transparent.
@@ -620,6 +609,11 @@ Every seventh mesh is hidden.
 ### `pub const CROWD_MOVE: u32`
 
 Every mesh moves each frame.
+
+### `pub const CROWD_SCENE: u32`
+
+Add the meshes through the scene API (classic state, then the store)
+instead of straight into the store.
 
 ### `pub const CROWD_STACK: u32`
 
@@ -644,6 +638,12 @@ Meshes overlap their neighbours, sharing their top and bottom planes.
 ### `pub const I_CROWD_N: u64`
 
 `si` word: requested number of crowd meshes (0 = no crowd).
+
+### `pub fn crowd_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32])`
+
+The crowd of a loaded GLB: `I_CROWD_N` instances of every draw of the model,
+spaced by its size. Instance `i` of draw `d` is scene mesh
+`MAX_MESHES + i * draws + d`.
 
 ### `pub fn crowd_tick(mut sf: [f32], mut si: [u32])`
 
@@ -1318,11 +1318,11 @@ Loads and prefilter an HDR environment; returns 0 or a C3D code (60..62, 80).
 
 ## `examples/web-runtime/gltf_frame.blood`
 
-### `pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32], mut out: [u32], vp: math.Mat4, proj_post: math.Mat4, vp_plain: math.Mat4, view: math.Mat4, cam: [f32; 3]) -> u32`
+### `pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32], mut out: [u32], mut db: [u8], vp: math.Mat4, proj_post: math.Mat4, vp_plain: math.Mat4, view: math.Mat4, cam: [f32; 3]) -> u32`
 
 Builds the GLB frame command stream and returns the number of draws.
 
-### `pub fn gltf_build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], du: [u32]) -> u32`
+### `pub fn gltf_build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], du: [u32], mut db: [u8]) -> u32`
 
 Builds a GLB frame after consuming browser events and computing the camera.
 
@@ -1389,9 +1389,10 @@ Selects the imports command path for the buffer-vs-imports benchmark.
 
 ## `examples/web-runtime/pick.blood`
 
-### `pub fn pick_scene(sf: [f32], si: [u32], origin: [f32], dir: [f32]) -> u32`
+### `pub fn pick_scene(sf: [f32], si: [u32], ray: math.Ray) -> (u32, f32)`
 
-Returns the closest mesh hit by `ray`, or `u32.MAX` on a miss.
+The closest classic mesh hit by `ray` and its ray parameter, or
+`(u32.MAX, INFINITY)` on a miss.
 
 ## `examples/web-runtime/post.blood`
 
@@ -2006,6 +2007,39 @@ alignment, multi-line spacing and word wrapping.
 
 Sorts all active primitive batches back-to-front before they are uploaded.
 
+## `examples/web-runtime/scene.blood`
+
+### `pub const C3D_MESH_CAPACITY: u32`
+
+C3D-0083: the scene already holds `MAX_MESHES + MAX_STORE_MESHES` meshes.
+
+### `pub const C3D_MESH_UNKNOWN: u32`
+
+C3D-0084: a mesh names a geometry or a material that does not exist.
+
+### `pub const I_SCENE_ERROR: u64`
+
+`si` word: `C3D_MESH_*` number of the last rejected mesh, until reported.
+
+### `pub fn state_add_mesh(mut sf: [f32], mut si: [u32], geometry_id: u32, material_id: u32) -> u32`
+
+Appends a mesh referencing `geometry_id` and `material_id`, with identity
+transform; returns its id, or `u32.MAX` when it is rejected.
+
+### `pub fn state_set_matrix(mut sf: [f32], mut si: [u32], mesh_id: u32, m: math.Mat4)`
+
+Replaces the column-major model matrix of `mesh_id`; unknown ids are
+ignored. A caller that moves many meshes past `MAX_MESHES` every frame
+saves the handle round trip with `store_open` and `MeshStore.set_matrix`.
+
+### `pub fn state_set_visible(mut si: [u32], mesh_id: u32, visible: bool)`
+
+Sets the visibility of `mesh_id`; unknown ids are ignored.
+
+### `pub fn store_mesh_id(store_id: u32) -> u32`
+
+Scene id of the mesh `store_id` of the mesh store.
+
 ## `examples/web-runtime/store.blood`
 
 ### `pub const I_STORE_HI: u64`
@@ -2055,14 +2089,25 @@ with `store_close` before the frame is built.
 - `moved`: Ids moved since the last frame, up to `STORE_TIE_MOVES`.
 - `retie`: The order check has to look at every mesh again.
 - `touched`: A mesh moved since the last frame.
+- `rejected`: `C3D-00xx` number of the last mesh rejected since the last frame, or 0.
+- `held`: Meshes held of each geometry.
+- `cast_stale`: A GLB instance changed: the shadow set and the bounds are stale.
+- `casters`: Instances casting shadows, per GLB draw, as the GPU holds them.
+- `cast_min`: Bounds of the shown GLB instances.
+- `cast_max`: 
+- `shapes_load`: GLB load the cached pick shapes belong to.
 - `glass`: 
 - `masks`: 
+- `area`: Sum of the chunk areas, and what it was right after the last layout.
+- `laid_area`: 
+- `laid_for`: Frames since the last layout.
+- `shapes`: Triangles of the geometries picked so far.
 
 ### `pub fn MeshStore.add(mut s: MeshStore, sf: [f32], si: [u32], geometry_id: u32, material_id: u32, m: math.Mat4) -> u32`
 
 Appends a mesh of `geometry_id` and `material_id` placed by the affine
 matrix `m`; returns its id, or `u32.MAX` when the store is full or an id is
-unknown.
+unknown. A mesh rejected by a full store is reported by the next frame.
 
 ### `pub fn MeshStore.len(s: MeshStore) -> u64`
 
@@ -2080,9 +2125,22 @@ Shows or hides mesh `id`; unknown ids are ignored.
 
 Meshes per culling chunk (one visibility bit each).
 
+### `pub const STORE_GEOMS: u32`
+
+Store geometries: the classic ones and the GLB draws.
+
+### `pub const STORE_GLTF_GEOM: u32`
+
+Store geometry of GLB draw `d` is `STORE_GLTF_GEOM + d`; its material is
+`MAX_MATERIALS` + the GLB material.
+
 ### `pub const STORE_RECORD: u64`
 
 Bytes of one instance record: model (3 vec4), normal (3 vec4), colour.
+
+### `pub const STORE_REGROUP_FRAMES: u32`
+
+Fewest frames between two regroupings forced by inflated chunk bounds.
 
 ### `pub struct StoreChunk`
 
@@ -2096,6 +2154,7 @@ A run of up to `STORE_CHUNK` slots of one group.
 - `max`: 
 - `shown`: Visible (shown) meshes of the chunk, one bit per slot.
 - `drawn`: Visible bits of the instances the GPU buffer currently holds.
+- `area`: Half surface area of the bounds.
 - `moved`: A mesh moved: the bounds are stale.
 - `changed`: A record changed since the last upload.
 
@@ -2213,16 +2272,82 @@ Copies the instanced GLSL sources into `db` after the earlier shaders.
 
 Sets the camera and light uniforms of the selected instanced program.
 
-### `pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8], frustum: cherry3d.render.Frustum, view: math.Mat4, classic_depths: [f32]) -> StorePlan`
+### `pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8], stage: u64, gltf: bool, frustum: cherry3d.render.Frustum, view: math.Mat4, classic_depths: [f32]) -> StorePlan`
 
-Culls the store and writes the visible records into the staging area of
-`db`. `classic_depths` and `classic_ids` describe the classic transparent
-draws (already back-to-front) that the store runs interleave with.
+Culls the store and writes the visible records into `db` from byte `stage`.
+Only the meshes of one kind are planned: the GLB instances (`gltf`) or the
+rest. `classic_depths` are the view depths of the other transparent draws
+(already back-to-front) that the store runs interleave with.
 
 ### `pub fn store_program(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64`
 
 Selects the instanced program `prog`, defining it on first use; `vs`, `fs`
 are `(offset, length)` ranges of `db`.
+
+## `examples/web-runtime/store_gltf.blood`
+
+### `pub const GLTF_CAST_SLOT: u32`
+
+Buffer slot of the shadow-casting instances of GLB draw `d` is this plus `d`.
+
+### `pub const GLTF_INST_READY_WORDS: u64`
+
+Words of the program mask.
+
+### `pub const GLTF_INST_SLOT: u32`
+
+Buffer slot of the opaque instances of GLB draw `d` is this plus `d`.
+
+### `pub const I_GLTF_INST_READY: u64`
+
+`si` words: bit mask of the instanced GLB programs already defined.
+
+### `pub const I_GLTF_INST_VS: u64`
+
+`si` words: `(offset, length)` of the instanced PBR vertex shader in `db`.
+
+### `pub const I_GLTF_LOADS: u64`
+
+`si` word: how many GLBs this state has loaded.
+
+### `pub fn MeshStore.add_gltf(mut s: MeshStore, sf: [f32], si: [u32], df: [f32], du: [u32], draw: u32, m: math.Mat4) -> u32`
+
+Appends an instance of GLB draw `draw` placed by `m` over the model's own
+transform; returns its store id, or `u32.MAX` when it is rejected: an
+unknown draw, a primitive with four morph targets or a full store.
+
+### `pub const P_GLTF_INST: u32`
+
+Instanced PBR program of material `m` is `P_GLTF_INST + m`.
+
+### `pub const P_GLTF_INST_LINEAR: u32`
+
+Instanced linear PBR program of material `m` is `P_GLTF_INST_LINEAR + m`.
+
+### `pub const P_GLTF_INST_NORMAL: u32`
+
+Program id of the instanced view-normal pass.
+
+### `pub const P_GLTF_INST_SHADOW: u32`
+
+Program id of the instanced shadow pass.
+
+## `examples/web-runtime/store_pick.blood`
+
+### `pub fn MeshStore.pick(mut s: MeshStore, sf: [f32], si: [u32], ray: math.Ray, max_t: f32) -> StoreHit`
+
+The closest shown mesh the ray meets before `max_t`. Of two at the same
+distance the later id wins, which is the one drawn on top.
+
+### `pub struct StoreHit`
+
+The closest store mesh on a ray.
+
+**Miembros:**
+
+- `id`: Store id, or `u32.MAX` on a miss.
+- `t`: Ray parameter of the hit.
+- `tested`: Mesh boxes tested, the cost of the query.
 
 ## `examples/web-runtime/store_ties.blood`
 
@@ -2325,10 +2450,6 @@ Fallback reason: a loaded material uses a KHR_materials_* extension.
 
 Fallback reason: post-processing is enabled.
 
-### `pub const WG_NO_PRIMS: u32`
-
-Fallback reason: instanced lines, points, sprites or text are active.
-
 ### `pub const WG_PASS: u32`
 
 Command: open the frame pass, clearing to the float bits `a, b, c`.
@@ -2342,6 +2463,20 @@ Words of the GLB frame uniform: two matrices plus six vec4.
 Command: set pipeline: shader `a`, state `b`, vertex stride `c`, layout `d`.
 Layout 1 of the mesh shader reads store records as instance attributes.
 
+### `pub const WG_PRIM_DRAW: u32`
+
+Command: instanced primitive draw (`a` kind 0 line / 1 point / 2 text,
+`b` count, `c` `db` byte offset, `d` bytes).
+
+### `pub const WG_PRIM_TEX: u32`
+
+Command: set the primitive atlas (`a` width, `b` height, `c` format,
+`d` `db` offset of the NUL-terminated URL, or 0 for a white texel).
+
+### `pub const WG_PRIM_UNIFORM: u32`
+
+Command: write the primitive uniform; `b` payload words follow inline.
+
 ### `pub const WG_RECORDS: u32`
 
 Command: upload `b` draw records that start at output word `a`.
@@ -2353,6 +2488,10 @@ Shader id of the flat-colour mesh program.
 ### `pub const WG_SHADER_PBR: u32`
 
 Shader id of the GLB PBR module (colour and shadow entry points).
+
+### `pub const WG_SHADER_PRIMS: u32`
+
+Shader id of the primitive module (lines, points and text).
 
 ### `pub const WG_SHADOW_PASS: u32`
 
@@ -2393,3 +2532,14 @@ Selects the command backend after `state_init`; anything but WebGPU is WebGL2.
 ### `pub fn wgpu_unsupported(si: [u32]) -> u32`
 
 Scene features the WebGPU backend does not draw yet, as `WG_NO_*` bits.
+
+## `examples/web-runtime/wgpu_prims.blood`
+
+### `pub const WG_PRIM_UNIFORM_WORDS: u64`
+
+Inline words of `WG_PRIM_UNIFORM`: view-projection plus cp, bc and ap.
+
+### `pub fn wgpu_emit_prims(sf: [f32], mut si: [u32], mut out: [u32], from: u64, vp: math.Mat4) -> (u64, u32)`
+
+Emits the WebGPU primitive draws after the scene pass; returns the new end
+of the stream and the number of instanced draws added.

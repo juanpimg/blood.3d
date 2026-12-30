@@ -1,0 +1,119 @@
+namespace web_runtime
+
+// TDD: picking in the mesh store is exact to the triangle, follows moves and
+// does not walk every mesh.
+
+/// A ray down -z through `(x, y)`.
+fn down_z(x: f32, y: f32) -> math.Ray {
+    math.Ray.new(math.Vec3.new(x, y, 50.0f32), math.Vec3.new(0.0f32, 0.0f32, -1.0f32))
+}
+
+fn pick_at(mut rig: StoreRig, x: f32, y: f32) -> StoreHit {
+    let store = store_open(mut rig.si)
+    let hit = store.pick(rig.sf, rig.si, down_z(x, y), std.f32.INFINITY)
+    store_close(mut rig.si, move store)
+    hit
+}
+
+test "web_runtime pick: the nearest instance wins and triangles decide" {
+    let rig = store_rig()
+    let store = store_open(mut rig.si)
+    // Geometry 0 is a 0.5 cube, geometry 1 a sphere of radius 0.3.
+    let back = store.add(rig.sf, rig.si, 0u32, 0u32, store_at(0.0f32, 0.0f32, -1.0f32))
+    let front = store.add(rig.sf, rig.si, 0u32, 1u32, store_at(0.0f32, 0.0f32, 1.0f32))
+    let ball = store.add(rig.sf, rig.si, 1u32, 0u32, store_at(3.0f32, 0.0f32, 0.0f32))
+    // Stretched to 2 x 0.5 and turned a quarter: covers |x| < 0.25, |y| < 1 around (-3, 0).
+    let bar = store.add(rig.sf, rig.si, 0u32, 0u32, math.Mat4.mul(store_at(-3.0f32, 0.0f32, 0.0f32),
+        math.Mat4.mul(math.Mat4.from_rotation_z(std.f32.PI / 2.0f32),
+            math.Mat4.from_scale(math.Vec3.new(4.0f32, 1.0f32, 1.0f32)))))
+    store_close(mut rig.si, move store)
+    let hit = pick_at(mut rig, 0.0f32, 0.0f32)
+    assert hit.id == front
+    assert std.f32.abs(hit.t - 48.75f32) < 0.001f32
+    assert pick_at(mut rig, 3.0f32, 0.0f32).id == ball
+    // Inside the box of the sphere, outside the sphere.
+    assert pick_at(mut rig, 3.28f32, 0.28f32).id == u32.MAX
+    assert pick_at(mut rig, -3.0f32, 0.9f32).id == bar
+    assert pick_at(mut rig, -2.4f32, 0.0f32).id == u32.MAX
+    let store = store_open(mut rig.si)
+    store.set_visible(front, false)
+    store_close(mut rig.si, move store)
+    assert pick_at(mut rig, 0.0f32, 0.0f32).id == back
+}
+
+test "web_runtime pick: a moved mesh is picked where it is now" {
+    let rig = store_rig()
+    let store = store_open(mut rig.si)
+    let i = 0u32
+    while i < 200u32 {
+        let _ = store.add(rig.sf, rig.si, 0u32, 0u32, store_at(i.to_f32(), 0.0f32, 0.0f32))
+        i += 1u32
+    }
+    store_close(mut rig.si, move store)
+    assert pick_at(mut rig, 7.0f32, 0.0f32).id == 7u32
+    let store = store_open(mut rig.si)
+    store.set_matrix(7u32, store_at(7.0f32, 30.0f32, 0.0f32))
+    store_close(mut rig.si, move store)
+    assert pick_at(mut rig, 7.0f32, 0.0f32).id == u32.MAX
+    assert pick_at(mut rig, 7.0f32, 30.0f32).id == 7u32
+}
+
+/// Places 50000 meshes on a 250 x 200 grid; mesh `i` takes cell `cell(i)`.
+fn scatter(mut rig: StoreRig, stride: u32) {
+    let store = store_open(mut rig.si)
+    let n = 50000u32
+    let add = store.len() == 0u64
+    let i = 0u32
+    while i < n {
+        let cell = ((i.to_u64() * stride.to_u64()) % n.to_u64()).to_u32()
+        let m = store_at((cell % 250u32).to_f32(), (cell / 250u32).to_f32(), 0.0f32)
+        if add { let _ = store.add(rig.sf, rig.si, i % 2u32, 0u32, m) }
+        else { store.set_matrix(i, m) }
+        i += 1u32
+    }
+    store_close(mut rig.si, move store)
+}
+
+test "web_runtime pick: 50000 meshes are not walked one by one, moved or not" {
+    let rig = store_rig()
+    scatter(mut rig, 1u32)
+    let hit = pick_at(mut rig, 123.0f32, 45.0f32)
+    assert hit.id == 45u32 * 250u32 + 123u32
+    assert hit.tested < 1000u32
+    // Every mesh jumps somewhere else; the frames that follow regroup them.
+    scatter(mut rig, 7919u32)
+    let k = 0u32
+    while k < STORE_REGROUP_FRAMES + 2u32 {
+        let _ = store_frame(mut rig)
+        k += 1u32
+    }
+    let moved = pick_at(mut rig, 123.0f32, 45.0f32)
+    assert ((moved.id.to_u64() * 7919u64) % 50000u64) == 45u64 * 250u64 + 123u64
+    assert moved.tested < 1000u32
+}
+
+fn click(mut rig: StoreRig, x: f32, y: f32) {
+    test_event(mut rig.ev, EV_POINTER_DOWN, 1u32, 0u32, x, y)
+    test_event(mut rig.ev, EV_POINTER_UP, 1u32, 0u32, x, y)
+    let _ = store_frame(mut rig)
+}
+
+test "web_runtime pick: a click finds classic and store meshes by scene id" {
+    let rig = store_rig()
+    // 128 classic meshes far off screen, then one in the store at the centre.
+    let i = 0u32
+    while i < MAX_MESHES {
+        let id = state_add_mesh(mut rig.sf, mut rig.si, 0u32, 0u32)
+        state_set_matrix(mut rig.sf, mut rig.si, id, store_at(900.0f32, 0.0f32, 0.0f32))
+        i += 1u32
+    }
+    let stored = state_add_mesh(mut rig.sf, mut rig.si, 0u32, 0u32)
+    assert stored == MAX_MESHES
+    click(mut rig, 320.0f32, 180.0f32)
+    assert rig.si[I_LAST_PICK] == stored
+    // A classic mesh in front of it wins.
+    state_set_matrix(mut rig.sf, mut rig.si, 3u32, store_at(0.0f32, 0.0f32, 2.0f32))
+    click(mut rig, 320.0f32, 180.0f32)
+    assert rig.si[I_LAST_PICK] == 3u32
+    assert rig.si[I_PICK_SEQ] == 2u32
+}

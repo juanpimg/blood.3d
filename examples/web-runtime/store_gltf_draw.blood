@@ -1,0 +1,278 @@
+namespace web_runtime
+
+// The instanced passes of a GLB frame: shadow casters, view normals and PBR,
+// for both command streams. Uniforms and material are those of the solo draw;
+// only the vertex shader and the per-instance buffer differ.
+
+/// Vertex layout bit of an instanced PBR draw in the WebGPU stream.
+const GLTF_BIND_INSTANCED: u32 = 256u32
+/// High bit of the `OP_BIND` stride that selects the GLB instance attributes.
+const GLTF_BIND_GL: u32 = 0x8000u32
+
+fn gltf_batch_draw(batch: StoreBatch) -> u64 { (batch.geom - STORE_GLTF_GEOM).to_u64() }
+
+/// Material index of the draw of `batch`.
+fn gltf_batch_mat(du: [u32], batch: StoreBatch) -> u64 {
+    du[DU_DRAW_BASE + gltf_batch_draw(batch) * DU_DRAW_STRIDE + 3u64].to_u64()
+}
+
+/// Defines instanced program `prog` with fragment shader `(fs_off, fs_len)` of
+/// `db` unless the context already has it.
+fn gltf_inst_program(mut si: [u32], mut out: [u32], p: u64, prog: u32, fs_off: u32,
+                     fs_len: u32) -> u64 {
+    let at = (prog - P_GLTF_INST_NORMAL).to_u64()
+    let word = I_GLTF_INST_READY + at / 32u64
+    let bit = 1u32 << (at % 32u64).to_u32()
+    if (si[word] & bit) != 0u32 { return p }
+    si[word] = si[word] | bit
+    si[I_GL_PROGRAM] = u32.MAX
+    emit_program_def(mut out, p, prog, si[I_GLTF_INST_VS], si[I_GLTF_INST_VS + 1u64],
+        fs_off, fs_len)
+}
+
+fn gltf_inst_upload(mut si: [u32], mut out: [u32], p: u64, slot: u32, off: u64,
+                    bytes: u64) -> u64 {
+    // Uploading unbinds the vertex array.
+    si[I_GL_VAO] = u32.MAX
+    emit_cmd_n(mut out, p, CMD_LEN, OP_UPLOAD_DB, 1u32, slot, bytes.to_u32(), off.to_u32())
+}
+
+/// Binds the primitive of `batch` with the instance buffer `slot` and draws it.
+fn gltf_inst_draw(mut si: [u32], du: [u32], mut out: [u32], from: u64, batch: StoreBatch,
+                  slot: u32) -> u64 {
+    let prim = du[DU_DRAW_BASE + gltf_batch_draw(batch) * DU_DRAW_STRIDE + 1u64].to_u64()
+    let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
+    let p = gltf_upload_prim(mut si, du, mut out, from, prim)
+    let slot_a = 1000u32 + prim.to_u32() * 2u32
+    p = emit_cmd_n(mut out, p, CMD_LEN, OP_BIND, slot_a, slot_a + 1u32,
+        du[po + 5u64], GLTF_BIND_GL + slot)
+    si[I_GL_VAO] = u32.MAX
+    emit_cmd_n(mut out, p, CMD_LEN, OP_DRAW, du[po + 2u64], 0u32, batch.count, 0u32)
+}
+
+fn gltf_batch_cull(df: [f32], du: [u32], batch: StoreBatch) -> u32 {
+    if df[DF_MAT_BASE + gltf_batch_mat(du, batch) * DF_MAT_STRIDE + 15u64] > 0.5f32 { 0u32 }
+    else { 1u32 }
+}
+
+/// Uploads the instances that changed: visible opaque ones and casters.
+fn gltf_inst_uploads(mut si: [u32], mut out: [u32], from: u64, plan: StorePlan,
+                     casters: [StoreBatch]) -> u64 {
+    let p = from
+    for batch in plan.opaque {
+        if batch.fresh {
+            p = gltf_inst_upload(mut si, mut out, p,
+                GLTF_INST_SLOT + gltf_batch_draw(batch).to_u32(), batch.off,
+                batch.count.to_u64() * STORE_RECORD)
+        }
+    }
+    for batch in casters {
+        if batch.fresh {
+            p = gltf_inst_upload(mut si, mut out, p,
+                GLTF_CAST_SLOT + gltf_batch_draw(batch).to_u32(), batch.off,
+                batch.count.to_u64() * STORE_RECORD)
+        }
+    }
+    p
+}
+
+/// Draws every caster into the shadow map.
+fn gltf_inst_shadow(mut si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
+                    casters: [StoreBatch], lvp: math.Mat4) -> u64 {
+    let p = from
+    for batch in casters {
+        p = gltf_inst_program(mut si, mut out, p, P_GLTF_INST_SHADOW, si[I_SHADOW_FS_OFF],
+            si[I_SHADOW_FS_LEN])
+        p = emit_state_full_n(mut si, mut out, p, CMD_LEN, 0u32, 1u32,
+            gltf_batch_cull(df, du, batch), 1u32)
+        if si[I_GL_PROGRAM] != P_GLTF_INST_SHADOW {
+            si[I_GL_PROGRAM] = P_GLTF_INST_SHADOW
+            p = emit_cmd_n(mut out, p, CMD_LEN, OP_PROGRAM, P_GLTF_INST_SHADOW, 0u32, 0u32, 0u32)
+            p = emit_mat4_n(mut out, p, CMD_LEN, U_VIEW_PROJ, lvp)
+        }
+        let d = gltf_batch_draw(batch)
+        p = emit_pose(df, du, mut out, p, d)
+        p = emit_morph_weights(df, mut out, p, d)
+        p = gltf_inst_draw(mut si, du, mut out, p, batch,
+            GLTF_CAST_SLOT + d.to_u32())
+    }
+    p
+}
+
+/// Draws the visible instances into the view-normal target of the SSAO pass.
+fn gltf_inst_normals(mut si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
+                     plan: StorePlan, vp: math.Mat4, view: math.Mat4) -> u64 {
+    let nf = I_POST_SH_BASE + SH_NORMAL_FS * I_POST_SH_STRIDE
+    let p = gltf_inst_program(mut si, mut out, from, P_GLTF_INST_NORMAL, si[nf], si[nf + 1u64])
+    p = emit_cmd_n(mut out, p, CMD_LEN, OP_PROGRAM, P_GLTF_INST_NORMAL, 0u32, 0u32, 0u32)
+    si[I_GL_PROGRAM] = P_GLTF_INST_NORMAL
+    p = emit_mat4_n(mut out, p, CMD_LEN, U_VIEW_PROJ, vp)
+    p = emit_mat4_n(mut out, p, CMD_LEN, U_LIGHT_VP, view)
+    let batches = Vec.new<(StoreBatch, u32, bool)>()
+    for batch in plan.opaque {
+        batches.push((batch, GLTF_INST_SLOT + gltf_batch_draw(batch).to_u32(), false))
+    }
+    for batch in plan.tied { batches.push((batch, STORE_SLOT_TIED, true)) }
+    let r = 0u64
+    while r < plan.glass.len() {
+        if plan.glass[r] is .Run { batch } { batches.push((batch, STORE_SLOT_GLASS, true)) }
+        r += 1u64
+    }
+    for entry in batches {
+        let batch = entry.0
+        let d = gltf_batch_draw(batch)
+        p = emit_state_full_n(mut si, mut out, p, CMD_LEN, 0u32, 1u32,
+            gltf_batch_cull(df, du, batch), 1u32)
+        p = emit_pose(df, du, mut out, p, d)
+        p = emit_morph_weights(df, mut out, p, d)
+        if entry.2 {
+            p = gltf_inst_upload(mut si, mut out, p, entry.1, batch.off,
+                batch.count.to_u64() * STORE_RECORD)
+        }
+        p = gltf_inst_draw(mut si, du, mut out, p, batch, entry.1)
+    }
+    p
+}
+
+/// The PBR draw of one instance batch. The transmission pass leaves out
+/// blended and transmissive materials, like the solo draws.
+fn gltf_inst_surface(sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [u32],
+                     from: u64, batch: StoreBatch, slot: u32, upload: bool, linear: bool,
+                     trans_pass: bool, vp: math.Mat4, lvp: math.Mat4, ld: math.Vec3) -> u64 {
+    let mat = gltf_batch_mat(du, batch)
+    let mf = DF_MAT_BASE + mat * DF_MAT_STRIDE
+    let blend = if df[mf + 13u64] > 1.5f32 { 1u32 } else { 0u32 }
+    if trans_pass && (blend == 1u32
+        || std.f32.from_bits(du[DU_MAT_PHYS_BASE + mat * DU_MAT_PHYS_STRIDE + 2u64]) > 0.0f32) {
+        return from
+    }
+    let pid = (if linear { P_GLTF_INST_LINEAR } else { P_GLTF_INST }) + mat.to_u32()
+    let table = if linear { DU_MAT_LIN_VARIANT_BASE } else { DU_MAT_VARIANT_BASE }
+    let vo = table + mat * DU_MAT_VARIANT_STRIDE
+    let p = gltf_inst_program(mut si, mut out, from, pid, du[vo], du[vo + 1u64])
+    if si[I_GL_PROGRAM] != pid { p = emit_pbr_frame(sf, mut si, mut out, p, pid, vp, lvp, ld) }
+    p = emit_state_full_n(mut si, mut out, p, CMD_LEN, blend, 1u32 - blend,
+        gltf_batch_cull(df, du, batch), 1u32)
+    p = emit_pbr_surface(si, df, du, mut out, p, gltf_batch_draw(batch))
+    if upload {
+        p = gltf_inst_upload(mut si, mut out, p, slot, batch.off,
+            batch.count.to_u64() * STORE_RECORD)
+    }
+    gltf_inst_draw(mut si, du, mut out, p, batch, slot)
+}
+
+/// The opaque instances of a colour pass.
+fn gltf_inst_opaque(sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
+                    plan: StorePlan, linear: bool, trans_pass: bool, vp: math.Mat4,
+                    lvp: math.Mat4, ld: math.Vec3) -> u64 {
+    let p = from
+    si[I_GL_PROGRAM] = u32.MAX
+    for batch in plan.opaque {
+        p = gltf_inst_surface(sf, mut si, df, du, mut out, p, batch,
+            GLTF_INST_SLOT + gltf_batch_draw(batch).to_u32(), false, linear, trans_pass,
+            vp, lvp, ld)
+    }
+    for batch in plan.tied {
+        p = gltf_inst_surface(sf, mut si, df, du, mut out, p, batch, STORE_SLOT_TIED, true,
+            linear, trans_pass, vp, lvp, ld)
+    }
+    p
+}
+
+/// One instanced draw of the WebGPU stream: the shadow state or the colour one.
+fn wg_inst_batch(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
+                 batch: StoreBatch, slot: u32, first: u32, shadow: bool) -> u64 {
+    let d = gltf_batch_draw(batch)
+    let mat = gltf_batch_mat(du, batch)
+    let prim = du[DU_DRAW_BASE + d * DU_DRAW_STRIDE + 1u64].to_u64()
+    let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
+    let state = wg_gltf_state(df, du, mat, shadow)
+    let p = emit_cmd(mut out, from, WG_PIPELINE, WG_SHADER_PBR, state, du[po + 5u64],
+        du[po + 7u64] + GLTF_BIND_INSTANCED)
+    if !shadow { p = emit_cmd(mut out, p, WG_MATERIAL, mat.to_u32(), 0u32, 0u32, 0u32) }
+    let slot_a = 1000u32 + prim.to_u32() * 2u32
+    p = emit_cmd(mut out, p, WG_BIND, slot_a, slot_a + 1u32, slot, 2u32)
+    emit_cmd(mut out, p, WG_DRAW, du[po + 2u64], batch.count, first, 0u32)
+}
+
+/// Uploads the range of `db` that holds `batches` into the shared buffer `slot`.
+fn wg_inst_shared(mut si: [u32], mut out: [u32], p: u64, slot: u32,
+                  batches: [StoreBatch]) -> u64 {
+    if batches.len() == 0u64 { return p }
+    let base = batches[0u64].off
+    let last = batches[batches.len() - 1u64]
+    wg_upload_store(mut si, mut out, p, slot, base,
+        last.off + last.count.to_u64() * STORE_RECORD - base)
+}
+
+/// Uploads what the instanced draws of a WebGPU frame read: primitives and the
+/// instance buffers that changed.
+fn wg_inst_uploads(mut si: [u32], du: [u32], mut out: [u32], from: u64, plan: StorePlan,
+                   casters: [StoreBatch]) -> u64 {
+    let p = from
+    for batch in casters {
+        let prim = du[DU_DRAW_BASE + gltf_batch_draw(batch) * DU_DRAW_STRIDE + 1u64].to_u64()
+        p = wg_gltf_upload_prim(mut si, du, mut out, p, prim)
+        if batch.fresh {
+            p = wg_upload_store(mut si, mut out, p,
+                GLTF_CAST_SLOT + gltf_batch_draw(batch).to_u32(), batch.off,
+                batch.count.to_u64() * STORE_RECORD)
+        }
+    }
+    for batch in plan.opaque {
+        if batch.fresh {
+            p = wg_upload_store(mut si, mut out, p,
+                GLTF_INST_SLOT + gltf_batch_draw(batch).to_u32(), batch.off,
+                batch.count.to_u64() * STORE_RECORD)
+        }
+    }
+    p = wg_inst_shared(mut si, mut out, p, STORE_SLOT_TIED, plan.tied.view_of())
+    let runs = Vec.new<StoreBatch>()
+    let r = 0u64
+    while r < plan.glass.len() {
+        if plan.glass[r] is .Run { batch } { runs.push(batch) }
+        r += 1u64
+    }
+    si[I_STORE_PROG_READY] = si[I_STORE_PROG_READY] | WG_STORE_READY
+    wg_inst_shared(mut si, mut out, p, STORE_SLOT_GLASS, runs.view_of())
+}
+
+/// Instances of the shadow and colour passes of a WebGPU frame: the opaque
+/// ones. `first_trans` is the record of the first solo blended draw.
+fn wg_inst_opaque(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
+                  plan: StorePlan) -> u64 {
+    let p = from
+    for batch in plan.opaque {
+        p = wg_inst_batch(si, df, du, mut out, p, batch,
+            GLTF_INST_SLOT + gltf_batch_draw(batch).to_u32(), 0u32, false)
+    }
+    for batch in plan.tied {
+        p = wg_inst_batch(si, df, du, mut out, p, batch, STORE_SLOT_TIED,
+            ((batch.off - plan.tied[0u64].off) / STORE_RECORD).to_u32(), false)
+    }
+    p
+}
+
+/// The blended tail of a WebGPU colour pass: solo draws and instance runs in
+/// back-to-front order.
+fn wg_inst_glass(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
+                 plan: StorePlan, draws: [GltfDrawSort], first_trans: u64) -> u64 {
+    let p = from
+    let base = u64.MAX
+    let r = 0u64
+    while r < plan.glass.len() {
+        match plan.glass[r] {
+            .Classic { index } => {
+                let at = first_trans + index
+                p = wg_gltf_pass(si, df, du, mut out, p, draws[at..at + 1u64], at, false)
+            }
+            .Run { batch } => {
+                if base == u64.MAX { base = batch.off }
+                p = wg_inst_batch(si, df, du, mut out, p, batch, STORE_SLOT_GLASS,
+                    ((batch.off - base) / STORE_RECORD).to_u32(), false)
+            }
+        }
+        r += 1u64
+    }
+    p
+}

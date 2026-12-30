@@ -6,28 +6,27 @@
 // `mount` resolves to `null` when WebGPU cannot be used, so the caller falls
 // back to WebGL2 before the canvas is bound to any context.
 //
-// Not drawn by this backend yet: post-processing, the instanced primitives
-// (lines, points, sprites, text) and KHR_materials_* materials. Blood reports
-// them in the frame header and the same wasm state moves to WebGL2.
+// Not drawn by this backend yet: post-processing and KHR_materials_* materials.
+// Blood reports them in the frame header and the same wasm state moves to WebGL2.
 
 // Slice lengths in words (bytes for `db`), as in abi.blood and gltf_abi.blood.
 const SF = 12288, SI = 16384, EV = 2048, OUT = 262144, DF = 131072, DU = 65536, DB = 67108864;
 // `out` header word with the `WG_NO_*` reasons of a frame Blood declined, and
 // their names in bit order.
-const CMD_FALLBACK = 4, CMD_DROPPED = 5;
+const CMD_FALLBACK = 4, CMD_DROPPED = 5, CMD_SCENE_ERROR = 6;
 // Largest backing store edge of a canvas.
 const MAX_EDGE = 8192;
-const REASONS = ['post-processing', 'instanced primitives', 'KHR_materials_* materials', 'canvas free of other contexts'];
-const NO_CANVAS = 8;
+const REASONS = ['post-processing', 'KHR_materials_* materials', 'canvas free of other contexts'];
+const NO_CANVAS = 4;
 const OP_UPLOAD = 4, OP_UPLOAD_REF = 12, WG_FRAME = 41, WG_RECORDS = 42, WG_PASS = 43,
   WG_PIPELINE = 44, WG_BIND = 45, WG_DRAW = 46, WG_BUNDLE_BEGIN = 47, WG_BUNDLE_END = 48, WG_EXECUTE = 49,
   WG_ENV_CUBE = 50, WG_ENV_LUT = 51, WG_MATERIALS = 52, WG_MATERIAL_TEX = 53, WG_BONES = 54,
-  WG_SHADOW_PASS = 55, WG_MATERIAL = 56;
+  WG_SHADOW_PASS = 55, WG_MATERIAL = 56, WG_PRIM_UNIFORM = 57, WG_PRIM_TEX = 58, WG_PRIM_DRAW = 59;
 const RECORD_BYTES = 128, FRAME_BYTES = 256, MATERIAL_BYTES = 256, BONE_BYTES = 8 * 64 * 64;
 const BLEND = 1, DEPTH_WRITE = 2, CULL = 4, SHADOW = 8, VARIANT_SHIFT = 8;
 const SHADER_MESH = 0, DEPTH = 'depth24plus';
 // WGSL of each shader id (`WG_SHADER_*` in wgpu.blood), fetched once per bridge.
-const WGSL = ['mesh.wgsl', 'pbr.wgsl'];
+const WGSL = ['mesh.wgsl', 'pbr.wgsl', 'prims.wgsl'];
 const loadShaders = () => Promise.all(WGSL.map(async name => {
   const url = new URL(`./wgsl/${name}`, import.meta.url);
   const response = await fetch(url);
@@ -67,14 +66,16 @@ async function openDevice(sources) {
     [F, { texture: { sampleType: 'depth' } }], [F, { sampler: {} }]]);
   const materialLayout = layoutOf([0, 1, 2, 3, 4, 5].map(() => [F, { texture: {} }])
     .concat([0, 1, 2, 3, 4, 5].map(() => [F, { sampler: {} }])));
+  const primLayout = layoutOf([[V | F, uniform], [F, { texture: {} }], [F, { sampler: {} }]]);
   const pipelineLayout = (...bindGroupLayouts) => device.createPipelineLayout({ bindGroupLayouts });
   const gpu = {
-    adapter, device, meshLayout, shadowLayout, pbrLayout, materialLayout,
+    adapter, device, meshLayout, shadowLayout, pbrLayout, materialLayout, primLayout,
     layouts: { mesh: pipelineLayout(meshLayout), shadow: pipelineLayout(shadowLayout),
-      pbr: pipelineLayout(pbrLayout, materialLayout) },
+      pbr: pipelineLayout(pbrLayout, materialLayout), prims: pipelineLayout(primLayout) },
     owned: new Set(), buffers: [], pipelines: new Map(), textures: new Map(),
     samplers: new Map(), materialGroups: [], records: null, depth: null, bundle: null,
     cube: null, lut: null, shadow: null, materials: null, mipmaps: null,
+    primPipelines: [], primCounts: [0, 0, 0], primAtlas: null, primUrl: '',
     groups: {},
   };
   gpu.shaders = sources.map(code => device.createShaderModule({ code }));
@@ -83,8 +84,20 @@ async function openDevice(sources) {
   gpu.texture = descriptor => own(device.createTexture(descriptor));
   gpu.release = object => { if (object) { gpu.owned.delete(object); object.destroy(); } };
   gpu.frameUniform = gpu.buffer(FRAME_BYTES, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+  gpu.primUniform = gpu.buffer(128, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
   gpu.bones = gpu.buffer(BONE_BYTES, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
   gpu.zero = gpu.buffer(16, GPUBufferUsage.VERTEX);
+  gpu.primWhite = gpu.texture({ size: [1, 1], format: 'rgba8unorm',
+    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+  device.queue.writeTexture({ texture: gpu.primWhite }, new Uint8Array([255, 255, 255, 255]),
+    { bytesPerRow: 4 }, [1, 1]);
+  gpu.primSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+  const primGroup = tex => device.createBindGroup({ layout: primLayout, entries: [
+    { binding: 0, resource: { buffer: gpu.primUniform } },
+    { binding: 1, resource: tex.createView() },
+    { binding: 2, resource: gpu.primSampler }] });
+  gpu.primGroup = primGroup(gpu.primWhite);
+  gpu.setPrimTexture = tex => { gpu.release(gpu.primAtlas); gpu.primAtlas = tex; gpu.primGroup = primGroup(tex); };
   return gpu;
 }
 
@@ -228,21 +241,28 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
   // Vertex buffers of the PBR layout `morphs + 1`; absent attributes read a
   // constant zero through a stride-0 buffer in slot 1.
   const pbrBuffers = (stride, layout) => {
+    const inst = !!(layout & 256), morphs = layout & 255;
     const present = [], absent = [];
     const attribute = (shaderLocation, offset, format, has) =>
       (has ? present : absent).push({ shaderLocation, offset: has ? offset : 0, format });
     attribute(0, 0, 'float32x3', true);
     attribute(1, 12, 'float32x3', true);
-    attribute(2, 24, 'float32x2', layout > 0);
-    attribute(13, 64, 'float32x2', layout > 0);
-    attribute(3, 32, 'float32x4', layout > 0);
-    attribute(4, 48, 'float32x4', layout > 0);
-    for (let e = 0; e < 4; e++) {
-      attribute(5 + 2 * e, 72 + 24 * e, 'float32x3', e < layout - 1);
-      attribute(6 + 2 * e, 84 + 24 * e, 'float32x3', e < layout - 1);
+    attribute(2, 24, 'float32x2', morphs > 0);
+    attribute(13, 64, 'float32x2', morphs > 0);
+    attribute(3, 32, 'float32x4', morphs > 0);
+    attribute(4, 48, 'float32x4', morphs > 0);
+    for (let e = 0; e < (inst ? 3 : 4); e++) {
+      attribute(5 + 2 * e, 72 + 24 * e, 'float32x3', e < morphs - 1);
+      attribute(6 + 2 * e, 84 + 24 * e, 'float32x3', e < morphs - 1);
     }
     const buffers = [{ arrayStride: stride, attributes: present }];
     if (absent.length) buffers.push({ arrayStride: 0, attributes: absent });
+    // Store record: 3x4 instance matrix (words 0..11), GLB draw index (word 24).
+    if (inst) buffers.push({ arrayStride: 112, stepMode: 'instance', attributes: [
+      { shaderLocation: 12, offset: 0, format: 'float32x4' },
+      { shaderLocation: 14, offset: 16, format: 'float32x4' },
+      { shaderLocation: 15, offset: 32, format: 'float32x4' },
+      { shaderLocation: 11, offset: 96, format: 'float32x4' }] });
     return buffers;
   };
 
@@ -255,23 +275,42 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     const blend = flags & BLEND ? {
       color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
       alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } : undefined;
-    const instanced = kind === 'mesh' && layout === 1;
+    const instanced = kind === 'mesh' ? layout === 1 : !!(layout & 256);
     const buffers = kind === 'mesh' ? [{ arrayStride: stride, attributes: [
       { shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }] }]
       : pbrBuffers(stride, layout);
     // Mesh store records: seven vec4 per instance.
-    if (instanced) buffers.push({ arrayStride: 112, stepMode: 'instance',
+    if (kind === 'mesh' && instanced) buffers.push({ arrayStride: 112, stepMode: 'instance',
       attributes: [2, 3, 4, 5, 6, 7, 8].map(n => ({ shaderLocation: n, offset: 16 * n - 32, format: 'float32x4' })) });
     const fragment = kind === 'shadow' ? undefined : { module, entryPoint: 'fs', targets: [{ format, blend }],
       constants: kind === 'pbr' ? { FLAGS: flags >>> VARIANT_SHIFT } : undefined };
+    const entryPoint = kind === 'mesh' ? (instanced ? 'vs_inst' : 'vs')
+      : (flags & SHADOW) ? (instanced ? 'vs_inst_shadow' : 'vs_shadow')
+      : (instanced ? 'vs_inst' : 'vs');
     entry = { kind, zero: kind !== 'mesh' && buffers.length > 1, pipeline: gpu.device.createRenderPipeline({
       layout: gpu.layouts[kind],
-      vertex: { module, entryPoint: kind === 'shadow' ? 'vs_shadow' : instanced ? 'vs_inst' : 'vs', buffers },
+      vertex: { module, entryPoint, buffers },
       fragment,
       primitive: { cullMode: flags & CULL ? 'back' : 'none' },
       depthStencil: { format: DEPTH, depthWriteEnabled: !!(flags & DEPTH_WRITE), depthCompare: 'less-equal' } }) };
     gpu.pipelines.set(key, entry);
     return entry;
+  };
+
+  const PRIM_ENTRY = [['vs_line', 'fs_line'], ['vs_point', 'fs_point'], ['vs_text', 'fs_text']];
+  const primPipeline = kind => {
+    if (gpu.primPipelines[kind]) return gpu.primPipelines[kind];
+    return gpu.primPipelines[kind] = gpu.device.createRenderPipeline({
+      layout: gpu.layouts.prims,
+      vertex: { module: gpu.shaders[2], entryPoint: PRIM_ENTRY[kind][0],
+        buffers: [{ arrayStride: 64, stepMode: 'instance', attributes:
+          [2, 3, 4, 5].map((n, i) => ({ shaderLocation: n, offset: 16 * i, format: 'float32x4' })) }] },
+      fragment: { module: gpu.shaders[2], entryPoint: PRIM_ENTRY[kind][1],
+        targets: [{ format, blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
+          alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }] },
+      primitive: { topology: 'triangle-list', cullMode: 'none' },
+      depthStencil: { format: DEPTH, depthWriteEnabled: false, depthCompare: 'less-equal' },
+    });
   };
 
   const run = () => {
@@ -357,10 +396,57 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
         if (entry.zero) target.setVertexBuffer(1, gpu.zero);
       } else if (op === WG_MATERIAL) {
         (list || pass).setBindGroup(1, gpu.materialGroups[a]);
+      } else if (op === WG_PRIM_UNIFORM) {
+        device.queue.writeBuffer(gpu.primUniform, 0, memory, 4 * (base + a), 4 * b);
+        i += b;
+      } else if (op === WG_PRIM_TEX) {
+        // Atlas or sprite URL sits NUL-terminated in `db`; once decoded it is
+        // bound on subsequent frames without another fetch.
+        if (a) {
+          const start = state.db + d;
+          const url = new TextDecoder().decode(u8.subarray(start, u8.indexOf(0, start)));
+          if (gpu.primUrl !== url) {
+            gpu.primUrl = url;
+            primLoad = (c === 0
+              ? fetch(new URL(url, location.href)).then(r => r.arrayBuffer()).then(data => {
+                  if (disposed || gpu.primUrl !== url || gpu.device !== device) return;
+                  const tex = gpu.texture({ size: [a, b], format: 'r8unorm',
+                    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+                  device.queue.writeTexture({ texture: tex }, new Uint8Array(data),
+                    { bytesPerRow: a, rowsPerImage: b }, [a, b]);
+                  gpu.setPrimTexture(tex);
+                })
+              : fetch(new URL(url, location.href)).then(r => r.blob()).then(createImageBitmap).then(bitmap => {
+                  if (disposed || gpu.primUrl !== url || gpu.device !== device) return;
+                  const tex = gpu.texture({ size: [bitmap.width, bitmap.height], format: 'rgba8unorm',
+                    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+                  device.queue.copyExternalImageToTexture({ source: bitmap }, { texture: tex },
+                    [bitmap.width, bitmap.height]);
+                  gpu.setPrimTexture(tex);
+                  bitmap.close();
+                })).catch(e => console.warn('cherry3d webgpu: primitive texture failed', e));
+          }
+        }
+      } else if (op === WG_PRIM_DRAW) {
+        const slot = 1100 + a, target = list || pass;
+        if (!buffers[slot] || buffers[slot].size < d) {
+          gpu.release(buffers[slot]);
+          buffers[slot] = gpu.buffer(d, GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST);
+          gpu.primCounts[a] = 0;
+        }
+        if (gpu.primCounts[a] !== b) {
+          device.queue.writeBuffer(buffers[slot], 0, memory, state.db + c, d);
+          gpu.primCounts[a] = b;
+        }
+        target.setPipeline(primPipeline(a));
+        target.setBindGroup(0, gpu.primGroup);
+        target.setVertexBuffer(0, buffers[slot]);
+        target.draw(6, b, 0, 0);
       } else if (op === WG_BIND) {
         (list || pass).setVertexBuffer(0, buffers[a]);
         (list || pass).setIndexBuffer(buffers[b], 'uint32');
-        if (d) (list || pass).setVertexBuffer(1, buffers[c]);
+        if (d === 2) (list || pass).setVertexBuffer(2, buffers[c]);
+        else if (d) (list || pass).setVertexBuffer(1, buffers[c]);
       } else if (op === WG_DRAW) {
         (list || pass).drawIndexed(a, b, 0, 0, c);
       } else if (op === WG_BUNDLE_END) {
@@ -400,7 +486,8 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     u32[o] = kind; u32[o + 1] = a >>> 0; u32[o + 2] = b >>> 0; u32[o + 3] = x; u32[o + 4] = y;
     u32[base] = n + 1;
   };
-  let warned = false, lost = false, disposed = false, next = null, switching = null, bridge = null;
+  let warned = false, reported = false, lost = false, disposed = false, next = null, switching = null,
+    bridge = null, primLoad = Promise.resolve();
   // The canvas follows its CSS size, never its own backing store, up to MAX_EDGE.
   const resize = () => {
     const cw = canvas.clientWidth, ch = canvas.clientHeight;
@@ -427,6 +514,11 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     if (u32[(state.out >>> 2) + CMD_DROPPED] && !warned) {
       warned = true;
       console.warn('cherry3d webgpu: frame too large, commands dropped');
+    }
+    const rejected = u32[(state.out >>> 2) + CMD_SCENE_ERROR];
+    if (rejected && !reported) {
+      reported = true;
+      console.warn(`cherry3d: mesh rejected, C3D-00${rejected}`);
     }
     if (!context) {
       context = canvas.getContext('webgpu');
@@ -529,7 +621,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     frame,
     readPixels,
     isLost: () => lost,
-    whenReady: () => switching || Promise.resolve(),
+    whenReady: () => Promise.all([switching, primLoad]),
     pause() { cancelAnimationFrame(raf); raf = 0; },
     resume() { if (!disposed) raf ||= requestAnimationFrame(loop); },
     dispose() {

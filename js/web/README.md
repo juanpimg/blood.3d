@@ -86,26 +86,27 @@ solicita anisotropía (por defecto 1, como three.js).
 escena con WebGPU; `webgpu.js` y los shaders de `wgsl/` solo se descargan en
 ese caso (sirve `wgsl/` junto a `webgpu.js`). Sin adaptador o sin los shaders se
 usa WebGL2. Cubre mallas (las 128 del estado clásico y el almacén de hasta
-65536), transparencias, GLB con PBR, texturas,
-IBL, sombras, skinning y morph, redimensionado, pérdida de dispositivo y
-`dispose()`, y GLB con Draco o KTX2 (las texturas KTX2 se suben en RGBA8).
-`bridge.adapter` dice qué adaptador dibuja.
+65536), transparencias, GLB con PBR (también instanciado en el almacén), texturas,
+IBL, sombras, skinning y morph, líneas, puntos/sprites y texto SDF, redimensionado,
+pérdida de dispositivo y `dispose()`, y GLB con Draco o KTX2 (las texturas KTX2
+se suben en RGBA8). `bridge.adapter` dice qué adaptador dibuja.
 
-No cubre todavía el post-proceso, las primitivas instanciadas ni los materiales
-`KHR_materials_*`. En esos casos avisa por consola y sigue en WebGL2 con el
-mismo estado wasm. Si WebGPU aún no había dibujado, usa el mismo canvas; si ya
-había dibujado, lo sustituye por un clon (`bridge.canvas`; los `listeners` que
-la página pusiera en el canvas original no se copian) y emite
-`cherry3d:fallback`. Las texturas KTX2 cargadas por esta vía quedan en RGBA8.
+No cubre todavía el post-proceso ni los materiales `KHR_materials_*`. En esos
+casos avisa por consola y sigue en WebGL2 con el mismo estado wasm. Si WebGPU
+aún no había dibujado, usa el mismo canvas; si ya había dibujado, lo sustituye
+por un clon (`bridge.canvas`; los `listeners` que la página pusiera en el canvas
+original no se copian) y emite `cherry3d:fallback`. Las texturas KTX2 cargadas
+por esta vía quedan en RGBA8.
 
-Pruebas píxel contra WebGL2 (Chrome headless): `test/wgpu-browser-test.mjs` y
-`test/wgpu-gltf-browser-test.mjs`; la vuelta a WebGL2, en
+Pruebas píxel contra WebGL2 (Chrome headless): `test/wgpu-browser-test.mjs`,
+`test/wgpu-gltf-browser-test.mjs`, `test/store-gltf-browser-test.mjs` y
+`test/wgpu-prims-browser-test.mjs`; la vuelta a WebGL2, en
 `test/wgpu-fallback-browser-test.mjs`. Banco frente a three.js r188:
 `node test/bench-wgpu.mjs --three <three@0.188.0> --repo <raíz>`.
 
 ## Puente
 
-`index.js` está minificado y cabe en ≤ 5120 B brotli (hoy 4748 B; la carga de
+`index.js` está minificado y cabe en ≤ 5120 B brotli (hoy 4849 B; la carga de
 HDR/GLB, los códecs y el despacho KTX2 viven en `dist/load.js` y `dist/ktx2.js`, bajo
 demanda). Carga el
 wasm, ejecuta el búfer lineal de comandos GL en una pasada (una sola llamada

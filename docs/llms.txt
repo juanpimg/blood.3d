@@ -79,7 +79,7 @@ Gráficos 3D en tiempo real en **Blood 0.0.26**, paridad con three.js; wasm y na
 | `web_shadow` | app | wasm32 | `web_shadow.main` | cherry3d.host.web.gl, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.core, math | [llms-full/web_shadow.md](llms-full/web_shadow.md) | [AGENTS.md](../examples/web-shadow/AGENTS.md) |
 | `web_wgpu` | app | wasm32 | `web_wgpu.main` | cherry3d.host.web.wgpu, cherry3d.render.gpu | [llms-full/web_wgpu.md](llms-full/web_wgpu.md) | [AGENTS.md](../examples/web-wgpu/AGENTS.md) |
 
-Total: 4083 items `pub` documentados en 62 paquetes; API por paquete en `docs/llms-full/<paquete>.md`, tabla de rutas/capas/runtime en [`docs/packages.md`](packages.md).
+Total: 4110 items `pub` documentados en 62 paquetes; API por paquete en `docs/llms-full/<paquete>.md`, tabla de rutas/capas/runtime en [`docs/packages.md`](packages.md).
 
 ## Comandos
 
@@ -208,6 +208,8 @@ Códigos `C3D-XXXX` estables (causa completa en [`docs/errors.md`](errors.md); p
 | C3D-0080 | `WebGltfError.Capacity` | Tabla web llena |
 | C3D-0081 | `WebGltfError.DracoCorrupt` | Draco corrupto |
 | C3D-0082 | `WebGltfError.Ktx2Invalid` | KTX2 no válido |
+| C3D-0083 | `WebMesh.Full` | Escena web llena |
+| C3D-0084 | `WebMesh.BadRef` | Malla sin geometría o material |
 
 ## Dónde leer
 
@@ -217,13 +219,11 @@ Códigos `C3D-XXXX` estables (causa completa en [`docs/errors.md`](errors.md); p
 | el estado vigente y las deudas conocidas | [`docs/state.md`](state.md) |
 | el arranque rápido para una sesión de IA | [`docs/agent-quickstart.md`](agent-quickstart.md) |
 | recetas de tareas paso a paso | [`docs/ai-recipes.md`](ai-recipes.md) |
-| la API de un paquete | `docs/llms-full/<paquete>.md` |
 | entender el sistema | [`docs/architecture.md`](architecture.md) |
 | reglas de determinismo | [`docs/determinism.md`](determinism.md) |
 | medir y presupuestar | [`docs/performance.md`](performance.md) |
 | un layout o su test | [`docs/layouts.md`](layouts.md) |
 | tocar GPU | [`docs/gpu-contract.md`](gpu-contract.md), [`docs/gpu-sim.md`](gpu-sim.md) |
-| errores y diagnósticos | [`docs/errors.md`](errors.md) |
 | evaluar la IA | [`docs/ai-eval.md`](ai-eval.md) |
 | paridad con three.js | [`docs/parity-inventory.md`](parity-inventory.md), [`docs/parity-decisions.md`](parity-decisions.md) |
 | el plan | [`docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md`](superpowers/plans/2026-12-23-cherry3d-roadmap.md) |

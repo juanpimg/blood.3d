@@ -5,7 +5,7 @@ namespace web_runtime
 /// Inline payload words that follow a command header, as the JS bridge skips them.
 fn wg_payload_words(op: u32, b: u32, c: u32) -> u64 {
     if op == OP_UPLOAD { (c.to_u64() + 3u64) / 4u64 }
-    else if op == WG_FRAME { b.to_u64() }
+    else if op == WG_FRAME || op == WG_PRIM_UNIFORM { b.to_u64() }
     else if op == WG_MATERIAL_TEX { WG_MATERIAL_TEX_WORDS }
     else { 0u64 }
 }
@@ -90,7 +90,7 @@ fn wg_row(mut sf: [f32], mut si: [u32], n: u32) {
         assert id == i
         let x = (i % 100u32).to_f32() * 0.3f32 - 15.0f32
         let y = (i / 100u32).to_f32() * 0.1f32 - 5.0f32
-        state_set_matrix(mut sf, id, math.Mat4.from_translation(math.Vec3.new(x, y, 0.0f32)))
+        state_set_matrix(mut sf, mut si, id, math.Mat4.from_translation(math.Vec3.new(x, y, 0.0f32)))
         i += 1u32
     }
 }
@@ -122,7 +122,7 @@ test "web_runtime: webgpu records one render bundle and replays it until draws c
     assert wg_count(out.view_of(), WG_BUNDLE_BEGIN) == 1u32
 }
 
-test "web_runtime: webgpu declines post and primitive frames with their reasons" {
+test "web_runtime: webgpu declines post frames with their reasons" {
     let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
     let si = Vec.filled<u32>(SI_LEN, 0u32)
     let ev = Vec.filled<u32>(EV_LEN, 0u32)
@@ -135,10 +135,10 @@ test "web_runtime: webgpu declines post and primitive frames with their reasons"
     si[I_POST_FLAGS] = POST_FLAG_ALL
     si[I_PRIM_LINE_COUNT] = 1u32
     assert build_frame(mut sf, mut si, mut ev, mut out) == 0u32
-    assert out[CMD_FALLBACK] == (WG_NO_POST | WG_NO_PRIMS)
+    assert out[CMD_FALLBACK] == WG_NO_POST
     assert out[CMD_WORDS].to_u64() == CMD_FIRST
     // Asking again keeps WebGL2 and repeats the reasons.
-    assert wgpu_request(mut si, BACKEND_WEBGPU) == (WG_NO_POST | WG_NO_PRIMS)
+    assert wgpu_request(mut si, BACKEND_WEBGPU) == WG_NO_POST
     assert si[I_BACKEND] == BACKEND_WEBGL2
     assert wgpu_request(mut si, BACKEND_WEBGL2) == 0u32
     si[I_POST_FLAGS] = 0u32
@@ -146,6 +146,40 @@ test "web_runtime: webgpu declines post and primitive frames with their reasons"
     si[I_GLTF_LOADED] = 1u32
     si[I_GLTF_HAS_PHYSICAL] = 1u32
     assert wgpu_unsupported(si.view_of()) == WG_NO_PHYSICAL
+}
+
+test "web_runtime: webgpu draws lines, points and text from the primitive batches" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 320u32, 180u32)
+    app_setup(mut sf, mut si)
+    assert wgpu_request(mut si, BACKEND_WEBGPU) == 0u32
+    si[I_PRIM_LINE_COUNT] = 2u32
+    si[I_PRIM_POINT_COUNT] = 3u32
+    si[I_PRIM_LAST_GLYPHS] = 4u32
+    let total = build_frame(mut sf, mut si, mut ev, mut out)
+    assert total == 3u32
+    assert si[I_PRIM_DRAW_CALLS] == 3u32
+    let of = out.view_of()
+    assert wg_count(of, WG_PRIM_UNIFORM) == 1u32
+    assert wg_count(of, WG_PRIM_TEX) == 1u32
+    let draws = Vec.new<(u32, u32, u32, u32, u32)>()
+    for c in wg_commands(of) {
+        if c.0 == WG_PRIM_DRAW { draws.push(c) }
+    }
+    assert draws.len() == 3u64
+    let k = 0u64
+    for c in draws {
+        assert c.0 == WG_PRIM_DRAW
+        assert c.1 == k.to_u32()
+        assert c.2 == (2u32 + k.to_u32())
+        assert c.3 == if k == 0u64 { PRIM_LINE_DB.to_u32() }
+            else if k == 1u64 { PRIM_POINT_DB.to_u32() } else { PRIM_TEXT_DB.to_u32() }
+        assert c.4 == (c.2.to_u64() * PRIM_INSTANCE_BYTES).to_u32()
+        k += 1u64
+    }
 }
 
 test "web_runtime: webgpu GLB frame defines materials once and draws shadow then colour" {
@@ -162,7 +196,7 @@ test "web_runtime: webgpu GLB frame defines materials once and draws shadow then
         gltf_init_shaders(mut si, mut db)
         assert wgpu_select(mut si, BACKEND_WEBGPU) == BACKEND_WEBGPU
         assert gltf_load(mut sf, mut si, mut df, mut du, mut db, bytes.view_of()) == 0u32
-        assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du) == 2u32
+        assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 2u32
         let of = out.view_of()
             assert wg_count(of, WG_MATERIALS) == 1u32
         assert wg_count(of, WG_MATERIAL_TEX) == 2u32
@@ -174,7 +208,7 @@ test "web_runtime: webgpu GLB frame defines materials once and draws shadow then
         // Records carry the material of each draw.
         assert out[OUT_DRAWS + 29u64] == 0u32
         assert out[OUT_DRAWS + DRAW_STRIDE + 29u64] == 1u32
-        let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du)
+        let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db)
         assert wg_count(out.view_of(), WG_MATERIALS) == 0u32
         assert wg_count(out.view_of(), OP_UPLOAD_REF) == 0u32
         }

@@ -12,7 +12,7 @@ fn post_test_state() -> (Vec<f32>, Vec<u32>, Vec<u32>, Vec<u32>) {
         Vec.new<f32>(), 0u64, Vec.new<u32>(), 0u64)
     let m = state_add_material(mut sf, mut si, [1.0f32, 0.5f32, 0.25f32, 1.0f32])
     let mesh = state_add_mesh(mut sf, mut si, 0u32, m)
-    state_set_matrix(mut sf, mesh, math.Mat4.IDENTITY)
+    state_set_matrix(mut sf, mut si, mesh, math.Mat4.IDENTITY)
     (sf, si, ev, out)
 }
 

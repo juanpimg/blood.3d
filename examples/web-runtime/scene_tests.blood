@@ -1,0 +1,73 @@
+namespace web_runtime
+
+// TDD: the scene API keeps working past the classic capacity, with one id
+// space, and never drops a mesh without saying so.
+
+test "web_runtime scene: meshes past the classic capacity move on to the store" {
+    let rig = store_rig()
+    let i = 0u32
+    while i < 300u32 {
+        let id = state_add_mesh(mut rig.sf, mut rig.si, 0u32, i % 2u32)
+        assert id == i
+        let x = (i % 20u32).to_f32() * 0.25f32 - 2.4f32
+        let y = (i / 20u32).to_f32() * 0.25f32 - 1.7f32
+        state_set_matrix(mut rig.sf, mut rig.si, id, store_at(x, y, 0.0f32))
+        i += 1u32
+    }
+    assert rig.si[I_MESH_COUNT] == MAX_MESHES
+    let _ = store_frame(mut rig)
+    assert rig.si[I_STORE_VISIBLE] == 300u32 - MAX_MESHES
+    assert rig.out[CMD_SCENE_ERROR] == 0u32
+    let total = 0u32
+    for count in store_draws(rig.out) { total += count }
+    assert total == 300u32
+}
+
+test "web_runtime scene: visibility and placement reach meshes in the store" {
+    let rig = store_rig()
+    let i = 0u32
+    while i < 130u32 {
+        let id = state_add_mesh(mut rig.sf, mut rig.si, 0u32, 0u32)
+        state_set_matrix(mut rig.sf, mut rig.si, id, store_at(0.0f32, 0.0f32, 0.0f32))
+        i += 1u32
+    }
+    state_set_visible(mut rig.si, 128u32, false)
+    state_set_matrix(mut rig.sf, mut rig.si, 129u32, store_at(500.0f32, 0.0f32, 0.0f32))
+    let _ = store_frame(mut rig)
+    assert rig.si[I_STORE_VISIBLE] == 0u32
+    state_set_visible(mut rig.si, 128u32, true)
+    let _ = store_frame(mut rig)
+    assert rig.si[I_STORE_VISIBLE] == 1u32
+}
+
+test "web_runtime scene: an unknown geometry or material is reported once" {
+    let rig = store_rig()
+    assert state_add_mesh(mut rig.sf, mut rig.si, 9u32, 0u32) == u32.MAX
+    let _ = store_frame(mut rig)
+    // C3D-0084.
+    assert rig.out[CMD_SCENE_ERROR] == C3D_MESH_UNKNOWN
+    let _ = store_frame(mut rig)
+    assert rig.out[CMD_SCENE_ERROR] == 0u32
+}
+
+test "web_runtime scene: a full store is reported, whichever API filled it" {
+    let rig = store_rig()
+    let store = store_open(mut rig.si)
+    let i = 0u32
+    while i < MAX_STORE_MESHES {
+        let _ = store.add(rig.sf, rig.si, 0u32, 0u32, store_at(500.0f32, 0.0f32, 0.0f32))
+        i += 1u32
+    }
+    store_close(mut rig.si, move store)
+    let k = 0u32
+    while k < MAX_MESHES {
+        assert state_add_mesh(mut rig.sf, mut rig.si, 0u32, 0u32) == k
+        k += 1u32
+    }
+    let _ = store_frame(mut rig)
+    assert rig.out[CMD_SCENE_ERROR] == 0u32
+    assert state_add_mesh(mut rig.sf, mut rig.si, 0u32, 0u32) == u32.MAX
+    let _ = store_frame(mut rig)
+    // C3D-0083.
+    assert rig.out[CMD_SCENE_ERROR] == C3D_MESH_CAPACITY
+}
