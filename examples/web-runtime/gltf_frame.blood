@@ -110,9 +110,15 @@ pub fn build_gltf_frame(sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
     let lvp = math.Mat4.mul(lproj, lview)
     if si[I_GLTF_PBR_READY] == 0u32 {
         p = emit_program_def(mut out, p, 1u32, si[I_GLTF_VS_OFF], si[I_GLTF_VS_LEN],
-            si[I_GLTF_FS_OFF], si[I_GLTF_FS_LEN])
-        p = emit_program_def(mut out, p, 2u32, si[I_GLTF_VS_OFF], si[I_GLTF_VS_LEN],
             si[I_SHADOW_FS_OFF], si[I_SHADOW_FS_LEN])
+        let vm = 0u64
+        let vmc = si[I_GLTF_MAT_COUNT].to_u64()
+        while vm < vmc {
+            let vo = DU_MAT_VARIANT_BASE + vm * DU_MAT_VARIANT_STRIDE
+            p = emit_program_def(mut out, p, (2u32 + vm.to_u32()), si[I_GLTF_VS_OFF],
+                si[I_GLTF_VS_LEN], du[vo], du[vo + 1u64])
+            vm += 1u64
+        }
         si[I_GLTF_PBR_READY] = 1u32
     }
     if si[I_SHADOW_UPLOADED] == 0u32 {
@@ -124,9 +130,9 @@ pub fn build_gltf_frame(sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
     p = emit_state_full(mut si, mut out, p, 0u32, 1u32, 1u32, 1u32)
     p = emit_cmd(mut out, p, OP_CLEAR, std.f32.to_bits(0.0f32), 0u32, 0u32,
         std.f32.to_bits(1.0f32))
-    if si[I_GL_PROGRAM] != 2u32 {
-        p = emit_cmd(mut out, p, OP_PROGRAM, 2u32, 0u32, 0u32, 0u32)
-        si[I_GL_PROGRAM] = 2u32
+    if si[I_GL_PROGRAM] != 1u32 {
+        p = emit_cmd(mut out, p, OP_PROGRAM, 1u32, 0u32, 0u32, 0u32)
+        si[I_GL_PROGRAM] = 1u32
     }
     p = emit_mat4(mut out, p, U_VIEW_PROJ, lvp)
     let sk = 0u64
@@ -191,24 +197,11 @@ pub fn build_gltf_frame(sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
     p = emit_cmd(mut out, p, OP_CLEAR, std.f32.to_bits(sf[F_CLEAR_R]),
         std.f32.to_bits(sf[F_CLEAR_G]), std.f32.to_bits(sf[F_CLEAR_B]),
         std.f32.to_bits(1.0f32))
-    if si[I_GL_PROGRAM] != 1u32 {
-        p = emit_cmd(mut out, p, OP_PROGRAM, 1u32, 0u32, 0u32, 0u32)
-        si[I_GL_PROGRAM] = 1u32
-    }
-    p = emit_mat4(mut out, p, U_VIEW_PROJ, vp)
-    p = emit_mat4(mut out, p, U_LIGHT_VP, lvp)
-    p = emit_vec4(mut out, p, U_SHADOW_PARAMS, [0.0015f32, 1.0f32, 1.0f32, 1.0f32])
     p = emit_cmd(mut out, p, OP_BIND_SHADOW_TEX, 8u32, 0u32, 0u32, 0u32)
-    p = emit_vec3(mut out, p, U_LIGHT_DIR, [ld.x, ld.y, ld.z])
-    p = emit_vec3(mut out, p, U_LIGHT_COLOR, [sf[F_LCOL_R], sf[F_LCOL_G], sf[F_LCOL_B]])
-    p = emit_vec3(mut out, p, U_AMBIENT, [sf[F_AMB_R], sf[F_AMB_G], sf[F_AMB_B]])
-    p = emit_vec3(mut out, p, U_CAMERA_POS, [cam[0u64], cam[1u64], cam[2u64]])
     let use_ibl = if si[I_ENV_READY] != 0u32 { 1.0f32 } else { 0.0f32 }
     let max_lod = if si[I_ENV_READY] != 0u32 {
         (si[I_ENV_LEVELS] - 1u32).to_f32()
     } else { 0.0f32 }
-    p = emit_vec4(mut out, p, U_IBL_PARAMS,
-        [use_ibl, sf[F_ENV_INTENSITY], max_lod, 0.0f32])
     if si[I_ENV_READY] != 0u32 && si[I_ENV_UPLOADED] == 0u32 {
         p = emit_cmd(mut out, p, OP_ENV_CUBE, si[I_ENV_CUBE_OFF],
             si[I_ENV_SIZE], si[I_ENV_LEVELS], 0u32)
@@ -230,6 +223,20 @@ pub fn build_gltf_frame(sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
         let prim = du[doff + 1u64].to_u64()
         let skin = du[doff + 2u64]
         let mat = du[doff + 3u64].to_u64()
+        let pid = 2u32 + mat.to_u32()
+        if si[I_GL_PROGRAM] != pid {
+            p = emit_cmd(mut out, p, OP_PROGRAM, pid, 0u32, 0u32, 0u32)
+            si[I_GL_PROGRAM] = pid
+            p = emit_mat4(mut out, p, U_VIEW_PROJ, vp)
+            p = emit_mat4(mut out, p, U_LIGHT_VP, lvp)
+            p = emit_vec4(mut out, p, U_SHADOW_PARAMS, [0.0015f32, 1.0f32, 1.0f32, 1.0f32])
+            p = emit_vec3(mut out, p, U_LIGHT_DIR, [ld.x, ld.y, ld.z])
+            p = emit_vec3(mut out, p, U_LIGHT_COLOR, [sf[F_LCOL_R], sf[F_LCOL_G], sf[F_LCOL_B]])
+            p = emit_vec3(mut out, p, U_AMBIENT, [sf[F_AMB_R], sf[F_AMB_G], sf[F_AMB_B]])
+            p = emit_vec3(mut out, p, U_CAMERA_POS, [cam[0u64], cam[1u64], cam[2u64]])
+            p = emit_vec4(mut out, p, U_IBL_PARAMS,
+                [use_ibl, sf[F_ENV_INTENSITY], max_lod, 0.0f32])
+        }
         let mf = DF_MAT_BASE + mat * DF_MAT_STRIDE
         let mode = df[mf + 13u64]
         let blend = if mode > 1.5f32 { 1u32 } else { 0u32 }

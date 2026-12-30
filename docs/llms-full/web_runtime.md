@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 267 items en 14 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 269 items en 14 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -661,6 +661,14 @@ Material texture image table (image index + 1, 0 for none) in `du`.
 ### `pub const DU_MAT_TEX_STRIDE: u64`
 
 u32 words per material texture table entry.
+
+### `pub const DU_MAT_VARIANT_BASE: u64`
+
+Per-material specialized fragment shader table in `du`: offset, length, flags, spare.
+
+### `pub const DU_MAT_VARIANT_STRIDE: u64`
+
+u32 words per material specialized fragment shader entry.
 
 ### `pub const DU_NODE_MESH: u64`
 

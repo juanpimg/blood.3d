@@ -93,6 +93,10 @@ pub const DU_CHAN_STRIDE: u64 = 12u64
 pub const DU_MAT_SAMPLER_BASE: u64 = 8448u64
 /// u32 words per material sampler table entry.
 pub const DU_MAT_SAMPLER_STRIDE: u64 = 6u64
+/// Per-material specialized fragment shader table in `du`: offset, length, flags, spare.
+pub const DU_MAT_VARIANT_BASE: u64 = 16384u64
+/// u32 words per material specialized fragment shader entry.
+pub const DU_MAT_VARIANT_STRIDE: u64 = 4u64
 
 /// GLB node count in `si`.
 pub const I_GLTF_NODE_COUNT: u64 = 8192u64
