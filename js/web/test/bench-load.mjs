@@ -48,7 +48,7 @@ const MODELS = (args.models ||
 // Installed before any engine code: timestamps the platform calls both engines
 // make, so their timelines are built by the same probes.
 const PROBE = `
-window.log = []; window.uploads = []; window.t0 = 0;
+window.log = []; window.uploads = []; window.t0 = 0; window.polls = 0; window.pollMs = 0;
 const at = () => +(performance.now() - window.t0).toFixed(2);
 const mark = (kind, info, start) => window.log.push([start ?? at(), at(), kind, info || '']);
 const wrap = (obj, name, kind, info) => {
@@ -62,6 +62,7 @@ const wrap = (obj, name, kind, info) => {
   };
 };
 const G = WebGL2RenderingContext.prototype;
+const COMPLETION_STATUS_KHR = 0x91B1;
 if (MATCH_FORMAT) {
   const extension = G.getExtension;
   G.getExtension = function (n) {
@@ -70,6 +71,13 @@ if (MATCH_FORMAT) {
       ? null : extension.call(this, n);
   };
 }
+const getProgramParameter = G.getProgramParameter;
+G.getProgramParameter = function (p, name) {
+  if (name !== COMPLETION_STATUS_KHR) return getProgramParameter.call(this, p, name);
+  const s = at(), r = getProgramParameter.call(this, p, name);
+  window.polls++; window.pollMs += at() - s;
+  return r;
+};
 for (const n of ['compileShader', 'linkProgram', 'getProgramParameter', 'getShaderParameter',
   'generateMipmap', 'readPixels', 'bufferData', 'texImage2D', 'texSubImage2D', 'texStorage2D',
   'compressedTexImage2D', 'compressedTexSubImage2D', 'getUniformLocation', 'drawElements',
@@ -92,6 +100,14 @@ const proxy = (exports, tag) => {
 };
 const instantiate = WebAssembly.instantiate;
 WebAssembly.instantiate = async (src, imports) => {
+  if (imports?.env?.sdk_codec) {
+    const codec = imports.env.sdk_codec;
+    imports.env.sdk_codec = function (op, input, length, output, capacity, aux) {
+      const s = at(), r = codec(op, input, length, output, capacity, aux);
+      mark('codec', op + ' ' + length + ' ' + aux + ' -> ' + r, s);
+      return r;
+    };
+  }
   const s = at(), r = await instantiate(src, imports);
   mark('instantiate', String(src.byteLength || ''), s);
   if (!r.instance) return r;
@@ -105,14 +121,16 @@ window.Worker = class extends Worker {
     mark('worker', this.id);
     this.addEventListener('message', e => {
       const q = this.sent.shift();
-      if (q) mark('task', 'w' + this.id + ' ' + q[1], q[0]);
+      if (q) mark('task', 'w' + this.id + ' ' + (q[2] || '') + ' ' + q[1], q[0]);
     });
   }
   postMessage(m, t) {
     const size = m && (m.buf?.byteLength || m.buffers?.[0]?.byteLength || m.buffer?.byteLength) || 0;
-    if (size) this.sent.push([at(), size]);
+    if (size) this.sent.push([at(), size, m.op === 1 ? 'draco' : m.op === 2 ? 'ktx2'
+      : (m.type || '').replace(/^/, '')]);
     super.postMessage(m, t);
   }
+  terminate() { const s = at(), r = super.terminate(); mark('terminate', 'w' + this.id, s); return r; }
 };
 window.gpu = gl => {
   const d = gl.getExtension('WEBGL_debug_renderer_info');
@@ -133,11 +151,13 @@ window.result = async (gl, timeline, extra) => {
       e.name.split('/').slice(-1)[0]]);
   const events = timeline ? [...window.log, ...resources].sort((a, b) => a[0] - b[0]) : undefined;
   const uploads = window.uploads.slice();
-  return { total, gpu: window.gpu(gl), uploads, events, hash: await window.hash(gl),
+  return { total, gpu: window.gpu(gl), uploads, events, polls: window.polls,
+    pollMs: +window.pollMs.toFixed(2), hash: await window.hash(gl),
     workers, cores: navigator.hardwareConcurrency, ...extra };
 };
 window.begin = () => {
-  window.log = []; window.uploads = []; performance.clearResourceTimings();
+  window.log = []; window.uploads = []; window.polls = 0; window.pollMs = 0;
+  performance.clearResourceTimings();
   window.t0 = performance.now();
 };`;
 

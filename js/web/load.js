@@ -33,6 +33,44 @@ function compressed(data) {
     };
 }
 
+// Drops JSON fields the runtime never reads (names, extras, unused material
+// variants and min/max of non-POSITION accessors) before staging the GLB into
+// wasm, so its parser scans fewer bytes. All array indices and the BIN chunk
+// (and therefore every bufferView offset) stay unchanged.
+function slim(data, json) {
+    const doc = JSON.parse(json), pos = new Set();
+    for (const m of doc.meshes || []) for (const p of m.primitives || []) {
+        const a = p.attributes?.POSITION;
+        if (a !== undefined) pos.add(a);
+    }
+    const strip = o => {
+        if (!o || typeof o !== "object") return;
+        if (Array.isArray(o)) { for (const v of o) strip(v); return }
+        delete o.name; delete o.extras;
+        if (o.extensions) { delete o.extensions.KHR_materials_variants; strip(o.extensions) }
+        for (const v of Object.values(o)) strip(v);
+    };
+    strip(doc);
+    for (const key of ["extensionsUsed", "extensionsRequired"]) {
+        if (doc[key]) doc[key] = doc[key].filter(e => e !== "KHR_materials_variants");
+    }
+    (doc.accessors || []).forEach((a, i) => {
+        if (!pos.has(i)) { delete a.min; delete a.max }
+    });
+    if (doc.asset) { delete doc.asset.generator; delete doc.asset.copyright }
+    const enc = new TextEncoder().encode(JSON.stringify(doc));
+    const jlen = (enc.length + 3) & ~3;
+    const bin = 20 + new DataView(data.buffer, data.byteOffset).getUint32(12, true);
+    if (bin + 8 > data.length) return null;
+    const out = new Uint8Array(12 + 8 + jlen + data.length - bin);
+    const dv = new DataView(out.buffer);
+    dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.length, true);
+    dv.setUint32(12, jlen, true); dv.setUint32(16, 0x4E4F534A, true);
+    out.set(enc, 20); out.fill(0x20, 20 + enc.length, 20 + jlen);
+    out.set(data.subarray(bin), 20 + jlen);
+    return { data: out, json: new TextDecoder().decode(enc) };
+}
+
 /**
  * Loads an optional HDR environment and/or GLB into wasm memory. `k` is the
  * core owned by the renderer: `x` the exports, `a` the `[pointer, length]`
@@ -117,16 +155,27 @@ export async function load(k, wasmUrl, envUrl, glbUrl) {
         if (code) throw new Error(`cherry3d: invalid HDR environment (C3D-00${code})`);
     }
     if (!glbUrl) return;
-    const data = await fetched(glbUrl);
+    // Load the worker module while the GLB is fetched.
+    const warm = import(new URL("workers.js", wasmUrl).href);
+    let data = await fetched(glbUrl);
     const jlen = data.length >= 20 ? new DataView(data.buffer).getUint32(12, true) : 0;
     if (20 + jlen + 8 <= data.length) {
-        const json = new TextDecoder().decode(data.subarray(20, 20 + jlen));
-        if (/KHR_draco_mesh_compression|KHR_texture_basisu|image\/ktx2|"images"\s*:\s*\[/.test(json))
-            work = (await import(new URL("workers.js", wasmUrl).href))
-                .prepare(wasmUrl, data, json, k.f);
+        let json = new TextDecoder().decode(data.subarray(20, 20 + jlen));
+        if (/KHR_draco_mesh_compression|KHR_texture_basisu|image\/ktx2|"images"\s*:\s*\[/.test(json)) {
+            if (jlen >= 16384) {
+                const s = slim(data, json);
+                if (s) { data = s.data; json = s.json }
+            }
+            const m = await warm;
+            const ops = [];
+            if (json.includes("KHR_draco_mesh_compression")) ops.push(1);
+            if (json.includes("image/ktx2") || json.includes("KHR_texture_basisu")) ops.push(2);
+            m.prewarm(wasmUrl, ops);
+            work = m.prepare(wasmUrl, data, json, k.f);
+        }
     }
-    // Draco runs in its worker pool while KTX2 transcodes in another; wasm
-    // parses as soon as Draco is ready (CODEC_FLAG_DEFER_KTX2 reserves staging).
+    // Draco runs first in the shared worker pool; wasm parses as soon as Draco
+    // is ready (CODEC_FLAG_DEFER_KTX2 reserves KTX2 staging).
     await work.dracoReady;
     let code;
     for (;;) {
@@ -141,7 +190,27 @@ export async function load(k, wasmUrl, envUrl, glbUrl) {
         const missing = words()[need()] || code - 69;
         await Promise.all([missing & 1 && codec(1), missing & 2 && codec(2)]);
     }
-    if (code === 0) await work.done;
+    if (code === 0) {
+        // With many materials, queue the PBR variants before the first frame so
+        // Mesa compiles them while the last workers and bitmaps settle. For a
+        // single material on a cold shader cache this only adds a variant.
+        if (k.prog && words()[(a[2] >>> 2) + 8195] >= 8) {
+            const p = k.prog, si = a[2] >>> 2, du = a[10] >>> 2, db = a[12] >>> 0;
+            const dec = new TextDecoder(), w = words(), m = bytes();
+            const vsOff = db + w[si + 8202], vs = dec.decode(m.subarray(vsOff, vsOff + w[si + 8203]));
+            const seen = new Set(), add = (off, len) => {
+                if (!len) return;
+                const fs = dec.decode(m.subarray(db + off, db + off + len)), key = vs + "\n" + fs;
+                if (!seen.has(key)) { seen.add(key); p(vs, fs, false) }
+            };
+            const count = w[si + 8195];
+            for (let i = 0; i < count; i++) {
+                add(w[du + 16384 + 4 * i], w[du + 16384 + 4 * i + 1]);
+                add(w[du + 16640 + 4 * i], w[du + 16640 + 4 * i + 1]);
+            }
+        }
+        await work.done;
+    }
     const images = work.bitmaps, transcoded = work.images, wrap = work.bitmap;
     const ktx2 = work.ktx2, target = work.target;
     // `k.c` outlives the load: drop the decoded payloads it holds.

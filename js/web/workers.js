@@ -1,15 +1,18 @@
 // Codec work in plain Web Workers (no SharedArrayBuffer, so neither COOP nor
 // COEP headers are required). Loaded only for GLBs that use Draco or KTX2.
-// The Draco meshes and every KTX2 image are decoded side by side and the wasm
-// bridge then serves the results synchronously, so the main thread does not
-// decode. Sidecars are compiled once per page; the workers, and with them the
-// codec heaps, are released when the load is done.
+// One shared pool of up to eight workers takes Draco primitives first (largest
+// first, so wasm starts parsing as soon as geometry is ready) and then the same
+// workers transcode KTX2 images, releasing each codec heap on switch. The wasm
+// bridge serves the results synchronously, so the main thread does not decode.
+// Sidecars are compiled once per page, in parallel with worker startup.
 const CODECS = ["", "cherry3d-draco.wasm", "cherry3d-ktx2.wasm"];
 const compiled = [];
+const lingering = new Set();
 const WORKER = `const I={wasi_snapshot_preview1:new Proxy({},{get:()=>()=>0})},M=[];
-const open=async code=>{const x=(await WebAssembly.instantiate(code,I)).exports;x._initialize?.();return x};
+const open=async(op,code)=>{M.forEach((v,i)=>{if(i!==op)M[i]=null});
+const x=(await WebAssembly.instantiate(code,I)).exports;x._initialize?.();return x};
 self.onmessage=async({data:{op,code,buf,aux}})=>{let out=null,ready=false;
-try{const x=M[op]||=await open(code);ready=true;
+try{const x=M[op]||=await open(op,code);ready=true;
 const p=x.c3d_alloc(buf.length)>>>0;
 if(p){new Uint8Array(x.memory.buffer).set(buf,p);const r=x.c3d_decode(op,p,buf.length,aux)>>>0;x.c3d_free(p);
 if(r){out=new Uint8Array(x.memory.buffer,r+4,new Uint32Array(x.memory.buffer,r,1)[0]).slice();x.c3d_free(r)}}}
@@ -19,25 +22,44 @@ postMessage({ready,out},out?[out.buffer]:[])};`;
 const compile = url => WebAssembly.compileStreaming(fetch(url))
     .catch(async () => WebAssembly.compile(await (await fetch(url)).arrayBuffer()));
 
-// Runs `tasks` in order over at most four workers. A task whose worker could not
-// run it is left alone, and the bridge falls back to the main thread for it.
+/**
+ * Starts compiling only the codec modules `ops` needs while the GLB is parsed.
+ */
+export function prewarm(wasmUrl, ops) {
+    for (const op of ops) compiled[op] ||= compile(new URL(CODECS[op], wasmUrl));
+}
+
+// Runs `tasks` in order over at most `cap` workers. Workers are spawned before
+// the codec modules finish compiling; a task whose worker could not run it is
+// left alone, and the bridge falls back to the main thread for it.
 async function run(wasmUrl, tasks, started, cap = 8) {
-    const code = [];
-    await Promise.all([...new Set(tasks.map(t => t.op))].map(async op => {
-        code[op] = await (compiled[op] ||= compile(new URL(CODECS[op], wasmUrl)));
-    }));
+    // A new load may start before the previous pool's deferred termination ran.
+    for (const old of lingering) old.terminate();
+    lingering.clear();
+    const code = {};
+    for (const op of new Set(tasks.map(t => t.op))) {
+        code[op] = compiled[op] ||= compile(new URL(CODECS[op], wasmUrl));
+    }
     const source = URL.createObjectURL(new Blob([WORKER], { type: "text/javascript" }));
     const size = Math.min(cap, Math.max(1, navigator.hardwareConcurrency || 2), tasks.length);
     let at = 0;
     const workers = Array.from({ length: size }, () => new Promise(done => {
         const worker = new Worker(source);
-        const stop = () => (worker.terminate(), done());
+        lingering.add(worker);
+        // Release idle workers on the next task so termination does not delay
+        // the first frame; no messages are in flight once `stop` runs.
+        const stop = () => (done(), setTimeout(() => {
+            lingering.delete(worker);
+            worker.terminate();
+        }, 0));
         let task;
-        const next = () => {
+        const next = async () => {
             task = tasks[at++];
             if (!task) return stop();
-            const { op, aux } = task, buf = task.input();
-            worker.postMessage({ op, code: code[op], buf, aux }, [buf.buffer]);
+            try {
+                const { op, aux } = task, buf = task.input(), mod = await code[op];
+                worker.postMessage({ op, code: mod, buf, aux }, [buf.buffer]);
+            } catch (_) { stop() }
         };
         worker.onmessage = ({ data }) => {
             if (data.ready) task.done(data.out);
@@ -48,7 +70,7 @@ async function run(wasmUrl, tasks, started, cap = 8) {
     }));
     started?.();
     await Promise.all(workers);
-    URL.revokeObjectURL(source);
+    setTimeout(() => URL.revokeObjectURL(source), 0);
 }
 
 // A one-primitive GLB around a single Draco bufferView, so each worker decodes
@@ -185,8 +207,7 @@ export function prepare(wasmUrl, glb, json, caps) {
                 type: image.mimeType === "image/png" ? "image/png" : "image/jpeg" });
         }
     });
-    // Each pool runs largest first so no big mesh or image is left alone at
-    // the tail; Draco's pool finishes early so wasm parses while KTX2 runs.
+    // Largest first so no big mesh or image is left alone at the tail.
     dracoTasks.sort((a, b) => b.size - a.size);
     ktx2Tasks.sort((a, b) => b.size - a.size);
     let pendingDraco = dracoTasks.length, resolveDraco, resolveStarted;
@@ -205,16 +226,13 @@ export function prepare(wasmUrl, glb, json, caps) {
     const bitmaps = Promise.all(decode.map(({ index, at, size, type }) =>
         createImageBitmap(new Blob([glb.slice(at, at + size)], { type }))
             .then(bitmap => work.bitmaps.set(index, bitmapImage(bitmap)), () => {})));
-    // Split the same 8-worker budget: Draco finishes quickly so wasm can
-    // start parsing while the KTX2 pool transcodes in parallel.
-    const share = dracoTasks.length && ktx2Tasks.length ? 4 : 8;
-    const dracoRun = dracoTasks.length ? run(wasmUrl, dracoTasks, resolveStarted, share) : null;
-    const ktx2Run = ktx2Tasks.length ? run(wasmUrl, ktx2Tasks, null, share) : null;
-    work.done = Promise.all([
-        dracoRun ? dracoRun.catch(console.warn) : null,
-        ktx2Run ? ktx2Run.catch(console.warn) : null,
-        bitmaps,
-    ]).then(() => {
+    // A single 8-worker pool gives every worker to Draco first (so wasm starts
+    // parsing as soon as possible) and then reuses the same workers for KTX2,
+    // dropping the Draco instance before allocating the KTX2 heap.
+    const shared = dracoTasks.concat(ktx2Tasks);
+    const allRun = shared.length
+        ? run(wasmUrl, shared, resolveStarted, 8).catch(console.warn) : null;
+    work.done = Promise.all([allRun, bitmaps]).then(() => {
         if (draco && work.draco === undefined) work.draco = draco.finish();
     });
     // With no Draco geometry, parsing can start as soon as the KTX2 workers

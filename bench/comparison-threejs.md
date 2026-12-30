@@ -1222,3 +1222,116 @@ consume la geometría Draco dentro del propio parse, lo que deja el montado en
 ~115–137 ms. Repartir 5+3, 6+2 o 12 workers no cerró la diferencia y aumentó
 el pico de memoria en FlightHelmet; se descartó. El resto de estados calientes
 y de página igualan o superan a r188.
+
+## Perfil por fases y carga comprimida optimizada (2026-12-30, 15 cargas alternas por caso)
+
+Partiendo de la derrota de CarConcept caliente (375,35 frente a 303,50 ms,
+1,24×) se instrumentó primero el camino crítico de **ambos** motores con
+`js/web/test/bench-load.mjs --timeline` y se agregó con
+`js/web/test/phase-report.mjs` (marcas de `fetch`, `instantiate`, tareas Draco y
+KTX2 por `op`, `sdk_codec`, `compileShader`/`linkProgram`,
+`COMPLETION_STATUS_KHR`, `bufferData`/`texStorage2D`/`compressedTexSubImage2D`,
+`drawElements*` y `readPixels`). Todas las cargas, `loadavg`, hashes, formatos y
+eventos quedan publicados en
+[`raw-web-load-opt15.json`](browser/out/threejs-suite/raw-web-load-opt15.json).
+Adaptador: `ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL
+ES 3.2)` en los tres motores; `loadavg` 1 min entre 2,7 y 6,2; `google-chrome-stable
+--headless=new --use-angle=gl`, perfil y caché Mesa nuevos por carga en `cold`.
+Se ocultan ASTC/ETC2/ETC1 en ambas páginas para subir BC7 (`36492`/`36493`)
+con los mismos mips y se cuentan los `Worker` de igual forma.
+
+**Perfil de CarConcept caliente (medianas de 15 cargas, ms):**
+
+| fase | cherry | base | r188 |
+|---|---:|---:|---:|
+| fetch GLB | 2,7 | 2,6 | 2,9 |
+| fetch códecs | 20,1 | 17,5 | 3,7 |
+| init wasm | 8,7 | — | — |
+| Draco (workers) | 31,3 | 56,2 | 67,7 |
+| KTX2 (workers) | 58,1 | 47,8 | 69,4 |
+| parseo (`sdk_load_glb` / `GLTFLoader.parse`) | 43,2 | 113,9 | 83,6 |
+| `mounted` (tiempo absoluto) | 116,3 | 128,3 | 95,8 |
+| compilación/enlace de shaders (vanos) | 107,7 | 121,2 | 136,2 |
+| sondeo `COMPLETION_STATUS_KHR` | 0 (0 llamadas) | 1,8 (4302) | 0 |
+| subida a GPU | 7,0 | 7,1 | 7,5 |
+| primer frame (desde `mounted`) | 135,5 | 144,2 | 152,2 |
+| `readPixels` | 4,1 | 4,1 | 4,1 |
+
+El perfil localiza dos cuellos: (1) `base` esperaba al pool Draco antes de
+`sdk_load_glb` y además sondeaba `COMPLETION_STATUS_KHR` miles de veces por
+carga; (2) `r188` solapa su parse (~84 ms) con los 8 workers, de modo que su
+`mounted` llega a ~96 ms frente a ~116 ms de cherry. El resto del tiempo
+(compilación de shaders en Mesa, ~108–136 ms) es común y cherry lo solapa
+mejor: su primer frame es 17 ms más corto que el de r188. El coste serial
+residual tras Draco es `decode_json` en Blood (~23 ms sobre los 110 KB de JSON
+del GLB) más la copia del payload Draco (~4 ms).
+
+**Ruta crítica recortada:**
+1. `js/web/index.js`: se eliminó el bucle de sondeo `COMPLETION_STATUS_KHR`
+   (0 llamadas frente a 4302–50 000 por carga) y se reutilizó la lista de
+   listeners para eventos, quedando en **5060 B brotli (≤ 5120)**.
+2. `js/web/workers.js`: un único pool compartido de 8 workers que decodifica
+   primero Draco (primitivas grandes primero, así el parseo wasm arranca antes)
+   y luego reutiliza los mismos workers para KTX2, liberando la instancia Draco
+   antes de cargar el heap KTX2. Los módulos códec se compilan solo para los
+   `op` que el GLB necesita y en paralelo con el arranque de workers; la
+   terminación de workers se difiere al siguiente tick (sin solapamiento con la
+   carga siguiente gracias a `lingering`).
+3. `js/web/load.js`: importación de `workers.js` durante el fetch, adelgazamiento
+   del chunk JSON en GLB grandes (>16 KB) sin cambiar índices ni offset del BIN,
+   y pre-encolado de variantes PBR (solo con ≥8 materiales) para que Mesa
+   compile en segundo plano mientras terminan los últimos workers y bitmaps.
+4. `js/web/test/bench-load.mjs` y `js/web/test/phase-report.mjs` amplían el
+   arnés con fases, y `js/web/test/load-lifecycle-browser-test.mjs` verifica
+   cargas repetidas, `dispose` y cancelación a mitad de carga sin workers ni
+   errores colgados.
+
+| Modelo | Estado | `base` ms | `cherry` ms | r188 ms | cherry/r188 | ratio pareada |
+|---|---|---:|---:|---:|---:|---:|
+| Avocado | fría | 245,20 | **232,30** | 246,50 | **0,94×** | 0,98 |
+| Avocado | caliente | 113,80 | **112,30** | 142,10 | **0,79×** | 0,79 |
+| Avocado | página | 91,90 | **94,50** | 120,70 | **0,78×** | 0,78 |
+| CarConcept | fría | 1225,20 | **1233,30** | 1300,10 | **0,95×** | 0,95 |
+| CarConcept | caliente | 271,70 | **252,60** | 248,40 | 1,02× | 1,03 |
+| CarConcept | página | 154,20 | **137,70** | 213,70 | **0,64×** | 0,64 |
+| FlightHelmet | fría | 1039,80 | **1032,10** | 981,00 | 1,05× | 1,07 |
+| FlightHelmet | caliente | 518,60 | **525,10** | 546,30 | **0,96×** | 0,90 |
+| FlightHelmet | página | 500,90 | **491,00** | 509,00 | **0,97×** | 1,01 |
+
+(Ratio pareada: mediana de `cherry/r188` por índice de carga en el mismo
+estado.) CarConcept caliente pasa de 1,24× a **1,02× (empate <5 %)** y
+ningún otro estado empeora frente a r188 respecto a la serie anterior.
+
+**Equivalencia comprobada:** los 6 volcados RGBA 512² de `warm` y `page`
+(`cherry` frente a `base`) son byte a byte idénticos; los hashes de frame se
+mantienen en los 9 estados (Avocado `539a0a9b29d695e0`, CarConcept
+`c0efc3a6481abe93`, FlightHelmet `36c587c105e829b8`) y las cargas repetidas,
+`dispose` y cancelación a mitad de carga no dejan workers ni errores de página.
+
+**Memoria** (`--memory`, 15 cargas emparejadas con `base`, pico PSS del árbol de
+Chrome menos `before`, pico absoluto y KiB DRM): Avocado caliente +103 frente a
++113 MiB (934 frente a 900; GPU 831 frente a 829), página +84 frente a +95
+(612 frente a 601; GPU 226 frente a 227); CarConcept caliente +111 frente a
++98 (1329 frente a 1331; GPU 473 frente a 465), página +41 frente a +33 (732
+frente a 736; GPU 161 frente a 174); FlightHelmet caliente +328 frente a +350
+(2239 frente a 2237; GPU 947 frente a 957), página +74 frente a +177 (797
+frente a 955; GPU 258 frente a 266). El pico absoluto es menor o comparable en
+todos los casos salvo Avocado caliente (+34 MiB, con `before` 44 MiB más alto);
+los +13 MiB de delta en CarConcept caliente están dentro del ruido.
+
+**Derrotas y descartes declarados:**
+- **FlightHelmet fría**: 1032,10 frente a 981,00 ms (1,05×, pareada 1,07×).
+  El arranque de Chrome y la descarga del GLB de 34 MB dominan; `r188` evalúa
+  sus módulos JS antes de que arranque el cronómetro y usa 4 workers KTX2,
+  mientras cherry paga ~24 ms de `wasm_init` dentro de la ventana y 8 workers.
+  Sondear 4 workers solo en KTX2 mejoró la fría (922 ms) pero empeoró la
+  caliente (673 frente a 545 ms de `base`) y la de página, así que se descartó.
+- **CarConcept caliente**: 252,60 frente a 248,40 ms (1,02×, empate <5 %,
+  pareada 1,03×). `r188` sigue solapando completamente el parse con los
+  workers; en Blood `decode_json` (~23 ms) y la geometría Draco se consumen
+  dentro de `sdk_load_glb` y no se pueden solapar sin dividir el cargador.
+- Adelgazar el JSON en todos los GLB añadía copias del GLB en Avocado (8 MB)
+  sin ahorro apreciable: se limitó a chunks >16 KB.
+- Adelantar el `fetch` del GLB al inicio de `mount` contiende con la descarga
+  e instanciación del wasm principal en fría (FlightHelmet fría 1121 ms) y
+  retrasa el fetch del GLB en caliente sin ganancia neta: se descartó.
