@@ -168,6 +168,21 @@ test "codec: the host may keep a transcoded payload without copying it into db" 
     } else { assert false }
 }
 
+test "codec: deferred KTX2 reserves staging without calling the decoder" {
+    let hdr = ct_ktx2_header()
+    let db = Vec.filled<u8>(1024u64, 0u8)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    // Codec.Corrupt answers CODEC_FAILED to every op: a deferred transcode
+    // must reserve the exact BC7 size from the header (20+4+16 = 40 B).
+    let r = provide { Codec.Corrupt } {
+        codec_ktx2_transcode(hdr.view_of(), 3u64, mut db, mut si, 4u64, CODEC_FLAG_DEFER_KTX2)
+    }
+    if r is .Ok(v) {
+        let (next, len) = v
+        assert next == 44u64 && len == 40u32
+    } else { assert false }
+}
+
 test "codec: C3D-0081/0082 are stable and corrupt KTX2/Draco fail without traps" {
     assert WebGltfError.DracoCorrupt.c3d_id() == "C3D-0081"
     assert WebGltfError.Ktx2Invalid.c3d_id() == "C3D-0082"
@@ -212,11 +227,13 @@ test "codec: C3D-0081/0082 are stable and corrupt KTX2/Draco fail without traps"
     if d3 is .Ok(v) { assert v.len() == 0u64 } else { assert false }
 }
 
-test "codec: gltf_load reports codec missing and corrupt KTX2 with clear codes" {
+test "codec: gltf_load defers KTX2 until the host decodes it and rejects bad headers" {
     let kglb = ct_ktx2_glb(ct_ktx2_header().view_of())?
     let l1 = provide { Codec.Missing } { ct_load(kglb.view_of()) }
-    assert l1.code == CODE_NEED_KTX2
-    let l2 = provide { Codec.Corrupt } { ct_load(kglb.view_of()) }
+    assert l1.code == 0u32
+    assert l1.si[I_GLTF_IMAGE_COUNT] == 1u32
+    let bad = ct_ktx2_glb(ct_ktx2_header()[0u64..40u64])?
+    let l2 = provide { Codec.Corrupt } { ct_load(bad.view_of()) }
     assert l2.code == CODE_KTX2_INVALID
     assert l2.si[I_GLTF_LOADED] == 0u32
     let rnd = Vec.filled<u8>(64u64, 0x77u8)

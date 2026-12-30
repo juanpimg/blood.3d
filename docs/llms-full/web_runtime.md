@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 585 items en 27 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 586 items en 27 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -532,6 +532,11 @@ Advances the animation with a fixed timestep.
 ### `pub const CODEC_FAILED: u32`
 
 Bridge return value when the sidecar rejected corrupt/unsupported input.
+
+### `pub const CODEC_FLAG_DEFER_KTX2: u32`
+
+Bit of `flags` asking `codec_ktx2_transcode` to reserve staging from the
+header alone, so wasm can parse the GLB while the workers transcode.
 
 ### `pub const CODEC_FLAG_HOST_PAYLOAD: u32`
 

@@ -21,15 +21,15 @@ const compile = url => WebAssembly.compileStreaming(fetch(url))
 
 // Runs `tasks` in order over at most four workers. A task whose worker could not
 // run it is left alone, and the bridge falls back to the main thread for it.
-async function run(wasmUrl, tasks) {
+async function run(wasmUrl, tasks, started, cap = 8) {
     const code = [];
     await Promise.all([...new Set(tasks.map(t => t.op))].map(async op => {
         code[op] = await (compiled[op] ||= compile(new URL(CODECS[op], wasmUrl)));
     }));
     const source = URL.createObjectURL(new Blob([WORKER], { type: "text/javascript" }));
-    const size = Math.min(8, Math.max(1, navigator.hardwareConcurrency || 2), tasks.length);
+    const size = Math.min(cap, Math.max(1, navigator.hardwareConcurrency || 2), tasks.length);
     let at = 0;
-    await Promise.all(Array.from({ length: size }, () => new Promise(done => {
+    const workers = Array.from({ length: size }, () => new Promise(done => {
         const worker = new Worker(source);
         const stop = () => (worker.terminate(), done());
         let task;
@@ -45,21 +45,28 @@ async function run(wasmUrl, tasks) {
         };
         worker.onerror = stop;
         next();
-    })));
+    }));
+    started?.();
+    await Promise.all(workers);
     URL.revokeObjectURL(source);
 }
 
 // A one-primitive GLB around a single Draco bufferView, so each worker decodes
 // one mesh with the same sidecar ABI as the whole-GLB entry point.
-function packDracoGlb(attrs, body) {
-    const json = new TextEncoder().encode(JSON.stringify({
-        asset: { version: "2.0" },
-        buffers: [{ byteLength: body.length }],
-        bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: body.length }],
-        meshes: [{ primitives: [{ extensions: {
-            KHR_draco_mesh_compression: { bufferView: 0, attributes: attrs },
-        } }] }],
-    }));
+function packDracoGlb(attrs, body, jsonCache) {
+    const key = body.length + ":" + JSON.stringify(attrs);
+    let json = jsonCache.get(key);
+    if (!json) {
+        json = new TextEncoder().encode(JSON.stringify({
+            asset: { version: "2.0" },
+            buffers: [{ byteLength: body.length }],
+            bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: body.length }],
+            meshes: [{ primitives: [{ extensions: {
+                KHR_draco_mesh_compression: { bufferView: 0, attributes: attrs },
+            } }] }],
+        }));
+        jsonCache.set(key, json);
+    }
     const jlen = (json.length + 3) & ~3, blen = (body.length + 3) & ~3;
     const out = new Uint8Array(12 + 8 + jlen + 8 + blen);
     const dv = new DataView(out.buffer);
@@ -76,7 +83,7 @@ function packDracoGlb(attrs, body) {
 // order into the payload `codec_draco_decode` expects. A rejected or missing
 // primitive yields `undefined`, so the bridge falls back and reports the error.
 function dracoWork(doc, glb, binary) {
-    const views = doc.bufferViews || [], slots = [], tasks = [];
+    const views = doc.bufferViews || [], slots = [], tasks = [], jsonCache = new Map();
     for (const mesh of doc.meshes || []) {
         for (const prim of mesh.primitives || []) {
             const draco = prim.extensions?.KHR_draco_mesh_compression;
@@ -88,7 +95,7 @@ function dracoWork(doc, glb, binary) {
             const off = binary + (view.byteOffset || 0), size = view.byteLength;
             if (off + size > glb.length) continue;
             tasks.push({ op: 1, aux: 0, size,
-                input: () => packDracoGlb(draco.attributes, glb.slice(off, off + size)),
+                input: () => packDracoGlb(draco.attributes, glb.slice(off, off + size), jsonCache),
                 done: out => { slots[at] = out && out.length > 4 ? out.subarray(4) : null } });
         }
     }
@@ -135,41 +142,85 @@ export function bitmapImage(bitmap) {
 }
 
 /**
- * Decodes what `glb` (with JSON chunk `json`) needs from the sidecars next to
- * `wasmUrl`. `caps` picks the KTX2 target format. Returns `draco`, the payload
- * of the Draco sidecar, `images`, the KTX2 payloads by glTF image index, and
- * `bitmaps`, the PNG/JPEG bitmaps by index. `null` marks input the codec
- * rejected and a missing entry was not decoded (the bridge then falls back).
- * PNG/JPEG decoding runs in parallel with the codec workers and with wasm's
- * GLB load, so no image waits behind another one on the main thread.
+ * Starts decoding what `glb` (with JSON chunk `json`) needs from the sidecars
+ * next to `wasmUrl`, without waiting: `caps` picks the KTX2 target format.
+ * `dracoReady` resolves once every Draco primitive is decoded so wasm can
+ * start parsing while KTX2 images are still transcoding; `done` resolves when
+ * all codec and PNG/JPEG work has finished. Returns `draco`, the payload of
+ * the Draco sidecar, `images`, the KTX2 payloads by glTF image index,
+ * `bitmaps`, the PNG/JPEG bitmaps by index, `ktx2`, the encoded KTX2 images
+ * for the main-thread fallback, and `target`.
  */
-export async function prepare(wasmUrl, glb, json, caps) {
-    const work = { draco: undefined, images: new Map(), bitmaps: new Map(), bitmap: bitmapImage };
+export function prepare(wasmUrl, glb, json, caps) {
+    const work = {
+        draco: undefined, images: new Map(), bitmaps: new Map(), bitmap: bitmapImage,
+        dracoReady: Promise.resolve(), done: Promise.resolve(), ktx2: [], target: 0,
+    };
     let doc;
     try { doc = JSON.parse(json) } catch { return work }
     const binary = 28 + new DataView(glb.buffer, glb.byteOffset).getUint32(12, true);
     const target = caps & 1 ? 1 : caps & 2 ? 2 : caps & 4 ? 3 : 0;
+    work.target = target;
     const draco = json.includes("KHR_draco_mesh_compression") ? dracoWork(doc, glb, binary) : null;
-    const tasks = draco ? draco.tasks.slice() : [], decode = [];
+    const dracoTasks = draco ? draco.tasks : [], ktx2Tasks = [], decode = [];
     (doc.images || []).forEach((image, index) => {
         const view = doc.bufferViews?.[image.bufferView];
-        if (!view) return;
-        const at = binary + (view.byteOffset || 0), size = view.byteLength;
-        if (at + size > glb.length) return;
+        const at = view ? binary + (view.byteOffset || 0) : 0, size = view?.byteLength || 0;
+        const inside = view && at + size <= glb.length;
         if (image.mimeType === "image/ktx2") {
-            tasks.push({ op: 2, aux: target, size, input: () => glb.slice(at, at + size),
-                done: out => work.images.set(index, out) });
-        } else {
+            let bytes = inside ? glb.slice(at, at + size) : null;
+            if (!bytes && typeof image.uri === "string" && image.uri.startsWith("data:")) {
+                const comma = image.uri.indexOf("base64,");
+                if (comma >= 0) {
+                    const bin = atob(image.uri.slice(comma + 7));
+                    bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+                }
+            }
+            if (!bytes) return;
+            work.ktx2.push({ index, bytes });
+            ktx2Tasks.push({ op: 2, aux: target, size: bytes.length,
+                input: () => bytes.slice(), done: out => work.images.set(index, out) });
+        } else if (inside) {
             decode.push({ index, at, size,
                 type: image.mimeType === "image/png" ? "image/png" : "image/jpeg" });
         }
     });
-    // Largest first, so no big image is left to run alone at the end.
-    tasks.sort((a, b) => b.size - a.size);
+    // Each pool runs largest first so no big mesh or image is left alone at
+    // the tail; Draco's pool finishes early so wasm parses while KTX2 runs.
+    dracoTasks.sort((a, b) => b.size - a.size);
+    ktx2Tasks.sort((a, b) => b.size - a.size);
+    let pendingDraco = dracoTasks.length, resolveDraco, resolveStarted;
+    const started = new Promise(r => { resolveStarted = r });
+    const dracoDone = pendingDraco ? new Promise(r => { resolveDraco = r }) : Promise.resolve();
+    for (const task of dracoTasks) {
+        const done = task.done;
+        task.done = out => {
+            done(out);
+            if (--pendingDraco === 0) {
+                if (draco) work.draco = draco.finish();
+                resolveDraco();
+            }
+        };
+    }
     const bitmaps = Promise.all(decode.map(({ index, at, size, type }) =>
         createImageBitmap(new Blob([glb.slice(at, at + size)], { type }))
             .then(bitmap => work.bitmaps.set(index, bitmapImage(bitmap)), () => {})));
-    await Promise.all([tasks.length ? run(wasmUrl, tasks).catch(console.warn) : null, bitmaps]);
-    if (draco) work.draco = draco.finish();
+    // Split the same 8-worker budget: Draco finishes quickly so wasm can
+    // start parsing while the KTX2 pool transcodes in parallel.
+    const share = dracoTasks.length && ktx2Tasks.length ? 4 : 8;
+    const dracoRun = dracoTasks.length ? run(wasmUrl, dracoTasks, resolveStarted, share) : null;
+    const ktx2Run = ktx2Tasks.length ? run(wasmUrl, ktx2Tasks, null, share) : null;
+    work.done = Promise.all([
+        dracoRun ? dracoRun.catch(console.warn) : null,
+        ktx2Run ? ktx2Run.catch(console.warn) : null,
+        bitmaps,
+    ]).then(() => {
+        if (draco && work.draco === undefined) work.draco = draco.finish();
+    });
+    // With no Draco geometry, parsing can start as soon as the KTX2 workers
+    // have been spawned; with Draco, wait for the geometry payload.
+    work.dracoReady = pendingDraco
+        ? Promise.race([dracoDone, work.done])
+        : (ktx2Tasks.length ? Promise.race([started, work.done]) : Promise.resolve());
     return work;
 }
