@@ -250,6 +250,39 @@ const KERNEL = array<vec3f, 96>(
 }
 
 // ---------------------------------------------------------------------------
+// Temporal antialiasing (GLSL_WEB_POST_TAA)
+
+@fragment fn fs_taa(v: V) -> @location(0) vec4f {
+    let o = gl_fc(v.pos);
+    let size = vec2i(textureDimensions(t0));
+    let hi = size - vec2i(1);
+    let uv = (vec2f(o) + 0.5) / vec2f(size);
+    let cur = load_gl(t0, o).rgb;
+    let z = load_depth(o);
+    let ndc = vec4f(uv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
+    var wp = u.m0 * ndc;
+    wp /= wp.w;
+    let pc = u.m1 * wp;
+    let puv = pc.xy / pc.w * 0.5 + 0.5;
+    if (puv.x < 0.0 || puv.x > 1.0 || puv.y < 0.0 || puv.y > 1.0 || pc.w <= 0.0) {
+        return vec4f(cur, 1.0);
+    }
+    var hist = select(sample_gl(t2, puv).rgb, load_gl(t2, o).rgb, u.pp.y > 0.5);
+    var lo = cur;
+    var hiC = cur;
+    for (var dy = -1; dy <= 1; dy++) {
+        for (var dx = -1; dx <= 1; dx++) {
+            let s = load2(t0, clamp(o + vec2i(dx, dy), vec2i(0), hi), size).rgb;
+            lo = min(lo, s);
+            hiC = max(hiC, s);
+        }
+    }
+    hist = clamp(hist, lo, hiC);
+    let a = clamp(u.pp.x, 0.0, 1.0);
+    return vec4f(cur * a + hist * (1.0 - a), 1.0);
+}
+
+// ---------------------------------------------------------------------------
 // FXAA 3.11 (GLSL_WEB_POST_FXAA)
 
 const EDGE_STEPS = array<f32, 6>(1.0, 1.5, 2.0, 2.0, 2.0, 4.0);

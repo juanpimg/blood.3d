@@ -84,7 +84,8 @@ const CASES = [
   { name: 'ssao_msaa', kind: 'post', tol: 'edge', setup: `${SSAO_BASE} si[8230]=69;` },
   { name: 'fxaa', kind: 'post', setup: `${MSAA_BASE} si[8230]=9;` },
   { name: 'fxaa_msaa', kind: 'post', tol: 'edge', setup: `${MSAA_BASE} si[8230]=73;` },
-  { name: 'taa', kind: 'post', setup: `${MSAA_BASE} si[8230]=81;`, frames: 8 },
+  { name: 'taa', kind: 'post', setup: `${MSAA_BASE} si[8230]=17;`, frames: 8 },
+  { name: 'taa_msaa', kind: 'post', tol: 'edge', setup: `${MSAA_BASE} si[8230]=81;`, frames: 8 },
   { name: 'dof', kind: 'post', setup: `${MSAA_BASE} si[8230]=97;` },
   ...Object.keys(MATERIALS).map(name => ({ name: `khr_${name}`, kind: 'mat', gltf: `/fx/${name}.glb`, setup: MAT_SETUP })),
 ];
@@ -120,7 +121,8 @@ try {
     // MSAA sample locations and SSAO per-tap depth thresholds differ slightly
     // between ANGLE/GL and Vulkan, so silhouette pixels can step a few shades;
     // mae <=2 (<=1 on edge cases) and a bounded fraction of such pixels.
-    const limit = c.tol === 'edge' ? (c.name.startsWith('fxaa') ? 1 : c.name.startsWith('msaa') ? 0.5 : 5) : 0.5;
+    const limit = c.tol === 'edge' ? (c.name.startsWith('msaa') && !c.name.includes('_') ? 0.5
+      : c.name.includes('ssao') ? 5 : 1) : 0.5;
     if (parity.backend !== 'webgpu' || parity.mae > 2
       || (c.tol === 'edge' && parity.mae > 1)
       || (parity.max > 2 && parity.farPct > limit)) failed = true;

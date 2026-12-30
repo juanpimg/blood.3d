@@ -69,14 +69,14 @@ try {
     const drew = views(b).out[1] > 8;
     let event = null;
     document.addEventListener('cherry3d:fallback', e => { event = e.detail.reasons; }, { once: true });
-    // TAA (not yet native) after WebGPU has drawn.
-    const taa = v => { v.si[8230] = 16; };
-    taa(views(b));
+    // DOF (not yet native) after WebGPU has drawn.
+    const dof = v => { v.si[8230] = 32; };
+    dof(views(b));
     const skipped = b.frame(0.5);
     await b.whenReady();
     const after = document.getElementById('gpu');
-    taa(views(a)); a.frame(0.5); taa(views(b)); b.frame(0.5);
-    taa(views(a)); a.frame(0.5); const x = grab('gl'); taa(views(b)); b.frame(0.5); const y = grab('gpu');
+    dof(views(a)); a.frame(0.5); dof(views(b)); b.frame(0.5);
+    dof(views(a)); a.frame(0.5); const x = grab('gl'); dof(views(b)); b.frame(0.5); const y = grab('gpu');
     return { first: opened.b, drew, skipped, event, backend: b.backend, replaced: after !== before && b.canvas === after,
       sameState: b.exports === exports && b.state.si === state.si, context: !!after.getContext('webgl2'), ...compare(x, y) };
   })()`);
