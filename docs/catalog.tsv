@@ -3805,6 +3805,7 @@ const	web_runtime	MAX_STORE_MESHES	pub const MAX_STORE_MESHES: u32	Capacity of t
 struct	web_runtime	MeshStore	pub struct MeshStore	The large-scene mesh store. Obtain it with `store_open` and give it back with `store_close` before the frame is built.	docs/llms-full/web_runtime.md
 fn	web_runtime	MeshStore.add	pub fn MeshStore.add(mut s: MeshStore, sf: [f32], si: [u32], geometry_id: u32, material_id: u32, m: math.Mat4) -> u32	Appends a mesh of `geometry_id` and `material_id` placed by the affine matrix `m`; returns its id, or `u32.MAX` when the store is full or an id is unknown. A mesh rejected by a full store is reported by the next frame.	docs/llms-full/web_runtime.md
 fn	web_runtime	MeshStore.len	pub fn MeshStore.len(s: MeshStore) -> u64	Number of meshes in the store.	docs/llms-full/web_runtime.md
+fn	web_runtime	MeshStore.pick	pub fn MeshStore.pick(mut s: MeshStore, sf: [f32], si: [u32], ray: math.Ray, max_t: f32) -> StoreHit	The closest shown mesh the ray meets before `max_t`. Of two at the same distance the later id wins, which is the one drawn on top.	docs/llms-full/web_runtime.md
 fn	web_runtime	MeshStore.set_matrix	pub fn MeshStore.set_matrix(mut s: MeshStore, id: u32, m: math.Mat4)	Places mesh `id` with the affine matrix `m`; unknown ids are ignored.	docs/llms-full/web_runtime.md
 fn	web_runtime	MeshStore.set_visible	pub fn MeshStore.set_visible(mut s: MeshStore, id: u32, visible: bool)	Shows or hides mesh `id`; unknown ids are ignored.	docs/llms-full/web_runtime.md
 const	web_runtime	OP_BIND	pub const OP_BIND: u32	Bind an array + index buffer pair.	docs/llms-full/web_runtime.md
@@ -3908,6 +3909,7 @@ const	web_runtime	SLOT_ORM	pub const SLOT_ORM: u64	Material texture slot order: 
 const	web_runtime	STORE_CHUNK	pub const STORE_CHUNK: u64	Meshes per culling chunk (one visibility bit each).	docs/llms-full/web_runtime.md
 const	web_runtime	STORE_MAX_RUNS	pub const STORE_MAX_RUNS: u64	Ordered transparent runs per pass before they are merged by geometry.	docs/llms-full/web_runtime.md
 const	web_runtime	STORE_RECORD	pub const STORE_RECORD: u64	Bytes of one instance record: model (3 vec4), normal (3 vec4), colour.	docs/llms-full/web_runtime.md
+const	web_runtime	STORE_REGROUP_FRAMES	pub const STORE_REGROUP_FRAMES: u32	Fewest frames between two regroupings forced by inflated chunk bounds.	docs/llms-full/web_runtime.md
 const	web_runtime	STORE_SLOT_BASE	pub const STORE_SLOT_BASE: u32	First buffer slot of the per-geometry instance buffers.	docs/llms-full/web_runtime.md
 const	web_runtime	STORE_SLOT_GLASS	pub const STORE_SLOT_GLASS: u32	Buffer slot shared by the transparent runs.	docs/llms-full/web_runtime.md
 const	web_runtime	STORE_SLOT_TIED	pub const STORE_SLOT_TIED: u32	Buffer slot shared by the runs that keep their order.	docs/llms-full/web_runtime.md
@@ -3917,6 +3919,7 @@ const	web_runtime	STORE_TIE_MOVES	pub const STORE_TIE_MOVES: u64	Moves per frame
 struct	web_runtime	StoreBatch	pub struct StoreBatch	One instanced batch: `count` records at byte `off` of `db`, which only have to be uploaded when `fresh`.	docs/llms-full/web_runtime.md
 struct	web_runtime	StoreChunk	pub struct StoreChunk	A run of up to `STORE_CHUNK` slots of one group.	docs/llms-full/web_runtime.md
 struct	web_runtime	StoreGlass	pub struct StoreGlass	One visible transparent mesh of the current frame.	docs/llms-full/web_runtime.md
+struct	web_runtime	StoreHit	pub struct StoreHit	The closest store mesh on a ray.	docs/llms-full/web_runtime.md
 struct	web_runtime	StorePlan	pub struct StorePlan	What the store draws this frame.	docs/llms-full/web_runtime.md
 enum	web_runtime	StoreStep	pub enum StoreStep	One step of the transparent pass: a classic draw, or a store run.	docs/llms-full/web_runtime.md
 const	web_runtime	T_A	pub const T_A: u32	Full-resolution ping-pong HDR target A.	docs/llms-full/web_runtime.md
@@ -4038,7 +4041,7 @@ fn	web_runtime	main	pub fn main() -> u8	Entry point required by the package.	doc
 fn	web_runtime	mesh_matrix_off	pub fn mesh_matrix_off(mesh_id: u32) -> u64	`sf` offset of the 16-word model matrix of `mesh_id`.	docs/llms-full/web_runtime.md
 fn	web_runtime	mesh_ref_off	pub fn mesh_ref_off(mesh_id: u32) -> u64	`si` offset of the `(geometry, material)` pair of `mesh_id`.	docs/llms-full/web_runtime.md
 fn	web_runtime	mesh_visible_off	pub fn mesh_visible_off(mesh_id: u32) -> u64	`si` offset of the visibility flag of `mesh_id`.	docs/llms-full/web_runtime.md
-fn	web_runtime	pick_scene	pub fn pick_scene(sf: [f32], si: [u32], origin: [f32], dir: [f32]) -> u32	Returns the closest mesh hit by `ray`, or `u32.MAX` on a miss.	docs/llms-full/web_runtime.md
+fn	web_runtime	pick_scene	pub fn pick_scene(sf: [f32], si: [u32], ray: math.Ray) -> (u32, f32)	The closest classic mesh hit by `ray` and its ray parameter, or `(u32.MAX, INFINITY)` on a miss.	docs/llms-full/web_runtime.md
 fn	web_runtime	post_active	pub fn post_active(si: [u32]) -> bool	True when any post-processing flag is active.	docs/llms-full/web_runtime.md
 fn	web_runtime	post_after_scene	pub fn post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32], vp: math.Mat4, proj: math.Mat4, vp_plain: math.Mat4, w: u32, h: u32) -> u64	Emits the post-processing chain after the scene was drawn and resolves MSAA.	docs/llms-full/web_runtime.md
 fn	web_runtime	post_init_shaders	pub fn post_init_shaders(mut si: [u32], mut db: [u8])	Copies the post-processing GLSL sources into `db` and records their ranges.	docs/llms-full/web_runtime.md

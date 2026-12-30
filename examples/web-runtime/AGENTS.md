@@ -58,7 +58,12 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
   opacos antes que transparentes (atrás→delante), caché de estado GL y
   emisión de comandos.
 - `pick.blood`: `cherry3d.pick.PickIndex` + BVH SAH sobre un `Scene` construido
-  desde el estado; `I_LAST_PICK` guarda el resultado del último clic.
+  desde el estado; `I_LAST_PICK` guarda el id de escena del último clic.
+- `store_pick.blood`: picking en el almacén sin recorrerlo: el rayo cruza las
+  cotas de los trozos de cerca a lejos, luego las cajas de sus mallas y por
+  último los triángulos (un BVH por geometría, en espacio local). Si el
+  movimiento infla las cotas (área > 3× la del último reparto), `store_sync`
+  reagrupa, como mucho cada `STORE_REGROUP_FRAMES`.
 - `wgpu.blood`, `wgpu_gltf.blood`: protocolo WebGPU de mallas y de GLB.
 - `js/web/wgsl/mesh.wgsl`, `pbr.wgsl`: WGSL que `webgpu.js` descarga al montar
   (no pesa en el wasm; si falla la descarga se usa WebGL2). El PBR es un port
@@ -102,7 +107,7 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
   al momento; si se mueven más, la comprobación espera a que paren. Los empates
   en líneas de intersección (sin plano común) no se cubren. `OP_UPLOAD_DB` (12) sube
   los registros desde `db` y `OP_BIND` con `d >= 64` enlaza el búfer de
-  instancias. Picking y GLB no incluyen el almacén.
+  instancias. GLB no incluye el almacén.
   SIMD medido y descartado (50000 mallas en movimiento, 6 rondas): el culling
   con `f32x4` da 460 µs frente a 478 µs escalar y las cajas en `f32x4` no bajan
   `set_matrix`, así que el camino es escalar con `Frustum.test_aabb`.

@@ -20,6 +20,8 @@ pub const MAX_STORE_MESHES: u32 = 65536u32
 pub const STORE_RECORD: u64 = 112u64
 /// Meshes per culling chunk (one visibility bit each).
 pub const STORE_CHUNK: u64 = 64u64
+/// Fewest frames between two regroupings forced by inflated chunk bounds.
+pub const STORE_REGROUP_FRAMES: u32 = 30u32
 
 /// `si` word: low half of the store handle.
 pub const I_STORE_LO: u64 = 8290u64
@@ -48,6 +50,8 @@ pub struct StoreChunk {
     shown: u64
     /// Visible bits of the instances the GPU buffer currently holds.
     drawn: u64
+    /// Half surface area of the bounds.
+    area: f32
     /// A mesh moved: the bounds are stale.
     moved: bool
     /// A record changed since the last upload.
@@ -95,6 +99,13 @@ pub struct MeshStore {
     full: bool
     glass: Vec<StoreGlass>
     masks: Vec<u64>
+    /// Sum of the chunk areas, and what it was right after the last layout.
+    area: f64
+    laid_area: f64
+    /// Frames since the last layout.
+    laid_for: u32
+    /// Triangles of the geometries picked so far.
+    shapes: Vec<PickShape>
 }
 
 fn store_new() -> MeshStore {
@@ -122,6 +133,10 @@ fn store_new() -> MeshStore {
         full: false,
         glass: Vec.new<StoreGlass>(),
         masks: Vec.new<u64>(),
+        area: 0.0f64,
+        laid_area: 0.0f64,
+        laid_for: 0u32,
+        shapes: Vec.new<PickShape>(),
     }
 }
 
@@ -293,6 +308,10 @@ fn store_sync(mut s: MeshStore, sf: [f32], si: [u32]) {
     }
     s.moved.clear()
     s.touched = false
+    // Meshes that wandered far from their chunk make the bounds useless for
+    // the cull and for picking: group them again, not too often.
+    if s.laid_for < STORE_REGROUP_FRAMES { s.laid_for += 1u32 }
+    else if s.area > s.laid_area * 3.0f64 + 1.0f64 { s.stale = true }
     if !s.stale { return }
     s.stale = false
     store_layout(mut s)
@@ -448,7 +467,7 @@ fn store_layout(mut s: MeshStore) {
                 count += 1u64
             }
             s.chunks.push(StoreChunk {
-                start, count, shown, drawn: 0u64, moved: true, changed: true,
+                start, count, shown, drawn: 0u64, area: 0.0f32, moved: true, changed: true,
                 min: [0.0f32, 0.0f32, 0.0f32], max: [0.0f32, 0.0f32, 0.0f32],
             })
             start += count
@@ -459,6 +478,14 @@ fn store_layout(mut s: MeshStore) {
     }
     if s.glass_chunks == u64.MAX { s.glass_chunks = s.chunks.len() }
     if s.tied_chunks == u64.MAX { s.tied_chunks = s.glass_chunks }
+    s.area = 0.0f64
+    let c = 0u64
+    while c < s.chunks.len() {
+        store_bounds(mut s, c)
+        c += 1u64
+    }
+    s.laid_area = s.area
+    s.laid_for = 0u32
 }
 
 /// Recomputes the bounds of chunk `c` from the boxes of its meshes.
@@ -482,4 +509,10 @@ fn store_bounds(mut s: MeshStore, c: u64) {
     s.chunks[c].min = min
     s.chunks[c].max = max
     s.chunks[c].moved = false
+    let x = max[0] - min[0]
+    let y = max[1] - min[1]
+    let z = max[2] - min[2]
+    let area = x * y + y * z + z * x
+    s.area += area.to_f64() - s.chunks[c].area.to_f64()
+    s.chunks[c].area = area
 }

@@ -213,6 +213,53 @@ try {
     await fail(`full scene: ${JSON.stringify(full)}`);
   console.log('ok: a full scene reports C3D-0083 once and keeps what fits', JSON.stringify(full));
 
+  // A click must find the same mesh in the store as among per-mesh draws, whose
+  // ids are 128 lower.
+  await evalJS(`window.picks = async (opts, times) => {
+    const found = [];
+    for (const flags of [opts.flags | 2, opts.flags]) {
+      await window.open({ ...opts, flags });
+      window.shot(times);
+      const c = window.gl.canvas, r = c.getBoundingClientRect(), ids = [];
+      for (let y = 0.2; y < 0.9; y += 0.1) for (let x = 0.15; x < 0.9; x += 0.075) {
+        const at = { clientX: r.left + x * r.width, clientY: r.top + y * r.height, pointerId: 1, button: 0 };
+        c.dispatchEvent(new PointerEvent('pointerdown', at));
+        c.dispatchEvent(new PointerEvent('pointerup', at));
+        window.bridge.frame(times[times.length - 1]);
+        ids.push(window.arrays().si[16]);
+      }
+      found.push(ids);
+    }
+    return found;
+  }, true`);
+  for (const [name, flags, times] of [['still', 0, [0, 0]], ['moving', 1, [0, 0.9]]]) {
+    const [classic, store] = await evalJS(`window.picks(${JSON.stringify({ n: 100, flags, dist: 9 })}, ${JSON.stringify(times)})`);
+    const hits = classic.filter(id => id !== 0xFFFFFFFF).length;
+    const same = classic.every((id, i) => store[i] === (id === 0xFFFFFFFF ? id : id + 128));
+    if (hits < 25 || !same) await fail(`picking ${name}: ${JSON.stringify({ hits, classic, store })}`);
+    console.log(`ok: picking in the store matches per-mesh picking (${name}, ${hits} hits)`);
+  }
+  const big = await evalJS(`(async () => {
+    await window.open({ n: 50000, flags: 1, dist: 60 });
+    window.arrays().sf[11] = 1000;
+    window.shot([0, 0.1]);
+    const c = window.gl.canvas, r = c.getBoundingClientRect(), ids = [], plain = [], clicked = [];
+    const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerId: 1, button: 0 };
+    for (let i = 0; i < 40; i++) {
+      let start = performance.now(); window.bridge.frame(0.2 + i * 0.01); plain.push(performance.now() - start);
+      c.dispatchEvent(new PointerEvent('pointerdown', at));
+      c.dispatchEvent(new PointerEvent('pointerup', at));
+      start = performance.now(); window.bridge.frame(0.205 + i * 0.01); clicked.push(performance.now() - start);
+      ids.push(window.arrays().si[16]);
+    }
+    const median = a => a.sort((x, y) => x - y)[a.length >> 1];
+    return { hits: ids.filter(id => id !== 0xFFFFFFFF).length, max: Math.max(...ids),
+      frameMs: +median(plain).toFixed(3), clickMs: +median(clicked).toFixed(3) };
+  })()`);
+  if (big.hits < 30 || big.clickMs > big.frameMs + 2)
+    await fail(`picking among 50000 moving meshes: ${JSON.stringify(big)}`);
+  console.log('ok: picking among 50000 moving meshes', JSON.stringify(big));
+
   const lost = await evalJS(`(async () => {
     await window.open({ n: 400, flags: 4, dist: 10 });
     const before = window.shot([0, 0]);

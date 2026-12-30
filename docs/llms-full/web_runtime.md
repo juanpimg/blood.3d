@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 562 items en 24 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 565 items en 25 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -1378,9 +1378,10 @@ Selects the imports command path for the buffer-vs-imports benchmark.
 
 ## `examples/web-runtime/pick.blood`
 
-### `pub fn pick_scene(sf: [f32], si: [u32], origin: [f32], dir: [f32]) -> u32`
+### `pub fn pick_scene(sf: [f32], si: [u32], ray: math.Ray) -> (u32, f32)`
 
-Returns the closest mesh hit by `ray`, or `u32.MAX` on a miss.
+The closest classic mesh hit by `ray` and its ray parameter, or
+`(u32.MAX, INFINITY)` on a miss.
 
 ## `examples/web-runtime/post.blood`
 
@@ -2080,6 +2081,10 @@ with `store_close` before the frame is built.
 - `full`: A mesh was rejected since the last frame.
 - `glass`: 
 - `masks`: 
+- `area`: Sum of the chunk areas, and what it was right after the last layout.
+- `laid_area`: 
+- `laid_for`: Frames since the last layout.
+- `shapes`: Triangles of the geometries picked so far.
 
 ### `pub fn MeshStore.add(mut s: MeshStore, sf: [f32], si: [u32], geometry_id: u32, material_id: u32, m: math.Mat4) -> u32`
 
@@ -2107,6 +2112,10 @@ Meshes per culling chunk (one visibility bit each).
 
 Bytes of one instance record: model (3 vec4), normal (3 vec4), colour.
 
+### `pub const STORE_REGROUP_FRAMES: u32`
+
+Fewest frames between two regroupings forced by inflated chunk bounds.
+
 ### `pub struct StoreChunk`
 
 A run of up to `STORE_CHUNK` slots of one group.
@@ -2119,6 +2128,7 @@ A run of up to `STORE_CHUNK` slots of one group.
 - `max`: 
 - `shown`: Visible (shown) meshes of the chunk, one bit per slot.
 - `drawn`: Visible bits of the instances the GPU buffer currently holds.
+- `area`: Half surface area of the bounds.
 - `moved`: A mesh moved: the bounds are stale.
 - `changed`: A record changed since the last upload.
 
@@ -2246,6 +2256,23 @@ draws (already back-to-front) that the store runs interleave with.
 
 Selects the instanced program `prog`, defining it on first use; `vs`, `fs`
 are `(offset, length)` ranges of `db`.
+
+## `examples/web-runtime/store_pick.blood`
+
+### `pub fn MeshStore.pick(mut s: MeshStore, sf: [f32], si: [u32], ray: math.Ray, max_t: f32) -> StoreHit`
+
+The closest shown mesh the ray meets before `max_t`. Of two at the same
+distance the later id wins, which is the one drawn on top.
+
+### `pub struct StoreHit`
+
+The closest store mesh on a ray.
+
+**Miembros:**
+
+- `id`: Store id, or `u32.MAX` on a miss.
+- `t`: Ray parameter of the hit.
+- `tested`: Mesh boxes tested, the cost of the query.
 
 ## `examples/web-runtime/store_ties.blood`
 

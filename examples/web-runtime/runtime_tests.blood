@@ -143,6 +143,13 @@ test "web_runtime: orbit input turns drag and wheel into camera motion" {
     assert sf[F_CAM_YAW] != yaw0
 }
 
+/// Scene id hit by a ray down -z from `(x, y, 4)`.
+fn pick_front(sf: [f32], si: [u32], x: f32, y: f32) -> u32 {
+    let (id, _) = pick_scene(sf, si, math.Ray.new(math.Vec3.new(x, y, 4.0f32),
+        math.Vec3.new(0.0f32, 0.0f32, -1.0f32)))
+    id
+}
+
 test "web_runtime: pick returns the closest of two overlapping meshes" {
     let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
     let si = Vec.filled<u32>(SI_LEN, 0u32)
@@ -154,8 +161,7 @@ test "web_runtime: pick returns the closest of two overlapping meshes" {
     let b = state_add_mesh(mut sf, mut si, g, m)
     state_set_matrix(mut sf, mut si, a, math.Mat4.IDENTITY)
     state_set_matrix(mut sf, mut si, b, math.Mat4.from_translation(math.Vec3.new(0.0f32, 0.0f32, 1.0f32)))
-    assert pick_scene(sf.view_of(), si.view_of(),
-        [0.0f32, 0.0f32, 4.0f32], [0.0f32, 0.0f32, -1.0f32]) == b
+    assert pick_front(sf.view_of(), si.view_of(), 0.0f32, 0.0f32) == b
 }
 
 test "web_runtime: pick returns the hit mesh and sentinel on a miss" {
@@ -168,12 +174,8 @@ test "web_runtime: pick returns the hit mesh and sentinel on a miss" {
     assert g == 0u32
     let mesh = state_add_mesh(mut sf, mut si, g, m)
     state_set_matrix(mut sf, mut si, mesh, math.Mat4.IDENTITY)
-    let hit = pick_scene(sf.view_of(), si.view_of(),
-        [0.0f32, 0.0f32, 4.0f32], [0.0f32, 0.0f32, -1.0f32])
-    assert hit == mesh
-    let miss = pick_scene(sf.view_of(), si.view_of(),
-        [5.0f32, 5.0f32, 4.0f32], [0.0f32, 0.0f32, -1.0f32])
-    assert miss == u32.MAX
+    assert pick_front(sf.view_of(), si.view_of(), 0.0f32, 0.0f32) == mesh
+    assert pick_front(sf.view_of(), si.view_of(), 5.0f32, 5.0f32) == u32.MAX
 }
 
 test "web_runtime: post with thousands of meshes keeps every command" {
