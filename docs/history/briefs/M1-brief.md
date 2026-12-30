@@ -195,7 +195,7 @@ fija. Un fallo en cualquiera bloquea el cierre.
   setters serían O(n) o romperían la identidad del id).
 - Benchmark de `update_world` y probe de compilación wasm de `scene`.
 - Documentación: `AGENTS.md` del paquete, `docs/layouts.md`,
-  `docs/errors.md`, `docs/m1-closure.md`, `docs/packages.md` regenerado y filas
+  `docs/errors.md`, `docs/history/m1-closure.md`, `docs/packages.md` regenerado y filas
   de paridad.
 
 ### NO entra (M2+)
@@ -211,7 +211,7 @@ fija. Un fallo en cualquiera bloquea el cierre.
 - Datos de `UserData` tipados: M1 entrega la forma mínima
   `UserData { tag: u32, value: u64 }`; M2 amplía si hace falta.
 
-### Interpretaciones que el hito declara (van a `docs/m1-closure.md`)
+### Interpretaciones que el hito declara (van a `docs/history/m1-closure.md`)
 
 - **I-1.** `MeshStore`, `CameraStore` y `LightStore` se realizan como
   `Scene.meshes/cameras/lights: Store<Mesh|Camera|Light>`. Los nombres del
@@ -294,8 +294,8 @@ fija. Un fallo en cualquiera bloquea el cierre.
 - `docs/package-meta.tsv`: fila
   `cherry3d.scene	núcleo	nativo + wasm	std, math` y `docs/packages.md`
   regenerado con `tools/gen-packages.sh --write`.
-- `docs/m1-closure.md`: criterios de cierre, mediciones, interpretaciones I-1..I-6
-  y desviaciones (mismo espíritu que `docs/m0-closure.md`).
+- `docs/history/m1-closure.md`: criterios de cierre, mediciones, interpretaciones I-1..I-6
+  y desviaciones (mismo espíritu que `docs/history/m0-closure.md`).
 - `docs/parity-status.json`: `test_id` de M-17, O-01, O-02, O-03, O-13 y O-15;
   el estado sigue `pending` y `example_id` vacío (no hay runner de ejemplos hasta
   M14; `covered` exige test **y** ejemplo).
@@ -993,7 +993,7 @@ Construye una vez 10 000 nodos (root + hijos), hace un `update_world` de
 warmup, y en cada `b.step()` marca 1 000 hojas con `mark_dirty` y llama
 `update_world`, sumando los nodos recalculados al contador de retorno (trabajo
 real, no eliminable). Comando:
-`blood bench -k update_world`. El número se publica en `docs/m1-closure.md`
+`blood bench -k update_world`. El número se publica en `docs/history/m1-closure.md`
 (sección de mediciones) con el hardware de `bench/HARDWARE.md`; no se toca
 `bench/calibration.md` porque el estado de `B-FRAME-CPU` no cambia.
 
@@ -1085,7 +1085,7 @@ El hito está cerrado cuando **todo** esto es cierto y está en el PR:
 - [ ] `docs/layouts.md` con `Node` (180 B, ≤192) y `Trs` (40 B) congelados y
       tabla campo a campo.
 - [ ] `docs/errors.md` con los cinco códigos y su test.
-- [ ] `docs/m1-closure.md` escrito (criterios, mediciones, I-1..I-6).
+- [ ] `docs/history/m1-closure.md` escrito (criterios, mediciones, I-1..I-6).
 - [ ] Medición de `update_world` publicada con unidad y hardware; si p50 ≥ 0,5
       ms, el hito no se cierra (se optimiza o se abre decisión escrita).
 - [ ] `@budget(max_heap_allocs: 0)` verde en el wrapper de `update_world`.

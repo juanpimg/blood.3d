@@ -218,7 +218,7 @@ es el lugar y este cambio no toca código compilado.
  docs/llms.txt             | generado
  docs/llms-full.txt        | generado
  docs/llms-full/*.md       | generado (6, con cherry3d.scene)
- docs/briefs/ai-docs-report.md | este informe
+ docs/history/briefs/ai-docs-report.md | este informe
  tools/gen-docs.sh         | nuevo, POSIX sh + python3 para JSON
  tools/check-docs.sh       | +gen-docs --check, +llms.txt/recetas en comandos
  tools/check-context.sh    | mensaje de docs generadas

@@ -42,7 +42,7 @@
 | `examples/web-touch/host.js` | `extern service Gl` + eventos `pointer*` + bucle `requestAnimationFrame` |
 | `examples/web-touch/smoke.html` | arnés de verificación determinista (`lit_pixels`, estado tras N pasos) |
 | `examples/run.sh`, `examples/INDEX.md`, `docs/package-meta.tsv` | catálogo actualizado |
-| `docs/superpowers/plans/2026-12-24-web-touch-game.md` | este plan |
+| `docs/history/superpowers/plans/2026-12-24-web-touch-game.md` | este plan |
 
 ---
 

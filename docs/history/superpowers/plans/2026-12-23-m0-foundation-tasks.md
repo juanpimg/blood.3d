@@ -75,7 +75,7 @@ Aplican a **todas** las tareas y no se repiten en cada una:
 - **Targets de M0:** `linux-x64` nativo y `wasm32-unknown-unknown`. `blood test` de 0.0.19 no
   tiene `--target` y no hay runtime wasm instalado: el carril wasm es de **compilación**
   (`blood check` + `blood build --target wasm32-unknown-unknown` + size gate), no de ejecución.
-  La desviación se registra en `docs/m0-closure.md` (decisión abierta **Q-09**: ejecución de
+  La desviación se registra en `docs/history/m0-closure.md` (decisión abierta **Q-09**: ejecución de
   tests en wasm32, pendiente de soporte del compilador o de un runtime).
 - **TDD, DRY, YAGNI:** cada tarea empieza por el test que falla, incluye solo lo que M0 necesita
   y termina con `blood check`, `blood lint`, sus tests y **un commit**.
@@ -2145,15 +2145,15 @@ tools/no-mutable-globals.sh --extra /tmp/opencode/global_bad.blood
 ## Task 13 · CI nativo + wasm y cierre de M0
 
 **Files**
-- Create: `tools/ci.sh`, `.github/workflows/ci.yml`, `docs/m0-closure.md`,
+- Create: `tools/ci.sh`, `.github/workflows/ci.yml`, `docs/history/m0-closure.md`,
   `tools/m0-closure-check.sh`, `bench/baselines/m0.json` (generado por `blood bench --save`)
-- Modify: `docs/m0-closure.md` (se completa en esta tarea)
+- Modify: `docs/history/m0-closure.md` (se completa en esta tarea)
 - Test: `tools/m0-closure-check.sh` + `tools/ci.sh native` + `tools/ci.sh wasm`
 
 **Interfaces**
 - Consumes: todas las puertas de las tareas 1–12.
 - Produces: `tools/ci.sh native|wasm` (la única fuente de verdad que ejecuta el workflow) y
-  `docs/m0-closure.md` (tabla `Criterion | Command | Expected | Status | Note`).
+  `docs/history/m0-closure.md` (tabla `Criterion | Command | Expected | Status | Note`).
   `Status ∈ { pass, deviation }`; una desviación exige `Note` no vacía.
 
 **Steps**
@@ -2164,10 +2164,10 @@ tools/no-mutable-globals.sh --extra /tmp/opencode/global_bad.blood
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-[ -f docs/m0-closure.md ] || { echo "closure: missing docs/m0-closure.md" >&2; exit 1; }
+[ -f docs/history/m0-closure.md ] || { echo "closure: missing docs/history/m0-closure.md" >&2; exit 1; }
 criteria="tests arena goldens bench docs gates parity spikes deps packages budgets wasm ai-context wasm-tests"
 for c in $criteria; do
-    line=$(grep -F "| $c |" docs/m0-closure.md || true)
+    line=$(grep -F "| $c |" docs/history/m0-closure.md || true)
     [ -n "$line" ] || { echo "closure: missing criterion $c" >&2; exit 1; }
     status=$(printf '%s\n' "$line" | awk -F'|' '{gsub(/ /,"",$5); print $5}')
     note=$(printf '%s\n' "$line" | awk -F'|' '{print $6}')
@@ -2185,7 +2185,7 @@ echo "ok: M0 closure (14 criteria)"
 
 ```sh
 tools/m0-closure-check.sh
-# esperado: "closure: missing docs/m0-closure.md", exit 1
+# esperado: "closure: missing docs/history/m0-closure.md", exit 1
 ```
 
 - [ ] 3. Implementa `tools/ci.sh`:
@@ -2227,7 +2227,7 @@ esac
   Blood 0.0.19 en `~/.blood/bin` (`blood toolchain install 0.0.19`) y ejecutan
   `tools/ci.sh native` / `tools/ci.sh wasm`.
 
-  `docs/m0-closure.md` con exactamente estas 14 filas y su evidencia:
+  `docs/history/m0-closure.md` con exactamente estas 14 filas y su evidencia:
 
 | Criterion | Command | Expected | Status | Note |
 |---|---|---|---|---|

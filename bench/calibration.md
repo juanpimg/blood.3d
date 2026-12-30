@@ -148,7 +148,7 @@ medición; los dos cambios de techo van acompañados de la razón y del comando.
 |---|---|---|---:|---|
 | `B-WASM-P1` | **91 798 B** (`web-gltf`) | `blood build examples/web-gltf --emit cdylib --release --target wasm32-unknown-unknown -o …` + `brotli -q 11` | 1 228 800 B | `Congelado` |
 | `B-JS-GLUE` | **19 310 B** (`gl-host.js`) | Recortados 1 843 B de comentarios/espacios; verificado `lit_pixels=58 362` y 2,60 ms | 20 480 B | `Congelado` |
-| `B-SW-MEM` | **2,76 MiB** (2 824 KiB, color+depth+1 MiB texturas) | `docs/briefs/M4-report.md` · `blood bench -k canonical_640` | 32 MiB | `Congelado` |
+| `B-SW-MEM` | **2,76 MiB** (2 824 KiB, color+depth+1 MiB texturas) | `docs/history/briefs/M4-report.md` · `blood bench -k canonical_640` | 32 MiB | `Congelado` |
 | `B-FRAME-CPU` | p50 **0,3116 ms**, p95 **0,3141 ms**, 9 allocs | `blood bench -k bench_frame_cpu_submission --samples 20` (`build_scene_list` canónico) | 2 / 8 ms | `Congelado` |
 | `B-SW-SHADOW` | p50 **0,2264 ms**, p95 **0,2276 ms**, 0 allocs | `blood bench -k bench_shadow_1024 --samples 20` (1024², 64 triángulos/frame) | 4 ms | `Congelado` |
 | `B-ASSET-GLTF` | p50 **0,512 ms** (511 984 ns) | `blood run gltf_bench.main` (`grid.glb`, 300 mallas, 20 decodificaciones) | 300 / 120 ms | `Congelado` |

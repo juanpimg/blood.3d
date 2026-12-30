@@ -69,7 +69,7 @@ el test de modelo (`verify.spec(...).explore(...).conform(...)`).
 
 `docs/layouts.md` (`Node` 180 B ≤ 192 y `Trs` 40 B congelados, tabla de 13
 campos con offsets), `docs/errors.md` (C3D-0005..0009), `docs/package-meta.tsv`
-y `docs/packages.md` regenerado, `docs/m1-closure.md`, `docs/parity-status.json`
+y `docs/packages.md` regenerado, `docs/history/m1-closure.md`, `docs/parity-status.json`
 (`test_id` en M-17, O-01, O-02, O-03, O-13 y O-15; estado `pending` y
 `example_id` vacío) con el inventario regenerado, `pkg/cherry3d/scene/AGENTS.md`
 (129 líneas) y el `AGENTS.md` raíz actualizado con el paquete.

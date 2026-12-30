@@ -21,7 +21,7 @@ descartado porque destruye la vara con la que se demuestra superioridad.
 ## Fase 0 · Reparto
 
 - `git fetch && git pull --rebase origin main`.
-- `docs/work-queue.md`: un dueño por hito, worktree propio, commit + push por hito.
+- `docs/history/work-queue.md`: un dueño por hito, worktree propio, commit + push por hito.
 
 ## Fase 1 · Limpieza (1 commit, sin gates)
 
@@ -46,7 +46,7 @@ Bucle: test que falla → implementación → commit. Sin `blood test` completo 
 ## Fase 3 · Consistencia
 
 - Calibrar y congelar los 43 presupuestos de `bench/budgets.blood` con acta en `bench/calibration.md`.
-- Revisar `docs/release-1.0.md`.
+- Revisar `docs/history/release-1.0.md`.
 
 ## Fase 4 · Verificación única al final
 

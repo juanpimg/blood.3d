@@ -1,6 +1,6 @@
 # Cola de trabajo · cherry3d
 
-Alcance: **A** (ver `docs/superpowers/plans/2026-12-24-cleanup-and-completion.md`).
+Alcance: **A** (ver `docs/history/superpowers/plans/2026-12-24-cleanup-and-completion.md`).
 
 Regla: un dueño por hito, rama/worktree propio, `git pull --rebase` antes de
 empezar, commit + push al cerrar. Nunca dos agentes en `main` a la vez. No se

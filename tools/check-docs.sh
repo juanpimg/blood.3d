@@ -138,7 +138,7 @@ check_tests("README.md", r"tests-(\d+)%20passing", "test badge")
 check_tests("README.md", r"(\d+) tests en verde", "test count")
 check_tests("AGENTS.md", r"(\d+) tests verdes", "test count")
 check_tests("bench/calibration.md", r"`B-TEST-TIME`[^\n]*?\b(\d+) tests\b", "B-TEST-TIME test count")
-check_tests("docs/work-queue.md", r"\((\d+)/(\d+)[^)\n]*no-gpu", "verification test count")
+check_tests("docs/history/work-queue.md", r"\((\d+)/(\d+)[^)\n]*no-gpu", "verification test count")
 
 # 2. Package count: every package.blood under pkg/ and examples/ (bench is the
 #    benchmark harness, not a package).

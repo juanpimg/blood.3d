@@ -27,7 +27,7 @@ El modo exacto es **opt-in** (`exact=1` / `--exact`): no cambia el look v9, C9, 
 
 ## Fases / plan
 
-`docs/superpowers/plans/2026-12-26-bit-exact-gpu-cpu.md`:
+`docs/history/superpowers/plans/2026-12-26-bit-exact-gpu-cpu.md`:
 
 | Tarea | Resultado |
 |---|---|

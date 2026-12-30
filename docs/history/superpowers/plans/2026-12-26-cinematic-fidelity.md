@@ -8,7 +8,7 @@
 
 **Tech Stack:** Blood 0.0.23, raster CPU determinista, post compositor v2, path tracer CPU, `pkg/materials`/`pkg/color` upstream si pasan wasm, `ffmpeg`/EXR IO, Metal/ObjC solo en `host.native` macOS.
 
-**Spec:** `docs/superpowers/specs/2026-12-26-bloodshot-adoption.md`
+**Spec:** `docs/history/superpowers/specs/2026-12-26-bloodshot-adoption.md`
 
 ## Global Constraints
 

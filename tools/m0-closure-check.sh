@@ -3,14 +3,14 @@
 #
 #   tools/m0-closure-check.sh
 #
-# docs/m0-closure.md must have one row per M0 criterion with
+# docs/history/m0-closure.md must have one row per M0 criterion with
 # `Status ∈ { pass, deviation }`; a deviation must carry a non-empty Note.
 set -eu
 cd "$(dirname "$0")/.."
-[ -f docs/m0-closure.md ] || { echo "closure: missing docs/m0-closure.md" >&2; exit 1; }
+[ -f docs/history/m0-closure.md ] || { echo "closure: missing docs/history/m0-closure.md" >&2; exit 1; }
 criteria="tests arena goldens bench docs gates parity spikes deps packages budgets wasm ai-context wasm-tests"
 for c in $criteria; do
-    line=$(grep -F "| $c |" docs/m0-closure.md || true)
+    line=$(grep -F "| $c |" docs/history/m0-closure.md || true)
     [ -n "$line" ] || { echo "closure: missing criterion $c" >&2; exit 1; }
     status=$(printf '%s\n' "$line" | awk -F'|' '{gsub(/ /,"",$5); print $5}')
     note=$(printf '%s\n' "$line" | awk -F'|' '{print $6}')

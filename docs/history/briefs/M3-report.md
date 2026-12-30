@@ -313,7 +313,7 @@ cercana.
 - **Sin `draw` en el contrato:** el brief lo deja para M4; el rasterizador se
   prueba sobre `Framebuffer` y `FrameStats.draws/triangles` quedan a 0, como el
   brief manda.
-- **`docs/briefs` no está en el mapa del `AGENTS.md` raíz** porque es material de
+- **`docs/history/briefs` no está en el mapa del `AGENTS.md` raíz** porque es material de
   los milestones en curso; no lo moví.
 
 ---

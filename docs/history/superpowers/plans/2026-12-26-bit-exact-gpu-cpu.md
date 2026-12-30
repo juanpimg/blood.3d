@@ -8,7 +8,7 @@
 
 **Tech Stack:** Blood 0.0.23, `pkg/cherry3d/render/exact` (nuevo paquete), `render/cpu` (captura de G-buffer), `bench/browser` (WebGL2/WebGPU), MCP `gpu_harness`/`preview_frame`, `tools/check-bit-exact.sh`, `tools/gen-exact-shaders.sh`, `ffmpeg`/`ffprobe`.
 
-**Spec:** `docs/superpowers/specs/2026-12-26-bit-exact-gpu-cpu.md`
+**Spec:** `docs/history/superpowers/specs/2026-12-26-bit-exact-gpu-cpu.md`
 
 ## Global Constraints
 

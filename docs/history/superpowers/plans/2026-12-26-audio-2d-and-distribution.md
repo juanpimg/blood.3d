@@ -8,7 +8,7 @@
 
 **Tech Stack:** Blood 0.0.23, `pkg/audio`/`pkg/sfx` upstream (`.Blood`, fijados en `package.lock`), `std.sys.Process`/`ffmpeg`/`ffprobe`, raster CPU determinista, SDF text actual, shell POSIX, GitHub Actions/workflows existentes.
 
-**Spec:** `docs/superpowers/specs/2026-12-26-bloodshot-adoption.md`
+**Spec:** `docs/history/superpowers/specs/2026-12-26-bloodshot-adoption.md`
 
 ## Global Constraints
 

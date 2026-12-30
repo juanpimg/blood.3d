@@ -8,7 +8,7 @@
 
 **Tech Stack:** Blood 0.0.23, `native_cli` (Blood nativo), `cherry3d.video`/`loaders.gltf`/`loaders.textures`/`render.cpu`, MCP Python existente, shell POSIX, `ffmpeg`/`ffprobe`.
 
-**Spec:** `docs/superpowers/specs/2026-12-26-bloodshot-adoption.md`
+**Spec:** `docs/history/superpowers/specs/2026-12-26-bloodshot-adoption.md`
 
 ## Global Constraints
 
@@ -44,7 +44,7 @@
 
 - [ ] **Step 1: Escribir el test shell que falla** con un fichero temporal que contiene `// Adapted from bloodshot src/x.blood (MIT, Anomaly, commit 6d06c60)` sin fila en notices; el script debe salir 1 y nombrar fichero+ruta.
 - [ ] **Step 2: Ejecutar** `sh tools/tests/check_copy_notices_test.sh` y ver FAIL (script inexistente).
-- [ ] **Step 3: Crear `THIRD-PARTY-NOTICES.md`** con la licencia MIT de Bloodshot (`Copyright (c) 2026 Anomaly`) y tabla vacía de momento; crear `tools/check-copy-notices.sh` (POSIX sh, `grep -RIn 'Adapted from bloodshot'` sobre `pkg examples bench tools`, extrae ruta y comprueba `grep -Fq "<ruta>" THIRD-PARTY-NOTICES.md`; ignora `*.md`). Añadirlo en `tools/ai-gates.sh docs` y actualizar `docs/superpowers/specs/2026-12-26-bloodshot-adoption.md` solo si hace falta.
+- [ ] **Step 3: Crear `THIRD-PARTY-NOTICES.md`** con la licencia MIT de Bloodshot (`Copyright (c) 2026 Anomaly`) y tabla vacía de momento; crear `tools/check-copy-notices.sh` (POSIX sh, `grep -RIn 'Adapted from bloodshot'` sobre `pkg examples bench tools`, extrae ruta y comprueba `grep -Fq "<ruta>" THIRD-PARTY-NOTICES.md`; ignora `*.md`). Añadirlo en `tools/ai-gates.sh docs` y actualizar `docs/history/superpowers/specs/2026-12-26-bloodshot-adoption.md` solo si hace falta.
 - [ ] **Step 4: Ejecutar** `sh tools/tests/check_copy_notices_test.sh` y `tools/check-copy-notices.sh` → PASS (0 copias aún, exit 0); `tools/ai-gates.sh docs --json` → pass.
 - [ ] **Step 5: Commit** `chore(legal): add bloodshot MIT notice and copy-provenance gate`.
 

@@ -6,8 +6,8 @@ código Blood, pide fotos de prueba, mira el resultado y obtiene un vídeo cuya
 fidelidad se puede comprobar.
 
 El diseño completo está en
-`docs/superpowers/specs/2026-12-24-cherry3d-mcp-video-design.md` y el contrato
-v2 en `docs/superpowers/plans/2026-12-25-realistic-render-engine-plan.md`
+`docs/history/superpowers/specs/2026-12-24-cherry3d-mcp-video-design.md` y el contrato
+v2 en `docs/history/superpowers/plans/2026-12-25-realistic-render-engine-plan.md`
 (L12/C7/C8).
 
 ## Arranque rápido

@@ -181,7 +181,7 @@
 
 **Files:**
 - Create: `bench/browser/webgpu-replay.html`, `bench/browser/measure-gpu-budgets.sh`
-- Modify: `pkg/cherry3d/render/gpu/webgpu.blood`, `bench/calibration.md`, `bench/budgets.blood`, `bench/budget_tests.blood`, `docs/release-1.0.md`
+- Modify: `pkg/cherry3d/render/gpu/webgpu.blood`, `bench/calibration.md`, `bench/budgets.blood`, `bench/budget_tests.blood`, `docs/history/release-1.0.md`
 
 **Interfaces:**
 - Consumes: `WebGpuSubmission` (`commands`, `passes`, `draws`, `instances`) y `grid.glb`.
@@ -198,7 +198,7 @@
 ### Task 9: Gates que verifican lo que afirman
 
 **Files:**
-- Modify: `tools/parity/gen.sh`, `tools/check-c3d.sh`, `tools/ai-gates.sh`, `tools/check-docs.sh`, `docs/release-1.0.md`, `docs/m0-closure.md`, `bench/AGENTS.md`
+- Modify: `tools/parity/gen.sh`, `tools/check-c3d.sh`, `tools/ai-gates.sh`, `tools/check-docs.sh`, `docs/history/release-1.0.md`, `docs/history/m0-closure.md`, `bench/AGENTS.md`
 
 **Interfaces:**
 - Consumes: `docs/parity-status.json`, `docs/errors.md`, `bench/budgets.blood`, `size-budget.json`.
@@ -206,7 +206,7 @@
 
 - [ ] **Step 1: Write failing checks**: añadir un `test_id` inexistente a una copia de `parity-status.json` → `gen.sh --check` debe fallar; duplicar un `C3D` en un archivo temporal → `check-c3d.sh` debe fallar; insertar `<<<<<<< HEAD` en un `AGENTS.md` temporal → `check-docs.sh` debe fallar.
 - [ ] **Step 2: Run** los tres comandos sobre las copias → FAIL actualmente.
-- [ ] **Step 3: Implement** las comprobaciones; sincronizar `docs/release-1.0.md` (punto 9 y recuentos), `docs/m0-closure.md` y `bench/AGENTS.md`; rebajar a `pending` o ampliar los `test_id` stubs detectados (`P2-controls-transform`, `P2-animation-ccdik`, `Ct-02..Ct-08`).
+- [ ] **Step 3: Implement** las comprobaciones; sincronizar `docs/history/release-1.0.md` (punto 9 y recuentos), `docs/history/m0-closure.md` y `bench/AGENTS.md`; rebajar a `pending` o ampliar los `test_id` stubs detectados (`P2-controls-transform`, `P2-animation-ccdik`, `Ct-02..Ct-08`).
 - [ ] **Step 4: Run** `tools/ai-gates.sh check lint docs parity --json` y `tools/parity/check.sh` → PASS.
 - [ ] **Step 5: Commit** `chore: make parity, C3D, budget and conflict gates enforce their claims`.
 
@@ -236,7 +236,7 @@
 - `CPU`: `draw_line`/`draw_point` con `row_origin`, AABB de 8 esquinas, LCG `wrapping`, `core/curves` usa `mathdet`.
 - `Pick`: `distance = t_best` bajo escala y AABB mundial actualizado, con test de regresión.
 - `GPU/host`: `INSTANCED_FS` vuelve a muestrear `base_map` (85,4 % de píxeles dentro de 24/255 vs three.js), `layout(location)` de `VERT_LIT`/`VERT_SHADOW` alineados, caché de `getUniformLocation`, handles de textura 1-based, `destroy_session` completo, `replay_commands` aplica `BindPipeline`, `compare-current.sh` usa GPU real.
-- `Controles/puertas`: `exp_neg` con `std.f32.exp`, guard finito en `.Drag`, `size-budget.json` con 7 filas, marcadores de conflicto eliminados, `examples/run.sh` sincronizado, recuentos de `docs/release-1.0.md`.
+- `Controles/puertas`: `exp_neg` con `std.f32.exp`, guard finito en `.Drag`, `size-budget.json` con 7 filas, marcadores de conflicto eliminados, `examples/run.sh` sincronizado, recuentos de `docs/history/release-1.0.md`.
 
 ## Cierre del plan (una sola pasada)
 
