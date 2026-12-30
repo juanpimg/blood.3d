@@ -100,6 +100,7 @@ case "$gate" in
         step goldens-release "$BLOOD" test pkg/cherry3d/testing -k golden --release
         step goldens-guard "$BLOOD" test pkg/cherry3d/testing -k golden --release --guard
         step pictures-check tools/pictures.sh --check
+        step pt-determinism examples/pt-showcase/verify-determinism.sh
         finish
         ;;
     size)
@@ -124,6 +125,7 @@ case "$gate" in
             step test "$BLOOD" test
         fi
         step no-mutable-globals tools/no-mutable-globals.sh
+        step pt-determinism examples/pt-showcase/verify-determinism.sh
         finish
         ;;
     bench)

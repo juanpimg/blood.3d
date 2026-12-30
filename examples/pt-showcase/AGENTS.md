@@ -68,7 +68,9 @@ tonemap, filter, look)` → mismos bytes PNG (`sha256`) y mismo `hash_fnv64`
 impreso: FNV-1a 64 sobre los píxeles RGBA8 del frame, no sobre el PNG
 comprimido, por lo que cambia con la resolución, `spp`, exposición o tonemap.
 `verify-determinism.sh` compara dos ejecuciones de la muestra `180x320 4spp`
-(`fnv64=16806433731208360467`, `sha256=af98f277…`). El póster final
+(`fnv64=13692206702135032400`, `sha256=79f882a7…` en Blood 0.0.24–0.0.28;
+`fnv64=16806433731208360467`, `sha256=af98f277…` en 0.0.23, con `sin`/`cos`
+de `std.f32` a 1 ULP). El póster final
 `1080x1920 32spp` (`--release`, `stoch`, `tuned`, `bounces=4`) tiene
 `sha256=4de1c775eb5801082ad79bdaf44e948b3d215885e876b1db309021ea5b234078`
 y `hash_fnv64=1606782513555139390` (157 669,0 ms, 420,85 kspp/s, 8 workers).
