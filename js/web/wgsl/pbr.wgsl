@@ -206,15 +206,79 @@ fn d_ggx(alpha: f32, dot_nh: f32) -> f32 {
     let denom = dot_nh * dot_nh * (a2 - 1.0) + 1.0;
     return RECIPROCAL_PI * a2 / max(denom * denom, 1e-12);
 }
-fn brdf_ggx(l: vec3f, v: vec3f, n: vec3f, f0: vec3f, f90: f32, rough: f32) -> vec3f {
+fn brdf_ggx(l: vec3f, v: vec3f, n: vec3f, f0: vec3f, f90: f32, rough: f32,
+            irid_fresnel: vec3f, irid: f32) -> vec3f {
     let alpha = rough * rough;
     let h = normalize(l + v);
     let dot_nl = clamp(dot(n, l), 0.0, 1.0);
     let dot_nv = clamp(dot(n, v), 0.0, 1.0);
     let dot_nh = clamp(dot(n, h), 0.0, 1.0);
     let dot_vh = clamp(dot(v, h), 0.0, 1.0);
-    let f = f_schlick(f0, f90, dot_vh);
+    var f = f_schlick(f0, f90, dot_vh);
+    if (FLAGS & 16384u) != 0u { f = mix(f, irid_fresnel, irid); }
     return f * (v_ggx(alpha, dot_nl, dot_nv) * d_ggx(alpha, dot_nh));
+}
+fn irid_sensitivity(opd: f32, shift: vec3f) -> vec3f {
+    let phase = 2.0 * PI * opd * 1.0e-9;
+    let val = vec3f(5.4856e-13, 4.4201e-13, 5.2481e-13);
+    let pos = vec3f(1.6810e+06, 1.7953e+06, 2.2084e+06);
+    let vr = vec3f(4.3278e+09, 9.3046e+09, 6.6121e+09);
+    var xyz = val * sqrt(2.0 * PI * vr) * cos(pos * phase + shift) * exp(-phase * phase * vr);
+    xyz.x += 9.7470e-14 * sqrt(2.0 * PI * 4.5282e+09)
+           * cos(2.2399e+06 * phase + shift.x) * exp(-4.5282e+09 * phase * phase);
+    xyz /= 1.0685e-7;
+    let xyz_to_rec709 = mat3x3f(
+        vec3f(3.2404542, -0.9692660, 0.0556434),
+        vec3f(-1.5371385, 1.8760108, -0.2040259),
+        vec3f(-0.4985314, 0.0415560, 1.0572252));
+    return xyz_to_rec709 * xyz;
+}
+fn irid_schlick_to_f0(f: vec3f, dotVH: f32) -> vec3f {
+    let x5 = pow(clamp(1.0 - dotVH, 0.0, 1.0), 5.0);
+    return (f - vec3f(x5)) / (1.0 - x5);
+}
+fn eval_iridescence(outsideIOR: f32, eta2: f32, cosTheta1: f32,
+                    thickness: f32, baseF0: vec3f) -> vec3f {
+    let iridIOR = mix(outsideIOR, eta2, smoothstep(0.0, 0.03, thickness));
+    let sin2 = (outsideIOR / iridIOR) * (outsideIOR / iridIOR) * (1.0 - cosTheta1 * cosTheta1);
+    let cos2sq = 1.0 - sin2;
+    if (cos2sq < 0.0) { return vec3f(1.0); }
+    let cosTheta2 = sqrt(cos2sq);
+    let R0 = pow((iridIOR - outsideIOR) / (iridIOR + outsideIOR), 2.0);
+    let R12 = f_schlick(vec3f(R0), 1.0, cosTheta1).x;
+    let T121 = 1.0 - R12;
+    let phi21 = PI;
+    let root = sqrt(clamp(baseF0, vec3f(0.0), vec3f(0.9999)));
+    let baseIOR = (vec3f(1.0) + root) / (vec3f(1.0) - root);
+    let R1 = pow((baseIOR - vec3f(iridIOR)) / (baseIOR + vec3f(iridIOR)), vec3f(2.0));
+    let R23 = f_schlick(R1, 1.0, cosTheta2);
+    var phi23 = vec3f(0.0);
+    if (baseIOR.x < iridIOR) { phi23.x = PI; }
+    if (baseIOR.y < iridIOR) { phi23.y = PI; }
+    if (baseIOR.z < iridIOR) { phi23.z = PI; }
+    let OPD = 2.0 * iridIOR * thickness * cosTheta2;
+    let phi = vec3f(phi21) + phi23;
+    let R123 = clamp(R12 * R23, vec3f(1e-5), vec3f(0.9999));
+    let r123 = sqrt(R123);
+    let Rs = T121 * T121 * R23 / (vec3f(1.0) - R123);
+    let I0 = vec3f(R12) + Rs;
+    var Cm = Rs - vec3f(T121);
+    var I = I0;
+    for (var m = 1; m <= 2; m++) {
+        Cm *= r123;
+        I += Cm * 2.0 * irid_sensitivity(f32(m) * OPD, f32(m) * phi);
+    }
+    return max(I, vec3f(0.0));
+}
+fn irid_multiscattering(fab: vec2f, specColor: vec3f, f90: f32,
+                        iridF0: vec3f, irid: f32) -> Scatter {
+    let fr = mix(specColor, iridF0, irid);
+    let fss = fr * fab.x + vec3f(f90 * fab.y);
+    let ess = fab.x + fab.y;
+    let ems = 1.0 - ess;
+    let favg = fr + (vec3f(1.0) - fr) * 0.047619;
+    let fms = fss * favg / max(vec3f(1.0) - ems * favg, vec3f(1e-6));
+    return Scatter(fss, fms * ems);
 }
 struct Scatter { single: vec3f, multi: vec3f };
 fn multiscattering(fab: vec2f, spec: vec3f, f90: f32) -> Scatter {
@@ -368,8 +432,23 @@ fn slot_uv(mat: u32, slot: u32, uv0: vec2f, uv1: vec2f) -> vec2f {
     let l = normalize(frame.ld.xyz);
     let dot_nl = clamp(dot(normal, l), 0.0, 1.0);
     let irradiance_direct = dot_nl * frame.lc.xyz * shadow(i.world, normal, l);
+    var irid_fresnel = vec3f(0.0);
+    var irid_f0_d = vec3f(0.0);
+    var irid_f0_m = vec3f(0.0);
+    var irid = 0.0;
+    if (FLAGS & 16384u) != 0u {
+        irid = select(0.0, clamp(p.x1.x, 0.0, 1.0), p.x2.x > 0.0);
+        if (irid > 0.0) {
+            let iridD = eval_iridescence(1.0, p.x1.w, dot_nv, p.x2.x, specular);
+            let iridM = eval_iridescence(1.0, p.x1.w, dot_nv, p.x2.x, diffuse.rgb);
+            irid_fresnel = mix(iridD, iridM, metalness);
+            irid_f0_d = irid_schlick_to_f0(iridD, dot_nv);
+            irid_f0_m = irid_schlick_to_f0(iridM, dot_nv);
+        }
+    }
     let direct_specular = irradiance_direct
-        * brdf_ggx(l, view, normal, specular_blended, f90, rough) * compensation;
+        * brdf_ggx(l, view, normal, specular_blended, f90, rough, irid_fresnel, irid)
+        * compensation;
     let half_dir = normalize(l + view);
     let dot_vh = clamp(dot(view, half_dir), 0.0, 1.0);
     let fresnel = f_schlick(specular, f90, dot_vh);
@@ -394,8 +473,15 @@ fn slot_uv(mat: u32, slot: u32, uv0: vec2f, uv1: vec2f) -> vec2f {
             radiance = mix(ground, sky, reflected.y * 0.5 + 0.5);
         }
     }
-    let sd = multiscattering(dfg, specular, f90);
-    let sm = multiscattering(dfg, diffuse.rgb, f90);
+    var sd: Scatter;
+    var sm: Scatter;
+    if (FLAGS & 16384u) != 0u {
+        sd = irid_multiscattering(dfg, specular, f90, irid_f0_d, irid);
+        sm = irid_multiscattering(dfg, diffuse.rgb, f90, irid_f0_m, irid);
+    } else {
+        sd = multiscattering(dfg, specular, f90);
+        sm = multiscattering(dfg, diffuse.rgb, f90);
+    }
     let single = mix(sd.single, sm.single, metalness);
     let multi = mix(sd.multi, sm.multi, metalness);
     var indirect_diffuse = irradiance * (diffuse_contribution * RECIPROCAL_PI) * (1.0 - single - multi);
