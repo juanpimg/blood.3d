@@ -69,6 +69,7 @@ export async function load(S, setGLB, setDB, envUrl, glbUrl) {
     const si = S.re >>> 2, count = S.b[si + 8198];
     for (let i = 0; i < count; i++) {
         const at = si + 12288 + 4 * i, kind = S.b[at], off = S.b[at + 1], len = S.b[at + 2];
+        if (kind === 2) { S.h[i] = null; continue }
         try {
             const blob = new Blob([S.m.slice(S.N + off, S.N + off + len)],
                 { type: kind === 0 ? "image/png" : "image/jpeg" });
