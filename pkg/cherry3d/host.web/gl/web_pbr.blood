@@ -273,10 +273,10 @@ if (tpar.w > 0.5) {
     ivec2 tile = ivec2(gl_FragCoord.xy) / 32;
     int tx = int(tpar.x);
     int tid = tile.y * tx + tile.x;
-    int row = 4 + tid / 32;
-    int base = (tid % 32) * 8;
+    int row = 4 + tid / 16;
+    int base = (tid % 16) * 16;
     float cnt = texelFetch(lights, ivec2(base, row), 0).x;
-    for (int j = 0; j < 31; j++) {
+    for (int j = 0; j < 63; j++) {
         if (float(j) >= cnt) break;
         vec4 entry = texelFetch(lights, ivec2(base + (j + 1) / 4, row), 0);
         int li = int(entry[(j + 1) % 4]);

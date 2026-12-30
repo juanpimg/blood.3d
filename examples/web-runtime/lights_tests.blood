@@ -43,8 +43,8 @@ test "web_runtime: one point light lands in the centre tile list" {
     assert si[I_LIGHT_TILE_X] == 8u32
     assert si[I_LIGHT_TILE_ROWS] >= 2u32
     assert df[DF_LIGHT_TEX + 2u64] == 2.0f32
-    // Centre tile (4,4) -> tid 36 -> row 5, base 32.
-    let head = DF_LIGHT_TEX + (5u64 * 256u64 + 32u64) * 4u64
+    // Centre tile (4,4) -> tid 36 -> row 6, base 64.
+    let head = DF_LIGHT_TEX + (6u64 * 256u64 + 64u64) * 4u64
     assert df[head] == 1.0f32
     assert df[head + 1u64] == 0.0f32
     let _ = lights_emit_frame(si, mut out, CMD_FIRST)

@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 411 items en 19 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 412 items en 19 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -1228,6 +1228,10 @@ Base program id of linear-HDR punctual PBR variants.
 ### `pub const P_SIMPLE_LIT: u32`
 
 Program id of the simple Lambert-like shader with punctual lights.
+
+### `pub const TILES_PER_ROW: u32`
+
+Number of tiles packed in one 256-texel tile-list row.
 
 ### `pub const TILE_PX: u32`
 

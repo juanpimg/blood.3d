@@ -117,7 +117,7 @@ import { mount } from '/repo/js/web/index.js';
 window.arrays = () => { const m=window.cb.exports.memory.buffer,s=window.cb.state;
   return {sf:new Float32Array(m,s.sf,12288),si:new Uint32Array(m,s.si,16384),
     out:new Uint32Array(m,s.out,16384),df:new Float32Array(m,s.df,131072)}; };
-const I_MESH_COUNT=6, I_LIGHT_COUNT=8250, DF_LIGHT_STATE=100000, LIGHT_STRIDE=16;
+const I_MESH_COUNT=6, I_LIGHT_COUNT=8250, DF_LIGHT_STATE=70000, LIGHT_STRIDE=16;
 const I_GLTF_LOADED=8199;
 window.setupCherry = async (glbUrl) => {
   const c=document.getElementById('cc');
@@ -202,8 +202,61 @@ window.threeShot = async (opts) => {
   return {p:Array.from(p), center:at(128,128), edge:at(196,128), outside:at(236,128),
     top:at(128,196), left:at(60,128)};
 };
+// Three.js r188 cannot compile a single shader with 256 point lights
+// (MAX_FRAGMENT_UNIFORM_VECTORS=1024). This reference accumulates the same 256
+// lights in four additive linear passes of 64 lights each and encodes sRGB once.
+window.threeBatchedShot = async (opts) => {
+  const c = document.getElementById('tc')
+  if (window.tr) { window.tr.dispose(); window.tr = null }
+  const renderer = new THREE.WebGLRenderer({ canvas: c, antialias: false, alpha: false, preserveDrawingBuffer: true })
+  renderer.setPixelRatio(1); renderer.setSize(256, 256, false)
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace
+  renderer.setClearColor(0x000000, 1)
+  const rt = new THREE.WebGLRenderTarget(256, 256, { type: THREE.HalfFloatType, format: THREE.RGBAFormat })
+  const cam = new THREE.PerspectiveCamera(0.9 * 180 / Math.PI, 1, 0.1, 100)
+  cam.position.set(0, 0, 3); cam.lookAt(0, 0, 0)
+  const geo = opts.glb ? null : new THREE.PlaneGeometry(8, 8)
+  const mat = opts.glb ? null : new THREE.MeshLambertMaterial({
+    color: new THREE.Color().setRGB(Math.PI, Math.PI, Math.PI, THREE.LinearSRGBColorSpace),
+    blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false })
+  let baseScene = null
+  if (opts.glb) {
+    const g = await new GLTFLoader().loadAsync('/fx/' + opts.glb)
+    g.scene.traverse(o => { if (o.isMesh) {
+      o.material.blending = THREE.AdditiveBlending; o.material.depthWrite = false
+      o.material.depthTest = false; o.material.needsUpdate = true
+    }})
+    baseScene = g.scene
+  }
+  renderer.setRenderTarget(rt); renderer.autoClear = false
+  renderer.clear(true, true, true)
+  for (let start = 0; start < opts.lights.length; start += 64) {
+    const scene = opts.glb ? baseScene.clone() : new THREE.Scene()
+    if (!opts.glb) scene.add(new THREE.Mesh(geo, mat))
+    for (const L of opts.lights.slice(start, start + 64)) {
+      const col = new THREE.Color().setRGB(L.color[0], L.color[1], L.color[2], THREE.LinearSRGBColorSpace)
+      const p = new THREE.PointLight(col, L.intensity || 1, L.distance || 0, L.decay === undefined ? 2 : L.decay)
+      p.position.set(...L.pos); scene.add(p)
+    }
+    renderer.render(scene, cam)
+  }
+  const quad = new THREE.Scene()
+  const qcam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  const qmat = new THREE.ShaderMaterial({ uniforms: { t: { value: rt.texture } },
+    vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader: 'precision highp float;uniform sampler2D t;vec3 srgb(vec3 c){return mix(1.055*pow(max(c,vec3(0.)),vec3(0.4166666667))-0.055,c*12.92,vec3(lessThanEqual(c,vec3(0.0031308))));}void main(){gl_FragColor=vec4(srgb(clamp(texture(t,gl_FragCoord.xy/256.).rgb,0.,1.)),1.);}' })
+  quad.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), qmat))
+  renderer.setRenderTarget(null); renderer.autoClear = true
+  renderer.render(quad, qcam)
+  const gl = c.getContext('webgl2'), p = new Uint8Array(256 * 256 * 4)
+  gl.readPixels(0, 0, 256, 256, gl.RGBA, gl.UNSIGNED_BYTE, p)
+  const at = (x, y) => { const i = (y * 256 + x) * 4; return [p[i], p[i + 1], p[i + 2]] }
+  window.tr = renderer
+  return { p: Array.from(p), center: at(128,128), edge: at(196,128), outside: at(236,128) }
+}
+
 window.compare = async (opts) => {
-  const a=window.cherryShot(), b=await window.threeShot(opts);
+  const a=window.cherryShot(), b=opts.batched?await window.threeBatchedShot(opts):await window.threeShot(opts);
   let max=0,sum=0,fg=0,fgSum=0;
   for(let i=0;i<a.p.length;i+=4){
     const da=Math.abs(a.p[i])+Math.abs(a.p[i+1])+Math.abs(a.p[i+2]);
@@ -323,6 +376,23 @@ try {
   if (!ONLY || ONLY === '2') {
     await run('khr-point', 'plane_khr_point.glb', []);
     await run('khr-spot', 'plane_khr_spot.glb', []);
+  }
+  if (!ONLY || ONLY === '3') {
+    const grid = (n) => {
+      const out = []
+      const side = Math.round(Math.sqrt(n))
+      for (let i = 0; i < n; i++) {
+        const gx = i % side, gy = (i / side) | 0
+        out.push({ kind: 'point', pos: [-3.5 + gx * 7 / (side - 1), -3.5 + gy * 7 / (side - 1), 0.25],
+          color: [0.025, 0.020 + 0.01 * (gx / side), 0.018 + 0.015 * (gy / side)],
+          intensity: 1, distance: 0.35, decay: 2 })
+      }
+      return out
+    }
+    await run('simple-64', null, grid(64))
+    await run('pbr-64', 'plane.glb', grid(64))
+    await run('simple-256', null, grid(256), { batched: true })
+    await run('pbr-256', 'plane.glb', grid(256), { batched: true })
   }
   if (errors.length) fail(`console/page errors: ${errors.slice(0, 8).join(' | ')}`);
   console.log('ALL LIGHT CHECKS PASSED');

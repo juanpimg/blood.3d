@@ -9,19 +9,21 @@ pub const MAX_LIGHTS: u32 = 256u32
 /// f32 words per light in the state table.
 pub const LIGHT_STRIDE: u64 = 16u64
 /// Base of the light state table in `df` (16 f32 per light).
-pub const DF_LIGHT_STATE: u64 = 100000u64
+pub const DF_LIGHT_STATE: u64 = 70000u64
 /// Base of the RGBA32F light/tile texture data in `df`.
-pub const DF_LIGHT_TEX: u64 = 106000u64
+pub const DF_LIGHT_TEX: u64 = 76000u64
 /// Width of the light/tile texture in texels (one texel per light per row).
 pub const LIGHT_TEX_W: u32 = 256u32
 /// Number of 256-texel rows holding light parameters.
 pub const LIGHT_ROWS: u64 = 4u64
 /// Maximum number of tile-list rows after the light parameter rows.
-pub const MAX_TILE_ROWS: u32 = 64u32
+pub const MAX_TILE_ROWS: u32 = 48u32
 /// Screen tile edge in device pixels.
 pub const TILE_PX: u32 = 32u32
+/// Number of tiles packed in one 256-texel tile-list row.
+pub const TILES_PER_ROW: u32 = 16u32
 /// Maximum light indices stored in one tile.
-pub const LIGHTS_PER_TILE: u32 = 31u32
+pub const LIGHTS_PER_TILE: u32 = 63u32
 
 /// Integer state offset: number of active punctual lights (0..256).
 pub const I_LIGHT_COUNT: u64 = 8250u64
@@ -128,13 +130,13 @@ pub fn light_init_shaders(mut si: [u32], mut db: [u8]) {
 /// Number of screen tile columns for a drawing buffer width.
 pub fn light_tiles_x(width: u32) -> u32 {
     let n = (width + TILE_PX - 1u32) / TILE_PX
-    if n < 1u32 { 1u32 } else if n > 64u32 { 64u32 } else { n }
+    if n < 1u32 { 1u32 } else if n > 32u32 { 32u32 } else { n }
 }
 
 /// Number of screen tile rows for a drawing buffer height.
 pub fn light_tiles_y(height: u32) -> u32 {
     let n = (height + TILE_PX - 1u32) / TILE_PX
-    if n < 1u32 { 1u32 } else if n > 128u32 { 128u32 } else { n }
+    if n < 1u32 { 1u32 } else if n > 24u32 { 24u32 } else { n }
 }
 
 /// Clamps `v` into `[lo, hi]`.
@@ -151,7 +153,7 @@ pub fn light_build_texture(mut df: [f32], si: [u32], view: math.Mat4,
     let tx = light_tiles_x(width)
     let ty = light_tiles_y(height)
     let tiles = tx * ty
-    let trows = (tiles + 31u32) / 32u32
+    let trows = (tiles + TILES_PER_ROW - 1u32) / TILES_PER_ROW
     let tex = DF_LIGHT_TEX
     let li = 0u32
     while li < count {
@@ -184,6 +186,8 @@ pub fn light_build_texture(mut df: [f32], si: [u32], view: math.Mat4,
         k += 1u64
     }
     let tan_half = std.f32.tan(fov * 0.5f32)
+    let half_x = std.f32.atan(tan_half * aspect)
+    let tan_x = std.f32.tan(half_x)
     let lj = 0u32
     while lj < count {
         let s = DF_LIGHT_STATE + lj.to_u64() * LIGHT_STRIDE
@@ -196,20 +200,29 @@ pub fn light_build_texture(mut df: [f32], si: [u32], view: math.Mat4,
         let x1: u32 = 0u32
         let y0: u32 = 0u32
         let y1: u32 = 0u32
-        if z - radius <= near || z + radius <= 0.0f32 {
+        if z - radius <= near || z <= radius || z - radius > far {
             x0 = 0u32; x1 = tx - 1u32; y0 = 0u32; y1 = ty - 1u32
-        } else if z - radius > far {
-            x0 = 1u32; x1 = 0u32; y0 = 1u32; y1 = 0u32
         } else {
-            let denom = z - radius
-            let nx = (std.f32.abs(c.x) + radius) / (denom * tan_half * aspect)
-            let ny = (std.f32.abs(c.y) + radius) / (denom * tan_half)
-            let fx = if nx >= 1.0f32 { 1.0f32 } else { nx }
-            let fy = if ny >= 1.0f32 { 1.0f32 } else { ny }
-            let px0 = ((1.0f32 - fx) * 0.5f32 * width.to_f32()).to_u32()
-            let px1 = ((1.0f32 + fx) * 0.5f32 * width.to_f32()).to_u32()
-            let py0 = ((1.0f32 - fy) * 0.5f32 * height.to_f32()).to_u32()
-            let py1 = ((1.0f32 + fy) * 0.5f32 * height.to_f32()).to_u32()
+            // Conservative tangent cone of the light sphere in view space.
+            let dist = std.f32.hypot(c.x, std.f32.hypot(c.y, z))
+            let alpha = if radius >= dist { std.f32.PI * 0.5f32 }
+                else { std.f32.asin(radius / dist) }
+            let tx_a = std.f32.clamp(std.f32.atan2(c.x, z) - alpha,
+                -half_x - 0.2f32, half_x + 0.2f32)
+            let tx_b = std.f32.clamp(std.f32.atan2(c.x, z) + alpha,
+                -half_x - 0.2f32, half_x + 0.2f32)
+            let ty_a = std.f32.clamp(std.f32.atan2(c.y, z) - alpha,
+                -fov * 0.5f32 - 0.2f32, fov * 0.5f32 + 0.2f32)
+            let ty_b = std.f32.clamp(std.f32.atan2(c.y, z) + alpha,
+                -fov * 0.5f32 - 0.2f32, fov * 0.5f32 + 0.2f32)
+            let nx0 = std.f32.clamp(std.f32.tan(tx_a) / tan_x, -1.0f32, 1.0f32)
+            let nx1 = std.f32.clamp(std.f32.tan(tx_b) / tan_x, -1.0f32, 1.0f32)
+            let ny0 = std.f32.clamp(std.f32.tan(ty_a) / tan_half, -1.0f32, 1.0f32)
+            let ny1 = std.f32.clamp(std.f32.tan(ty_b) / tan_half, -1.0f32, 1.0f32)
+            let px0 = ((nx0 + 1.0f32) * 0.5f32 * width.to_f32()).to_u32()
+            let px1 = ((nx1 + 1.0f32) * 0.5f32 * width.to_f32()).to_u32()
+            let py0 = ((ny0 + 1.0f32) * 0.5f32 * height.to_f32()).to_u32()
+            let py1 = ((ny1 + 1.0f32) * 0.5f32 * height.to_f32()).to_u32()
             x0 = clamp_u32(px0 / TILE_PX, 0u32, tx - 1u32)
             x1 = clamp_u32(px1 / TILE_PX, 0u32, tx - 1u32)
             y0 = clamp_u32(py0 / TILE_PX, 0u32, ty - 1u32)
@@ -220,8 +233,8 @@ pub fn light_build_texture(mut df: [f32], si: [u32], view: math.Mat4,
             let xx = x0
             while xx <= x1 {
                 let tid = tile_index(xx * TILE_PX, yy * TILE_PX, TILE_PX, tx)
-                let trow = LIGHT_ROWS + tid.to_u64() / 32u64
-                let base = (tid.to_u64() % 32u64) * 8u64
+                let trow = LIGHT_ROWS + tid.to_u64() / TILES_PER_ROW.to_u64()
+                let base = (tid.to_u64() % TILES_PER_ROW.to_u64()) * 16u64
                 let head = tex + (trow * 256u64 + base) * 4u64
                 let cnt = df[head].to_u32()
                 if cnt < LIGHTS_PER_TILE {

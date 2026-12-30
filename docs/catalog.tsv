@@ -3808,6 +3808,7 @@ const	web_runtime	SLOT_BASE	pub const SLOT_BASE: u64	Material texture slot order
 const	web_runtime	SLOT_EMISSIVE	pub const SLOT_EMISSIVE: u64	Material texture slot order: emissive map.	docs/llms-full/web_runtime.md
 const	web_runtime	SLOT_NORMAL	pub const SLOT_NORMAL: u64	Material texture slot order: normal map.	docs/llms-full/web_runtime.md
 const	web_runtime	SLOT_ORM	pub const SLOT_ORM: u64	Material texture slot order: metallic-roughness map.	docs/llms-full/web_runtime.md
+const	web_runtime	TILES_PER_ROW	pub const TILES_PER_ROW: u32	Number of tiles packed in one 256-texel tile-list row.	docs/llms-full/web_runtime.md
 const	web_runtime	TILE_PX	pub const TILE_PX: u32	Screen tile edge in device pixels.	docs/llms-full/web_runtime.md
 const	web_runtime	T_A	pub const T_A: u32	Full-resolution ping-pong HDR target A.	docs/llms-full/web_runtime.md
 const	web_runtime	T_B	pub const T_B: u32	Full-resolution ping-pong HDR target B.	docs/llms-full/web_runtime.md
