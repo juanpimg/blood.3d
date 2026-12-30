@@ -33,6 +33,14 @@ pub const I_PRIM_TEX_H: u64 = 8277u64
 pub const I_PRIM_TEX_FMT: u64 = 8278u64
 /// Integer state offset: length of the NUL-terminated texture URL in `db`.
 pub const I_PRIM_TEX_URL_LEN: u64 = 8279u64
+/// Integer state offset: pending polygon extrusion request flag.
+pub const I_PRIM_EXTRUDE_REQ: u64 = 8265u64
+/// Integer state offset: number of 2D polygon points for extrusion.
+pub const I_PRIM_EXTRUDE_COUNT: u64 = 8266u64
+/// Integer state offset: extrusion depth bits (f32).
+pub const I_PRIM_EXTRUDE_DEPTH: u64 = 8267u64
+/// Integer state offset: target geometry id for extrusion.
+pub const I_PRIM_EXTRUDE_GEOM: u64 = 8268u64
 
 /// Shader slot: instanced line vertex shader.
 pub const SH_LINE_VS: u64 = 0u64
@@ -80,6 +88,10 @@ pub const F_PRIM_TEXT_LINE_HEIGHT: u64 = 11008u64
 pub const F_PRIM_TEXT_MAX_WIDTH: u64 = 11009u64
 /// Float state offset: text perspective size flag.
 pub const F_PRIM_TEXT_PERSPECTIVE: u64 = 11010u64
+/// Float state offset: base of pending 2D extrusion points (x, y pairs).
+pub const F_PRIM_EXTRUDE_PTS: u64 = 11020u64
+/// Maximum number of 2D polygon points accepted for extrusion.
+pub const PRIM_EXTRUDE_MAX_POINTS: u32 = 64u32
 
 /// Uniform location index of the viewport vec4 `(w, h, perspective_scale, sdf_range)`.
 pub const U_PRIM_VIEWPORT: u32 = 7u32
@@ -398,6 +410,71 @@ pub fn prim_layout_text(mut si: [u32], mut db: [u8], sf: [f32]) {
         li += 1u64
     }
     si[I_PRIM_LAST_GLYPHS] = count
+}
+
+/// Builds a requested 2D polygon extrusion into a custom geometry slot.
+pub fn prim_extrude(mut sf: [f32], mut si: [u32]) {
+    if si[I_PRIM_EXTRUDE_REQ] == 0u32 { return }
+    let n = si[I_PRIM_EXTRUDE_COUNT]
+    let g = si[I_PRIM_EXTRUDE_GEOM]
+    si[I_PRIM_EXTRUDE_REQ] = 0u32
+    if n < 3u32 || n > PRIM_EXTRUDE_MAX_POINTS || g >= MAX_GEOMETRIES { return }
+    let depth = std.f32.from_bits(si[I_PRIM_EXTRUDE_DEPTH])
+    let pts = Vec.with_capacity<[f32; 2]>(n.to_u64())
+    let i = 0u32
+    while i < n {
+        let at = F_PRIM_EXTRUDE_PTS + i.to_u64() * 2u64
+        pts.push([sf[at], sf[at + 1u64]])
+        i += 1u32
+    }
+    let verts = Vec.filled<f32>(F_CUSTOM_CAP, 0.0f32)
+    let idx = Vec.filled<u32>(I_CUSTOM_IDX_CAP, 0u32)
+    let vlen0 = 0u64
+    let ilen0 = 0u64
+    let icount = geometry_extrude(mut verts, mut vlen0, mut idx, mut ilen0, pts, depth)
+    if icount == 0u32 { return }
+    let vmax = 0u32
+    let k = 0u64
+    while k < icount.to_u64() {
+        if idx[k] > vmax { vmax = idx[k] }
+        k += 1u64
+    }
+    let vlen = (vmax + 1u32).to_u64() * 6u64
+    if vlen > F_CUSTOM_CAP { return }
+    let j = 0u64
+    while j < vlen {
+        sf[F_CUSTOM_BASE + j] = verts[j]
+        j += 1u64
+    }
+    let m = 0u64
+    while m < icount.to_u64() {
+        si[I_CUSTOM_IDX_BASE + m] = idx[m]
+        m += 1u64
+    }
+    let f = F_GEOM_BASE + g.to_u64() * F_GEOM_STRIDE
+    let mn = [std.f32.INFINITY, std.f32.INFINITY, std.f32.INFINITY]
+    let mx = [0.0f32 - std.f32.INFINITY, 0.0f32 - std.f32.INFINITY, 0.0f32 - std.f32.INFINITY]
+    let q = 0u64
+    while q < vlen {
+        let c = 0u64
+        while c < 3u64 {
+            let v = verts[q + c]
+            if v < mn[c] { mn[c] = v }
+            if v > mx[c] { mx[c] = v }
+            c += 1u64
+        }
+        q += 6u64
+    }
+    sf[f + 4u64] = mn[0u64]; sf[f + 5u64] = mn[1u64]; sf[f + 6u64] = mn[2u64]
+    sf[f + 7u64] = mx[0u64]; sf[f + 8u64] = mx[1u64]; sf[f + 9u64] = mx[2u64]
+    si[I_GEOM_VERT_OFF_BASE + g.to_u64()] = F_CUSTOM_BASE.to_u32()
+    si[I_GEOM_VERT_COUNT_BASE + g.to_u64()] = (vlen / 6u64).to_u32()
+    si[I_GEOM_INDEX_OFF_BASE + g.to_u64()] = I_CUSTOM_IDX_BASE.to_u32()
+    si[I_GEOM_INDEX_COUNT_BASE + g.to_u64()] = icount
+    si[I_GEOM_KIND_BASE + g.to_u64()] = 3u32
+    si[I_GEOM_ARRAY_SLOT_BASE + g.to_u64()] = g * 2u32
+    si[I_GEOM_INDEX_SLOT_BASE + g.to_u64()] = g * 2u32 + 1u32
+    si[I_GEOM_UPLOADED_BASE + g.to_u64()] = 0u32
 }
 
 /// Sorts all active primitive batches back-to-front before they are uploaded.

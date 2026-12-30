@@ -34,6 +34,19 @@ pub fn geometry_box(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u
         cherry3d.geometry.box(math.Vec3.new(size[0u64], size[1u64], size[2u64]), 1u32, 1u32, 1u32))
 }
 
+/// Appends an extruded 2D polygon along `+Z` as interleaved position + normal
+/// and u32 indices; returns the index count, or 0 on invalid input.
+pub fn geometry_extrude(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64,
+                        points: [[f32; 2]], depth: f32) -> u32 {
+    let res: Result<cherry3d.geometry.Geometry, cherry3d.geometry.GeometryError> =
+        try { .Ok(cherry3d.geometry.extrude_geometry(points, depth)?) }
+        catch { e => .Err(e) }
+    match res {
+        .Err(_) => 0u32,
+        .Ok(g) => emit_geometry(mut verts, mut vlen, mut idx, mut ilen, g),
+    }
+}
+
 /// Appends a UV sphere as interleaved position + normal and u32 indices; returns index count.
 pub fn geometry_sphere(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64,
                        radius: f32, width_segments: u32, height_segments: u32) -> u32 {

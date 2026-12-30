@@ -188,6 +188,31 @@ test "prims: kerning tightens AV and text batch emits one instanced draw" {
     assert textInst == 1u32
 }
 
+test "prims: extrude builds a custom geometry with caps and side walls" {
+    let (sf, si, ev, out, db) = prims_test_state()
+    let mut_sf = sf
+    let mut_si = si
+    mut_sf[F_PRIM_EXTRUDE_PTS] = -0.5f32
+    mut_sf[F_PRIM_EXTRUDE_PTS + 1u64] = -0.5f32
+    mut_sf[F_PRIM_EXTRUDE_PTS + 2u64] = 0.5f32
+    mut_sf[F_PRIM_EXTRUDE_PTS + 3u64] = -0.5f32
+    mut_sf[F_PRIM_EXTRUDE_PTS + 4u64] = 0.5f32
+    mut_sf[F_PRIM_EXTRUDE_PTS + 5u64] = 0.5f32
+    mut_sf[F_PRIM_EXTRUDE_PTS + 6u64] = -0.5f32
+    mut_sf[F_PRIM_EXTRUDE_PTS + 7u64] = 0.5f32
+    mut_si[I_PRIM_EXTRUDE_DEPTH] = std.f32.to_bits(0.5f32)
+    mut_si[I_PRIM_EXTRUDE_COUNT] = 4u32
+    mut_si[I_PRIM_EXTRUDE_GEOM] = 0u32
+    mut_si[I_PRIM_EXTRUDE_REQ] = 1u32
+    prim_extrude(mut mut_sf, mut mut_si)
+    assert mut_si[I_PRIM_EXTRUDE_REQ] == 0u32
+    assert mut_si[I_GEOM_VERT_COUNT_BASE] == 24u32
+    assert mut_si[I_GEOM_INDEX_COUNT_BASE] == 36u32
+    assert mut_si[I_GEOM_KIND_BASE] == 3u32
+    assert mut_sf[F_GEOM_BASE + 9u64] == 0.5f32
+    let _ = (ev, out, db)
+}
+
 fn prims_put_at(mut db: [u8], base: u64, words: [f32; 16]) {
     let i = 0u64
     while i < 16u64 {

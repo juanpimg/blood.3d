@@ -25,6 +25,7 @@ pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
     if !state_valid(sf, si) { return 0u32 }
     let t = if time_s == time_s && time_s >= 0.0f32 { time_s }
         else { sf[F_TIME] + sf[F_DT] }
+    prim_extrude(mut sf, mut si)
     prim_sort(mut si, mut db, sf)
     let dt = t - sf[F_TIME]
     sf[F_DT] = if dt > 0.0f32 { if dt > 0.1f32 { 0.1f32 } else { dt } } else { 0.0f32 }
