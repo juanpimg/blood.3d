@@ -118,6 +118,8 @@ pub struct MeshStore {
     masks: Vec<u64>
     /// Sum of the chunk areas, and what it was right after the last layout.
     area: f64
+    /// Incremented every time the slot layout (and its records) are rebuilt.
+    layout_ver: u32
     laid_area: f64
     /// Frames since the last layout.
     laid_for: u32
@@ -157,6 +159,7 @@ fn store_new() -> MeshStore {
         glass: Vec.new<StoreGlass>(),
         masks: Vec.new<u64>(),
         area: 0.0f64,
+        layout_ver: 0u32,
         laid_area: 0.0f64,
         laid_for: 0u32,
         shapes: Vec.new<PickShape>(),
@@ -488,6 +491,7 @@ fn store_layout(mut s: MeshStore) {
     s.records = records
     s.boxes = boxes
     s.unlit = unlit
+    s.layout_ver += 1u32
     // Cut every group of equal key into chunks.
     s.groups.clear()
     s.chunks.clear()

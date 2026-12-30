@@ -3800,6 +3800,9 @@ const	web_runtime	I_STORE_VISIBLE	pub const I_STORE_VISIBLE: u64	`si` word: mesh
 const	web_runtime	I_TRANS_CONFIG	pub const I_TRANS_CONFIG: u64	Packed canvas size of the transmission render target (`w | h << 16`).	docs/llms-full/web_runtime.md
 const	web_runtime	I_USE_IMPORTS	pub const I_USE_IMPORTS: u64	Flag selecting the imports command path for benchmarking.	docs/llms-full/web_runtime.md
 const	web_runtime	I_VERSION	pub const I_VERSION: u64	State format version.	docs/llms-full/web_runtime.md
+const	web_runtime	I_WGPU_GPU_DRAW	pub const I_WGPU_GPU_DRAW: u64	`si` word: 1 selects compute frustum culling + drawIndexedIndirect.	docs/llms-full/web_runtime.md
+const	web_runtime	I_WGPU_GPU_SIG	pub const I_WGPU_GPU_SIG: u64	`si` word: signature of the instance records already on the GPU.	docs/llms-full/web_runtime.md
+const	web_runtime	I_WGPU_HIZ	pub const I_WGPU_HIZ: u64	`si` word: 1 adds temporal Hi-Z occlusion after compute frustum culling.	docs/llms-full/web_runtime.md
 const	web_runtime	I_WG_BUNDLE	pub const I_WG_BUNDLE: u64	`si` offset of the draw-list signature of the recorded render bundle (0 = none).	docs/llms-full/web_runtime.md
 const	web_runtime	I_WG_MATS_SENT	pub const I_WG_MATS_SENT: u64	`si` flag set once materials and their textures were sent.	docs/llms-full/web_runtime.md
 const	web_runtime	MAGIC	pub const MAGIC: u32	Magic that marks an initialized state block.	docs/llms-full/web_runtime.md
@@ -4011,6 +4014,11 @@ const	web_runtime	WG_ENV_CUBE	pub const WG_ENV_CUBE: u32	Command: upload the env
 const	web_runtime	WG_ENV_LUT	pub const WG_ENV_LUT: u32	Command: upload the BRDF LUT (`db` offset `a`, edge `b`).	docs/llms-full/web_runtime.md
 const	web_runtime	WG_EXECUTE	pub const WG_EXECUTE: u32	Command: execute the recorded bundle in the open pass.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_FRAME	pub const WG_FRAME: u32	Command: write the frame uniform; `b` payload words follow inline.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_GPU_CULL	pub const WG_GPU_CULL: u32	Command: reset and dispatch compute frustum culling; `b` group descriptors of 4 words `(geom, first, last, index_count)` and the 6 frustum planes (24 floats) follow inline.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_GPU_DRAW	pub const WG_GPU_DRAW: u32	Command: drawIndexedIndirect for geometry `a`, visible range `b..c`, state `d`.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_GPU_SETUP	pub const WG_GPU_SETUP: u32	Command: upload geometry descriptors and chunk→geometry map; `b` geometry descriptors of 12 words, `c` store slots, `d` chunks follow inline.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_GPU_UPLOAD	pub const WG_GPU_UPLOAD: u32	Command: upload `b` bytes of stage `db` word `a` as store instance records.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_HIZ_BUILD	pub const WG_HIZ_BUILD: u32	Command: build the temporal max-depth pyramid from the frame's depth texture.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_LIGHTS	pub const WG_LIGHTS: u32	Command: upload `b` light/tile rows of 256 RGBA32F texels from `df` word `a`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_LIGHT_SHADOWS	pub const WG_LIGHT_SHADOWS: u32	Command: upload 9 shadow matrices from `df` word `a` and 8 parameter vec4s from `df` word `b`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_MATERIAL	pub const WG_MATERIAL: u32	Command: bind the textures of material `a`.	docs/llms-full/web_runtime.md
@@ -4027,6 +4035,7 @@ const	web_runtime	WG_PRIM_TEX	pub const WG_PRIM_TEX: u32	Command: set the primit
 const	web_runtime	WG_PRIM_UNIFORM	pub const WG_PRIM_UNIFORM: u32	Command: write the primitive uniform; `b` payload words follow inline.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_PRIM_UNIFORM_WORDS	pub const WG_PRIM_UNIFORM_WORDS: u64	Inline words of `WG_PRIM_UNIFORM`: view-projection plus cp, bc and ap.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_RECORDS	pub const WG_RECORDS: u32	Command: upload `b` draw records that start at output word `a`.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_SHADER_CULL	pub const WG_SHADER_CULL: u32	Shader id of the compute frustum culling module (`cull.wgsl`).	docs/llms-full/web_runtime.md
 const	web_runtime	WG_SHADER_MESH	pub const WG_SHADER_MESH: u32	Shader id of the flat-colour mesh program.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_SHADER_PBR	pub const WG_SHADER_PBR: u32	Shader id of the GLB PBR module (colour and shadow entry points).	docs/llms-full/web_runtime.md
 const	web_runtime	WG_SHADER_PRIMS	pub const WG_SHADER_PRIMS: u32	Shader id of the primitive module (lines, points and text).	docs/llms-full/web_runtime.md
@@ -4036,6 +4045,7 @@ const	web_runtime	WG_SHADOW_VIEWPORT	pub const WG_SHADOW_VIEWPORT: u32	Command: 
 const	web_runtime	WG_STATE_BLEND	pub const WG_STATE_BLEND: u32	Pipeline state bit: alpha blending.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_STATE_CULL	pub const WG_STATE_CULL: u32	Pipeline state bit: back-face culling.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_STATE_DEPTH_WRITE	pub const WG_STATE_DEPTH_WRITE: u32	Pipeline state bit: depth writes.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_STATE_INDIRECT	pub const WG_STATE_INDIRECT: u32	Pipeline state bit: `vs_indirect` reads the visible slot list.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_STATE_LIT	pub const WG_STATE_LIT: u32	Pipeline state bit: punctual/cascade lit variant.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_STATE_SHADOW	pub const WG_STATE_SHADOW: u32	Pipeline state bit: depth-only shadow pipeline.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_STATE_TILED	pub const WG_STATE_TILED: u32	Pipeline state bit: fragments read per-tile light masks.	docs/llms-full/web_runtime.md
@@ -4090,6 +4100,7 @@ fn	web_runtime	prim_layout_text	pub fn prim_layout_text(mut si: [u32], mut db: [
 fn	web_runtime	prim_sort	pub fn prim_sort(mut si: [u32], mut db: [u8], sf: [f32])	Sorts all active primitive batches back-to-front before they are uploaded.	docs/llms-full/web_runtime.md
 fn	web_runtime	replay_imports	pub fn replay_imports(out: [u32], draw_calls: u32) -> u32 needs { ProbeGl }	Replays `draw_calls` commands from `out` through the `ProbeGl` imports.	docs/llms-full/web_runtime.md
 fn	web_runtime	sdk_frame	pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], du: [u32], mut db: [u8], time_s: f32) -> u32 needs { ProbeGl }	The single JS→wasm call per frame: clock parameter, animation, events, culling and GL commands.	docs/llms-full/web_runtime.md
+fn	web_runtime	sdk_gpu_stress	pub fn sdk_gpu_stress(mut sf: [f32], mut si: [u32], mut db: [u8], count: u32) -> u32	Stress scene for the GPU-driven benchmark: `count` boxes and spheres on a well-spaced 2D lattice (no depth ties), with a diagonal camera over it. `count` must not exceed MAX_STORE_MESHES (65536). Only called by...	docs/llms-full/web_runtime.md
 fn	web_runtime	sdk_init	pub fn sdk_init(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], mut du: [u32], mut db: [u8], width: u32, height: u32) -> u32	Initializes the state block and runs the app's Blood setup; returns 1.	docs/llms-full/web_runtime.md
 fn	web_runtime	sdk_load_env	pub fn sdk_load_env(mut si: [u32], mut db: [u8], bytes: [u8]) -> u32	Loads an HDR environment into the runtime; returns 0 or a numeric C3D code.	docs/llms-full/web_runtime.md
 fn	web_runtime	sdk_load_glb	pub fn sdk_load_glb(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32	Loads a GLB from wasm memory; returns 0 or a numeric C3D diagnostic code.	docs/llms-full/web_runtime.md
@@ -4114,6 +4125,7 @@ fn	web_runtime	store_mesh_id	pub fn store_mesh_id(store_id: u32) -> u32	Scene id
 fn	web_runtime	store_open	pub fn store_open(mut si: [u32]) -> MeshStore	Takes the store out of its handle, creating an empty one on first use.	docs/llms-full/web_runtime.md
 fn	web_runtime	store_plan	pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8], stage: u64, gltf: bool, frustum: cherry3d.render.Frustum, view: math.Mat4, classic_depths: [f32]) -> StorePlan	Culls the store and writes the visible records into `db` from byte `stage`. Only the meshes of one kind are planned: the GLB instances (`gltf`) or the rest. `classic_depths` are the view depths of the other transparent draws (already...	docs/llms-full/web_runtime.md
 fn	web_runtime	store_program	pub fn store_program(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64	Selects the instanced program `prog`, defining it on first use; `vs`, `fs` are `(offset, length)` ranges of `db`.	docs/llms-full/web_runtime.md
+fn	web_runtime	wg_gpu_emit	pub fn wg_gpu_emit(mut sf: [f32], mut si: [u32], mut out: [u32], mut db: [u8], p: u64, frustum: cherry3d.render.Frustum, made: StorePlan) -> (u64, Vec<StoreGroup>, Vec<(u32, u32)>)	Emits the GPU culling setup and compute dispatch of the opaque groups. Returns the new command cursor and the groups to draw indirectly.	docs/llms-full/web_runtime.md
 fn	web_runtime	wgpu_emit_prims	pub fn wgpu_emit_prims(sf: [f32], mut si: [u32], mut out: [u32], from: u64, vp: math.Mat4) -> (u64, u32)	Emits the WebGPU primitive draws after the scene pass; returns the new end of the stream and the number of instanced draws added.	docs/llms-full/web_runtime.md
 fn	web_runtime	wgpu_invalidate	pub fn wgpu_invalidate(mut si: [u32])	Forgets what the previous device already holds.	docs/llms-full/web_runtime.md
 fn	web_runtime	wgpu_request	pub fn wgpu_request(mut si: [u32], backend: u32) -> u32	`wgpu_select` behind the feature check: 0 when `backend` is in effect.	docs/llms-full/web_runtime.md

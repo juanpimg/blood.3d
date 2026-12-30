@@ -1,5 +1,4 @@
-// Punctual lights with the mesh store, and automatic WebGPU -> WebGL2 fallback
-// when lights are active (the WebGPU backend does not draw punctual lights).
+// Punctual lights with the mesh store drawn natively by WebGPU (no fallback).
 //
 //   node js/web/test/lights-store-browser-test.mjs [repo]
 import http from 'node:http';
@@ -96,48 +95,30 @@ try {
   })()`;
   await evalJS(scene);
   const r = await evalJS(`(async () => {
+    const setup = br => {
+      const a = window.arraysOf(br);
+      a.sf[3] = 0.6; a.sf[4] = 0.55; a.sf[5] = 9;
+      a.si[6] = 0; a.si[800] = 0xFFFFFFFF;
+      a.si[8293] = 16; a.si[8294] = 0;
+      a.si[9000] = 1;
+      a.df.set([1.2, 0.8, 3.0, 12, 4, 3.5, 3, 0, 0, 0, 1, 2, 0, 0, 1, 1], 70000);
+    };
+    let fell = false;
+    document.addEventListener('cherry3d:fallback', () => { fell = true; }, { once: true });
     const c = document.getElementById('c');
-    let bridge = await window.mount(c, '../dist/cherry3d-web.wasm');
-    bridge.pause();
-    window.bridge = bridge;
-    const fell = new Promise(r => document.addEventListener('cherry3d:fallback', r, { once: true }));
-    bridge.frame(0);
-    let a = window.arrays();
-    // 16 meshes of the store, plus one active punctual light: the frame
-    // declines WebGPU and moves the same wasm state to WebGL2.
-    a.sf[3] = 0.6; a.sf[4] = 0.55; a.sf[5] = 9;
-    a.si[6] = 0; a.si[800] = 0xFFFFFFFF;
-    a.si[8293] = 16; a.si[8294] = 0;
-    a.si[9000] = 1;
-    a.df.set([1.2, 0.8, 3.0, 12, 4, 3.5, 3, 0, 0, 0, 1, 2, 0, 0, 1, 1], 70000);
-    for (const t of [0, 1/60]) bridge.frame(t);
-    await Promise.race([fell, new Promise(r => setTimeout(r, 4000))]);
-    bridge = window.bridge;
-    a = window.arrays();
-    // Re-apply after the fallback mount in case the wasm instance was replaced.
-    a.sf[3] = 0.6; a.sf[4] = 0.55; a.sf[5] = 9;
-    a.si[6] = 0; a.si[800] = 0xFFFFFFFF;
-    a.si[8293] = 16; a.si[8294] = 0;
-    a.si[9000] = 1;
-    a.df.set([1.2, 0.8, 3.0, 12, 4, 3.5, 3, 0, 0, 0, 1, 2, 0, 0, 1, 1], 70000);
-    const before = a.si[9000];
-    for (const t of [0, 1/60]) bridge.frame(t);
-    a = window.arrays();
-    const canvas = document.getElementById('c');
-    const gl = canvas.getContext('webgl2');
-    const px = new Uint8Array(canvas.width * canvas.height * 4);
-    gl.readPixels(0, 0, c.width, c.height, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    let lit = 0;
-    for (let i = 0; i < px.length; i += 4) if (px[i] + px[i+1] + px[i+2] > 24) lit++;
-    return { before, after: a.si[9000], backend: bridge.backend ?? String(bridge.backend), lit, visible: a.si[8295], storeProgs: a.si[8406], flags: a.si[9014], draws: a.si[15], err: gl.getError() };
+    const gpu = await window.mount(c, '../dist/cherry3d-web.wasm');
+    gpu.pause(); window.bridge = gpu;
+    for (let i = 0; i < 4; i++) { setup(gpu); gpu.frame(i / 60); }
+    setup(gpu); gpu.frame(0.5);
+    const a = window.arraysOf(gpu);
+    return { fell, backend: gpu.backend, lights: a.si[9000], visible: a.si[8295],
+      flags: a.si[9014], draws: a.si[15], words: a.out[1] };
   })()`);
-  if (r.backend !== 'webgl2' || r.lit === 0 || r.visible === 0 || (r.storeProgs & 8) === 0
-      || r.flags !== 4 || r.err !== 0) {
-    await fail(`lights + store / webgpu fallback: ${JSON.stringify(r)} warnings=${JSON.stringify(warnings)}`);
+  if (r.backend !== 'webgpu' || r.fell || r.lights !== 1 || r.visible === 0
+      || r.words <= 8 || warnings.some(w => w.includes('no punctual lights'))) {
+    await fail(`lights + store on WebGPU: ${JSON.stringify(r)} warnings=${JSON.stringify(warnings)}`);
   }
-  const warned = warnings.some(w => w.includes('cherry3d webgpu: no punctual lights'));
-  if (!warned) await fail(`missing WebGPU fallback warning: ${JSON.stringify(warnings)}`);
-  console.log(`ok: punctual lights with mesh store and warned WebGPU fallback ${JSON.stringify(r)}`);
+  console.log(`ok: punctual lights with mesh store drawn natively by WebGPU ${JSON.stringify(r)}`);
   if (errors.length) await fail(`page errors: ${errors.slice(0, 4).join(' | ')}`);
   await cleanup();
 } catch (e) { await fail(String(e.stack || e)); }

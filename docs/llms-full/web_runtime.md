@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 594 items en 27 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 606 items en 28 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -2104,6 +2104,7 @@ with `store_close` before the frame is built.
 - `glass`: 
 - `masks`: 
 - `area`: Sum of the chunk areas, and what it was right after the last layout.
+- `layout_ver`: Incremented every time the slot layout (and its records) are rebuilt.
 - `laid_area`: 
 - `laid_for`: Frames since the last layout.
 - `shapes`: Triangles of the geometries picked so far.
@@ -2569,6 +2570,63 @@ Selects the command backend after `state_init`; anything but WebGPU is WebGL2.
 Scene features the WebGPU backend does not draw yet, as `WG_NO_*` bits.
 The complete post chain, all KHR_materials_* extensions and punctual lights
 with cascade/point/spot shadows are native now.
+
+## `examples/web-runtime/wgpu_gpu_draw.blood`
+
+### `pub const I_WGPU_GPU_DRAW: u64`
+
+`si` word: 1 selects compute frustum culling + drawIndexedIndirect.
+
+### `pub const I_WGPU_GPU_SIG: u64`
+
+`si` word: signature of the instance records already on the GPU.
+
+### `pub const I_WGPU_HIZ: u64`
+
+`si` word: 1 adds temporal Hi-Z occlusion after compute frustum culling.
+
+### `pub const WG_GPU_CULL: u32`
+
+Command: reset and dispatch compute frustum culling; `b` group descriptors
+of 4 words `(geom, first, last, index_count)` and the 6 frustum planes
+(24 floats) follow inline.
+
+### `pub const WG_GPU_DRAW: u32`
+
+Command: drawIndexedIndirect for geometry `a`, visible range `b..c`, state `d`.
+
+### `pub const WG_GPU_SETUP: u32`
+
+Command: upload geometry descriptors and chunk→geometry map; `b` geometry
+descriptors of 12 words, `c` store slots, `d` chunks follow inline.
+
+### `pub const WG_GPU_UPLOAD: u32`
+
+Command: upload `b` bytes of stage `db` word `a` as store instance records.
+
+### `pub const WG_HIZ_BUILD: u32`
+
+Command: build the temporal max-depth pyramid from the frame's depth texture.
+
+### `pub const WG_SHADER_CULL: u32`
+
+Shader id of the compute frustum culling module (`cull.wgsl`).
+
+### `pub const WG_STATE_INDIRECT: u32`
+
+Pipeline state bit: `vs_indirect` reads the visible slot list.
+
+### `pub fn sdk_gpu_stress(mut sf: [f32], mut si: [u32], mut db: [u8], count: u32) -> u32`
+
+Stress scene for the GPU-driven benchmark: `count` boxes and spheres on a
+well-spaced 2D lattice (no depth ties), with a diagonal camera over it.
+`count` must not exceed MAX_STORE_MESHES (65536).
+Only called by `js/web/test/bench-wgpu-gpu-draw.mjs`.
+
+### `pub fn wg_gpu_emit(mut sf: [f32], mut si: [u32], mut out: [u32], mut db: [u8], p: u64, frustum: cherry3d.render.Frustum, made: StorePlan) -> (u64, Vec<StoreGroup>, Vec<(u32, u32)>)`
+
+Emits the GPU culling setup and compute dispatch of the opaque groups.
+Returns the new command cursor and the groups to draw indirectly.
 
 ## `examples/web-runtime/wgpu_prims.blood`
 

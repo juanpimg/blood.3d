@@ -16,6 +16,7 @@ struct Draw { model: mat4x4f, n: array<f32, 9>, color: array<f32, 4>, mesh: u32,
 @group(0) @binding(3) var<storage, read> shadow_vp: array<mat4x4f>;
 @group(0) @binding(4) var<storage, read> shadow_par: array<vec4f>;
 @group(0) @binding(5) var smap: texture_depth_2d;
+@group(0) @binding(6) var<storage, read> store_records: array<vec4f>;
 override LIT: u32 = 0u;
 struct V {
     @builtin(position) pos: vec4f,
@@ -25,6 +26,11 @@ struct V {
 };
 @vertex fn vs(@location(0) position: vec3f, @location(1) normal: vec3f,
               @builtin(instance_index) i: u32) -> V {
+    return shade(position, normal, i);
+}
+// One record of the mesh store: the affine model matrix packed in three vec4,
+// the three columns of the normal matrix and the colour.
+fn shade(position: vec3f, normal: vec3f, i: u32) -> V {
     let m = draws[i].model;
     let n = mat3x3f(
         draws[i].n[0], draws[i].n[1], draws[i].n[2],
@@ -38,8 +44,7 @@ struct V {
     o.pos = frame.vp * world;
     return o;
 }
-// One record of the mesh store: the affine model matrix packed in three vec4,
-// the three columns of the normal matrix and the colour.
+
 @vertex fn vs_inst(@location(0) position: vec3f, @location(1) normal: vec3f,
                    @location(2) a0: vec4f, @location(3) a1: vec4f, @location(4) a2: vec4f,
                    @location(5) a3: vec4f, @location(6) a4: vec4f, @location(7) a5: vec4f,
@@ -49,6 +54,28 @@ struct V {
     var o: V;
     o.normal = mat3x3f(a3.xyz, a4.xyz, a5.xyz) * normal;
     o.color = a6;
+    let world = m * vec4f(position, 1.0);
+    o.world = world.xyz;
+    o.pos = frame.vp * world;
+    return o;
+}
+
+// GPU-driven draw: `slot` comes from the compacted visible list written by the
+// cull compute pass; the 112-byte record lives in `store_records` (7 vec4/slot).
+@vertex fn vs_indirect(@location(0) position: vec3f, @location(1) normal: vec3f,
+                       @location(9) @interpolate(flat) slot: u32) -> V {
+    let base = slot * 7u;
+    let a0 = store_records[base];
+    let a1 = store_records[base + 1u];
+    let a2 = store_records[base + 2u];
+    let a3 = store_records[base + 3u];
+    let a4 = store_records[base + 4u];
+    let a5 = store_records[base + 5u];
+    let m = mat4x4f(vec4f(a0.xyz, 0.0), vec4f(a0.w, a1.xy, 0.0),
+                    vec4f(a1.zw, a2.x, 0.0), vec4f(a2.yzw, 1.0));
+    var o: V;
+    o.normal = mat3x3f(a3.xyz, a4.xyz, a5.xyz) * normal;
+    o.color = store_records[base + 6u];
     let world = m * vec4f(position, 1.0);
     o.world = world.xyz;
     o.pos = frame.vp * world;
