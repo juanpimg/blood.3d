@@ -33,22 +33,22 @@ leyera. Se conservan aquí como referencia histórica del before.
 
 | Caso | Antes (shader único) | cherry3d | three.js r188 | Vía three.js | Vía cherry3d / ratio |
 |---|---:|---:|---:|---|---|
-| 1 luz | 1,257 | **0,390** | 0,553 | una pasada | variante `DIRECT_LIGHTS`, 1,42× |
-| 16 luces | 5,540 | **1,526** | 2,863 | una pasada | tiles 32 px, 1,88× |
-| 64 luces | 19,352 | **6,011** | 11,159 | una pasada | tiles 32 px, 1,86× |
-| 256 luces | 19,630 | **24,171** | 49,160 | depth pre-pass + 2×192 aditivo | tiles 32 px, 2,03× |
-| sombra de foco | 1,590 | **0,736** | 0,746 | una pasada | atlas en caché + PCF 9 taps, 1,01× |
-| sombra de punto | 0,583 | **0,754** | 1,000 | una pasada | atlas en caché + PCF 9 taps, 1,33× |
+| 1 luz | 1,257 | **0,369** | 0,537 | una pasada | variante `DIRECT_LIGHTS`, 1,46× |
+| 16 luces | 5,540 | **1,526** | 2,853 | una pasada | tiles 32 px, 1,87× |
+| 64 luces | 19,352 | **6,042** | 11,188 | una pasada | tiles 32 px, 1,85× |
+| 256 luces | 19,630 | **24,082** | 48,621 | depth pre-pass + 2×192 aditivo | tiles 32 px, 2,02× |
+| sombra de foco | 1,590 | **0,720** | 0,732 | una pasada | atlas en caché + PCF 9 taps, 1,02× |
+| sombra de punto | 0,583 | **0,750** | 0,995 | una pasada | atlas en caché + PCF 9 taps, 1,33× |
 | cascadas direccionales (2) | 1,075 | **0,589** | 0,738 | una pasada | atlas en caché + 1 cascada pesada, 1,25× |
 
-`loadavg` al inicio: `6.90 6.27 5.39`; al final: `9.38 7.12 5.81` (carga
-externa alta en la máquina; se comparan lotes alternos en ambos motores).
+`loadavg` al inicio: `4.48 4.79 4.22`; al final: `6.37 5.16 4.43`.
 Adaptador en **ambos** motores: `ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics
-(ADL GT2), OpenGL ES 3.2)`, 1600×900, `highp=23`. En otra repetición
-(`loadavg 5.98 5.55 4.79 -> 7.93 6.00 5.04`) la sombra de foco quedó en
-`0,744` frente a `0,742` (empate a 0,3 %); la diferencia está dentro del
-ruido del driver. Todas las cargas y lotes se publican en
-`js/web/test/lights-bench.mjs` (`--json` imprime las 5 cargas por caso).
+(ADL GT2), OpenGL ES 3.2)`, 1600×900, `highp=23`. Todas las cargas y lotes se
+publican en `js/web/test/lights-bench.mjs` (`--json` imprime las 5 cargas por
+caso). Medición tras integrar `main` (`0801e504`): almacén de mallas, WebGPU,
+códecs KTX2/Draco y materiales KHR; las luces del almacén usan
+`P_INST_LIT`/`P_INST_LIT_LINEAR` y WebGPU declina con aviso (`no punctual
+lights; using WebGL2`), verificado en `js/web/test/lights-store-browser-test.mjs`.
 
 ## Causa medida y optimizaciones
 
