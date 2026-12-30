@@ -136,8 +136,33 @@ fn emit_end(mut si: [u32], mut out: [u32], p: u64) {
     if out[CMD_DROPPED] != 0u32 { invalidate_gl_cache(mut si) }
 }
 
-/// Builds the frame command stream and packed draw records; returns draw count.
-pub fn build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) -> u32 {
+/// Emits one classic draw (state, geometry, uniforms) and its draw record.
+fn emit_classic(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64, d: DrawRec,
+                k: u64) -> u64 {
+    let cur = emit_state(mut si, mut out, p, d.blend, if d.blend == 0u32 { 1u32 } else { 0u32 })
+    cur = emit_upload(mut sf, mut si, mut out, cur, d.geom_id)
+    let key = si[I_GEOM_ARRAY_SLOT_BASE + d.geom_id.to_u64()] * 64u32
+        + si[I_GEOM_INDEX_SLOT_BASE + d.geom_id.to_u64()]
+    if si[I_GL_VAO] != key {
+        si[I_GL_VAO] = key
+        cur = emit_cmd(mut out, cur, OP_BIND,
+            si[I_GEOM_ARRAY_SLOT_BASE + d.geom_id.to_u64()],
+            si[I_GEOM_INDEX_SLOT_BASE + d.geom_id.to_u64()], 24u32, 0u32)
+    }
+    cur = emit_cmd(mut out, cur, OP_UNIFORM_MAT4, U_MODEL, (cur + CMD_HEADER).to_u32(), 0u32, 0u32)
+    cur = emit_floats(mut out, cur, d.model)
+    cur = emit_mat3(mut out, cur, U_NORMAL, d.normal)
+    cur = emit_cmd(mut out, cur, OP_UNIFORM_VEC4, U_COLOR, (cur + CMD_HEADER).to_u32(), 0u32, 0u32)
+    cur = emit_floats(mut out, cur, d.color)
+    cur = emit_cmd(mut out, cur, OP_DRAW, d.index_count, 0u32, 1u32, 0u32)
+    write_draw_record(mut out, k, d)
+    cur
+}
+
+/// Builds the frame command stream and packed draw records; returns the draw
+/// count. `db` is where the mesh store stages the instance records.
+pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
+                      mut db: [u8]) -> u32 {
     consume_events(mut sf, mut si, mut ev)
     sf[F_TIME] = sf[F_TIME] + sf[F_DT]
     si[I_FRAME] = si[I_FRAME] + 1u32
@@ -222,11 +247,36 @@ pub fn build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) 
         else if a.mesh_id > b.mesh_id { std.Ordering.Greater }
         else { std.Ordering.Equal }
     }
-    if si[I_BACKEND] == BACKEND_WEBGPU {
-        if wgpu_declines(mut si, mut out) { return 0u32 }
-        return wgpu_emit_meshes(mut sf, mut si, mut out, opaques, trans, vp)
-    }
+    let webgpu = si[I_BACKEND] == BACKEND_WEBGPU
+    if webgpu && wgpu_declines(mut si, mut out) { return 0u32 }
     let total = opaques.len() + trans.len()
+    let plan: Option<StorePlan> = .None
+    if store_exists(si) && db.len() >= PRIM_LINE_DB {
+        let depths = Vec.with_capacity<f32>(trans.len())
+        let t = 0u64
+        while t < trans.len() {
+            depths.push(trans[t].depth)
+            t += 1u64
+        }
+        let store = store_open(mut si)
+        let made = store_plan(mut store, sf, si, mut db, frustum, view, depths.view_of())
+        store_close(mut si, move store)
+        let visible = 0u32
+        let b = 0u64
+        while b < made.opaque.len() {
+            visible += made.opaque[b].count
+            b += 1u64
+        }
+        for batch in made.tied { visible += batch.count }
+        let r = 0u64
+        while r < made.glass.len() {
+            if made.glass[r] is .Run { batch } { visible += batch.count }
+            r += 1u64
+        }
+        si[I_STORE_VISIBLE] = visible
+        plan = .Some(move made)
+    }
+    if webgpu { return wgpu_emit_meshes(mut sf, mut si, mut out, opaques, trans, vp, plan) }
     let p = CMD_FIRST
     out[0u64] = CMD_MAGIC
     out[CMD_DRAWS] = total.to_u32()
@@ -267,6 +317,9 @@ pub fn build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) 
                 mut_cur = emit_cmd(mut out, mut_cur, OP_DRAW, dn.index_count, 0u32, 1u32, 0u32)
                 kn += 1u64
             }
+            if plan is .Some(made) {
+                mut_cur = store_normal_pass(mut sf, mut si, mut out, mut_cur, made, vp_post, view)
+            }
         }
         mut_cur = emit_cmd(mut out, mut_cur, OP_GPU, 1u32, post_scene_target(si), 0u32, 0u32)
         mut_cur = emit_state(mut si, mut out, mut_cur, 0u32, 1u32)
@@ -290,34 +343,98 @@ pub fn build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) 
     cur = emit_cmd_n(mut out, cur, OUT_DRAWS, OP_UNIFORM_VEC3, U_AMBIENT, (cur + CMD_HEADER).to_u32(), 0u32, 0u32)
     cur = emit_floats_n(mut out, cur, OUT_DRAWS, [sf[F_AMB_R], sf[F_AMB_G], sf[F_AMB_B], 0.0f32])
     let k = 0u64
-    while k < total {
-        let d = if k < opaques.len() { opaques[k] } else { trans[k - opaques.len()] }
-        cur = emit_state_n(mut si, mut out, cur, OUT_DRAWS, d.blend, if d.blend == 0u32 { 1u32 } else { 0u32 })
-        cur = emit_upload(mut sf, mut si, mut out, cur, d.geom_id)
-        let key = si[I_GEOM_ARRAY_SLOT_BASE + d.geom_id.to_u64()] * 64u32
-            + si[I_GEOM_INDEX_SLOT_BASE + d.geom_id.to_u64()]
-        if si[I_GL_VAO] != key {
-            si[I_GL_VAO] = key
-            cur = emit_cmd_n(mut out, cur, OUT_DRAWS, OP_BIND,
-                si[I_GEOM_ARRAY_SLOT_BASE + d.geom_id.to_u64()],
-                si[I_GEOM_INDEX_SLOT_BASE + d.geom_id.to_u64()], 24u32, 0u32)
+    let store_drawn = 0u64
+    if plan is .Some(made) {
+        while k < opaques.len() {
+            cur = emit_classic(mut sf, mut si, mut out, cur, opaques[k], k)
+            k += 1u64
         }
-        cur = emit_cmd_n(mut out, cur, OUT_DRAWS, OP_UNIFORM_MAT4, U_MODEL, (cur + CMD_HEADER).to_u32(), 0u32, 0u32)
-        cur = emit_floats_n(mut out, cur, OUT_DRAWS, d.model)
-        cur = emit_mat3_n(mut out, cur, OUT_DRAWS, U_NORMAL, d.normal)
-        cur = emit_cmd_n(mut out, cur, OUT_DRAWS, OP_UNIFORM_VEC4, U_COLOR, (cur + CMD_HEADER).to_u32(), 0u32, 0u32)
-        cur = emit_floats_n(mut out, cur, OUT_DRAWS, d.color)
-        cur = emit_cmd_n(mut out, cur, OUT_DRAWS, OP_DRAW, d.index_count, 0u32, 1u32, 0u32)
-        write_draw_record(mut out, k, d)
-        k += 1u64
+        let inst = if post_on { P_INST_LINEAR } else { P_INST }
+        let lit = false
+        if made.opaque.len() > 0u64 || !made.tied.is_empty() {
+            cur = emit_state(mut si, mut out, cur, 0u32, 1u32)
+            cur = store_program(mut si, mut out, cur, inst)
+            cur = store_lights(mut out, cur, sf, vp_post)
+            lit = true
+            let b = 0u64
+            while b < made.opaque.len() {
+                let batch = made.opaque[b]
+                let after_normal = post_on && (si[I_POST_FLAGS] & POST_FLAG_SSAO) != 0u32
+                cur = store_emit_batch(mut sf, mut si, mut out, cur, batch,
+                    STORE_SLOT_BASE + batch.geom, batch.fresh && !after_normal)
+                b += 1u64
+            }
+            for batch in made.tied {
+                cur = store_emit_batch(mut sf, mut si, mut out, cur, batch, STORE_SLOT_TIED, true)
+            }
+        }
+        let r = 0u64
+        while r < made.glass.len() {
+            match made.glass[r] {
+                .Classic { index } => {
+                    if si[I_GL_PROGRAM] != prog0 {
+                        si[I_GL_PROGRAM] = prog0
+                        cur = emit_cmd(mut out, cur, OP_PROGRAM, prog0, 0u32, 0u32, 0u32)
+                    }
+                    cur = emit_classic(mut sf, mut si, mut out, cur, trans[index], opaques.len() + index)
+                }
+                .Run { batch } => {
+                    cur = emit_state(mut si, mut out, cur, 1u32, 0u32)
+                    if si[I_GL_PROGRAM] != inst {
+                        cur = store_program(mut si, mut out, cur, inst)
+                        if !lit {
+                            cur = store_lights(mut out, cur, sf, vp_post)
+                            lit = true
+                        }
+                    }
+                    cur = store_emit_batch(mut sf, mut si, mut out, cur, batch, STORE_SLOT_GLASS, true)
+                }
+            }
+            r += 1u64
+        }
+        store_drawn = store_calls(made)
+    } else {
+        while k < total {
+            let d = if k < opaques.len() { opaques[k] } else { trans[k - opaques.len()] }
+            cur = emit_classic(mut sf, mut si, mut out, cur, d, k)
+            k += 1u64
+        }
     }
     cur = prim_emit(mut si, mut out, cur, vp_post, si[I_CANVAS_W], si[I_CANVAS_H], sf[F_FOV])
     if post_on {
         cur = post_after_scene(mut si, mut out, cur, mut sf, vp_post, proj_post, vp, si[I_CANVAS_W], si[I_CANVAS_H])
     }
     emit_end(mut si, mut out, cur)
-    si[I_DRAW_CALLS] = total.to_u32()
-    total.to_u32()
+    si[I_DRAW_CALLS] = (total + store_drawn).to_u32()
+    (total + store_drawn).to_u32()
+}
+
+/// Draws the store into the view-normal target of the SSAO pass.
+fn store_normal_pass(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64, made: StorePlan,
+                     vp: math.Mat4, view: math.Mat4) -> u64 {
+    if made.opaque.len() == 0u64 && made.tied.is_empty() && made.runs == 0u64 { return p }
+    let cur = emit_state_full(mut si, mut out, p, 0u32, 1u32, 1u32, 1u32)
+    cur = store_program(mut si, mut out, cur, P_INST_NORMAL)
+    cur = emit_mat4(mut out, cur, U_VIEW_PROJ, vp)
+    cur = emit_mat4(mut out, cur, U_LIGHT_VP, view)
+    let b = 0u64
+    while b < made.opaque.len() {
+        let batch = made.opaque[b]
+        cur = store_emit_batch(mut sf, mut si, mut out, cur, batch,
+            STORE_SLOT_BASE + batch.geom, batch.fresh)
+        b += 1u64
+    }
+    for batch in made.tied {
+        cur = store_emit_batch(mut sf, mut si, mut out, cur, batch, STORE_SLOT_TIED, true)
+    }
+    let r = 0u64
+    while r < made.glass.len() {
+        if made.glass[r] is .Run { batch } {
+            cur = store_emit_batch(mut sf, mut si, mut out, cur, batch, STORE_SLOT_GLASS, true)
+        }
+        r += 1u64
+    }
+    cur
 }
 
 

@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 519 items en 21 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 567 items en 25 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -223,10 +223,6 @@ Base of the material table (4 f32 per material).
 
 Base of the mesh model matrices (16 f32 per mesh).
 
-### `pub const F_MESH_EXT_BASE: u64`
-
-`sf` offset of the model matrices of the meshes past `MESH_BASE_COUNT`.
-
 ### `pub const F_NEAR: u64`
 
 Near plane.
@@ -355,10 +351,6 @@ Per-mesh (geometry_id, material_id) pairs.
 
 Number of meshes in the scene.
 
-### `pub const I_MESH_EXT_BASE: u64`
-
-`si` offset of the `(geometry, material, visible)` triples past `MESH_BASE_COUNT`.
-
 ### `pub const I_MESH_VISIBLE_BASE: u64`
 
 Per-mesh visibility flag.
@@ -389,11 +381,8 @@ Maximum number of materials in one scene.
 
 ### `pub const MAX_MESHES: u32`
 
-Maximum number of meshes in one scene.
-
-### `pub const MESH_BASE_COUNT: u32`
-
-Meshes held in the compact tables; later ids live in the extension areas.
+Maximum number of meshes of the classic per-mesh state. Larger scenes go to
+the mesh store (`store.blood`).
 
 ### `pub const OP_BIND: u32`
 
@@ -609,6 +598,52 @@ Converts raw pointer, wheel, resize and context events into orbit motion.
 
 Invalidates the GL upload and state caches after a context change or resize.
 
+## `examples/web-runtime/crowd.blood`
+
+### `pub const CROWD_CLASSIC: u32`
+
+Use the classic per-mesh state (at most `MAX_MESHES`), for comparisons.
+
+### `pub const CROWD_GLASS: u32`
+
+Two of the four materials are half transparent.
+
+### `pub const CROWD_HIDE: u32`
+
+Every seventh mesh is hidden.
+
+### `pub const CROWD_MOVE: u32`
+
+Every mesh moves each frame.
+
+### `pub const CROWD_STACK: u32`
+
+Meshes overlap their neighbours, sharing their top and bottom planes.
+
+### `pub const I_CROWD_BUILT: u64`
+
+`si` word: number of crowd meshes already built.
+
+### `pub const I_CROWD_FLAGS: u64`
+
+`si` word: crowd option bits.
+
+### `pub const I_CROWD_GEOM: u64`
+
+`si` words: first geometry and material ids of the crowd.
+
+### `pub const I_CROWD_MAT: u64`
+
+`si` word: first material id of the crowd.
+
+### `pub const I_CROWD_N: u64`
+
+`si` word: requested number of crowd meshes (0 = no crowd).
+
+### `pub fn crowd_tick(mut sf: [f32], mut si: [u32])`
+
+Builds the requested crowd once and animates it when asked to.
+
 ## `examples/web-runtime/font_metrics.blood`
 
 ### `pub const FONT_CELL: u64`
@@ -641,9 +676,10 @@ Signed distance field spread in atlas pixels.
 
 ## `examples/web-runtime/frame.blood`
 
-### `pub fn build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) -> u32`
+### `pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut db: [u8]) -> u32`
 
-Builds the frame command stream and packed draw records; returns draw count.
+Builds the frame command stream and packed draw records; returns the draw
+count. `db` is where the mesh store stages the instance records.
 
 ## `examples/web-runtime/geometry.blood`
 
@@ -1776,6 +1812,10 @@ Float state offset: text anchor world Y.
 
 Float state offset: text anchor world Z.
 
+### `pub const I_PRIM_ALPHA: u64`
+
+Integer state offset: cached transparency of the batches (1 lines, 2 points).
+
 ### `pub const I_PRIM_ATLAS_REQ: u64`
 
 Integer state offset: texture fetch request flag.
@@ -1961,6 +2001,238 @@ alignment, multi-line spacing and word wrapping.
 
 Sorts all active primitive batches back-to-front before they are uploaded.
 
+## `examples/web-runtime/store.blood`
+
+### `pub const I_STORE_HI: u64`
+
+`si` word: high half of the store handle.
+
+### `pub const I_STORE_LO: u64`
+
+`si` word: low half of the store handle.
+
+### `pub const I_STORE_MAGIC: u64`
+
+`si` word: `MAGIC` when the store handle is valid.
+
+### `pub const I_STORE_VISIBLE: u64`
+
+`si` word: meshes of the store drawn in the last frame.
+
+### `pub const MAX_STORE_MESHES: u32`
+
+Capacity of the store in meshes.
+
+### `pub struct MeshStore`
+
+The large-scene mesh store. Obtain it with `store_open` and give it back
+with `store_close` before the frame is built.
+
+**Miembros:**
+
+- `geom`: 
+- `mat`: 
+- `shown`: 
+- `slot_of`: 
+- `id_of`: 
+- `records`: 
+- `boxes`: 
+- `unlit`: 
+- `local`: 
+- `colors`: 
+- `groups`: 
+- `chunks`: 
+- `chunk_of`: 
+- `tied_chunks`: First chunk of the order sensitive opaque meshes.
+- `glass_chunks`: 
+- `stale`: 
+- `tied`: 1 per id when the mesh has to keep its drawing order.
+- `moved`: Ids moved since the last frame, up to `STORE_TIE_MOVES`.
+- `retie`: The order check has to look at every mesh again.
+- `touched`: A mesh moved since the last frame.
+- `glass`: 
+- `masks`: 
+
+### `pub fn MeshStore.add(mut s: MeshStore, sf: [f32], si: [u32], geometry_id: u32, material_id: u32, m: math.Mat4) -> u32`
+
+Appends a mesh of `geometry_id` and `material_id` placed by the affine
+matrix `m`; returns its id, or `u32.MAX` when the store is full or an id is
+unknown.
+
+### `pub fn MeshStore.len(s: MeshStore) -> u64`
+
+Number of meshes in the store.
+
+### `pub fn MeshStore.set_matrix(mut s: MeshStore, id: u32, m: math.Mat4)`
+
+Places mesh `id` with the affine matrix `m`; unknown ids are ignored.
+
+### `pub fn MeshStore.set_visible(mut s: MeshStore, id: u32, visible: bool)`
+
+Shows or hides mesh `id`; unknown ids are ignored.
+
+### `pub const STORE_CHUNK: u64`
+
+Meshes per culling chunk (one visibility bit each).
+
+### `pub const STORE_RECORD: u64`
+
+Bytes of one instance record: model (3 vec4), normal (3 vec4), colour.
+
+### `pub struct StoreChunk`
+
+A run of up to `STORE_CHUNK` slots of one group.
+
+**Miembros:**
+
+- `start`: 
+- `count`: 
+- `min`: 
+- `max`: 
+- `shown`: Visible (shown) meshes of the chunk, one bit per slot.
+- `drawn`: Visible bits of the instances the GPU buffer currently holds.
+- `moved`: A mesh moved: the bounds are stale.
+- `changed`: A record changed since the last upload.
+
+### `pub struct StoreGlass`
+
+One visible transparent mesh of the current frame.
+
+**Miembros:**
+
+- `depth`: 
+- `id`: 
+- `slot`: 
+- `geom`: 
+
+### `pub fn store_close(mut si: [u32], move store: MeshStore)`
+
+Puts the store back behind its handle.
+
+### `pub fn store_exists(si: [u32]) -> bool`
+
+True when `si` holds a store handle.
+
+### `pub fn store_open(mut si: [u32]) -> MeshStore`
+
+Takes the store out of its handle, creating an empty one on first use.
+
+## `examples/web-runtime/store_frame.blood`
+
+### `pub const I_STORE_PROG_READY: u64`
+
+`si` word: bit mask of the instanced programs already defined.
+
+### `pub const I_STORE_SH_BASE: u64`
+
+`si` base of the instanced shader `(offset, length)` pairs in `db`.
+
+### `pub const OP_UPLOAD_DB: u32`
+
+Command opcode: upload `db` bytes into a buffer slot (JS `bufferData`).
+
+### `pub const P_INST: u32`
+
+Program id of the instanced direct shader.
+
+### `pub const P_INST_LINEAR: u32`
+
+Program id of the instanced linear shader (post-processing scene pass).
+
+### `pub const P_INST_NORMAL: u32`
+
+Program id of the instanced view-normal shader (SSAO pass).
+
+### `pub const STORE_MAX_RUNS: u64`
+
+Ordered transparent runs per pass before they are merged by geometry.
+
+### `pub const STORE_SLOT_BASE: u32`
+
+First buffer slot of the per-geometry instance buffers.
+
+### `pub const STORE_SLOT_GLASS: u32`
+
+Buffer slot shared by the transparent runs.
+
+### `pub const STORE_SLOT_TIED: u32`
+
+Buffer slot shared by the runs that keep their order.
+
+### `pub struct StoreBatch`
+
+One instanced batch: `count` records at byte `off` of `db`, which only
+have to be uploaded when `fresh`.
+
+**Miembros:**
+
+- `geom`: 
+- `off`: 
+- `count`: 
+- `fresh`: 
+
+### `pub struct StorePlan`
+
+What the store draws this frame.
+
+**Miembros:**
+
+- `opaque`: 
+- `glass`: 
+- `runs`: 
+- `tied`: Order sensitive opaque meshes: runs of equal geometry in id order.
+
+### `pub enum StoreStep`
+
+One step of the transparent pass: a classic draw, or a store run.
+
+**Miembros:**
+
+- `Classic`: 
+- `Run`: 
+
+### `pub fn store_calls(plan: StorePlan) -> u64`
+
+Draw calls of the store in this plan.
+
+### `pub fn store_emit_batch(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64, batch: StoreBatch, slot: u32, upload: bool) -> u64`
+
+Uploads geometry and instances of `batch` into `slot` when `upload`, then
+draws it with the current program and state.
+
+### `pub fn store_init_shaders(mut si: [u32], mut db: [u8])`
+
+Copies the instanced GLSL sources into `db` after the earlier shaders.
+
+### `pub fn store_lights(mut out: [u32], p: u64, sf: [f32], vp: math.Mat4) -> u64`
+
+Sets the camera and light uniforms of the selected instanced program.
+
+### `pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8], frustum: cherry3d.render.Frustum, view: math.Mat4, classic_depths: [f32]) -> StorePlan`
+
+Culls the store and writes the visible records into the staging area of
+`db`. `classic_depths` and `classic_ids` describe the classic transparent
+draws (already back-to-front) that the store runs interleave with.
+
+### `pub fn store_program(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64`
+
+Selects the instanced program `prog`, defining it on first use; `vs`, `fs`
+are `(offset, length)` ranges of `db`.
+
+## `examples/web-runtime/store_ties.blood`
+
+### `pub const STORE_TIE_BUDGET: u64`
+
+Mesh pairs a full check may compare before every mesh keeps its order.
+
+### `pub const STORE_TIE_EPS: f32`
+
+Planes closer than this (world units) count as shared.
+
+### `pub const STORE_TIE_MOVES: u64`
+
+Moves per frame that are checked one by one; more wait for a full check.
+
 ## `examples/web-runtime/wgpu.blood`
 
 ### `pub const BACKEND_WEBGL2: u32`
@@ -2009,7 +2281,8 @@ Backend selector value: WebGPU command stream.
 
 ### `pub const WG_BIND: u32`
 
-Command: bind vertex buffer slot `a` and index buffer slot `b`.
+Command: bind vertex buffer slot `a` and index buffer slot `b`; with `d` set,
+slot `c` holds the per-instance records of the mesh store.
 
 ### `pub const WG_BONES: u32`
 
@@ -2090,6 +2363,7 @@ Words of the GLB frame uniform: two matrices plus six vec4.
 ### `pub const WG_PIPELINE: u32`
 
 Command: set pipeline: shader `a`, state `b`, vertex stride `c`, layout `d`.
+Layout 1 of the mesh shader reads store records as instance attributes.
 
 ### `pub const WG_RECORDS: u32`
 

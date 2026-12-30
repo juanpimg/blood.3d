@@ -114,25 +114,15 @@ export async function launch(roots, { pages = {}, flags = [] } = {}) {
   } catch (e) { await close(); throw e; }
 }
 
-/** Page script: `grid(n)` returns a state setup with `n` static meshes that
- *  alternate box and sphere (so no engine can merge consecutive draws), written
- *  straight into the Blood state tables (see `mesh_ref_off` in abi.blood). */
-export const GRID_SETUP = `window.grid = n => (v, br) => {
-  const { sf, si } = v, cols = Math.ceil(Math.sqrt(n * 16 / 9)), rows = Math.ceil(n / cols);
-  sf[0] = 0; sf[3] = 0; sf[4] = 0; sf[5] = 10; sf[6] = 0; sf[7] = 0; sf[8] = 0;
-  si[800] = 10239; // park the demo animation on an unused mesh slot
-  si[6] = n;
-  const step = Math.min(14 / cols, 8 / rows), s = step / 1.6;
-  for (let i = 0; i < n; i++) {
-    const geometry = i & 1, material = i % 3 === 1 ? 2 : 0;
-    const at = i < 128 ? 320 + i * 2 : 16384 + (i - 128) * 3;
-    si[at] = geometry; si[at + 1] = material;
-    si[i < 128 ? 576 + i : at + 2] = 1;
-    const m = i < 128 ? 192 + i * 16 : 12288 + (i - 128) * 16;
-    const k = s / (geometry ? 1.5 : 1.2);
-    sf.set([k, 0, 0, 0, 0, k, 0, 0, 0, 0, k, 0,
-      (i % cols - (cols - 1) / 2) * step, (Math.floor(i / cols) - (rows - 1) / 2) * step, 0, 1], m);
-  }
+/** Page script: `crowd(n, flags)` asks a bridge for Blood's stress scene of
+ *  `n` boxes and spheres in the mesh store (`crowd.blood`; flags: 1 move,
+ *  2 classic per-mesh state, 4 transparent, 16 overlapping). The scene is built
+ *  once per bridge, so open a new pair for another size. */
+export const CROWD_SETUP = `window.crowd = (n, flags = 0) => v => {
+  v.sf[3] = 0.6; v.sf[4] = 0.55; v.sf[5] = Math.ceil(Math.sqrt(n)) * 0.9; v.sf[6] = 0; v.sf[7] = 0; v.sf[8] = 0; v.sf[11] = 1000;
+  if (v.si[8297] !== n) v.si[6] = 0; // no demo meshes
+  v.si[800] = 0xFFFFFFFF; // no demo animation
+  v.si[8293] = n; v.si[8294] = flags;
 };`;
 
 /** Page with one canvas per backend and pixel helpers shared by the tests.
@@ -150,8 +140,8 @@ window.open2 = async (gltf, env) => {
   return { a: window.a.backend || 'webgl2', b: window.b.backend || 'webgl2', adapter: window.b.adapter || null };
 };
 window.views = br => { const m = br.exports.memory.buffer, s = br.state;
-  return { sf: new Float32Array(m, s.sf, 174080), si: new Uint32Array(m, s.si, 46720),
-    out: new Uint32Array(m, s.out, 1638400) }; };
+  return { sf: new Float32Array(m, s.sf, 12288), si: new Uint32Array(m, s.si, 16384),
+    out: new Uint32Array(m, s.out, 262144) }; };
 // Both reads run in the same task as the frame: a WebGPU texture expires on yield.
 window.grab = id => { const c = document.getElementById(id), k = new OffscreenCanvas(c.width, c.height).getContext('2d');
   k.drawImage(c, 0, 0); return k.getImageData(0, 0, c.width, c.height).data; };

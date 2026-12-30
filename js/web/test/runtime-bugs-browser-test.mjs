@@ -28,7 +28,7 @@ window.fresh = async ({ css = 'width:320px;height:180px', backend, attached = tr
 };
 window.arrays = () => { const m = bridge.exports.memory.buffer, s = bridge.state;
   return { sf: new Float32Array(m, s.sf, 12288), si: new Uint32Array(m, s.si, 16384),
-    out: new Uint32Array(m, s.out, 1638400), db: new Uint8Array(m, s.db, 26214400) }; };
+    out: new Uint32Array(m, s.out, 262144), db: new Uint8Array(m, s.db, 26214400) }; };
 window.put = (at, values) => { const { db } = arrays();
   new Float32Array(db.buffer, db.byteOffset + at, values.length).set(values); };
 // One red horizontal line across the centre and one green 40 px square point.

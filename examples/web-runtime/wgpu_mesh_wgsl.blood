@@ -30,6 +30,20 @@ struct V {
     o.pos = frame.vp * (m * vec4f(position, 1.0));
     return o;
 }
+// One record of the mesh store: the affine model matrix packed in three vec4,
+// the three columns of the normal matrix and the colour.
+@vertex fn vs_inst(@location(0) position: vec3f, @location(1) normal: vec3f,
+                   @location(2) a0: vec4f, @location(3) a1: vec4f, @location(4) a2: vec4f,
+                   @location(5) a3: vec4f, @location(6) a4: vec4f, @location(7) a5: vec4f,
+                   @location(8) a6: vec4f) -> V {
+    let m = mat4x4f(vec4f(a0.xyz, 0.0), vec4f(a0.w, a1.xy, 0.0),
+                    vec4f(a1.zw, a2.x, 0.0), vec4f(a2.yzw, 1.0));
+    var o: V;
+    o.normal = mat3x3f(a3.xyz, a4.xyz, a5.xyz) * normal;
+    o.color = a6;
+    o.pos = frame.vp * (m * vec4f(position, 1.0));
+    return o;
+}
 @fragment fn fs(v: V) -> @location(0) vec4f {
     let n = normalize(v.normal);
     let d = max(dot(n, normalize(frame.light_dir.xyz)), 0.0);

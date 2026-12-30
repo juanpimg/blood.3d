@@ -313,3 +313,66 @@ test "prims: the atlas keeps a straight glyph edge straight" {
         }
     }
 }
+
+/// Two lines of alpha `alpha` at depths 0 and -1, in that order.
+fn prims_put_pair(mut db: [u8], alpha: f32) {
+    let i = 0u64
+    while i < 2u64 {
+        let z = -(i.to_f32())
+        prims_put_at(mut db, PRIM_LINE_DB + i * 64u64, [-1.0f32, 0.0f32, z, 4.0f32,
+            1.0f32, 0.0f32, z, 0.0f32,
+            1.0f32, 1.0f32, 1.0f32, alpha,
+            0.0f32, 0.0f32, 0.0f32, 0.0f32])
+        i += 1u64
+    }
+}
+
+/// Upload flag of the line draw of the last frame (2 when there is none).
+fn prims_line_upload(out: [u32]) -> u32 {
+    let i = CMD_FIRST
+    while i < out[CMD_WORDS].to_u64() {
+        let op = out[i]
+        if op == OP_GPU && out[i + 1u64] == 5u32 { return out[i + 4u64] }
+        i += CMD_HEADER
+        if op == OP_UNIFORM_MAT4 { i += 16u64 }
+        else if op == OP_UNIFORM_MAT3 { i += 12u64 }
+        else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { i += 4u64 }
+        else if op == OP_PROGRAM_DEF { i += 1u64 }
+    }
+    2u32
+}
+
+test "prims: transparent lines re-ordered by the camera are uploaded again" {
+    let (sf, si, ev, out, db) = prims_test_state()
+    state_camera(mut sf, 0.0f32, 0.0f32, 4.0f32, 0.0f32, 0.0f32, 0.0f32)
+    prims_put_pair(mut db, 0.5f32)
+    si[I_PRIM_LINE_COUNT] = 2u32
+    prim_sort(mut si, mut db, sf)
+    let _ = build_frame(mut sf, mut si, mut ev, mut out)
+    assert prims_line_upload(out) == 1u32
+    assert f32_from_db(db.view_of(), PRIM_LINE_DB + 8u64) == -1.0f32
+    prim_sort(mut si, mut db, sf)
+    let _ = build_frame(mut sf, mut si, mut ev, mut out)
+    assert prims_line_upload(out) == 0u32
+    state_camera(mut sf, 3.14159265f32, 0.0f32, 4.0f32, 0.0f32, 0.0f32, 0.0f32)
+    prim_sort(mut si, mut db, sf)
+    let _ = build_frame(mut sf, mut si, mut ev, mut out)
+    assert f32_from_db(db.view_of(), PRIM_LINE_DB + 8u64) == 0.0f32
+    assert prims_line_upload(out) == 1u32
+}
+
+test "prims: alpha is rescanned only when the batch is uploaded again" {
+    let (sf, si, ev, out, db) = prims_test_state()
+    state_camera(mut sf, 0.0f32, 0.0f32, 4.0f32, 0.0f32, 0.0f32, 0.0f32)
+    prims_put_pair(mut db, 1.0f32)
+    si[I_PRIM_LINE_COUNT] = 2u32
+    prim_sort(mut si, mut db, sf)
+    let _ = build_frame(mut sf, mut si, mut ev, mut out)
+    // Written but not flagged: the GPU keeps the old batch, so nothing moves.
+    prims_put_pair(mut db, 0.5f32)
+    prim_sort(mut si, mut db, sf)
+    assert f32_from_db(db.view_of(), PRIM_LINE_DB + 8u64) == 0.0f32
+    si[I_PRIM_DIRTY] = 1u32
+    prim_sort(mut si, mut db, sf)
+    assert f32_from_db(db.view_of(), PRIM_LINE_DB + 8u64) == -1.0f32
+}

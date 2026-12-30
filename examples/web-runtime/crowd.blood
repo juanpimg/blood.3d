@@ -1,0 +1,125 @@
+namespace web_runtime
+
+// Stress scene for large mesh counts, driven from Blood like the primitive
+// batches: the page only writes the requested count. A square grid of boxes
+// and spheres with four materials lives in the mesh store; with `CROWD_MOVE`
+// every mesh bobs and spins each frame.
+
+/// `si` word: requested number of crowd meshes (0 = no crowd).
+pub const I_CROWD_N: u64 = 8293u64
+/// `si` word: crowd option bits.
+pub const I_CROWD_FLAGS: u64 = 8294u64
+/// `si` word: number of crowd meshes already built.
+pub const I_CROWD_BUILT: u64 = 8297u64
+/// `si` words: first geometry and material ids of the crowd.
+pub const I_CROWD_GEOM: u64 = 8298u64
+/// `si` word: first material id of the crowd.
+pub const I_CROWD_MAT: u64 = 8299u64
+
+/// Every mesh moves each frame.
+pub const CROWD_MOVE: u32 = 1u32
+/// Use the classic per-mesh state (at most `MAX_MESHES`), for comparisons.
+pub const CROWD_CLASSIC: u32 = 2u32
+/// Two of the four materials are half transparent.
+pub const CROWD_GLASS: u32 = 4u32
+/// Every seventh mesh is hidden.
+pub const CROWD_HIDE: u32 = 8u32
+/// Meshes overlap their neighbours, sharing their top and bottom planes.
+pub const CROWD_STACK: u32 = 16u32
+
+fn crowd_side(n: u32) -> u32 {
+    let side = 1u32
+    while side * side < n { side += 1u32 }
+    side
+}
+
+/// Geometry of crowd mesh `i`: boxes and spheres in a checkerboard.
+fn crowd_shape(i: u32, side: u32) -> u32 { (i % side + i / side) % 2u32 }
+
+/// Material of crowd mesh `i`, scattered over both geometries.
+fn crowd_color(i: u32) -> u32 { (i * 7u32 + i / 13u32) % 4u32 }
+
+/// Placement of crowd mesh `i` of a grid of `side` at time `t`.
+fn crowd_matrix(i: u32, side: u32, t: f32, flags: u32) -> math.Mat4 {
+    let moving = (flags & CROWD_MOVE) != 0u32
+    let stacked = (flags & CROWD_STACK) != 0u32
+    let step = if stacked { 0.5f32 } else { 1.5f32 }
+    let half = (side - 1u32).to_f32() * 0.5f32
+    let x = ((i % side).to_f32() - half) * step
+    let z = ((i / side).to_f32() - half) * step
+    // Stacked meshes only spin: their shared planes stay shared.
+    let y = if moving && !stacked { 0.4f32 * std.f32.sin(t * 2.0f32 + i.to_f32() * 0.37f32) }
+        else { 0.0f32 }
+    let spin = (i % 628u32).to_f32() * 0.01f32 + (if moving { t } else { 0.0f32 })
+    math.Mat4.mul(math.Mat4.from_translation(math.Vec3.new(x, y, z)),
+        math.Mat4.from_rotation_y(spin))
+}
+
+fn crowd_setup(mut sf: [f32], mut si: [u32], flags: u32) {
+    let g = state_add_geometry(mut sf, mut si, 0u32, 0.8f32, 0.8f32, 0.8f32, 0.0f32,
+        Vec.new<f32>(), 0u64, Vec.new<u32>(), 0u64)
+    let _ = state_add_geometry(mut sf, mut si, 1u32, 0.45f32, 8.0f32, 6.0f32, 0.0f32,
+        Vec.new<f32>(), 0u64, Vec.new<u32>(), 0u64)
+    let alpha = if (flags & CROWD_GLASS) != 0u32 { 0.5f32 } else { 1.0f32 }
+    let m = state_add_material(mut sf, mut si, [0.90f32, 0.38f32, 0.12f32, 1.0f32])
+    let _ = state_add_material(mut sf, mut si, [0.20f32, 0.75f32, 0.95f32, alpha])
+    let _ = state_add_material(mut sf, mut si, [0.35f32, 0.80f32, 0.30f32, 1.0f32])
+    let _ = state_add_material(mut sf, mut si, [0.80f32, 0.80f32, 0.82f32, alpha])
+    si[I_CROWD_GEOM] = g
+    si[I_CROWD_MAT] = m
+}
+
+/// Builds the requested crowd once and animates it when asked to.
+pub fn crowd_tick(mut sf: [f32], mut si: [u32]) {
+    let n = si[I_CROWD_N]
+    if n == 0u32 { return }
+    let side = crowd_side(n)
+    let flags = si[I_CROWD_FLAGS]
+    let moving = (flags & CROWD_MOVE) != 0u32
+    let classic = (flags & CROWD_CLASSIC) != 0u32
+    let t = sf[F_TIME]
+    if si[I_CROWD_BUILT] != n {
+        crowd_setup(mut sf, mut si, flags)
+        let g = si[I_CROWD_GEOM]
+        let m = si[I_CROWD_MAT]
+        if classic {
+            let i = 0u32
+            while i < n {
+                let id = state_add_mesh(mut sf, mut si, g + crowd_shape(i, side), m + crowd_color(i))
+                state_set_matrix(mut sf, id, crowd_matrix(i, side, t, flags))
+                if (flags & CROWD_HIDE) != 0u32 && i % 7u32 == 0u32 {
+                    state_set_visible(mut si, id, false)
+                }
+                i += 1u32
+            }
+        } else {
+            let store = store_open(mut si)
+            let i = 0u32
+            while i < n {
+                let id = store.add(sf, si, g + crowd_shape(i, side), m + crowd_color(i),
+                    crowd_matrix(i, side, t, flags))
+                if (flags & CROWD_HIDE) != 0u32 && i % 7u32 == 0u32 { store.set_visible(id, false) }
+                i += 1u32
+            }
+            store_close(mut si, move store)
+        }
+        si[I_CROWD_BUILT] = n
+        return
+    }
+    if !moving { return }
+    if classic {
+        let i = 0u32
+        while i < n {
+            state_set_matrix(mut sf, i, crowd_matrix(i, side, t, flags))
+            i += 1u32
+        }
+    } else {
+        let store = store_open(mut si)
+        let i = 0u32
+        while i < n {
+            store.set_matrix(i, crowd_matrix(i, side, t, flags))
+            i += 1u32
+        }
+        store_close(mut si, move store)
+    }
+}

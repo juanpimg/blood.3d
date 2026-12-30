@@ -3,7 +3,7 @@
 //
 //   node js/web/test/wgpu-browser-test.mjs [repo]
 import path from 'node:path';
-import { launch, PAIR_PAGE, GRID_SETUP } from './wgpu-harness.mjs';
+import { launch, PAIR_PAGE, CROWD_SETUP } from './wgpu-harness.mjs';
 
 const ROOT = path.resolve(process.argv[2] || '.');
 const page = await launch({ '/repo/': ROOT }, { pages: { '/pair.html': PAIR_PAGE } });
@@ -88,18 +88,31 @@ try {
   check(recovered.during.lost && recovered.during.words === 0 && !recovered.lost && recovered.fresh
     && recovered.max === 0 && recovered.fg > 2000, 'device lost and recovered', recovered);
 
-  // Many meshes: boxes and spheres in a grid, past the old 128-mesh tables.
+  // The mesh store on both backends: instanced, order preserving and exact
+  // against the per-mesh path of the same backend.
   await page.cdp('Emulation.setDeviceMetricsOverride', { width: 1400, height: 1000, deviceScaleFactor: 1, mobile: false });
   await evalJS(`for (const id of ['gl', 'gpu']) Object.assign(document.getElementById(id).style, { width: '320px', height: '180px' })`);
-  await evalJS(GRID_SETUP);
-  for (const n of [400, 2000, 10000]) {
-    const many = await evalJS(`(async () => {
-      await shot(grid(${n}), 1.5);
-      const s = await shot(grid(${n}), 1.5);
-      return { ...compare(s.a, s.b), draws: [views(a).si[15], views(b).si[15]] };
-    })()`);
-    check(many.draws[0] === n && many.draws[1] === n && many.fg > 3000 && many.mae < 0.25 && many.farPct < 0.5,
-      `${n} meshes match webgl2`, many);
+  await evalJS(CROWD_SETUP);
+  const crowded = (n, flags, times = [0, 0]) => evalJS(`(async () => {
+    await open2();
+    let s;
+    for (const t of ${JSON.stringify(times)}) s = await shot(crowd(${n}, ${flags}), t);
+    window.last = s;
+    return { ...compare(s.a, s.b), draws: [views(a).si[15], views(b).si[15]],
+      visible: [views(a).si[8295], views(b).si[8295]] };
+  })()`);
+  for (const [name, flags] of [['opaque', 0], ['transparent', 4], ['coplanar', 16], ['moving', 1 | 4]]) {
+    const perMesh = await crowded(100, flags | 2);
+    await evalJS('window.classic = window.last');
+    const store = await crowded(100, flags);
+    const exact = await evalJS(`compare(classic.b, last.b).max`);
+    check(exact === 0 && perMesh.fg > 2000 && store.draws[0] === store.draws[1] && store.fg > 2000 && store.mae < 0.25 && store.farPct < 0.5,
+      `store on webgpu matches its per-mesh draws and webgl2 (${name})`, { exact, ...store });
+  }
+  for (const n of [400, 10000, 50000]) {
+    const many = await crowded(n, 0);
+    check(many.draws[1] === 2 && many.visible[1] === many.visible[0] && many.visible[1] > n / 4
+      && many.fg > 3000 && many.mae < 0.25 && many.farPct < 0.5, `${n} stored meshes match webgl2`, many);
   }
 
   const disposed = await evalJS(`(async () => {

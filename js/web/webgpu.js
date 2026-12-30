@@ -11,7 +11,7 @@
 // them in the frame header and the same wasm state moves to WebGL2.
 
 // Slice lengths in words (bytes for `db`), as in abi.blood and gltf_abi.blood.
-const SF = 174080, SI = 46720, EV = 2048, OUT = 1638400, DF = 131072, DU = 65536, DB = 67108864;
+const SF = 12288, SI = 16384, EV = 2048, OUT = 262144, DF = 131072, DU = 65536, DB = 67108864;
 // `out` header word with the `WG_NO_*` reasons of a frame Blood declined, and
 // their names in bit order.
 const CMD_FALLBACK = 4, CMD_DROPPED = 5;
@@ -246,14 +246,18 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     const blend = flags & BLEND ? {
       color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
       alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } : undefined;
+    const instanced = kind === 'mesh' && layout === 1;
     const buffers = kind === 'mesh' ? [{ arrayStride: stride, attributes: [
       { shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }] }]
       : pbrBuffers(stride, layout);
+    // Mesh store records: seven vec4 per instance.
+    if (instanced) buffers.push({ arrayStride: 112, stepMode: 'instance',
+      attributes: [2, 3, 4, 5, 6, 7, 8].map(n => ({ shaderLocation: n, offset: 16 * n - 32, format: 'float32x4' })) });
     const fragment = kind === 'shadow' ? undefined : { module, entryPoint: 'fs', targets: [{ format, blend }],
       constants: kind === 'pbr' ? { FLAGS: flags >>> VARIANT_SHIFT } : undefined };
-    entry = { kind, zero: buffers.length > 1, pipeline: gpu.device.createRenderPipeline({
+    entry = { kind, zero: kind !== 'mesh' && buffers.length > 1, pipeline: gpu.device.createRenderPipeline({
       layout: gpu.layouts[kind],
-      vertex: { module, entryPoint: kind === 'shadow' ? 'vs_shadow' : 'vs', buffers },
+      vertex: { module, entryPoint: kind === 'shadow' ? 'vs_shadow' : instanced ? 'vs_inst' : 'vs', buffers },
       fragment,
       primitive: { cullMode: flags & CULL ? 'back' : 'none' },
       depthStencil: { format: DEPTH, depthWriteEnabled: !!(flags & DEPTH_WRITE), depthCompare: 'less-equal' } }) };
@@ -278,8 +282,12 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
       if (op === OP_UPLOAD || op === OP_UPLOAD_REF) {
         // Inline payload (`d` = word in `out`) or a range of `db` (`d` = byte).
         const size = (c + 3) & ~3, from = op === OP_UPLOAD ? 4 * (base + d) : state.db + d;
-        gpu.release(buffers[b]);
-        buffers[b] = gpu.buffer(size, (a === 1 ? GPUBufferUsage.VERTEX : GPUBufferUsage.INDEX) | GPUBufferUsage.COPY_DST);
+        const usage = (a === 1 ? GPUBufferUsage.VERTEX : GPUBufferUsage.INDEX) | GPUBufferUsage.COPY_DST;
+        // Instance records that move are written again every frame: reuse the buffer.
+        if (!(buffers[b]?.size >= size && buffers[b].usage === usage)) {
+          gpu.release(buffers[b]);
+          buffers[b] = gpu.buffer(size, usage);
+        }
         device.queue.writeBuffer(buffers[b], 0, memory, from, size);
         if (op === OP_UPLOAD) i += size >>> 2;
       } else if (op === WG_SHADER) {
@@ -345,6 +353,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
       } else if (op === WG_BIND) {
         (list || pass).setVertexBuffer(0, buffers[a]);
         (list || pass).setIndexBuffer(buffers[b], 'uint32');
+        if (d) (list || pass).setVertexBuffer(1, buffers[c]);
       } else if (op === WG_DRAW) {
         (list || pass).drawIndexed(a, b, 0, 0, c);
       } else if (op === WG_BUNDLE_END) {

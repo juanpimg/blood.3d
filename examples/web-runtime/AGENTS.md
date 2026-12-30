@@ -33,8 +33,10 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
 - Los registros de `OUT_DRAWS` se suben tal cual como storage buffer indexado
   por `instance_index`. Sin GLB, los tramos de igual geometría y blend se
   instancian y la lista va en un render bundle que solo se regraba si cambia.
-- Capacidad: `MAX_MESHES = 10240`; las 128 primeras conservan sus offsets y el
-  resto vive en `mesh_matrix_off` / `mesh_ref_off` / `mesh_visible_off`.
+- Capacidad, igual en los dos backends: `MAX_MESHES = 128` en el estado clásico
+  y hasta 65536 en el almacén de mallas. No hay otra vía para escenas grandes.
+  El almacén se dibuja con `vs_inst` (registros de 112 B como atributos por
+  instancia) y los tramos comparten un búfer con `first_instance`.
 - Al perder el dispositivo, `wgpu_invalidate` hace que Blood reenvíe shaders,
   geometría, texturas y entorno.
 - Sin post-proceso ni primitivas instanciadas: se ignora su estado.
@@ -73,7 +75,32 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
   y extrusión de polígonos 2D). Instancias de 64 B en `db`; `OP_GPU` sub-ops
   5 (quad instanciado), 6 (textura bajo demanda) y 7 (bind de textura);
   `bridge.whenReady()` espera la descarga del atlas. Cuentas a 0 = ningún
-  comando y imagen bit-exacta.
+  comando y imagen bit-exacta. Un lote solo se resube al cambiar su cuenta, al
+  marcar `si[I_PRIM_DIRTY]` o al reordenarse sus transparentes; el recorrido que
+  decide si hay alfa se repite solo en los dos primeros casos.
+- `store.blood` / `store_frame.blood`: almacén de mallas para escenas grandes
+  (hasta 65536), en el heap de wasm tras un handle `std.hot` guardado en `si`
+  (`store_open` / `store_close`, sin globales mutables). Cada malla es un
+  registro de 112 B (modelo, normal y color) recalculado solo al moverla (la
+  matriz normal, solo si además la malla se dibuja);
+  trozos de 64 mallas en orden Morton con cota propia (el frustum acepta o
+  descarta el trozo y solo mira las mallas de los que corta) y subida de
+  instancias únicamente cuando cambian; un draw instanciado por geometría y tramos
+  atrás→delante para transparentes, intercalados con los clásicos (máx. 128
+  tramos por pase; el resto se agrupa por geometría). `store_ties.blood`: las
+  opacas de distinto color que comparten un plano de cara y se solapan se
+  dibujan en el orden en que se añadieron, para que los empates de profundidad
+  salgan como con un draw por malla. Hasta 256 movidas por frame se comprueban
+  al momento; si se mueven más, la comprobación espera a que paren. Los empates
+  en líneas de intersección (sin plano común) no se cubren. `OP_UPLOAD_DB` (12) sube
+  los registros desde `db` y `OP_BIND` con `d >= 64` enlaza el búfer de
+  instancias. Picking y GLB no incluyen el almacén.
+  SIMD medido y descartado (50000 mallas en movimiento, 6 rondas): el culling
+  con `f32x4` da 460 µs frente a 478 µs escalar y las cajas en `f32x4` no bajan
+  `set_matrix`, así que el camino es escalar con `Frustum.test_aabb`.
+- `crowd.blood`: escena de estrés dirigida con `si[I_CROWD_N]` (opciones:
+  mover, camino clásico por malla, transparentes, solapadas); la usan
+  `js/web/test/crowd-browser-test.mjs` y `bench-crowd.mjs`.
 - `post.blood`: pipeline de post-proceso dirigido desde Blood (`si[I_POST_FLAGS]`:
   HDR/tonemap, bloom 5 niveles con downsample gaussiano/upsample progresivo,
   SSAO 96 taps hemisferio con pase de normales + blur 5x5, FXAA 3.11, TAA con
@@ -99,4 +126,6 @@ node js/web/test/gltf-browser-test.mjs .
 node js/web/test/post-browser-test.mjs .
 node js/web/test/wgpu-browser-test.mjs .
 node js/web/test/wgpu-gltf-browser-test.mjs .
+node js/web/test/crowd-browser-test.mjs .
+node js/web/test/bench-crowd.mjs --three <three@0.188.0>
 ```

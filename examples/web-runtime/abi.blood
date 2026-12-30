@@ -9,21 +9,16 @@ pub const MAGIC: u32 = 0x43335744u32
 /// Format version of the state and command protocol.
 pub const VERSION: u32 = 1u32
 /// Length in f32 words of the state float slice.
-pub const SF_LEN: u64 = 174080u64
+pub const SF_LEN: u64 = 12288u64
 /// Length in u32 words of the state integer slice.
-pub const SI_LEN: u64 = 46720u64
+pub const SI_LEN: u64 = 16384u64
 /// Length in u32 words of the raw event slice.
 pub const EV_LEN: u64 = 2048u64
 /// Length in u32 words of the GL command output slice.
-pub const CMD_LEN: u64 = 1638400u64
-/// Maximum number of meshes in one scene.
-pub const MAX_MESHES: u32 = 10240u32
-/// Meshes held in the compact tables; later ids live in the extension areas.
-pub const MESH_BASE_COUNT: u32 = 128u32
-/// `sf` offset of the model matrices of the meshes past `MESH_BASE_COUNT`.
-pub const F_MESH_EXT_BASE: u64 = 12288u64
-/// `si` offset of the `(geometry, material, visible)` triples past `MESH_BASE_COUNT`.
-pub const I_MESH_EXT_BASE: u64 = 16384u64
+pub const CMD_LEN: u64 = 262144u64
+/// Maximum number of meshes of the classic per-mesh state. Larger scenes go to
+/// the mesh store (`store.blood`).
+pub const MAX_MESHES: u32 = 128u32
 /// Maximum number of materials in one scene.
 pub const MAX_MATERIALS: u32 = 32u32
 /// Maximum number of geometries in one scene.
@@ -241,29 +236,20 @@ pub const D_BLEND: u64 = 30u64
 /// Word index of the normal matrix inside a draw record.
 pub const D_NORMAL: u64 = 16u64
 /// Base of the packed draw records in the command output.
-pub const OUT_DRAWS: u64 = 1310720u64
+pub const OUT_DRAWS: u64 = 131072u64
 /// Number of opaque draws in the command header.
 pub const OUT_OPAQUE_COUNT: u64 = CMD_OPAQUE
 /// f32 words per draw record.
 pub const DRAW_STRIDE: u64 = 32u64
 
 /// `sf` offset of the 16-word model matrix of `mesh_id`.
-pub fn mesh_matrix_off(mesh_id: u32) -> u64 {
-    if mesh_id < MESH_BASE_COUNT { F_MESH_BASE + mesh_id.to_u64() * 16u64 }
-    else { F_MESH_EXT_BASE + (mesh_id - MESH_BASE_COUNT).to_u64() * 16u64 }
-}
+pub fn mesh_matrix_off(mesh_id: u32) -> u64 { F_MESH_BASE + mesh_id.to_u64() * 16u64 }
 
 /// `si` offset of the `(geometry, material)` pair of `mesh_id`.
-pub fn mesh_ref_off(mesh_id: u32) -> u64 {
-    if mesh_id < MESH_BASE_COUNT { I_MESH_BASE + mesh_id.to_u64() * 2u64 }
-    else { I_MESH_EXT_BASE + (mesh_id - MESH_BASE_COUNT).to_u64() * 3u64 }
-}
+pub fn mesh_ref_off(mesh_id: u32) -> u64 { I_MESH_BASE + mesh_id.to_u64() * 2u64 }
 
 /// `si` offset of the visibility flag of `mesh_id`.
-pub fn mesh_visible_off(mesh_id: u32) -> u64 {
-    if mesh_id < MESH_BASE_COUNT { I_MESH_VISIBLE_BASE + mesh_id.to_u64() }
-    else { mesh_ref_off(mesh_id) + 2u64 }
-}
+pub fn mesh_visible_off(mesh_id: u32) -> u64 { I_MESH_VISIBLE_BASE + mesh_id.to_u64() }
 
 /// True when `si` holds an initialized state block.
 pub fn state_valid(sf: [f32], si: [u32]) -> bool {

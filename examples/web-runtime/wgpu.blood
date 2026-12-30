@@ -49,8 +49,10 @@ pub const WG_RECORDS: u32 = 42u32
 /// Command: open the frame pass, clearing to the float bits `a, b, c`.
 pub const WG_PASS: u32 = 43u32
 /// Command: set pipeline: shader `a`, state `b`, vertex stride `c`, layout `d`.
+/// Layout 1 of the mesh shader reads store records as instance attributes.
 pub const WG_PIPELINE: u32 = 44u32
-/// Command: bind vertex buffer slot `a` and index buffer slot `b`.
+/// Command: bind vertex buffer slot `a` and index buffer slot `b`; with `d` set,
+/// slot `c` holds the per-instance records of the mesh store.
 pub const WG_BIND: u32 = 45u32
 /// Command: indexed draw of `a` indices, `b` instances, first instance `c`.
 pub const WG_DRAW: u32 = 46u32
@@ -96,6 +98,9 @@ pub const WG_SHADER_MESH: u32 = 0u32
 /// Shader id of the GLB PBR module (colour and shadow entry points).
 pub const WG_SHADER_PBR: u32 = 1u32
 
+/// Bit of `I_STORE_PROG_READY`: the current device holds the instance buffers.
+const WG_STORE_READY: u32 = 0x80000000u32
+
 /// Words of the frame uniform: view-projection plus three vec4.
 pub const WG_FRAME_WORDS: u64 = 28u64
 
@@ -111,6 +116,8 @@ fn wg_copy_str(mut db: [u8], at: u64, text: str) -> u64 {
 /// Selects the command backend after `state_init`, staging the WGSL sources in
 /// `db`; returns the backend in effect (WebGL2 when `db` cannot hold them).
 pub fn wgpu_select(mut si: [u32], mut db: [u8], backend: u32) -> u32 {
+    // Neither backend has the store buffers of the other.
+    si[I_STORE_PROG_READY] = 0u32
     if backend != BACKEND_WEBGPU {
         si[I_BACKEND] = BACKEND_WEBGL2
         return BACKEND_WEBGL2
@@ -171,26 +178,126 @@ fn wgpu_declines(mut si: [u32], mut out: [u32]) -> bool {
 pub fn wgpu_invalidate(mut si: [u32]) {
     si[I_WG_MESH_SENT] = 0u32
     si[I_WG_BUNDLE] = 0u32
+    si[I_STORE_PROG_READY] = 0u32
     si[I_WG_PBR_SENT] = 0u32
     si[I_WG_MATS_SENT] = 0u32
 }
 
-/// One run of consecutive records drawn with a single instanced call.
+/// One instanced draw: a run of records of the classic state (`layout` 0) or of
+/// the store records in buffer `slot` (`layout` 1).
 @derive(Copy)
 struct WgRun {
     state: u32
     geom: u32
+    layout: u32
+    slot: u32
     first: u32
     count: u32
 }
 
 fn wg_mix(h: u32, v: u32) -> u32 { (h ^ v).wrapping_mul(16777619u32) }
 
-/// Emits the WebGPU stream of the flat-colour scene: one record upload, one
-/// instanced draw per run of records sharing geometry and blend state, and the
+fn wg_state(blend: u32) -> u32 {
+    if blend == 0u32 { WG_STATE_DEPTH_WRITE | WG_STATE_CULL }
+    else { WG_STATE_BLEND | WG_STATE_CULL }
+}
+
+/// Appends classic record `k`, extending the previous run when it can.
+fn wg_push_classic(mut runs: Vec<WgRun>, d: DrawRec, k: u64) {
+    let state = wg_state(d.blend)
+    let last = runs.len()
+    if last > 0u64 && runs[last - 1u64].layout == 0u32 && runs[last - 1u64].geom == d.geom_id
+        && runs[last - 1u64].state == state
+        && runs[last - 1u64].first + runs[last - 1u64].count == k.to_u32() {
+        runs[last - 1u64].count += 1u32
+    } else {
+        runs.push(WgRun {
+            state, geom: d.geom_id, layout: 0u32, slot: 0u32, first: k.to_u32(), count: 1u32,
+        })
+    }
+}
+
+/// Instance upload of `bytes` of `db` at `off` into `slot`. It may replace the
+/// GPU buffer, so the bundle is recorded again.
+fn wg_upload_store(mut si: [u32], mut out: [u32], p: u64, slot: u32, off: u64, bytes: u64) -> u64 {
+    si[I_WG_BUNDLE] = 0u32
+    emit_cmd(mut out, p, OP_UPLOAD_DB, 1u32, slot, bytes.to_u32(), off.to_u32())
+}
+
+/// Uploads the geometry of `geom` if the device lacks it.
+fn wg_geometry(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64, geom: u32) -> u64 {
+    let after = emit_upload(mut sf, mut si, mut out, p, geom)
+    // A new buffer invalidates the bundle that referenced the old one.
+    if after != p { si[I_WG_BUNDLE] = 0u32 }
+    after
+}
+
+/// Uploads what the store changed and appends its draws to `runs`, in the order
+/// of the WebGL2 frame: grouped opaques, order sensitive opaques, then the
+/// transparent steps that interleave with the classic ones.
+fn wg_store_runs(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64, made: StorePlan,
+                 mut runs: Vec<WgRun>, trans: Vec<DrawRec>, first_trans: u64) -> u64 {
+    let opaque = wg_state(0u32)
+    let cur = p
+    for batch in made.opaque {
+        cur = wg_geometry(mut sf, mut si, mut out, cur, batch.geom)
+        let slot = STORE_SLOT_BASE + batch.geom
+        if batch.fresh {
+            cur = wg_upload_store(mut si, mut out, cur, slot, batch.off,
+                batch.count.to_u64() * STORE_RECORD)
+        }
+        runs.push(WgRun {
+            state: opaque, geom: batch.geom, layout: 1u32, slot, first: 0u32, count: batch.count,
+        })
+    }
+    // Order sensitive runs are contiguous in `db`: one buffer holds them all.
+    if !made.tied.is_empty() {
+        let base = made.tied[0u64].off
+        let end = base
+        for batch in made.tied {
+            cur = wg_geometry(mut sf, mut si, mut out, cur, batch.geom)
+            runs.push(WgRun {
+                state: opaque, geom: batch.geom, layout: 1u32, slot: STORE_SLOT_TIED,
+                first: ((batch.off - base) / STORE_RECORD).to_u32(), count: batch.count,
+            })
+            end = batch.off + batch.count.to_u64() * STORE_RECORD
+        }
+        cur = wg_upload_store(mut si, mut out, cur, STORE_SLOT_TIED, base, end - base)
+    }
+    let base = u64.MAX
+    let end = 0u64
+    let r = 0u64
+    while r < made.glass.len() {
+        match made.glass[r] {
+            .Classic { index } => {
+                cur = wg_geometry(mut sf, mut si, mut out, cur, trans[index].geom_id)
+                wg_push_classic(mut runs, trans[index], first_trans + index)
+            }
+            .Run { batch } => {
+                cur = wg_geometry(mut sf, mut si, mut out, cur, batch.geom)
+                if base == u64.MAX { base = batch.off }
+                runs.push(WgRun {
+                    state: wg_state(1u32), geom: batch.geom, layout: 1u32, slot: STORE_SLOT_GLASS,
+                    first: ((batch.off - base) / STORE_RECORD).to_u32(), count: batch.count,
+                })
+                end = batch.off + batch.count.to_u64() * STORE_RECORD
+            }
+        }
+        r += 1u64
+    }
+    if base != u64.MAX {
+        cur = wg_upload_store(mut si, mut out, cur, STORE_SLOT_GLASS, base, end - base)
+    }
+    si[I_STORE_PROG_READY] = WG_STORE_READY
+    cur
+}
+
+/// Emits the WebGPU stream of the flat-colour scene: the record and instance
+/// uploads, one instanced draw per run sharing geometry and blend state, and the
 /// draw list kept in a render bundle that is recorded again only when it changes.
 fn wgpu_emit_meshes(mut sf: [f32], mut si: [u32], mut out: [u32],
-                    opaques: Vec<DrawRec>, trans: Vec<DrawRec>, vp: math.Mat4) -> u32 {
+                    opaques: Vec<DrawRec>, trans: Vec<DrawRec>, vp: math.Mat4,
+                    plan: Option<StorePlan>) -> u32 {
     let total = opaques.len() + trans.len()
     out[0u64] = CMD_MAGIC
     out[CMD_DRAWS] = total.to_u32()
@@ -201,27 +308,27 @@ fn wgpu_emit_meshes(mut sf: [f32], mut si: [u32], mut out: [u32],
         si[I_WG_MESH_SENT] = 1u32
     }
     let runs = Vec.new<WgRun>()
-    let signature = 2166136261u32
     let k = 0u64
     while k < total {
         let d = if k < opaques.len() { opaques[k] } else { trans[k - opaques.len()] }
-        let before = p
-        p = emit_upload(mut sf, mut si, mut out, p, d.geom_id)
-        // A new buffer invalidates the bundle that referenced the old one.
-        if p != before { si[I_WG_BUNDLE] = 0u32 }
         write_draw_record(mut out, k, d)
-        let state = if d.blend == 0u32 { WG_STATE_DEPTH_WRITE | WG_STATE_CULL }
-            else { WG_STATE_BLEND | WG_STATE_CULL }
-        let last = runs.len()
-        if last > 0u64 && runs[last - 1u64].geom == d.geom_id && runs[last - 1u64].state == state {
-            runs[last - 1u64].count += 1u32
-        } else {
-            runs.push(WgRun { state, geom: d.geom_id, first: k.to_u32(), count: 1u32 })
+        if k < opaques.len() || plan is .None {
+            p = wg_geometry(mut sf, mut si, mut out, p, d.geom_id)
+            wg_push_classic(mut runs, d, k)
         }
-        signature = wg_mix(wg_mix(signature, state), d.geom_id)
         k += 1u64
     }
-    signature = wg_mix(signature, total.to_u32()) | 1u32
+    let calls = total
+    if plan is .Some(made) {
+        p = wg_store_runs(mut sf, mut si, mut out, p, made, mut runs, trans, opaques.len())
+        calls += store_calls(made)
+    }
+    let signature = 2166136261u32
+    for r in runs {
+        signature = wg_mix(wg_mix(wg_mix(signature, r.state), r.geom), r.layout)
+        signature = wg_mix(wg_mix(wg_mix(signature, r.slot), r.first), r.count)
+    }
+    signature = signature | 1u32
     let ld = math.Vec3.new(sf[F_LDIR_X], sf[F_LDIR_Y], sf[F_LDIR_Z]).normalize_or_zero()
     p = emit_cmd(mut out, p, WG_FRAME, (p + CMD_HEADER).to_u32(), WG_FRAME_WORDS.to_u32(), 0u32, 0u32)
     p = emit_floats(mut out, p, [
@@ -237,17 +344,21 @@ fn wgpu_emit_meshes(mut sf: [f32], mut si: [u32], mut out: [u32],
     if si[I_WG_BUNDLE] != signature {
         p = emit_cmd(mut out, p, WG_BUNDLE_BEGIN, 0u32, 0u32, 0u32, 0u32)
         let state = u32.MAX
+        let layout = u32.MAX
         let geom = u32.MAX
+        let slot = u32.MAX
         for r in runs {
-            if r.state != state {
+            if r.state != state || r.layout != layout {
                 state = r.state
-                p = emit_cmd(mut out, p, WG_PIPELINE, WG_SHADER_MESH, state, 24u32, 0u32)
+                layout = r.layout
+                p = emit_cmd(mut out, p, WG_PIPELINE, WG_SHADER_MESH, state, 24u32, layout)
             }
-            if r.geom != geom {
+            if r.geom != geom || (r.layout == 1u32 && r.slot != slot) {
                 geom = r.geom
+                slot = if r.layout == 1u32 { r.slot } else { u32.MAX }
                 let g = geom.to_u64()
                 p = emit_cmd(mut out, p, WG_BIND, si[I_GEOM_ARRAY_SLOT_BASE + g],
-                    si[I_GEOM_INDEX_SLOT_BASE + g], 0u32, 0u32)
+                    si[I_GEOM_INDEX_SLOT_BASE + g], r.slot, r.layout)
             }
             p = emit_cmd(mut out, p, WG_DRAW, si[I_GEOM_INDEX_COUNT_BASE + r.geom.to_u64()],
                 r.count, r.first, 0u32)
@@ -259,6 +370,6 @@ fn wgpu_emit_meshes(mut sf: [f32], mut si: [u32], mut out: [u32],
         std.f32.to_bits(sf[F_CLEAR_G]), std.f32.to_bits(sf[F_CLEAR_B]), 0u32)
     p = emit_cmd(mut out, p, WG_EXECUTE, 0u32, 0u32, 0u32, 0u32)
     out[CMD_WORDS] = p.to_u32()
-    si[I_DRAW_CALLS] = total.to_u32()
-    total.to_u32()
+    si[I_DRAW_CALLS] = calls.to_u32()
+    calls.to_u32()
 }

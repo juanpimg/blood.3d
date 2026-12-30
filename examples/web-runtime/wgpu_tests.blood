@@ -100,24 +100,6 @@ fn wg_row(mut sf: [f32], mut si: [u32], n: u32) {
     }
 }
 
-test "web_runtime: 10000 meshes fit the webgl2 command stream and records" {
-    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
-    let si = Vec.filled<u32>(SI_LEN, 0u32)
-    let ev = Vec.filled<u32>(EV_LEN, 0u32)
-    let out = Vec.filled<u32>(CMD_LEN, 0u32)
-    state_init(mut sf, mut si, 320u32, 180u32)
-    wg_row(mut sf, mut si, 10000u32)
-    assert build_frame(mut sf, mut si, mut ev, mut out) == 10000u32
-    let words = out[CMD_WORDS].to_u64()
-    assert words < OUT_DRAWS
-    // The last command is the draw of the last mesh: nothing was truncated.
-    assert out[words - CMD_HEADER] == OP_DRAW
-    assert out[OUT_DRAWS + 9999u64 * DRAW_STRIDE + D_MESH_ID] == 9999u32
-    // A mesh beyond the first 128 keeps its own visibility flag.
-    si[mesh_visible_off(9999u32)] = 0u32
-    assert build_frame(mut sf, mut si, mut ev, mut out) == 9999u32
-}
-
 test "web_runtime: webgpu records one render bundle and replays it until draws change" {
     let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
     let si = Vec.filled<u32>(SI_LEN, 0u32)
@@ -125,11 +107,11 @@ test "web_runtime: webgpu records one render bundle and replays it until draws c
     let out = Vec.filled<u32>(CMD_LEN, 0u32)
     let db = Vec.filled<u8>(65536u64, 0u8)
     state_init(mut sf, mut si, 320u32, 180u32)
-    wg_row(mut sf, mut si, 400u32)
+    wg_row(mut sf, mut si, MAX_MESHES)
     let _ = wgpu_select(mut si, mut db, BACKEND_WEBGPU)
-    assert build_frame(mut sf, mut si, mut ev, mut out) == 400u32
+    assert build_frame(mut sf, mut si, mut ev, mut out) == MAX_MESHES
     assert wg_count(out.view_of(), WG_BUNDLE_BEGIN) == 1u32
-    assert wg_count(out.view_of(), WG_DRAW) == 400u32
+    assert wg_count(out.view_of(), WG_DRAW) == MAX_MESHES
     // Only geometry changes rebind; the shared state sets one pipeline.
     assert wg_count(out.view_of(), WG_PIPELINE) == 1u32
     assert wg_count(out.view_of(), WG_EXECUTE) == 1u32
@@ -208,4 +190,85 @@ test "web_runtime: webgpu GLB frame defines materials once and draws shadow then
         assert wg_count(out.view_of(), OP_UPLOAD_REF) == 0u32
         assert wg_count(out.view_of(), WG_SHADER) == 0u32
     }
+}
+
+/// A WebGPU frame with a store of `glass` transparent and `n` opaque meshes.
+fn wg_store(mut sf: [f32], mut si: [u32], mut db: [u8], n: u32, glass: u32) {
+    state_init(mut sf, mut si, 320u32, 180u32)
+    state_camera(mut sf, 0.0f32, 0.0f32, 40.0f32, 0.0f32, 0.0f32, 0.0f32)
+    store_init_shaders(mut si, mut db)
+    let cube = state_add_geometry(mut sf, mut si, 0u32, 0.2f32, 0.2f32, 0.2f32, 0.0f32,
+        Vec.new<f32>(), 0u64, Vec.new<u32>(), 0u64)
+    let ball = state_add_geometry(mut sf, mut si, 1u32, 0.1f32, 8.0f32, 6.0f32, 0.0f32,
+        Vec.new<f32>(), 0u64, Vec.new<u32>(), 0u64)
+    let red = state_add_material(mut sf, mut si, [1.0f32, 0.0f32, 0.0f32, 1.0f32])
+    let pane = state_add_material(mut sf, mut si, [0.0f32, 0.0f32, 1.0f32, 0.5f32])
+    let store = store_open(mut si)
+    let i = 0u32
+    while i < n + glass {
+        let x = (i % 100u32).to_f32() * 0.3f32 - 15.0f32
+        let y = (i / 100u32).to_f32() * 0.3f32 - 5.0f32
+        let z = if i < n { 0.0f32 } else { 1.0f32 + (i - n).to_f32() * 0.1f32 }
+        let _ = store.add(sf, si, if i % 2u32 == 0u32 { cube } else { ball },
+            if i < n { red } else { pane }, math.Mat4.from_translation(math.Vec3.new(x, y, z)))
+        i += 1u32
+    }
+    store_close(mut si, move store)
+    let _ = wgpu_select(mut si, mut db, BACKEND_WEBGPU)
+}
+
+test "web_runtime: webgpu draws the store instanced and uploads only what changes" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    let db = Vec.filled<u8>(PRIM_LINE_DB, 0u8)
+    wg_store(mut sf, mut si, mut db, 400u32, 0u32)
+    assert build_frame_db(mut sf, mut si, mut ev, mut out, mut db) == 2u32
+    assert si[I_STORE_VISIBLE] == 400u32
+    let counts = Vec.new<u32>()
+    let instanced = 0u32
+    for c in wg_commands(out.view_of()) {
+        if c.0 == WG_DRAW { counts.push(c.2) }
+        if c.0 == WG_PIPELINE { instanced += c.4 }
+    }
+    assert counts.len() == 2u64 && counts[0u64] == 200u32 && counts[1u64] == 200u32
+    assert instanced == 1u32
+    assert wg_count(out.view_of(), WG_PASS) == 1u32
+    // Vertex and index buffers of two geometries, two instance buffers.
+    assert wg_count(out.view_of(), OP_UPLOAD) == 4u32
+    assert wg_count(out.view_of(), OP_UPLOAD_DB) == 2u32
+    let _ = build_frame_db(mut sf, mut si, mut ev, mut out, mut db)
+    assert wg_count(out.view_of(), OP_UPLOAD_DB) == 0u32
+    // Nothing changed: the recorded bundle is replayed as is.
+    assert wg_count(out.view_of(), WG_DRAW) == 0u32
+    assert wg_count(out.view_of(), WG_EXECUTE) == 1u32
+    // A new device holds none of them.
+    wgpu_invalidate(mut si)
+    let _ = build_frame_db(mut sf, mut si, mut ev, mut out, mut db)
+    assert wg_count(out.view_of(), OP_UPLOAD_DB) == 2u32
+    // Nor does WebGL2 after a change of backend.
+    let _ = wgpu_select(mut si, mut db, BACKEND_WEBGL2)
+    assert si[I_STORE_PROG_READY] == 0u32
+}
+
+test "web_runtime: webgpu store runs share one buffer and start at their instance" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    let db = Vec.filled<u8>(PRIM_LINE_DB, 0u8)
+    wg_store(mut sf, mut si, mut db, 0u32, 6u32)
+    let calls = build_frame_db(mut sf, mut si, mut ev, mut out, mut db)
+    assert calls == 6u32
+    assert wg_count(out.view_of(), OP_UPLOAD_DB) == 1u32
+    let next = 0u32
+    for c in wg_commands(out.view_of()) {
+        if c.0 == OP_UPLOAD_DB { assert c.3 == 6u32 * STORE_RECORD.to_u32() }
+        if c.0 == WG_DRAW {
+            assert c.3 == next
+            next += c.2
+        }
+    }
+    assert next == 6u32
 }
