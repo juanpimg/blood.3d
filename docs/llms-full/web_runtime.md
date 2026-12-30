@@ -15,9 +15,13 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 427 items en 20 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 438 items en 19 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
+
+### `pub const CMD_CAP: u64`
+
+Header word holding the command stream capacity; 0 means `OUT_DRAWS`.
 
 ### `pub const CMD_DRAWS: u64`
 
@@ -1125,21 +1129,38 @@ Base of the light state table in `df` (16 f32 per light).
 
 Base of the RGBA32F light/tile texture data in `df`.
 
-### `pub const DU_MAT_PUNCT_BASE: u64`
+### `pub const DIRECT_LIGHT_MAX: u32`
 
-Base of per-material punctual PBR variant sources in `du` (off, len, flags, spare).
+Up to this many lights the glTF shader loops over all of them: reading tile
+masks costs more than rejecting them.
 
-### `pub const DU_MAT_PUNCT_LIN_BASE: u64`
+### `pub const FEAT_CSM: u32`
 
-Base of per-material linear-HDR punctual PBR variant sources in `du`.
+Feature bit: directional shadow cascades are active.
 
-### `pub const I_GLTF_PBR_PUNCT_LIN_READY: u64`
+### `pub const FEAT_DIR: u32`
 
-Integer state offset: linear-HDR punctual PBR variants compiled flag.
+Feature bit: the directional light has a colour.
 
-### `pub const I_GLTF_PBR_PUNCT_READY: u64`
+### `pub const FEAT_INDIRECT: u32`
 
-Integer state offset: punctual PBR variants compiled flag.
+Feature bit: ambient or image-based light is non-zero.
+
+### `pub const FEAT_PSHADOW: u32`
+
+Feature bit: a punctual light casts shadows.
+
+### `pub const FEAT_PUNCT: u32`
+
+Feature bit: the frame has punctual lights.
+
+### `pub const FEAT_SHAPED: u32`
+
+Feature bit: a light is a spot or has a decay other than 2.
+
+### `pub const FEAT_TILED: u32`
+
+Feature bit: fragments read per-tile light masks.
 
 ### `pub const I_LIGHT_CASCADES: u64`
 
@@ -1177,6 +1198,14 @@ Integer state offset: number of shadow-casting punctual lights.
 
 Integer state offset: program id last bound by the shadow uniform helper.
 
+### `pub const I_LIGHT_TILED: u64`
+
+Integer state offset: 1 when the last light texture carries tile masks.
+
+### `pub const I_LIGHT_TILE_PX: u64`
+
+Integer state offset: tile edge in pixels of the last frame.
+
 ### `pub const I_LIGHT_TILE_ROWS: u64`
 
 Integer state offset: number of tile-list texture rows of the last frame.
@@ -1197,9 +1226,22 @@ Integer state offset: byte length of the simple lit vertex shader.
 
 Integer state offset: byte offset of the simple lit vertex shader in `db`.
 
-### `pub const LIGHTS_PER_TILE: u32`
+### `pub const I_PUNCT_BUILT: u64`
 
-Maximum light indices stored in one tile.
+Integer state base of the 8-word set of compiled lit variants.
+
+### `pub const I_PUNCT_MASK: u64`
+
+Integer state offset: feature mask of the current lit frame.
+
+### `pub const I_SHADOW_SIG: u64`
+
+Integer state base of the 3-word cache of the glTF shadow atlas: a 64-bit
+signature of the pass inputs and a valid flag.
+
+### `pub const LIGHT_BITS: u32`
+
+Light bits stored per float of a tile mask (exact integers in f32).
 
 ### `pub const LIGHT_ROWS: u64`
 
@@ -1219,15 +1261,11 @@ Maximum number of punctual lights in one frame.
 
 ### `pub const MAX_TILE_ROWS: u32`
 
-Maximum number of tile-list rows after the light parameter rows.
+Maximum number of tile rows after the light parameter rows.
 
 ### `pub const P_PBR_PUNCT_BASE: u32`
 
-Base program id of punctual PBR variants.
-
-### `pub const P_PBR_PUNCT_LIN_BASE: u32`
-
-Base program id of linear-HDR punctual PBR variants.
+Base program id of punctual PBR variants; see `lit_program`.
 
 ### `pub const P_SIMPLE_LIT: u32`
 
@@ -1235,11 +1273,12 @@ Program id of the simple Lambert-like shader with punctual lights.
 
 ### `pub const TILES_PER_ROW: u32`
 
-Number of tiles packed in one 256-texel tile-list row.
+Tiles packed in one 256-texel row. A tile is 4 texels holding a bit mask of
+lights, 24 bits per float, so no tile ever drops a light.
 
 ### `pub const TILE_PX: u32`
 
-Screen tile edge in device pixels.
+Smallest screen tile edge in device pixels; it doubles for huge buffers.
 
 ### `pub const U_LIGHT_CASCADE: u32`
 
@@ -1262,6 +1301,11 @@ Uniform location index of `tpar` (tiles_x, tiles_y, tile_rows, light_count).
 Builds the RGBA32F light/tile texture in `df` for the current frame.
 Returns the number of texture rows (4 light rows + tile-list rows).
 
+### `pub fn light_features(sf: [f32], si: [u32], df: [f32]) -> u32`
+
+Features the current frame needs from the lit shader. `FEAT_TILED` is not
+part of it: it follows the light texture built for the frame.
+
 ### `pub fn light_init_shaders(mut si: [u32], mut db: [u8])`
 
 Copies the simple lit shader sources into `db` at the shared staging cursor.
@@ -1274,21 +1318,27 @@ Appends one punctual light to the state table in `df`.
 
 Initializes the light state defaults (no punctual lights, no shadows).
 
-### `pub fn light_tiles_x(width: u32) -> u32`
+### `pub fn light_tile_px(width: u32, height: u32) -> u32`
 
-Number of screen tile columns for a drawing buffer width.
+Tile edge for a drawing buffer: the smallest power of two times 32 px whose
+grid fits the tile rows of the light texture.
 
-### `pub fn light_tiles_y(height: u32) -> u32`
+### `pub fn lit_program(mask: u32, post_on: bool, mat: u32) -> u32`
 
-Number of screen tile rows for a drawing buffer height.
+Program id of a lit PBR variant: feature mask, HDR flag and material.
+
+### `pub fn lit_variants_reset(mut si: [u32])`
+
+Forgets every compiled lit variant (new asset or lost context).
 
 ## `examples/web-runtime/lights_frame.blood`
 
-### `pub fn light_variant_copy(mut db: [u8], dst: u64, off: u64, len: u64) -> u64`
+### `pub fn light_variant_copy(mut db: [u8], dst: u64, off: u64, len: u64, mask: u32) -> u64`
 
-Builds a punctual-enabled PBR variant by inserting `#define PUNCTUAL_LIGHTS`
-after the material `#define` prefix of a base variant. Byte-only, no string
-decoding or replacement in wasm. Returns the new source byte length.
+Builds a punctual-enabled PBR variant: the `#version` and material `#define`
+lines of a base variant, one opt-out `#define` per feature missing from
+`mask`, and the punctual body. Without opt-outs the body is the general
+shader. Byte-only, no string decoding in wasm. Returns the new byte length.
 
 ### `pub fn lights_bind_uniforms(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64`
 
@@ -1299,10 +1349,12 @@ Re-applies the light uniforms whenever the active GL program changes.
 Uploads the prepared light/tile texture into GPU texture unit 9.
 Returns `p` unchanged when the frame has no punctual lights.
 
-### `pub fn lights_emit_pbr_variants(mut si: [u32], du: [u32], mut out: [u32], p: u64, post_on: bool) -> u64`
+### `pub fn lights_emit_pbr_variants(mut si: [u32], du: [u32], mut db: [u8], mut out: [u32], p: u64, post_on: bool) -> u64`
 
-Defines punctual PBR program variants on the first frame with lights. The
-zero-light path keeps the original variants so its image stays bit-exact.
+Defines the punctual PBR programs of the frame's feature mask the first time
+it appears. Sources are composed past the used part of `db`, which the host
+reads while replaying this frame. The zero-light path keeps the original
+variants so its image stays bit-exact.
 
 ### `pub fn lights_prepare(mut df: [f32], mut si: [u32], view: math.Mat4, width: u32, height: u32, fov: f32, aspect: f32, near: f32, far: f32) -> u32`
 
@@ -1367,6 +1419,10 @@ Viewport of one 256x256 cube face inside the point shadow slot.
 ### `pub fn shadow_viewport(slot: u32) -> (u32, u32, u32)`
 
 Viewport origin and size of one atlas slot.
+
+### `pub fn slice_ndc_z(s: f32, near: f32, far: f32) -> f32`
+
+NDC z, in [0,1], that the camera's zero-to-one projection gives view depth `s`.
 
 ## `examples/web-runtime/main.blood`
 
@@ -1780,9 +1836,3 @@ Logarithmic cascade split distance.
 ### `pub fn cube_face(d: [f32]) -> u32`
 
 Selects a cube-map face index (0..5) from a direction.
-
-## `examples/web-runtime/tiles.blood`
-
-### `pub fn tile_index(px: u32, py: u32, tile_size: u32, tiles_x: u32) -> u32`
-
-Computes the tile index for a screen-space position.

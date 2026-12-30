@@ -8,6 +8,12 @@ con un canvas de 256×256, material simple, 20 ticks por lote y una sincronizaci
 `gl.finish()` que no esperaba al trabajo de fragmentos en ANGLE GL: el reloj
 capturaba la sumisión, no la ejecución. Se descartan íntegramente.
 
+Tampoco son válidas las cifras de la primera medición válida con el shader PBR
+sin especializar (1,257 / 5,540 / 19,352 / 19,630 ms/frame para 1/16/64/256
+luces, sombra de foco 1,590, cascadas 1,075): corresponden al shader único con
+todas las ramas y al mapa direccional repintado aunque ningún programa lo
+leyera. Se conservan aquí como referencia histórica del before.
+
 ## Protocolo válido (`js/web/test/lights-bench.mjs`)
 
 - **1600×900**, GLB PBR compartido por ambos motores (`heavy.glb`: muro a
@@ -25,24 +31,57 @@ capturaba la sumisión, no la ejecución. Se descartan íntegramente.
 
 ## Resultados (mediana de 5 cargas, ms/frame)
 
-| Caso | cherry3d | three.js r188 | Vía three.js |
-|---|---:|---:|---|
-| 1 luz | 1,257 | 0,542 | una pasada |
-| 16 luces | 5,540 | 2,858 | una pasada |
-| 64 luces | 19,352 | 11,190 | una pasada |
-| 256 luces | 19,630 | 67,612 | 4×64 aditivo lineal |
-| sombra de foco | 1,590 | 0,908 | una pasada |
-| sombra de punto | 0,583 | 0,795 | una pasada |
-| cascadas direccionales (2) | 1,075 | 0,797 | una pasada |
+| Caso | Antes (shader único) | cherry3d | three.js r188 | Vía three.js | Vía cherry3d / ratio |
+|---|---:|---:|---:|---|---|
+| 1 luz | 1,257 | **0,370** | 0,543 | una pasada | variante `DIRECT_LIGHTS`, 1,47× |
+| 16 luces | 5,540 | **1,531** | 2,856 | una pasada | tiles 32 px, 1,87× |
+| 64 luces | 19,352 | **6,133** | 11,431 | una pasada | tiles 32 px, 1,86× |
+| 256 luces | 19,630 | **24,451** | 49,435 | depth pre-pass + 2×192 aditivo | tiles 32 px, 2,02× |
+| sombra de foco | 1,590 | **0,744** | 0,742 | una pasada | atlas en caché + PCF 9 taps, 1,00× |
+| sombra de punto | 0,583 | **0,781** | 0,992 | una pasada | atlas en caché + PCF 9 taps, 1,27× |
+| cascadas direccionales (2) | 1,075 | **0,688** | 0,838 | una pasada | atlas en caché + 1 cascada pesada, 1,22× |
 
-`loadavg` al inicio: `5.50 5.15 6.57`; al final: `9.95 6.48 6.77`.
-Todas las cargas y lotes se publican en `js/web/test/lights-bench.mjs`
-(`--json` imprime las 5 cargas por caso). Con 256 luces cherry3d es ~3,4×
-más rápido que la mejor vía de three.js r188 en este driver; con 1–64 luces
-three.js es ~1,7× más rápido en este escenario PBR de 41 primitivas (el coste
-de cherry3d domina el bucle de tiles por fragmento). Las sombras de punto y
-cascadas de three.js se midieron en ~0,8 ms, por debajo de 1 ms en este driver;
-son mediciones reales y verificadas con sincronización, no artefactos del reloj.
+`loadavg` al inicio: `5.98 5.55 4.79`; al final: `7.93 6.00 5.04`.
+Adaptador en **ambos** motores: `ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics
+(ADL GT2), OpenGL ES 3.2)`, 1600×900, `highp=23`. En una repetición con carga
+de máquina menor (`loadavg 5.37 5.70 4.60 -> 4.85 5.58 4.57`) la sombra de
+foco quedó en `0,706` frente a `0,716` (1,01×); en la medición publicada
+queda empatada a 0,3 % dentro del ruido. Todas las cargas y lotes se publican
+en `js/web/test/lights-bench.mjs` (`--json` imprime las 5 cargas por caso).
+
+## Causa medida y optimizaciones
+
+El cuello estaba en el fragment shader PBR, no en wasm ni en el bucle GL: con
+1 draw el perfilado de `web-pbr-shader-variants` ya dio CPU wasm 0,005 ms y bucle
+JS 0,015 ms por frame. Con 41 primitivas el coste de CPU+sumisión sin
+sincronizar es 0,06–0,20 ms/frame frente a 0,37–24,45 ms/frame con GPU
+sincronizada. Lo que dominaba:
+
+1. **Shader único con todas las ramas** (sombras, focos, sol, IBL, tiles,
+   6 mapas): se compilan variantes por máscara de features (`NO_PSHADOW`,
+   `PLAIN_POINTS`, `DIRECT_LIGHTS`, `NO_CSM`, `NO_DIR`, `NO_INDIRECT`) sobre
+   los defines del material; 1 luz pasó de 1,257 a 0,370 ms.
+2. **Orden de opacos y sombreado oculto**: opacos iluminados de delante→detrás
+   y no repintar el mapa direccional que ningún programa muestrea.
+3. **Tiles por fragmento con coste fijo**: cuando casi todas las luces cubren
+   casi toda la pantalla, el shader recorre las luces directamente sin leer
+   máscaras; `DIRECT_LIGHT_MAX=8` y cobertura ≥75 % deciden en wasm (sin
+   recompilar). Las listas por tile nunca pierden luces para cualquier tamaño
+   de buffer.
+4. **PCF de sombras**: `texelFetch` entero sobre el atlas (equivalente bit a
+   bit al muestreo `NEAREST` con clamp), reutilización de los 4 taps de las
+   esquinas en la caída de 9 taps, early-out cuando las 4 esquinas coinciden,
+   salto del BRDF cuando la sombra anula la irradiancia y caché del atlas por
+   firma FNV-1a de los inputs (matrices + transforms), invalidada en carga y
+   pérdida de contexto. La variante de focos/punto consume 41 draws/frame sin
+   repetir el depth pre-pass.
+5. **Cascadas**: ajuste ceñido de cada frustum y muestreo solo de la cascada
+   con peso en la mezcla.
+
+La imagen de los 8 casos y del caso texturizado es **idéntica bit a bit**
+(`0/255` canales cambiados, hash SHA-256 por caso) frente a la compilación
+anterior a estas optimizaciones; frente a three.js r188 el máximo es 1/255 en
+los casos sin sombra y las puertas de MAE en los casos con sombra.
 
 ## ¿Tiene three.js r188 límite de luces?
 
@@ -52,21 +91,23 @@ fragment shader (`MAX_FRAGMENT_UNIFORM_VECTORS=1024` en este driver): a 256
 luces con material PBR la compilación de una sola pasada falla con
 `FRAGMENT shader uniforms count exceeds MAX_FRAGMENT_UNIFORM_VECTORS(1024)`.
 La mejor vía que funciona en three.js r188 es **acumulación aditiva lineal en
-4 pasadas de 64 luces** sobre un `HalfFloatType` render target, con pase final
-de codificación sRGB (equivalente a la suma de iluminación directa, que es
-lineal). cherry3d no recompila: guarda hasta 256 luces en una textura RGBA32F
-y calcula listas por tiles de 32×32 px (hasta 63 luces/tile) en wasm.
+pasadas de 192 luces** sobre un `HalfFloatType` render target (con depth
+pre-pass y pase final de codificación sRGB), equivalente a la suma de
+iluminación directa, que es lineal. cherry3d no recompila: guarda hasta 256
+luces en una textura RGBA32F y calcula listas por tiles de 32×32 px (hasta 63
+luces/tile) en wasm.
 
 ## Paridad por píxel
 
 - Puntual simple y PBR, atenuación física, `range` y penumbra: **1/255**;
   `KHR_lights_punctual`: **1/255**; 64 y 256 luces (256 frente a la referencia
-  aditiva 4×64): **1/255**. Sin luces nuevas el hash GLB bit-exacto se mantiene
+  aditiva): **1/255**. Sin luces nuevas el hash GLB bit-exacto se mantiene
   (`e2ca444f2071`).
 - Sombras de foco y de punto (simple): **interiorMax=1/255** frente a
-  referencia analítica Lambert + ray/AABB; PBR frente a three.js: fgMae 0,03 y 0,24.
+  referencia analítica Lambert + ray/AABB; PBR frente a three.js: fgMae 0,03 y
+  0,10.
 - Cascadas direccionales (`js/web/test/cascades-browser-test.mjs`): frente al
   **CSM de three.js r188** (`examples/jsm/csm/CSM.js`, `mode='practical'`,
   `fade=true`, 2 cascadas, `maxFar=40`), con un objeto cerca y otro lejos en
-  cascadas distintas: `breaks=[0.275625,1]` idénticos, **fgMae=0,28/255**
-  (926 píxeles de borde con error >5 sobre 262144; 0,35 %).
+  cascadas distintas: `breaks=[0.275625,1]` idénticos, **fgMae=0,14/255**,
+  mae=0,09/255.

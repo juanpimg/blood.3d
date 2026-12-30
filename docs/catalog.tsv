@@ -828,7 +828,7 @@ const	cherry3d.host.web.gl	GLSL_SHADOW_FS	pub const GLSL_SHADOW_FS: str	Empty fr
 const	cherry3d.host.web.gl	GLSL_WEB_LIGHTS_DECL	pub const GLSL_WEB_LIGHTS_DECL: str	GLSL ES 3.00 declarations shared by the simple and PBR web shaders for punctual lights. Light data lives in an RGBA32F texture on unit 9: rows 0..3 store up to 256 lights (position+range, colour+kind, direction+decay, cone cosines+shadow...	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_LIGHTS_LOOP	pub const GLSL_WEB_LIGHTS_LOOP: str	GLSL ES 3.00 punctual light evaluation shared by the simple and PBR web shaders. With `PBR_LIGHTS` defined it accumulates into `directDiffuse` and `directSpecular`; otherwise it accumulates into `lit`. Attenuation and spot penumbra match...	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_PBR_FS	pub const GLSL_WEB_PBR_FS: str	GLSL ES 3.00 fragment shader of the web runtime PBR pipeline: metallic- roughness GGX, split-sum IBL with prefiltered cubemap mips + BRDF LUT, hemisphere fallback, six glTF maps with per-slot UV transforms, alpha modes, double-sided normal...	docs/llms-full/cherry3d.host.web.gl.md
-const	cherry3d.host.web.gl	GLSL_WEB_PBR_PUNCT_FS	pub const GLSL_WEB_PBR_PUNCT_FS: str	Full PBR fragment shader with shadow atlas and punctual lights, used by the punctual program variants. Full PBR fragment shader with shadow atlas and punctual lights, used by the punctual program variants.	docs/llms-full/cherry3d.host.web.gl.md
+const	cherry3d.host.web.gl	GLSL_WEB_PBR_PUNCT_FS	pub const GLSL_WEB_PBR_PUNCT_FS: str	Full PBR fragment shader with shadow atlas and punctual lights, used by the punctual program variants. Opt-out defines strip what a frame does not use: `NO_PUNCTUAL`, `DIRECT_LIGHTS` (no tile masks), `NO_PSHADOW`, `PLAIN_POINTS` (no spots,...	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_PBR_VS	pub const GLSL_WEB_PBR_VS: str	GLSL ES 3.00 vertex shader of the web runtime PBR pipeline: morph targets, linear-blend skinning, normal matrix, UV0/UV1 and world-space varyings.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_BLOOM_BRIGHT	pub const GLSL_WEB_POST_BLOOM_BRIGHT: str	Bloom bright-pass extraction combined with the first 2x2 downsample.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_BLOOM_COMP	pub const GLSL_WEB_POST_BLOOM_COMP: str	Final full-resolution additive bloom composite.	docs/llms-full/cherry3d.host.web.gl.md
@@ -3511,6 +3511,7 @@ fn	web_many	suite_many_init	pub fn suite_many_init(count: u32, cols: u32, sessio
 fn	web_probe	add	pub fn add(a: i32, b: i32) -> i32	Adds two numbers: JavaScript calls in, reads the result back.	docs/llms-full/web_probe.md
 fn	web_probe	boot	pub fn boot() -> u8	Exported so the page drives the run and can read the status.	docs/llms-full/web_probe.md
 fn	web_probe	main	pub fn main() -> u8	Runs the bridge both ways and asserts the clock came from JavaScript.	docs/llms-full/web_probe.md
+const	web_runtime	CMD_CAP	pub const CMD_CAP: u64	Header word holding the command stream capacity; 0 means `OUT_DRAWS`.	docs/llms-full/web_runtime.md
 const	web_runtime	CMD_DRAWS	pub const CMD_DRAWS: u64	Draw calls in the command buffer header.	docs/llms-full/web_runtime.md
 const	web_runtime	CMD_FIRST	pub const CMD_FIRST: u64	First command word offset.	docs/llms-full/web_runtime.md
 const	web_runtime	CMD_HEADER	pub const CMD_HEADER: u64	Words in every fixed command header.	docs/llms-full/web_runtime.md
@@ -3536,6 +3537,7 @@ const	web_runtime	DF_SHADOW_PAR	pub const DF_SHADOW_PAR: u64	Base of the 8 shado
 const	web_runtime	DF_SHADOW_VP	pub const DF_SHADOW_VP: u64	Base of the 8 shadow view-projection matrices in `df`.	docs/llms-full/web_runtime.md
 const	web_runtime	DF_SKIN_INV	pub const DF_SKIN_INV: u64	Base of the skin inverse-bind matrices in `df`.	docs/llms-full/web_runtime.md
 const	web_runtime	DF_SKIN_MAT	pub const DF_SKIN_MAT: u64	Base of the skin palette matrices in `df`.	docs/llms-full/web_runtime.md
+const	web_runtime	DIRECT_LIGHT_MAX	pub const DIRECT_LIGHT_MAX: u32	Up to this many lights the glTF shader loops over all of them: reading tile masks costs more than rejecting them.	docs/llms-full/web_runtime.md
 const	web_runtime	DRAW_STRIDE	pub const DRAW_STRIDE: u64	f32 words per draw record.	docs/llms-full/web_runtime.md
 const	web_runtime	DU_CHAN_BASE	pub const DU_CHAN_BASE: u64	Animation channel metadata table in `du`.	docs/llms-full/web_runtime.md
 const	web_runtime	DU_CHAN_STRIDE	pub const DU_CHAN_STRIDE: u64	u32 words per channel entry.	docs/llms-full/web_runtime.md
@@ -3545,8 +3547,6 @@ const	web_runtime	DU_DRAW_BASE	pub const DU_DRAW_BASE: u64	Draw instance table i
 const	web_runtime	DU_DRAW_STRIDE	pub const DU_DRAW_STRIDE: u64	u32 words per draw instance.	docs/llms-full/web_runtime.md
 const	web_runtime	DU_LEN	pub const DU_LEN: u64	Length in u32 words of the persistent GLB metadata slice.	docs/llms-full/web_runtime.md
 const	web_runtime	DU_MAT_LIN_VARIANT_BASE	pub const DU_MAT_LIN_VARIANT_BASE: u64	Per-material linear-HDR specialized fragment shader table in `du`.	docs/llms-full/web_runtime.md
-const	web_runtime	DU_MAT_PUNCT_BASE	pub const DU_MAT_PUNCT_BASE: u64	Base of per-material punctual PBR variant sources in `du` (off, len, flags, spare).	docs/llms-full/web_runtime.md
-const	web_runtime	DU_MAT_PUNCT_LIN_BASE	pub const DU_MAT_PUNCT_LIN_BASE: u64	Base of per-material linear-HDR punctual PBR variant sources in `du`.	docs/llms-full/web_runtime.md
 const	web_runtime	DU_MAT_SAMPLER_BASE	pub const DU_MAT_SAMPLER_BASE: u64	Per-material packed glTF sampler codes (6 slots) in `du`.	docs/llms-full/web_runtime.md
 const	web_runtime	DU_MAT_SAMPLER_STRIDE	pub const DU_MAT_SAMPLER_STRIDE: u64	u32 words per material sampler table entry.	docs/llms-full/web_runtime.md
 const	web_runtime	DU_MAT_TEX_BASE	pub const DU_MAT_TEX_BASE: u64	Material texture image table (image index + 1, 0 for none) in `du`.	docs/llms-full/web_runtime.md
@@ -3574,6 +3574,13 @@ const	web_runtime	EV_POINTER_UP	pub const EV_POINTER_UP: u32	Pointer moved.	docs
 const	web_runtime	EV_RESIZE	pub const EV_RESIZE: u32	Wheel or pinch zoom.	docs/llms-full/web_runtime.md
 const	web_runtime	EV_WHEEL	pub const EV_WHEEL: u32	Pointer released or canceled.	docs/llms-full/web_runtime.md
 const	web_runtime	EV_WORDS	pub const EV_WORDS: u64	u32 words per raw event.	docs/llms-full/web_runtime.md
+const	web_runtime	FEAT_CSM	pub const FEAT_CSM: u32	Feature bit: directional shadow cascades are active.	docs/llms-full/web_runtime.md
+const	web_runtime	FEAT_DIR	pub const FEAT_DIR: u32	Feature bit: the directional light has a colour.	docs/llms-full/web_runtime.md
+const	web_runtime	FEAT_INDIRECT	pub const FEAT_INDIRECT: u32	Feature bit: ambient or image-based light is non-zero.	docs/llms-full/web_runtime.md
+const	web_runtime	FEAT_PSHADOW	pub const FEAT_PSHADOW: u32	Feature bit: a punctual light casts shadows.	docs/llms-full/web_runtime.md
+const	web_runtime	FEAT_PUNCT	pub const FEAT_PUNCT: u32	Feature bit: the frame has punctual lights.	docs/llms-full/web_runtime.md
+const	web_runtime	FEAT_SHAPED	pub const FEAT_SHAPED: u32	Feature bit: a light is a spot or has a decay other than 2.	docs/llms-full/web_runtime.md
+const	web_runtime	FEAT_TILED	pub const FEAT_TILED: u32	Feature bit: fragments read per-tile light masks.	docs/llms-full/web_runtime.md
 const	web_runtime	F_AMB_B	pub const F_AMB_B: u64	Ambient light blue.	docs/llms-full/web_runtime.md
 const	web_runtime	F_AMB_G	pub const F_AMB_G: u64	Ambient light green.	docs/llms-full/web_runtime.md
 const	web_runtime	F_AMB_R	pub const F_AMB_R: u64	Ambient light red.	docs/llms-full/web_runtime.md
@@ -3661,8 +3668,6 @@ const	web_runtime	I_GLTF_LOADED	pub const I_GLTF_LOADED: u64	Flag set to 1 when 
 const	web_runtime	I_GLTF_MAT_COUNT	pub const I_GLTF_MAT_COUNT: u64	GLB material count in `si`.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_NODE_COUNT	pub const I_GLTF_NODE_COUNT: u64	GLB node count in `si`.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_PBR_LIN_READY	pub const I_GLTF_PBR_LIN_READY: u64	Integer state offset: glTF linear PBR variants compiled flag.	docs/llms-full/web_runtime.md
-const	web_runtime	I_GLTF_PBR_PUNCT_LIN_READY	pub const I_GLTF_PBR_PUNCT_LIN_READY: u64	Integer state offset: linear-HDR punctual PBR variants compiled flag.	docs/llms-full/web_runtime.md
-const	web_runtime	I_GLTF_PBR_PUNCT_READY	pub const I_GLTF_PBR_PUNCT_READY: u64	Integer state offset: punctual PBR variants compiled flag.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_PBR_READY	pub const I_GLTF_PBR_READY: u64	Flag set once the PBR program definition was emitted for this GL context.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_PRIM_COUNT	pub const I_GLTF_PRIM_COUNT: u64	GLB primitive count in `si`.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_SKIN_COUNT	pub const I_GLTF_SKIN_COUNT: u64	GLB skin count in `si`.	docs/llms-full/web_runtime.md
@@ -3685,6 +3690,8 @@ const	web_runtime	I_LIGHT_PROG	pub const I_LIGHT_PROG: u64	Integer state offset:
 const	web_runtime	I_LIGHT_PROG_READY	pub const I_LIGHT_PROG_READY: u64	Integer state offset: flag set once the simple lit program was defined.	docs/llms-full/web_runtime.md
 const	web_runtime	I_LIGHT_SHADOWS	pub const I_LIGHT_SHADOWS: u64	Integer state offset: number of shadow-casting punctual lights.	docs/llms-full/web_runtime.md
 const	web_runtime	I_LIGHT_SHADOW_PROG	pub const I_LIGHT_SHADOW_PROG: u64	Integer state offset: program id last bound by the shadow uniform helper.	docs/llms-full/web_runtime.md
+const	web_runtime	I_LIGHT_TILED	pub const I_LIGHT_TILED: u64	Integer state offset: 1 when the last light texture carries tile masks.	docs/llms-full/web_runtime.md
+const	web_runtime	I_LIGHT_TILE_PX	pub const I_LIGHT_TILE_PX: u64	Integer state offset: tile edge in pixels of the last frame.	docs/llms-full/web_runtime.md
 const	web_runtime	I_LIGHT_TILE_ROWS	pub const I_LIGHT_TILE_ROWS: u64	Integer state offset: number of tile-list texture rows of the last frame.	docs/llms-full/web_runtime.md
 const	web_runtime	I_LIGHT_TILE_X	pub const I_LIGHT_TILE_X: u64	Integer state offset: tile columns of the last frame.	docs/llms-full/web_runtime.md
 const	web_runtime	I_LIGHT_TILE_Y	pub const I_LIGHT_TILE_Y: u64	Integer state offset: tile rows of the last frame.	docs/llms-full/web_runtime.md
@@ -3710,12 +3717,15 @@ const	web_runtime	I_POST_TAA_FRAMES	pub const I_POST_TAA_FRAMES: u64	Integer sta
 const	web_runtime	I_POST_TARGETS_READY	pub const I_POST_TARGETS_READY: u64	Integer state offset: post targets ready flag.	docs/llms-full/web_runtime.md
 const	web_runtime	I_POST_TGT_SIG	pub const I_POST_TGT_SIG: u64	Integer state offset: last target configuration signature.	docs/llms-full/web_runtime.md
 const	web_runtime	I_POST_TONEMAP	pub const I_POST_TONEMAP: u64	Integer state offset: tone mapping selector.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PUNCT_BUILT	pub const I_PUNCT_BUILT: u64	Integer state base of the 8-word set of compiled lit variants.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PUNCT_MASK	pub const I_PUNCT_MASK: u64	Integer state offset: feature mask of the current lit frame.	docs/llms-full/web_runtime.md
 const	web_runtime	I_SHADOW_FS_LEN	pub const I_SHADOW_FS_LEN: u64	Byte length of the shadow fragment shader source.	docs/llms-full/web_runtime.md
 const	web_runtime	I_SHADOW_FS_OFF	pub const I_SHADOW_FS_OFF: u64	Byte offset of the shadow fragment shader source in `db`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_SHADOW_SIG	pub const I_SHADOW_SIG: u64	Integer state base of the 3-word cache of the glTF shadow atlas: a 64-bit signature of the pass inputs and a valid flag.	docs/llms-full/web_runtime.md
 const	web_runtime	I_SHADOW_UPLOADED	pub const I_SHADOW_UPLOADED: u64	Flag set once the shadow render target was created for this GL context.	docs/llms-full/web_runtime.md
 const	web_runtime	I_USE_IMPORTS	pub const I_USE_IMPORTS: u64	Flag selecting the imports command path for benchmarking.	docs/llms-full/web_runtime.md
 const	web_runtime	I_VERSION	pub const I_VERSION: u64	State format version.	docs/llms-full/web_runtime.md
-const	web_runtime	LIGHTS_PER_TILE	pub const LIGHTS_PER_TILE: u32	Maximum light indices stored in one tile.	docs/llms-full/web_runtime.md
+const	web_runtime	LIGHT_BITS	pub const LIGHT_BITS: u32	Light bits stored per float of a tile mask (exact integers in f32).	docs/llms-full/web_runtime.md
 const	web_runtime	LIGHT_ROWS	pub const LIGHT_ROWS: u64	Number of 256-texel rows holding light parameters.	docs/llms-full/web_runtime.md
 const	web_runtime	LIGHT_STRIDE	pub const LIGHT_STRIDE: u64	f32 words per light in the state table.	docs/llms-full/web_runtime.md
 const	web_runtime	LIGHT_TEX_W	pub const LIGHT_TEX_W: u32	Width of the light/tile texture in texels (one texel per light per row).	docs/llms-full/web_runtime.md
@@ -3734,7 +3744,7 @@ const	web_runtime	MAX_GLTF_SKINS	pub const MAX_GLTF_SKINS: u32	Maximum number of
 const	web_runtime	MAX_LIGHTS	pub const MAX_LIGHTS: u32	Maximum number of punctual lights in one frame.	docs/llms-full/web_runtime.md
 const	web_runtime	MAX_MATERIALS	pub const MAX_MATERIALS: u32	Maximum number of materials in one scene.	docs/llms-full/web_runtime.md
 const	web_runtime	MAX_MESHES	pub const MAX_MESHES: u32	Maximum number of meshes in one scene.	docs/llms-full/web_runtime.md
-const	web_runtime	MAX_TILE_ROWS	pub const MAX_TILE_ROWS: u32	Maximum number of tile-list rows after the light parameter rows.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_TILE_ROWS	pub const MAX_TILE_ROWS: u32	Maximum number of tile rows after the light parameter rows.	docs/llms-full/web_runtime.md
 const	web_runtime	OP_BIND	pub const OP_BIND: u32	Bind an array + index buffer pair.	docs/llms-full/web_runtime.md
 const	web_runtime	OP_BIND_ENV	pub const OP_BIND_ENV: u32	Command opcode: bind the environment cubemap (0) or LUT (1).	docs/llms-full/web_runtime.md
 const	web_runtime	OP_BIND_SHADOW_FBO	pub const OP_BIND_SHADOW_FBO: u32	Command opcode: bind the shadow FBO (1) or the default framebuffer (0).	docs/llms-full/web_runtime.md
@@ -3781,8 +3791,7 @@ const	web_runtime	P_DOF_COMP	pub const P_DOF_COMP: u32	Post program id: DOF full
 const	web_runtime	P_FXAA	pub const P_FXAA: u32	Post program id: FXAA.	docs/llms-full/web_runtime.md
 const	web_runtime	P_NORMAL	pub const P_NORMAL: u32	Post program id: glTF PBR vertex + view-normal pre-pass.	docs/llms-full/web_runtime.md
 const	web_runtime	P_OUTPUT	pub const P_OUTPUT: u32	Post program id: final output/tonemap pass.	docs/llms-full/web_runtime.md
-const	web_runtime	P_PBR_PUNCT_BASE	pub const P_PBR_PUNCT_BASE: u32	Base program id of punctual PBR variants.	docs/llms-full/web_runtime.md
-const	web_runtime	P_PBR_PUNCT_LIN_BASE	pub const P_PBR_PUNCT_LIN_BASE: u32	Base program id of linear-HDR punctual PBR variants.	docs/llms-full/web_runtime.md
+const	web_runtime	P_PBR_PUNCT_BASE	pub const P_PBR_PUNCT_BASE: u32	Base program id of punctual PBR variants; see `lit_program`.	docs/llms-full/web_runtime.md
 const	web_runtime	P_SIMPLE	pub const P_SIMPLE: u32	Post program id: linear HDR simple scene shader.	docs/llms-full/web_runtime.md
 const	web_runtime	P_SIMPLE_LIT	pub const P_SIMPLE_LIT: u32	Program id of the simple Lambert-like shader with punctual lights.	docs/llms-full/web_runtime.md
 const	web_runtime	P_SIMPLE_NORMAL	pub const P_SIMPLE_NORMAL: u32	Post program id: simple scene vertex + view-normal pre-pass.	docs/llms-full/web_runtime.md
@@ -3818,8 +3827,8 @@ const	web_runtime	SLOT_BASE	pub const SLOT_BASE: u64	Material texture slot order
 const	web_runtime	SLOT_EMISSIVE	pub const SLOT_EMISSIVE: u64	Material texture slot order: emissive map.	docs/llms-full/web_runtime.md
 const	web_runtime	SLOT_NORMAL	pub const SLOT_NORMAL: u64	Material texture slot order: normal map.	docs/llms-full/web_runtime.md
 const	web_runtime	SLOT_ORM	pub const SLOT_ORM: u64	Material texture slot order: metallic-roughness map.	docs/llms-full/web_runtime.md
-const	web_runtime	TILES_PER_ROW	pub const TILES_PER_ROW: u32	Number of tiles packed in one 256-texel tile-list row.	docs/llms-full/web_runtime.md
-const	web_runtime	TILE_PX	pub const TILE_PX: u32	Screen tile edge in device pixels.	docs/llms-full/web_runtime.md
+const	web_runtime	TILES_PER_ROW	pub const TILES_PER_ROW: u32	Tiles packed in one 256-texel row. A tile is 4 texels holding a bit mask of lights, 24 bits per float, so no tile ever drops a light.	docs/llms-full/web_runtime.md
+const	web_runtime	TILE_PX	pub const TILE_PX: u32	Smallest screen tile edge in device pixels; it doubles for huge buffers.	docs/llms-full/web_runtime.md
 const	web_runtime	T_A	pub const T_A: u32	Full-resolution ping-pong HDR target A.	docs/llms-full/web_runtime.md
 const	web_runtime	T_B	pub const T_B: u32	Full-resolution ping-pong HDR target B.	docs/llms-full/web_runtime.md
 const	web_runtime	T_B4	pub const T_B4: u32	Bloom sixteenth-resolution level.	docs/llms-full/web_runtime.md
@@ -3897,20 +3906,22 @@ fn	web_runtime	gltf_load_lights	pub fn gltf_load_lights(mut df: [f32], mut si: [
 fn	web_runtime	gltf_write_primitive	pub fn gltf_write_primitive(mut db: [u8], mut cursor: u64, p: cherry3d.loaders.gltf.Primitive, prim_index: u32, material_id: u32, mut du: [u32]) -> u32	Appends one glTF primitive to `db` and records its table entry in `du`.	docs/llms-full/web_runtime.md
 fn	web_runtime	invalidate_gl_cache	pub fn invalidate_gl_cache(mut si: [u32])	Invalidates the GL upload and state caches after a context change or resize.	docs/llms-full/web_runtime.md
 fn	web_runtime	light_build_texture	pub fn light_build_texture(mut df: [f32], si: [u32], view: math.Mat4, width: u32, height: u32, fov: f32, aspect: f32, near: f32, far: f32) -> u32	Builds the RGBA32F light/tile texture in `df` for the current frame. Returns the number of texture rows (4 light rows + tile-list rows).	docs/llms-full/web_runtime.md
+fn	web_runtime	light_features	pub fn light_features(sf: [f32], si: [u32], df: [f32]) -> u32	Features the current frame needs from the lit shader. `FEAT_TILED` is not part of it: it follows the light texture built for the frame.	docs/llms-full/web_runtime.md
 fn	web_runtime	light_init_shaders	pub fn light_init_shaders(mut si: [u32], mut db: [u8])	Copies the simple lit shader sources into `db` at the shared staging cursor.	docs/llms-full/web_runtime.md
 fn	web_runtime	light_set	pub fn light_set(mut df: [f32], mut si: [u32], pos: [f32; 3], dir: [f32; 3], color: [f32; 3], range: f32, spot: f32, cone_cos: f32, penumbra_cos: f32)	Appends one punctual light to the state table in `df`.	docs/llms-full/web_runtime.md
 fn	web_runtime	light_state_init	pub fn light_state_init(mut si: [u32])	Initializes the light state defaults (no punctual lights, no shadows).	docs/llms-full/web_runtime.md
-fn	web_runtime	light_tiles_x	pub fn light_tiles_x(width: u32) -> u32	Number of screen tile columns for a drawing buffer width.	docs/llms-full/web_runtime.md
-fn	web_runtime	light_tiles_y	pub fn light_tiles_y(height: u32) -> u32	Number of screen tile rows for a drawing buffer height.	docs/llms-full/web_runtime.md
-fn	web_runtime	light_variant_copy	pub fn light_variant_copy(mut db: [u8], dst: u64, off: u64, len: u64) -> u64	Builds a punctual-enabled PBR variant by inserting `#define PUNCTUAL_LIGHTS` after the material `#define` prefix of a base variant. Byte-only, no string decoding or replacement in wasm. Returns the new source byte length.	docs/llms-full/web_runtime.md
+fn	web_runtime	light_tile_px	pub fn light_tile_px(width: u32, height: u32) -> u32	Tile edge for a drawing buffer: the smallest power of two times 32 px whose grid fits the tile rows of the light texture.	docs/llms-full/web_runtime.md
+fn	web_runtime	light_variant_copy	pub fn light_variant_copy(mut db: [u8], dst: u64, off: u64, len: u64, mask: u32) -> u64	Builds a punctual-enabled PBR variant: the `#version` and material `#define` lines of a base variant, one opt-out `#define` per feature missing from `mask`, and the punctual body. Without opt-outs the body is the general shader. Byte-only,...	docs/llms-full/web_runtime.md
 fn	web_runtime	lights_bind_uniforms	pub fn lights_bind_uniforms(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64	Re-applies the light uniforms whenever the active GL program changes.	docs/llms-full/web_runtime.md
 fn	web_runtime	lights_emit_frame	pub fn lights_emit_frame(si: [u32], mut out: [u32], p: u64) -> u64	Uploads the prepared light/tile texture into GPU texture unit 9. Returns `p` unchanged when the frame has no punctual lights.	docs/llms-full/web_runtime.md
-fn	web_runtime	lights_emit_pbr_variants	pub fn lights_emit_pbr_variants(mut si: [u32], du: [u32], mut out: [u32], p: u64, post_on: bool) -> u64	Defines punctual PBR program variants on the first frame with lights. The zero-light path keeps the original variants so its image stays bit-exact.	docs/llms-full/web_runtime.md
+fn	web_runtime	lights_emit_pbr_variants	pub fn lights_emit_pbr_variants(mut si: [u32], du: [u32], mut db: [u8], mut out: [u32], p: u64, post_on: bool) -> u64	Defines the punctual PBR programs of the frame's feature mask the first time it appears. Sources are composed past the used part of `db`, which the host reads while replaying this frame. The zero-light path keeps the original variants so...	docs/llms-full/web_runtime.md
 fn	web_runtime	lights_prepare	pub fn lights_prepare(mut df: [f32], mut si: [u32], view: math.Mat4, width: u32, height: u32, fov: f32, aspect: f32, near: f32, far: f32) -> u32	Builds the light/tile texture into `df` and records the tile geometry in `si` for the command stream. Returns the texture height in rows.	docs/llms-full/web_runtime.md
 fn	web_runtime	lights_shadow_gltf	pub fn lights_shadow_gltf(sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [u32], p: u64, mask: u32) -> u64	Emits the depth pre-pass for the glTF scene into all active slots.	docs/llms-full/web_runtime.md
 fn	web_runtime	lights_shadow_prepare	pub fn lights_shadow_prepare(mut sf: [f32], mut si: [u32], mut df: [f32], view: math.Mat4, aspect: f32) -> u32	Builds all shadow view-projection matrices and parameters in `df`. Returns a bitmask of active atlas slots (bit `s` = slot `s`).	docs/llms-full/web_runtime.md
 fn	web_runtime	lights_shadow_simple	pub fn lights_shadow_simple(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64, mask: u32) -> u64	Emits the depth pre-pass for the simple app scene into all active slots.	docs/llms-full/web_runtime.md
 fn	web_runtime	lights_shadow_uniforms	pub fn lights_shadow_uniforms(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64	Emits the shadow matrix/parameter array uniforms after a program switch.	docs/llms-full/web_runtime.md
+fn	web_runtime	lit_program	pub fn lit_program(mask: u32, post_on: bool, mat: u32) -> u32	Program id of a lit PBR variant: feature mask, HDR flag and material.	docs/llms-full/web_runtime.md
+fn	web_runtime	lit_variants_reset	pub fn lit_variants_reset(mut si: [u32])	Forgets every compiled lit variant (new asset or lost context).	docs/llms-full/web_runtime.md
 fn	web_runtime	main	pub fn main() -> u8	Entry point required by the package.	docs/llms-full/web_runtime.md
 fn	web_runtime	pick_scene	pub fn pick_scene(sf: [f32], si: [u32], origin: [f32], dir: [f32]) -> u32	Returns the closest mesh hit by `ray`, or `u32.MAX` on a miss.	docs/llms-full/web_runtime.md
 fn	web_runtime	post_active	pub fn post_active(si: [u32]) -> bool	True when any post-processing flag is active.	docs/llms-full/web_runtime.md
@@ -3928,6 +3939,7 @@ fn	web_runtime	sdk_load_glb	pub fn sdk_load_glb(mut sf: [f32], mut si: [u32], mu
 fn	web_runtime	sdk_set_imports	pub fn sdk_set_imports(mut si: [u32], enabled: u32) -> u32	Selects the imports command path for the buffer-vs-imports benchmark.	docs/llms-full/web_runtime.md
 fn	web_runtime	shadow_face_viewport	pub fn shadow_face_viewport(face: u32) -> (u32, u32, u32)	Viewport of one 256x256 cube face inside the point shadow slot.	docs/llms-full/web_runtime.md
 fn	web_runtime	shadow_viewport	pub fn shadow_viewport(slot: u32) -> (u32, u32, u32)	Viewport origin and size of one atlas slot.	docs/llms-full/web_runtime.md
+fn	web_runtime	slice_ndc_z	pub fn slice_ndc_z(s: f32, near: f32, far: f32) -> f32	NDC z, in [0,1], that the camera's zero-to-one projection gives view depth `s`.	docs/llms-full/web_runtime.md
 fn	web_runtime	state_add_geometry	pub fn state_add_geometry(mut sf: [f32], mut si: [u32], kind: u32, p0: f32, p1: f32, p2: f32, p3: f32, verts: [f32], vlen: u64, idx: [u32], ilen: u64) -> u32	Registers geometry `kind` (0 box, 1 sphere, 2 plane, 3 custom) and its local AABB.	docs/llms-full/web_runtime.md
 fn	web_runtime	state_add_material	pub fn state_add_material(mut sf: [f32], mut si: [u32], rgba: [f32]) -> u32	Appends a material and returns its id, or `u32.MAX` when full.	docs/llms-full/web_runtime.md
 fn	web_runtime	state_add_mesh	pub fn state_add_mesh(mut sf: [f32], mut si: [u32], geometry_id: u32, material_id: u32) -> u32	Appends a mesh referencing `geometry_id` and `material_id`, with identity transform.	docs/llms-full/web_runtime.md
@@ -3937,7 +3949,6 @@ fn	web_runtime	state_set_lights	pub fn state_set_lights(mut sf: [f32], ambient: 
 fn	web_runtime	state_set_matrix	pub fn state_set_matrix(mut sf: [f32], mesh_id: u32, m: math.Mat4)	Replaces the column-major model matrix of `mesh_id`.	docs/llms-full/web_runtime.md
 fn	web_runtime	state_set_visible	pub fn state_set_visible(mut si: [u32], mesh_id: u32, visible: bool)	Sets the visibility of `mesh_id`.	docs/llms-full/web_runtime.md
 fn	web_runtime	state_valid	pub fn state_valid(sf: [f32], si: [u32]) -> bool	True when `si` holds an initialized state block.	docs/llms-full/web_runtime.md
-fn	web_runtime	tile_index	pub fn tile_index(px: u32, py: u32, tile_size: u32, tiles_x: u32) -> u32	Computes the tile index for a screen-space position.	docs/llms-full/web_runtime.md
 fn	web_scene	cube_floor	pub fn cube_floor(width: u32, height: u32, session: u32) -> u32	Legacy entry point kept for `cherry3d-bench.html`: init once, then draw.	docs/llms-full/web_scene.md
 fn	web_scene	cube_floor_frame	pub fn cube_floor_frame(width: u32, height: u32, session: u32, scene: u32) -> u32	One frame of the cached scene: uniforms and draws only, no geometry work.	docs/llms-full/web_scene.md
 fn	web_scene	main	pub fn main() -> u8	Entry point: the page calls the exports, not this, but a package needs one.	docs/llms-full/web_scene.md

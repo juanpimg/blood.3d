@@ -83,7 +83,7 @@ GLSL ES 3.00 declarations shared by the simple and PBR web shaders for
 punctual lights. Light data lives in an RGBA32F texture on unit 9: rows
 0..3 store up to 256 lights (position+range, colour+kind, direction+decay,
 cone cosines+shadow slot), the remaining rows store the per-tile lists
-computed in Blood. `tpar` is (tiles_x, tiles_y, tile_rows, light_count).
+computed in Blood. `tpar` is (tiles_x, tiles_y, tile_px, light_count).
 
 ### `pub const GLSL_WEB_LIGHTS_LOOP: str`
 
@@ -96,9 +96,9 @@ cutoff window and `smoothstep(coneCos, penumbraCos, angleCos)`).
 ### `pub const GLSL_WEB_PBR_PUNCT_FS: str`
 
 Full PBR fragment shader with shadow atlas and punctual lights, used by
-the punctual program variants.
-Full PBR fragment shader with shadow atlas and punctual lights, used by
-the punctual program variants.
+the punctual program variants. Opt-out defines strip what a frame does not
+use: `NO_PUNCTUAL`, `DIRECT_LIGHTS` (no tile masks), `NO_PSHADOW`,
+`PLAIN_POINTS` (no spots, decay 2), `NO_CSM`, `NO_DIR` and `NO_INDIRECT`.
 
 ### `pub const GLSL_WEB_SIMPLE_LIT_VS: str`
 
