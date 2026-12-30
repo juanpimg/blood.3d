@@ -270,6 +270,7 @@ fn j_read_node(c: Jc) -> Option<(RawNode, Jc)> {
         translation: j_opt_f32s(c, "translation")
         rotation: j_opt_f32s(c, "rotation")
         scale: j_opt_f32s(c, "scale")
+        matrix: j_opt_f32s(c, "matrix")
         weights: j_opt_f32s(c, "weights")
         extensions: match j_opt_cursor(c, "extensions") {
             .Some(v) => .Some(j_read_node_ext(v)?.0)

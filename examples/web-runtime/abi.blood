@@ -186,6 +186,8 @@ pub const CMD_WORDS: u64 = 1u64
 pub const CMD_DRAWS: u64 = 2u64
 /// Opaque draw count in the command buffer header.
 pub const CMD_OPAQUE: u64 = 3u64
+/// Header word with the reasons the WebGPU backend declined the frame (0: drawn).
+pub const CMD_FALLBACK: u64 = 4u64
 /// First command word offset.
 pub const CMD_FIRST: u64 = 8u64
 /// Uniform view_proj (mat4).

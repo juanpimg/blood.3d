@@ -8,9 +8,15 @@ en `examples/web-runtime` (Blood).
 ## Uso
 
 ```sh
-bash js/web/build.sh          # genera js/web/dist/cherry3d-web.wasm
+bash js/web/build.sh          # genera cherry3d-web.wasm y los códecs on-demand
 python3 -m http.server 8000   # desde la raíz del repo
 ```
+
+`build.sh` compila el wasm base (`dist/cherry3d-web.wasm`) y llama a
+`build-codecs.sh`, que descarga con versiones fijadas Draco 1.5.9 y
+KTX-Software 4.4.2 + wasi-sdk en `CHERRY3D_WEB_CODEC_DEPS` (por defecto
+`/tmp/opencode/c3d-web-codecs`) y genera `dist/cherry3d-draco.wasm` y
+`dist/cherry3d-ktx2.wasm`. Ninguno de los tres `.wasm` se versiona.
 
 Abre `http://localhost:8000/js/web/examples/cube.html`. El HTML solo declara
 un `<canvas data-cherry3d data-wasm="...">` y carga `../index.js`: cero líneas
@@ -26,12 +32,28 @@ solicita anisotropía (por defecto 1, como three.js).
   mapas, alpha OPAQUE/MASK/BLEND, doble cara, animación de nodos, skinning en
   GPU y morph targets. Samplers glTF completos (wrap, filtro, mipmaps,
   anisotropía opcional), `KHR_texture_transform` y `texCoord` por slot.
+- Compresión bajo demanda: `KHR_draco_mesh_compression` (posiciones, normales,
+  UV, joints/weights e índices) y `KHR_texture_basisu` (KTX2 ETC1S/UASTC con
+  mips y sRGB), transcodificados a ASTC, BC7, ETC2 o RGBA8 según lo que admita
+  la GPU. Las texturas KTX2 se reparten entre hasta 4 Web Workers planos
+  (`dist/ktx2.js`, cargado solo cuando el GLB lo pide; sin `SharedArrayBuffer`,
+  sin cabeceras COOP/COEP) y el puente sirve los resultados desde caché en el
+  reintento de carga. El puente solo descarga el sidecar que el modelo necesita;
+  un GLB corrupto devuelve `C3D-0081`/`C3D-0082`/`C3D-0040` sin trap.
+- Extensiones físicas glTF por variante de shader (solo las paga el material que
+  las usa): `KHR_materials_clearcoat`, `KHR_materials_transmission` (con
+  `ior`, `thickness` y atenuación volumétrica mediante buffer de transmisión),
+  `KHR_materials_iridescence`, `KHR_materials_sheen`, `KHR_materials_specular`
+  y `KHR_materials_unlit`.
 - IBL HDR real preparado en Blood (RGBE → cubo equirectangular → mips GGX
   compatibles con PMREM de three.js + BRDF LUT) con fallback hemisférico;
   sombras direccionales PCF 3×3 (también en skinning y morph).
-- El navegador solo decodifica PNG/JPEG con `createImageBitmap` y ejecuta el
-  búfer de comandos GL; el reloj entra como parámetro del frame
-  (`frame(segundos)`).
+- El navegador solo decodifica PNG/JPEG con `createImageBitmap` en paralelo y
+  los sube directo como `ImageBitmap`; ejecuta el búfer de comandos GL y el
+  reloj entra como parámetro del frame (`frame(segundos)`). El staging `db`
+  arranca en 64 MiB y crece bajo demanda (`72` → `I_GLTF_NEED_BYTES`), así
+  los modelos KTX2 grandes no tienen techo fijo y las escenas pequeñas no
+  pagan más memoria.
 - Órbita con ratón o un dedo, zoom con rueda o pellizco, paneo con botón derecho.
 - Picking por clic (resultado en `si[I_LAST_PICK]` dentro de wasm).
 - Culling por frustum, opacos antes que transparentes y transparentes de atrás
@@ -60,19 +82,31 @@ solicita anisotropía (por defecto 1, como three.js).
 escena con WebGPU; `webgpu.js` solo se descarga en ese caso. Sin adaptador se
 usa WebGL2. Cubre mallas (hasta 10240), transparencias, GLB con PBR, texturas,
 IBL, sombras, skinning y morph, redimensionado, pérdida de dispositivo y
-`dispose()`. No cubre todavía el post-proceso ni las primitivas instanciadas.
+`dispose()`, y GLB con Draco o KTX2 (las texturas KTX2 se suben en RGBA8).
 `bridge.adapter` dice qué adaptador dibuja.
 
+No cubre todavía el post-proceso, las primitivas instanciadas ni los materiales
+`KHR_materials_*`. En esos casos avisa por consola y sigue en WebGL2 con el
+mismo estado wasm. Si WebGPU aún no había dibujado, usa el mismo canvas; si ya
+había dibujado, lo sustituye por un clon (`bridge.canvas`; los `listeners` que
+la página pusiera en el canvas original no se copian) y emite
+`cherry3d:fallback`. Las texturas KTX2 cargadas por esta vía quedan en RGBA8.
+
 Pruebas píxel contra WebGL2 (Chrome headless): `test/wgpu-browser-test.mjs` y
-`test/wgpu-gltf-browser-test.mjs`. Banco frente a three.js r188:
+`test/wgpu-gltf-browser-test.mjs`; la vuelta a WebGL2, en
+`test/wgpu-fallback-browser-test.mjs`. Banco frente a three.js r188:
 `node test/bench-wgpu.mjs --three <three@0.188.0> --repo <raíz>`.
 
 ## Puente
 
-`index.js` carga el wasm, ejecuta el búfer lineal de comandos GL en una pasada
-(una sola llamada JS→wasm por frame), reenvía eventos crudos a memoria wasm y
-gestiona `requestAnimationFrame`. No tiene clases ni dependencias. Para medir
-el camino alternativo de imports GL, `bridge.setImports(true)`.
+`index.js` está minificado y cabe en ≤ 5120 B brotli (hoy 4606 B; la carga de
+HDR/GLB, los códecs y el despacho KTX2 viven en `dist/load.js` y `dist/ktx2.js`, bajo
+demanda). Carga el
+wasm, ejecuta el búfer lineal de comandos GL en una pasada (una sola llamada
+JS→wasm por frame), reenvía eventos crudos a memoria wasm y gestiona
+`requestAnimationFrame`. No tiene clases ni dependencias. Para medir el camino
+alternativo de imports GL, `bridge.setImports(true)`. Los códecs se cargan como
+hermanos de `wasmUrl`: `cherry3d-draco.wasm` y `cherry3d-ktx2.wasm`.
 
 El `.wasm` no se versiona: se genera con `build.sh` y se incluye al empaquetar
 con `npm pack`.

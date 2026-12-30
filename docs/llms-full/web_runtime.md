@@ -15,13 +15,17 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 483 items en 20 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 518 items en 21 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
 ### `pub const CMD_DRAWS: u64`
 
 Draw calls in the command buffer header.
+
+### `pub const CMD_FALLBACK: u64`
+
+Header word with the reasons the WebGPU backend declined the frame (0: drawn).
 
 ### `pub const CMD_FIRST: u64`
 
@@ -537,6 +541,60 @@ Builds the scene once from runtime primitives.
 
 Advances the animation with a fixed timestep.
 
+## `examples/web-runtime/codec.blood`
+
+### `pub const CODEC_FAILED: u32`
+
+Bridge return value when the sidecar rejected corrupt/unsupported input.
+
+### `pub const CODEC_MISSING: u32`
+
+Bridge return value when the requested sidecar wasm is not loaded yet.
+
+### `pub const CODEC_OP_CAPS: u32`
+
+Codec operations understood by `sdk_codec` in the JS bridge.
+
+### `pub const CODEC_OP_DRACO: u32`
+
+Decode KHR_draco_mesh_compression primitives from a GLB.
+
+### `pub const CODEC_OP_KTX2: u32`
+
+Transcode one KTX2 image (ETC1S or UASTC) to a GPU format.
+
+### `pub const CODEC_READY_DRACO: u32`
+
+Ready bit of `CODEC_OP_CAPS`: `cherry3d-draco.wasm` is loaded.
+
+### `pub const CODEC_READY_KTX2: u32`
+
+Ready bit of `CODEC_OP_CAPS`: `cherry3d-ktx2.wasm` is loaded.
+
+### `pub const CODEC_TOO_SMALL: u32`
+
+Bridge return value when the caller-provided output buffer is too small.
+
+### `pub const CODE_DRACO_CORRUPT: u32`
+
+`C3D-0081`: corrupt or unsupported Draco bitstream.
+
+### `pub const CODE_KTX2_INVALID: u32`
+
+`C3D-0082`: corrupt or unsupported KTX2/Basis Universal image.
+
+### `pub const CODE_NEED_DB: u32`
+
+Internal return code: JS must grow `db` and retry the load.
+
+### `pub const CODE_NEED_DRACO: u32`
+
+Internal return code: JS must download `cherry3d-draco.wasm` and retry.
+
+### `pub const CODE_NEED_KTX2: u32`
+
+Internal return code: JS must download `cherry3d-ktx2.wasm` and retry.
+
 ## `examples/web-runtime/controls.blood`
 
 ### `pub fn consume_events(mut sf: [f32], mut si: [u32], mut ev: [u32])`
@@ -643,7 +701,8 @@ regenerated deterministically whenever the GL cache needs an upload.
 
 ### `pub const DB_LEN: u64`
 
-Length in bytes of the staging slice (shaders, encoded images, geometry).
+Initial length in bytes of the staging slice (shaders, encoded images,
+geometry). The JS bridge grows it on demand when a load returns `72`.
 
 ### `pub const DF_ANIM_BASE: u64`
 
@@ -728,6 +787,14 @@ Length in u32 words of the persistent GLB metadata slice.
 ### `pub const DU_MAT_LIN_VARIANT_BASE: u64`
 
 Per-material linear-HDR specialized fragment shader table in `du`.
+
+### `pub const DU_MAT_PHYS_BASE: u64`
+
+Base of the per-material physical-extension parameter table in `du`.
+
+### `pub const DU_MAT_PHYS_STRIDE: u64`
+
+u32 words per material physical-extension entry (f32 bits).
 
 ### `pub const DU_MAT_SAMPLER_BASE: u64`
 
@@ -861,6 +928,14 @@ Byte length of the PBR fragment shader source.
 
 Byte offset of the PBR fragment shader source in `db`.
 
+### `pub const I_GLTF_HAS_PHYSICAL: u64`
+
+Flag set when any loaded material needs a KHR_materials_* shader variant.
+
+### `pub const I_GLTF_HAS_TRANSMISSION: u64`
+
+Flag set when the loaded GLB has any transmissive material.
+
 ### `pub const I_GLTF_IMAGE_COUNT: u64`
 
 GLB image count in `si`.
@@ -880,6 +955,10 @@ Flag set to 1 when a GLB scene is loaded.
 ### `pub const I_GLTF_MAT_COUNT: u64`
 
 GLB material count in `si`.
+
+### `pub const I_GLTF_NEED_BYTES: u64`
+
+Requested `db` byte size when a load returns `72` (`CODE_NEED_DB`).
 
 ### `pub const I_GLTF_NODE_COUNT: u64`
 
@@ -924,6 +1003,10 @@ Byte offset of the shadow fragment shader source in `db`.
 ### `pub const I_SHADOW_UPLOADED: u64`
 
 Flag set once the shadow render target was created for this GL context.
+
+### `pub const I_TRANS_CONFIG: u64`
+
+Packed canvas size of the transmission render target (`w | h << 16`).
 
 ### `pub const MAX_GLTF_BONES: u32`
 
@@ -1037,6 +1120,10 @@ Material texture slot order: normal map.
 
 Material texture slot order: metallic-roughness map.
 
+### `pub const T_TRANS: u32`
+
+Render target id of the opaque transmission buffer.
+
 ### `pub const U_ALPHA_PARAMS: u32`
 
 Uniform location index of `alpha_params` (vec4).
@@ -1056,6 +1143,30 @@ Uniform location index of `camera_pos` (vec3).
 ### `pub const U_EMISSIVE: u32`
 
 Uniform location index of `emissive` (vec4).
+
+### `pub const U_EXT0: u32`
+
+Uniform location index of extension parameters `x0` (vec4).
+
+### `pub const U_EXT1: u32`
+
+Uniform location index of extension parameters `x1` (vec4).
+
+### `pub const U_EXT2: u32`
+
+Uniform location index of extension parameters `x2` (vec4).
+
+### `pub const U_EXT3: u32`
+
+Uniform location index of extension parameters `x3` (vec4).
+
+### `pub const U_EXT4: u32`
+
+Uniform location index of extension parameters `x4` (vec4).
+
+### `pub const U_EXT5: u32`
+
+Uniform location index of extension parameters `x5` (vec4).
 
 ### `pub const U_IBL_CUBE: u32`
 
@@ -1097,6 +1208,14 @@ Uniform location index of `shadow_params` (vec4).
 
 Uniform location index of `skin_flag` (float).
 
+### `pub const U_TRANS_TEX: u32`
+
+Uniform location index of the transmission sampler (`ts`).
+
+### `pub const U_TRANS_UNIT: u32`
+
+Texture unit of the transmission buffer.
+
 ### `pub const U_UV_META: u32`
 
 Uniform location index of `uv_meta[0]` (vec4 array).
@@ -1116,14 +1235,16 @@ Error of the web GLB runtime.
 **Miembros:**
 
 - `Capacity`: The asset exceeds a fixed runtime table.
+- `DracoCorrupt`: A `KHR_draco_mesh_compression` bitstream is corrupt or unsupported.
+- `Ktx2Invalid`: A KTX2 / Basis Universal image is corrupt or unsupported.
 
 ### `pub fn WebGltfError.c3d_id(e: WebGltfError) -> str`
 
-Stable diagnostic code of `e`: `C3D-0080`.
+Stable diagnostic code of `e`: `C3D-0080` .. `C3D-0082`.
 
 ### `pub fn WebGltfError.code(e: WebGltfError) -> u32`
 
-Numeric diagnostic code of `e` (`80` for `C3D-0080`).
+Numeric diagnostic code of `e` (`80..82`).
 
 ### `pub fn align4(v: u64) -> u64`
 
@@ -1162,7 +1283,7 @@ Builds a GLB frame after consuming browser events and computing the camera.
 
 ## `examples/web-runtime/gltf_geometry.blood`
 
-### `pub fn gltf_write_primitive(mut db: [u8], mut cursor: u64, p: cherry3d.loaders.gltf.Primitive, prim_index: u32, material_id: u32, mut du: [u32]) -> u32`
+### `pub fn gltf_write_primitive(mut db: [u8], mut cursor: u64, mut si: [u32], p: cherry3d.loaders.gltf.Primitive, prim_index: u32, material_id: u32, mut du: [u32]) -> u32`
 
 Appends one glTF primitive to `db` and records its table entry in `du`.
 
@@ -1174,10 +1295,13 @@ Returns `0` on success or `80` (`C3D-0080`) when a fixed table overflows.
 
 Copies the PBR shader sources into `db` and records their ranges in `si`.
 
-### `pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32`
+### `pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32 needs { Codec }`
 
-Loads a GLB into the runtime slices; returns `0` on success or a numeric
-C3D code (40..45 from the loader, 80 when a fixed table overflows).
+Loads a GLB into the runtime slices; returns `0` on success, a numeric C3D
+code (40..45 from the loader, 80 when a fixed table overflows, 81/82 for
+corrupt compressed data) or an internal retry code: `70`/`71` ask the host
+to load the Draco/KTX2 sidecar and `72` asks it to grow `db` to
+`si[I_GLTF_NEED_BYTES]` bytes and retry.
 
 ## `examples/web-runtime/imports.blood`
 
@@ -1210,8 +1334,9 @@ Loads a GLB from wasm memory; returns 0 or a numeric C3D diagnostic code.
 
 ### `pub fn sdk_set_backend(mut si: [u32], mut db: [u8], backend: u32) -> u32`
 
-Selects the command backend right after init (0 WebGL2, 1 WebGPU);
-returns the backend in effect.
+Selects the command backend (0 WebGL2, 1 WebGPU) after init and any asset
+load. Returns 0 when it is in effect, or the `WG_NO_*` reasons why WebGPU
+cannot draw the scene, leaving WebGL2 selected.
 
 ### `pub fn sdk_set_imports(mut si: [u32], enabled: u32) -> u32`
 
@@ -1934,6 +2059,22 @@ Command: textures of material `a`; image, sRGB flag and sampler per slot follow.
 
 Inline words of `WG_MATERIAL_TEX`: six images, six sRGB flags, six samplers.
 
+### `pub const WG_NO_PHYSICAL: u32`
+
+Fallback reason: a loaded material uses a KHR_materials_* extension.
+
+### `pub const WG_NO_POST: u32`
+
+Fallback reason: post-processing is enabled.
+
+### `pub const WG_NO_PRIMS: u32`
+
+Fallback reason: instanced lines, points, sprites or text are active.
+
+### `pub const WG_NO_ROOM: u32`
+
+Fallback reason: `db` cannot hold the WGSL sources.
+
 ### `pub const WG_PASS: u32`
 
 Command: open the frame pass, clearing to the float bits `a, b, c`.
@@ -1990,10 +2131,18 @@ Bit offset of the material variant flags inside the pipeline state.
 
 Forgets what the previous device already holds.
 
+### `pub fn wgpu_request(mut si: [u32], mut db: [u8], backend: u32) -> u32`
+
+`wgpu_select` behind the feature check: 0 when `backend` is in effect.
+
 ### `pub fn wgpu_select(mut si: [u32], mut db: [u8], backend: u32) -> u32`
 
 Selects the command backend after `state_init`, staging the WGSL sources in
 `db`; returns the backend in effect (WebGL2 when `db` cannot hold them).
+
+### `pub fn wgpu_unsupported(si: [u32]) -> u32`
+
+Scene features the WebGPU backend does not draw yet, as `WG_NO_*` bits.
 
 ## `examples/web-runtime/wgpu_mesh_wgsl.blood`
 

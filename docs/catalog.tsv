@@ -1119,6 +1119,8 @@ struct	cherry3d.loaders.gltf	RawTexRef	pub struct RawTexRef	Una referencia a tex
 struct	cherry3d.loaders.gltf	RawTexRefExt	pub struct RawTexRefExt	Extensiones de una referencia de textura.	docs/llms-full/cherry3d.loaders.gltf.md
 struct	cherry3d.loaders.gltf	RawTexTransform	pub struct RawTexTransform	`KHR_texture_transform`.	docs/llms-full/cherry3d.loaders.gltf.md
 struct	cherry3d.loaders.gltf	RawTexture	pub struct RawTexture	Una textura: fuente y sampler.	docs/llms-full/cherry3d.loaders.gltf.md
+struct	cherry3d.loaders.gltf	RawTextureBasisu	pub struct RawTextureBasisu	`KHR_texture_basisu` source override on a texture.	docs/llms-full/cherry3d.loaders.gltf.md
+struct	cherry3d.loaders.gltf	RawTextureExt	pub struct RawTextureExt	Texture-level extensions.	docs/llms-full/cherry3d.loaders.gltf.md
 struct	cherry3d.loaders.gltf	RawTransmission	pub struct RawTransmission	`KHR_materials_transmission`.	docs/llms-full/cherry3d.loaders.gltf.md
 struct	cherry3d.loaders.gltf	RawView	pub struct RawView	Una buffer view: un rango del BIN.	docs/llms-full/cherry3d.loaders.gltf.md
 struct	cherry3d.loaders.gltf	RawViewExt	pub struct RawViewExt	Buffer-view extensions.	docs/llms-full/cherry3d.loaders.gltf.md
@@ -1143,6 +1145,7 @@ fn	cherry3d.loaders.gltf	decode_leb128_u32	pub fn decode_leb128_u32(bytes: [u8],
 fn	cherry3d.loaders.gltf	decode_lights	pub fn decode_lights(raw: RawDoc, mut out: Gltf) -> ()	Decodes `KHR_lights_punctual` lights of `raw` into `out`.	docs/llms-full/cherry3d.loaders.gltf.md
 fn	cherry3d.loaders.gltf	decode_materials	pub fn decode_materials(raw: RawDoc, mut out: Gltf) -> () fails { GltfError }	Decodes all materials of `raw` into `out`, including the six PBR map slots and the `KHR_materials_*` extension factors.	docs/llms-full/cherry3d.loaders.gltf.md
 fn	cherry3d.loaders.gltf	decode_nodes	pub fn decode_nodes(raw: RawDoc, mut out: Gltf) -> () fails { GltfError }	Flattens `raw`'s node hierarchy into world-space draws in `out`.	docs/llms-full/cherry3d.loaders.gltf.md
+fn	cherry3d.loaders.gltf	decode_with_draco	pub fn decode_with_draco(bytes: [u8], decoded: [Option<DracoDecoded>]) -> Gltf fails { GltfError }	Decodes a GLB using host-decoded Draco primitives (same flat primitive order as the GLB primitives). Entries `.None` use the normal accessor path.	docs/llms-full/cherry3d.loaders.gltf.md
 fn	cherry3d.loaders.gltf	dequantize_snorm16	pub fn dequantize_snorm16(v: i16) -> f32	Dequantizes a signed normalized 16-bit integer (`KHR_mesh_quantization` `SHORT` normalized).	docs/llms-full/cherry3d.loaders.gltf.md
 fn	cherry3d.loaders.gltf	dequantize_snorm8	pub fn dequantize_snorm8(v: i8) -> f32	Dequantizes a signed normalized 8-bit integer (`KHR_mesh_quantization` `BYTE` normalized).	docs/llms-full/cherry3d.loaders.gltf.md
 fn	cherry3d.loaders.gltf	dequantize_unorm16	pub fn dequantize_unorm16(v: u16) -> f32	Dequantizes an unsigned normalized 16-bit integer (`KHR_mesh_quantization` `UNSIGNED_SHORT` normalized).	docs/llms-full/cherry3d.loaders.gltf.md
@@ -1161,6 +1164,7 @@ fn	cherry3d.loaders.gltf	import_gltf_with_draco	pub fn import_gltf_with_draco(by
 fn	cherry3d.loaders.gltf	j_decode_raw_doc	pub fn j_decode_raw_doc(bytes: [u8]) -> Option<RawDoc>	Decodes one strictly validated RFC 8259 JSON document into `RawDoc`.	docs/llms-full/cherry3d.loaders.gltf.md
 fn	cherry3d.loaders.gltf	mat4s_of	pub fn mat4s_of(vals: Vec<f32>) -> Vec<math.Mat4>	Packs flat column-major `MAT4` floats into `math.Mat4` values.	docs/llms-full/cherry3d.loaders.gltf.md
 fn	cherry3d.loaders.gltf	meshopt_decode_deltas	pub fn meshopt_decode_deltas(encoded: [u8], count: u64) -> Vec<i32> fails { GltfCompError }	Reconstructs `u32` deltas encoded via ZigZag-varint (`EXT_meshopt_compression` filter).	docs/llms-full/cherry3d.loaders.gltf.md
+fn	cherry3d.loaders.gltf	node_matrix_trs	pub fn node_matrix_trs(ms: [f32]) -> (math.Vec3, math.Quat, math.Vec3)	Decomposes a column-major 4x4 node matrix into translation, rotation and scale (negative X scale when the matrix flips handedness).	docs/llms-full/cherry3d.loaders.gltf.md
 fn	cherry3d.loaders.gltf	parse_draco_bitstream_header	pub fn parse_draco_bitstream_header(bytes: [u8]) -> DracoBitstreamHeader fails { GltfCompError }	Parses the wire header of a real Google Draco bitstream.	docs/llms-full/cherry3d.loaders.gltf.md
 fn	cherry3d.loaders.gltf	parse_draco_header	pub fn parse_draco_header(bytes: [u8]) -> DracoHeader fails { GltfCompError }	Parses the `DRACO` prefix of a compressed buffer view.	docs/llms-full/cherry3d.loaders.gltf.md
 fn	cherry3d.loaders.gltf	parse_glb	pub fn parse_glb(bytes: [u8]) -> GlbChunks fails { GltfError }	Splits a GLB container into its chunks, verifying the magic and version.	docs/llms-full/cherry3d.loaders.gltf.md
@@ -3515,13 +3519,27 @@ fn	web_probe	main	pub fn main() -> u8	Runs the bridge both ways and asserts the 
 const	web_runtime	BACKEND_WEBGL2	pub const BACKEND_WEBGL2: u32	Backend selector value: WebGL2 command stream (default).	docs/llms-full/web_runtime.md
 const	web_runtime	BACKEND_WEBGPU	pub const BACKEND_WEBGPU: u32	Backend selector value: WebGPU command stream.	docs/llms-full/web_runtime.md
 const	web_runtime	CMD_DRAWS	pub const CMD_DRAWS: u64	Draw calls in the command buffer header.	docs/llms-full/web_runtime.md
+const	web_runtime	CMD_FALLBACK	pub const CMD_FALLBACK: u64	Header word with the reasons the WebGPU backend declined the frame (0: drawn).	docs/llms-full/web_runtime.md
 const	web_runtime	CMD_FIRST	pub const CMD_FIRST: u64	First command word offset.	docs/llms-full/web_runtime.md
 const	web_runtime	CMD_HEADER	pub const CMD_HEADER: u64	Words in every fixed command header.	docs/llms-full/web_runtime.md
 const	web_runtime	CMD_LEN	pub const CMD_LEN: u64	Length in u32 words of the GL command output slice.	docs/llms-full/web_runtime.md
 const	web_runtime	CMD_MAGIC	pub const CMD_MAGIC: u32	Command magic written to the head of the output buffer.	docs/llms-full/web_runtime.md
 const	web_runtime	CMD_OPAQUE	pub const CMD_OPAQUE: u64	Opaque draw count in the command buffer header.	docs/llms-full/web_runtime.md
 const	web_runtime	CMD_WORDS	pub const CMD_WORDS: u64	Word count in the command buffer header.	docs/llms-full/web_runtime.md
-const	web_runtime	DB_LEN	pub const DB_LEN: u64	Length in bytes of the staging slice (shaders, encoded images, geometry).	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_FAILED	pub const CODEC_FAILED: u32	Bridge return value when the sidecar rejected corrupt/unsupported input.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_MISSING	pub const CODEC_MISSING: u32	Bridge return value when the requested sidecar wasm is not loaded yet.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_OP_CAPS	pub const CODEC_OP_CAPS: u32	Codec operations understood by `sdk_codec` in the JS bridge.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_OP_DRACO	pub const CODEC_OP_DRACO: u32	Decode KHR_draco_mesh_compression primitives from a GLB.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_OP_KTX2	pub const CODEC_OP_KTX2: u32	Transcode one KTX2 image (ETC1S or UASTC) to a GPU format.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_READY_DRACO	pub const CODEC_READY_DRACO: u32	Ready bit of `CODEC_OP_CAPS`: `cherry3d-draco.wasm` is loaded.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_READY_KTX2	pub const CODEC_READY_KTX2: u32	Ready bit of `CODEC_OP_CAPS`: `cherry3d-ktx2.wasm` is loaded.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_TOO_SMALL	pub const CODEC_TOO_SMALL: u32	Bridge return value when the caller-provided output buffer is too small.	docs/llms-full/web_runtime.md
+const	web_runtime	CODE_DRACO_CORRUPT	pub const CODE_DRACO_CORRUPT: u32	`C3D-0081`: corrupt or unsupported Draco bitstream.	docs/llms-full/web_runtime.md
+const	web_runtime	CODE_KTX2_INVALID	pub const CODE_KTX2_INVALID: u32	`C3D-0082`: corrupt or unsupported KTX2/Basis Universal image.	docs/llms-full/web_runtime.md
+const	web_runtime	CODE_NEED_DB	pub const CODE_NEED_DB: u32	Internal return code: JS must grow `db` and retry the load.	docs/llms-full/web_runtime.md
+const	web_runtime	CODE_NEED_DRACO	pub const CODE_NEED_DRACO: u32	Internal return code: JS must download `cherry3d-draco.wasm` and retry.	docs/llms-full/web_runtime.md
+const	web_runtime	CODE_NEED_KTX2	pub const CODE_NEED_KTX2: u32	Internal return code: JS must download `cherry3d-ktx2.wasm` and retry.	docs/llms-full/web_runtime.md
+const	web_runtime	DB_LEN	pub const DB_LEN: u64	Initial length in bytes of the staging slice (shaders, encoded images, geometry). The JS bridge grows it on demand when a load returns `72`.	docs/llms-full/web_runtime.md
 const	web_runtime	DF_ANIM_BASE	pub const DF_ANIM_BASE: u64	Base of the animation times and values in `df`.	docs/llms-full/web_runtime.md
 const	web_runtime	DF_LEN	pub const DF_LEN: u64	Length in f32 words of the persistent GLB data slice.	docs/llms-full/web_runtime.md
 const	web_runtime	DF_MAT_BASE	pub const DF_MAT_BASE: u64	Base of the material parameter table in `df`.	docs/llms-full/web_runtime.md
@@ -3544,6 +3562,8 @@ const	web_runtime	DU_DRAW_BASE	pub const DU_DRAW_BASE: u64	Draw instance table i
 const	web_runtime	DU_DRAW_STRIDE	pub const DU_DRAW_STRIDE: u64	u32 words per draw instance.	docs/llms-full/web_runtime.md
 const	web_runtime	DU_LEN	pub const DU_LEN: u64	Length in u32 words of the persistent GLB metadata slice.	docs/llms-full/web_runtime.md
 const	web_runtime	DU_MAT_LIN_VARIANT_BASE	pub const DU_MAT_LIN_VARIANT_BASE: u64	Per-material linear-HDR specialized fragment shader table in `du`.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_MAT_PHYS_BASE	pub const DU_MAT_PHYS_BASE: u64	Base of the per-material physical-extension parameter table in `du`.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_MAT_PHYS_STRIDE	pub const DU_MAT_PHYS_STRIDE: u64	u32 words per material physical-extension entry (f32 bits).	docs/llms-full/web_runtime.md
 const	web_runtime	DU_MAT_SAMPLER_BASE	pub const DU_MAT_SAMPLER_BASE: u64	Per-material packed glTF sampler codes (6 slots) in `du`.	docs/llms-full/web_runtime.md
 const	web_runtime	DU_MAT_SAMPLER_STRIDE	pub const DU_MAT_SAMPLER_STRIDE: u64	u32 words per material sampler table entry.	docs/llms-full/web_runtime.md
 const	web_runtime	DU_MAT_TEX_BASE	pub const DU_MAT_TEX_BASE: u64	Material texture image table (image index + 1, 0 for none) in `du`.	docs/llms-full/web_runtime.md
@@ -3671,11 +3691,14 @@ const	web_runtime	I_GLTF_DB_USED	pub const I_GLTF_DB_USED: u64	Current byte curs
 const	web_runtime	I_GLTF_DRAW_COUNT	pub const I_GLTF_DRAW_COUNT: u64	GLB draw count in `si`.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_FS_LEN	pub const I_GLTF_FS_LEN: u64	Byte length of the PBR fragment shader source.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_FS_OFF	pub const I_GLTF_FS_OFF: u64	Byte offset of the PBR fragment shader source in `db`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_HAS_PHYSICAL	pub const I_GLTF_HAS_PHYSICAL: u64	Flag set when any loaded material needs a KHR_materials_* shader variant.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_HAS_TRANSMISSION	pub const I_GLTF_HAS_TRANSMISSION: u64	Flag set when the loaded GLB has any transmissive material.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_IMAGE_COUNT	pub const I_GLTF_IMAGE_COUNT: u64	GLB image count in `si`.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_IMG_BASE	pub const I_GLTF_IMG_BASE: u64	Per-image metadata table in `si`: kind, db offset, db length, spare.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_IMG_STRIDE	pub const I_GLTF_IMG_STRIDE: u64	u32 words per image metadata entry.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_LOADED	pub const I_GLTF_LOADED: u64	Flag set to 1 when a GLB scene is loaded.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_MAT_COUNT	pub const I_GLTF_MAT_COUNT: u64	GLB material count in `si`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_NEED_BYTES	pub const I_GLTF_NEED_BYTES: u64	Requested `db` byte size when a load returns `72` (`CODE_NEED_DB`).	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_NODE_COUNT	pub const I_GLTF_NODE_COUNT: u64	GLB node count in `si`.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_PBR_LIN_READY	pub const I_GLTF_PBR_LIN_READY: u64	Integer state offset: glTF linear PBR variants compiled flag.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_PBR_READY	pub const I_GLTF_PBR_READY: u64	Flag set once the PBR program definition was emitted for this GL context.	docs/llms-full/web_runtime.md
@@ -3736,6 +3759,7 @@ const	web_runtime	I_PRIM_TEX_W	pub const I_PRIM_TEX_W: u64	Integer state offset:
 const	web_runtime	I_SHADOW_FS_LEN	pub const I_SHADOW_FS_LEN: u64	Byte length of the shadow fragment shader source.	docs/llms-full/web_runtime.md
 const	web_runtime	I_SHADOW_FS_OFF	pub const I_SHADOW_FS_OFF: u64	Byte offset of the shadow fragment shader source in `db`.	docs/llms-full/web_runtime.md
 const	web_runtime	I_SHADOW_UPLOADED	pub const I_SHADOW_UPLOADED: u64	Flag set once the shadow render target was created for this GL context.	docs/llms-full/web_runtime.md
+const	web_runtime	I_TRANS_CONFIG	pub const I_TRANS_CONFIG: u64	Packed canvas size of the transmission render target (`w | h << 16`).	docs/llms-full/web_runtime.md
 const	web_runtime	I_USE_IMPORTS	pub const I_USE_IMPORTS: u64	Flag selecting the imports command path for benchmarking.	docs/llms-full/web_runtime.md
 const	web_runtime	I_VERSION	pub const I_VERSION: u64	State format version.	docs/llms-full/web_runtime.md
 const	web_runtime	I_WG_BUNDLE	pub const I_WG_BUNDLE: u64	`si` offset of the draw-list signature of the recorded render bundle (0 = none).	docs/llms-full/web_runtime.md
@@ -3874,6 +3898,7 @@ const	web_runtime	T_H1	pub const T_H1: u32	TAA history target 1.	docs/llms-full/
 const	web_runtime	T_MSAA	pub const T_MSAA: u32	Render target id of the 4x MSAA scene (renderbuffers only).	docs/llms-full/web_runtime.md
 const	web_runtime	T_NORMAL	pub const T_NORMAL: u32	SSAO normal pre-pass target (colour + depth texture).	docs/llms-full/web_runtime.md
 const	web_runtime	T_SCENE	pub const T_SCENE: u32	Render target id of the resolved HDR scene (color + depth texture).	docs/llms-full/web_runtime.md
+const	web_runtime	T_TRANS	pub const T_TRANS: u32	Render target id of the opaque transmission buffer.	docs/llms-full/web_runtime.md
 const	web_runtime	U_ALPHA_PARAMS	pub const U_ALPHA_PARAMS: u32	Uniform location index of `alpha_params` (vec4).	docs/llms-full/web_runtime.md
 const	web_runtime	U_AMBIENT	pub const U_AMBIENT: u32	Uniform ambient (vec3).	docs/llms-full/web_runtime.md
 const	web_runtime	U_BONES	pub const U_BONES: u32	Uniform location index of `bones[0]` (mat4 array).	docs/llms-full/web_runtime.md
@@ -3881,6 +3906,12 @@ const	web_runtime	U_BRDF_LUT	pub const U_BRDF_LUT: u32	Uniform location index of
 const	web_runtime	U_CAMERA_POS	pub const U_CAMERA_POS: u32	Uniform location index of `camera_pos` (vec3).	docs/llms-full/web_runtime.md
 const	web_runtime	U_COLOR	pub const U_COLOR: u32	Uniform base_color (vec4).	docs/llms-full/web_runtime.md
 const	web_runtime	U_EMISSIVE	pub const U_EMISSIVE: u32	Uniform location index of `emissive` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EXT0	pub const U_EXT0: u32	Uniform location index of extension parameters `x0` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EXT1	pub const U_EXT1: u32	Uniform location index of extension parameters `x1` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EXT2	pub const U_EXT2: u32	Uniform location index of extension parameters `x2` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EXT3	pub const U_EXT3: u32	Uniform location index of extension parameters `x3` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EXT4	pub const U_EXT4: u32	Uniform location index of extension parameters `x4` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EXT5	pub const U_EXT5: u32	Uniform location index of extension parameters `x5` (vec4).	docs/llms-full/web_runtime.md
 const	web_runtime	U_IBL_CUBE	pub const U_IBL_CUBE: u32	Uniform location index of `ibl_cube` (samplerCube).	docs/llms-full/web_runtime.md
 const	web_runtime	U_IBL_PARAMS	pub const U_IBL_PARAMS: u32	Uniform location index of `ibl_params` (vec4: use, intensity, maxLod, spare).	docs/llms-full/web_runtime.md
 const	web_runtime	U_LIGHT_COLOR	pub const U_LIGHT_COLOR: u32	Uniform light_color (vec3).	docs/llms-full/web_runtime.md
@@ -3897,6 +3928,8 @@ const	web_runtime	U_PRIM_VIEWPORT	pub const U_PRIM_VIEWPORT: u32	Uniform locatio
 const	web_runtime	U_SHADOW_MAP	pub const U_SHADOW_MAP: u32	Uniform location index of `shadow_map` (sampler2D).	docs/llms-full/web_runtime.md
 const	web_runtime	U_SHADOW_PARAMS	pub const U_SHADOW_PARAMS: u32	Uniform location index of `shadow_params` (vec4).	docs/llms-full/web_runtime.md
 const	web_runtime	U_SKIN_FLAG	pub const U_SKIN_FLAG: u32	Uniform location index of `skin_flag` (float).	docs/llms-full/web_runtime.md
+const	web_runtime	U_TRANS_TEX	pub const U_TRANS_TEX: u32	Uniform location index of the transmission sampler (`ts`).	docs/llms-full/web_runtime.md
+const	web_runtime	U_TRANS_UNIT	pub const U_TRANS_UNIT: u32	Texture unit of the transmission buffer.	docs/llms-full/web_runtime.md
 const	web_runtime	U_UV_META	pub const U_UV_META: u32	Uniform location index of `uv_meta[0]` (vec4 array).	docs/llms-full/web_runtime.md
 const	web_runtime	U_UV_PARAMS	pub const U_UV_PARAMS: u32	Uniform location index of `uv_params` (vec4).	docs/llms-full/web_runtime.md
 const	web_runtime	U_UV_XFORM	pub const U_UV_XFORM: u32	Uniform location index of `uv_xform[0]` (vec4 array).	docs/llms-full/web_runtime.md
@@ -3918,6 +3951,10 @@ const	web_runtime	WG_MATERIAL	pub const WG_MATERIAL: u32	Command: bind the textu
 const	web_runtime	WG_MATERIALS	pub const WG_MATERIALS: u32	Command: upload `b` materials of 64 floats from `df` word `a`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_MATERIAL_TEX	pub const WG_MATERIAL_TEX: u32	Command: textures of material `a`; image, sRGB flag and sampler per slot follow.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_MATERIAL_TEX_WORDS	pub const WG_MATERIAL_TEX_WORDS: u64	Inline words of `WG_MATERIAL_TEX`: six images, six sRGB flags, six samplers.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_NO_PHYSICAL	pub const WG_NO_PHYSICAL: u32	Fallback reason: a loaded material uses a KHR_materials_* extension.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_NO_POST	pub const WG_NO_POST: u32	Fallback reason: post-processing is enabled.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_NO_PRIMS	pub const WG_NO_PRIMS: u32	Fallback reason: instanced lines, points, sprites or text are active.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_NO_ROOM	pub const WG_NO_ROOM: u32	Fallback reason: `db` cannot hold the WGSL sources.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_PASS	pub const WG_PASS: u32	Command: open the frame pass, clearing to the float bits `a, b, c`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_PBR_FRAME_WORDS	pub const WG_PBR_FRAME_WORDS: u64	Words of the GLB frame uniform: two matrices plus six vec4.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_PIPELINE	pub const WG_PIPELINE: u32	Command: set pipeline: shader `a`, state `b`, vertex stride `c`, layout `d`.	docs/llms-full/web_runtime.md
@@ -3932,8 +3969,8 @@ const	web_runtime	WG_STATE_DEPTH_WRITE	pub const WG_STATE_DEPTH_WRITE: u32	Pipel
 const	web_runtime	WG_STATE_SHADOW	pub const WG_STATE_SHADOW: u32	Pipeline state bit: depth-only shadow pipeline.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_VARIANT_SHIFT	pub const WG_VARIANT_SHIFT: u32	Bit offset of the material variant flags inside the pipeline state.	docs/llms-full/web_runtime.md
 enum	web_runtime	WebGltfError	pub enum WebGltfError	Error of the web GLB runtime.	docs/llms-full/web_runtime.md
-fn	web_runtime	WebGltfError.c3d_id	pub fn WebGltfError.c3d_id(e: WebGltfError) -> str	Stable diagnostic code of `e`: `C3D-0080`.	docs/llms-full/web_runtime.md
-fn	web_runtime	WebGltfError.code	pub fn WebGltfError.code(e: WebGltfError) -> u32	Numeric diagnostic code of `e` (`80` for `C3D-0080`).	docs/llms-full/web_runtime.md
+fn	web_runtime	WebGltfError.c3d_id	pub fn WebGltfError.c3d_id(e: WebGltfError) -> str	Stable diagnostic code of `e`: `C3D-0080` .. `C3D-0082`.	docs/llms-full/web_runtime.md
+fn	web_runtime	WebGltfError.code	pub fn WebGltfError.code(e: WebGltfError) -> u32	Numeric diagnostic code of `e` (`80..82`).	docs/llms-full/web_runtime.md
 fn	web_runtime	align4	pub fn align4(v: u64) -> u64	Aligns `v` up to the next multiple of four.	docs/llms-full/web_runtime.md
 fn	web_runtime	app_setup	pub fn app_setup(mut sf: [f32], mut si: [u32])	Builds the scene once from runtime primitives.	docs/llms-full/web_runtime.md
 fn	web_runtime	app_tick	pub fn app_tick(mut sf: [f32], si: [u32])	Advances the animation with a fixed timestep.	docs/llms-full/web_runtime.md
@@ -3956,9 +3993,9 @@ fn	web_runtime	geometry_torus	pub fn geometry_torus(mut verts: [f32], mut vlen: 
 fn	web_runtime	gltf_animate	pub fn gltf_animate(sf: [f32], si: [u32], mut df: [f32], du: [u32])	Samples the active clip at `sf[F_TIME]`, updates node locals, morph weights, node world matrices and skin palette matrices.	docs/llms-full/web_runtime.md
 fn	web_runtime	gltf_build_frame	pub fn gltf_build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], du: [u32]) -> u32	Builds a GLB frame after consuming browser events and computing the camera.	docs/llms-full/web_runtime.md
 fn	web_runtime	gltf_init_shaders	pub fn gltf_init_shaders(mut si: [u32], mut db: [u8])	Copies the PBR shader sources into `db` and records their ranges in `si`.	docs/llms-full/web_runtime.md
-fn	web_runtime	gltf_load	pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32	Loads a GLB into the runtime slices; returns `0` on success or a numeric C3D code (40..45 from the loader, 80 when a fixed table overflows).	docs/llms-full/web_runtime.md
+fn	web_runtime	gltf_load	pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32 needs { Codec }	Loads a GLB into the runtime slices; returns `0` on success, a numeric C3D code (40..45 from the loader, 80 when a fixed table overflows, 81/82 for corrupt compressed data) or an internal retry code: `70`/`71` ask the host to load the...	docs/llms-full/web_runtime.md
 fn	web_runtime	gltf_load_env	pub fn gltf_load_env(mut si: [u32], mut db: [u8], bytes: [u8]) -> u32	Loads and prefilter an HDR environment; returns 0 or a C3D code (60..62, 80).	docs/llms-full/web_runtime.md
-fn	web_runtime	gltf_write_primitive	pub fn gltf_write_primitive(mut db: [u8], mut cursor: u64, p: cherry3d.loaders.gltf.Primitive, prim_index: u32, material_id: u32, mut du: [u32]) -> u32	Appends one glTF primitive to `db` and records its table entry in `du`.	docs/llms-full/web_runtime.md
+fn	web_runtime	gltf_write_primitive	pub fn gltf_write_primitive(mut db: [u8], mut cursor: u64, mut si: [u32], p: cherry3d.loaders.gltf.Primitive, prim_index: u32, material_id: u32, mut du: [u32]) -> u32	Appends one glTF primitive to `db` and records its table entry in `du`.	docs/llms-full/web_runtime.md
 fn	web_runtime	invalidate_gl_cache	pub fn invalidate_gl_cache(mut si: [u32])	Invalidates the GL upload and state caches after a context change or resize.	docs/llms-full/web_runtime.md
 fn	web_runtime	main	pub fn main() -> u8	Entry point required by the package.	docs/llms-full/web_runtime.md
 fn	web_runtime	mesh_matrix_off	pub fn mesh_matrix_off(mesh_id: u32) -> u64	`sf` offset of the 16-word model matrix of `mesh_id`.	docs/llms-full/web_runtime.md
@@ -3982,7 +4019,7 @@ fn	web_runtime	sdk_frame	pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: 
 fn	web_runtime	sdk_init	pub fn sdk_init(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], mut du: [u32], mut db: [u8], width: u32, height: u32) -> u32	Initializes the state block and runs the app's Blood setup; returns 1.	docs/llms-full/web_runtime.md
 fn	web_runtime	sdk_load_env	pub fn sdk_load_env(mut si: [u32], mut db: [u8], bytes: [u8]) -> u32	Loads an HDR environment into the runtime; returns 0 or a numeric C3D code.	docs/llms-full/web_runtime.md
 fn	web_runtime	sdk_load_glb	pub fn sdk_load_glb(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32	Loads a GLB from wasm memory; returns 0 or a numeric C3D diagnostic code.	docs/llms-full/web_runtime.md
-fn	web_runtime	sdk_set_backend	pub fn sdk_set_backend(mut si: [u32], mut db: [u8], backend: u32) -> u32	Selects the command backend right after init (0 WebGL2, 1 WebGPU); returns the backend in effect.	docs/llms-full/web_runtime.md
+fn	web_runtime	sdk_set_backend	pub fn sdk_set_backend(mut si: [u32], mut db: [u8], backend: u32) -> u32	Selects the command backend (0 WebGL2, 1 WebGPU) after init and any asset load. Returns 0 when it is in effect, or the `WG_NO_*` reasons why WebGPU cannot draw the scene, leaving WebGL2 selected.	docs/llms-full/web_runtime.md
 fn	web_runtime	sdk_set_imports	pub fn sdk_set_imports(mut si: [u32], enabled: u32) -> u32	Selects the imports command path for the buffer-vs-imports benchmark.	docs/llms-full/web_runtime.md
 fn	web_runtime	state_add_geometry	pub fn state_add_geometry(mut sf: [f32], mut si: [u32], kind: u32, p0: f32, p1: f32, p2: f32, p3: f32, verts: [f32], vlen: u64, idx: [u32], ilen: u64) -> u32	Registers geometry `kind` (0 box, 1 sphere, 2 plane, 3 custom) and its local AABB.	docs/llms-full/web_runtime.md
 fn	web_runtime	state_add_material	pub fn state_add_material(mut sf: [f32], mut si: [u32], rgba: [f32]) -> u32	Appends a material and returns its id, or `u32.MAX` when full.	docs/llms-full/web_runtime.md
@@ -3994,7 +4031,9 @@ fn	web_runtime	state_set_matrix	pub fn state_set_matrix(mut sf: [f32], mesh_id: 
 fn	web_runtime	state_set_visible	pub fn state_set_visible(mut si: [u32], mesh_id: u32, visible: bool)	Sets the visibility of `mesh_id`.	docs/llms-full/web_runtime.md
 fn	web_runtime	state_valid	pub fn state_valid(sf: [f32], si: [u32]) -> bool	True when `si` holds an initialized state block.	docs/llms-full/web_runtime.md
 fn	web_runtime	wgpu_invalidate	pub fn wgpu_invalidate(mut si: [u32])	Forgets what the previous device already holds.	docs/llms-full/web_runtime.md
+fn	web_runtime	wgpu_request	pub fn wgpu_request(mut si: [u32], mut db: [u8], backend: u32) -> u32	`wgpu_select` behind the feature check: 0 when `backend` is in effect.	docs/llms-full/web_runtime.md
 fn	web_runtime	wgpu_select	pub fn wgpu_select(mut si: [u32], mut db: [u8], backend: u32) -> u32	Selects the command backend after `state_init`, staging the WGSL sources in `db`; returns the backend in effect (WebGL2 when `db` cannot hold them).	docs/llms-full/web_runtime.md
+fn	web_runtime	wgpu_unsupported	pub fn wgpu_unsupported(si: [u32]) -> u32	Scene features the WebGPU backend does not draw yet, as `WG_NO_*` bits.	docs/llms-full/web_runtime.md
 fn	web_scene	cube_floor	pub fn cube_floor(width: u32, height: u32, session: u32) -> u32	Legacy entry point kept for `cherry3d-bench.html`: init once, then draw.	docs/llms-full/web_scene.md
 fn	web_scene	cube_floor_frame	pub fn cube_floor_frame(width: u32, height: u32, session: u32, scene: u32) -> u32	One frame of the cached scene: uniforms and draws only, no geometry work.	docs/llms-full/web_scene.md
 fn	web_scene	main	pub fn main() -> u8	Entry point: the page calls the exports, not this, but a package needs one.	docs/llms-full/web_scene.md

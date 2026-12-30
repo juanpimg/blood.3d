@@ -7,8 +7,9 @@ namespace web_runtime
 pub const DF_LEN: u64 = 131072u64
 /// Length in u32 words of the persistent GLB metadata slice.
 pub const DU_LEN: u64 = 65536u64
-/// Length in bytes of the staging slice (shaders, encoded images, geometry).
-pub const DB_LEN: u64 = 25165824u64
+/// Initial length in bytes of the staging slice (shaders, encoded images,
+/// geometry). The JS bridge grows it on demand when a load returns `72`.
+pub const DB_LEN: u64 = 67108864u64
 /// Maximum number of glTF nodes supported.
 pub const MAX_GLTF_NODES: u32 = 256u32
 /// Maximum number of glTF primitives supported.
@@ -99,6 +100,10 @@ pub const DU_MAT_VARIANT_BASE: u64 = 16384u64
 pub const DU_MAT_VARIANT_STRIDE: u64 = 4u64
 /// Per-material linear-HDR specialized fragment shader table in `du`.
 pub const DU_MAT_LIN_VARIANT_BASE: u64 = 16640u64
+/// Base of the per-material physical-extension parameter table in `du`.
+pub const DU_MAT_PHYS_BASE: u64 = 16896u64
+/// u32 words per material physical-extension entry (f32 bits).
+pub const DU_MAT_PHYS_STRIDE: u64 = 24u64
 
 /// GLB node count in `si`.
 pub const I_GLTF_NODE_COUNT: u64 = 8192u64
@@ -156,8 +161,16 @@ pub const I_ENV_LUT_SIZE: u64 = 8215u64
 pub const I_ENV_UPLOADED: u64 = 8216u64
 /// Flag set once the BRDF LUT was uploaded for this GL context.
 pub const I_LUT_UPLOADED: u64 = 8217u64
+/// Requested `db` byte size when a load returns `72` (`CODE_NEED_DB`).
+pub const I_GLTF_NEED_BYTES: u64 = 8209u64
 /// Flag set once the shadow render target was created for this GL context.
 pub const I_SHADOW_UPLOADED: u64 = 8220u64
+/// Flag set when the loaded GLB has any transmissive material.
+pub const I_GLTF_HAS_TRANSMISSION: u64 = 8221u64
+/// Packed canvas size of the transmission render target (`w | h << 16`).
+pub const I_TRANS_CONFIG: u64 = 8222u64
+/// Flag set when any loaded material needs a KHR_materials_* shader variant.
+pub const I_GLTF_HAS_PHYSICAL: u64 = 8223u64
 /// Edge size of the directional shadow map.
 pub const SHADOW_SIZE: u32 = 1024u32
 /// f32 state offset: environment intensity multiplier.
@@ -230,6 +243,25 @@ pub const U_LIGHT_VP: u32 = 28u32
 pub const U_SHADOW_MAP: u32 = 29u32
 /// Uniform location index of `shadow_params` (vec4).
 pub const U_SHADOW_PARAMS: u32 = 30u32
+/// Uniform location index of extension parameters `x0` (vec4).
+pub const U_EXT0: u32 = 31u32
+/// Uniform location index of extension parameters `x1` (vec4).
+pub const U_EXT1: u32 = 32u32
+/// Uniform location index of extension parameters `x2` (vec4).
+pub const U_EXT2: u32 = 33u32
+/// Uniform location index of extension parameters `x3` (vec4).
+pub const U_EXT3: u32 = 34u32
+/// Uniform location index of extension parameters `x4` (vec4).
+pub const U_EXT4: u32 = 35u32
+/// Uniform location index of extension parameters `x5` (vec4).
+pub const U_EXT5: u32 = 36u32
+/// Uniform location index of the transmission sampler (`ts`).
+pub const U_TRANS_TEX: u32 = 37u32
+
+/// Render target id of the opaque transmission buffer.
+pub const T_TRANS: u32 = 20u32
+/// Texture unit of the transmission buffer.
+pub const U_TRANS_UNIT: u32 = 9u32
 
 /// Material texture slot order: base colour.
 pub const SLOT_BASE: u64 = 0u64
@@ -249,19 +281,27 @@ pub const SLOT_ALPHA: u64 = 5u64
 pub enum WebGltfError {
     /// The asset exceeds a fixed runtime table.
     Capacity { table: u32, wanted: u32, limit: u32 }
+    /// A `KHR_draco_mesh_compression` bitstream is corrupt or unsupported.
+    DracoCorrupt
+    /// A KTX2 / Basis Universal image is corrupt or unsupported.
+    Ktx2Invalid
 }
 
-/// Stable diagnostic code of `e`: `C3D-0080`.
+/// Stable diagnostic code of `e`: `C3D-0080` .. `C3D-0082`.
 pub fn WebGltfError.c3d_id(e: WebGltfError) -> str {
     match e {
         .Capacity { .. } => "C3D-0080",
+        .DracoCorrupt => "C3D-0081",
+        .Ktx2Invalid => "C3D-0082",
     }
 }
 
-/// Numeric diagnostic code of `e` (`80` for `C3D-0080`).
+/// Numeric diagnostic code of `e` (`80..82`).
 pub fn WebGltfError.code(e: WebGltfError) -> u32 {
     match e {
-        .Capacity { .. } => 80u32,
+        .Capacity { table, .. } => 80u32 + table * 0u32,
+        .DracoCorrupt => 81u32,
+        .Ktx2Invalid => 82u32,
     }
 }
 

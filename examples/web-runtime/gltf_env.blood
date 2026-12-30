@@ -36,7 +36,10 @@ pub fn gltf_load_env(mut si: [u32], mut db: [u8], bytes: [u8]) -> u32 {
     let m = 0u64
     while m < mips.len() {
         let d = mips[m].data.view_of()
-        if cursor + d.len() * 4u64 > DB_LEN { return 80u32 }
+        if cursor + d.len() * 4u64 > db.len() {
+            si[I_GLTF_NEED_BYTES] = (cursor + d.len() * 4u64).to_u32()
+            return CODE_NEED_DB
+        }
         let i = 0u64
         while i < d.len() {
             put_f32_le(mut db, cursor, d[i])
@@ -48,7 +51,10 @@ pub fn gltf_load_env(mut si: [u32], mut db: [u8], bytes: [u8]) -> u32 {
     let lut_off = align4(cursor)
     cursor = lut_off
     let texels = lut.size.to_u64() * lut.size.to_u64()
-    if cursor + texels * 16u64 > DB_LEN { return 80u32 }
+    if cursor + texels * 16u64 > db.len() {
+        si[I_GLTF_NEED_BYTES] = (cursor + texels * 16u64).to_u32()
+        return CODE_NEED_DB
+    }
     let t = 0u64
     while t < texels {
         let at = t * 2u64
@@ -59,7 +65,10 @@ pub fn gltf_load_env(mut si: [u32], mut db: [u8], bytes: [u8]) -> u32 {
         cursor += 16u64
         t += 1u64
     }
-    if cursor > DB_LEN { return 80u32 }
+    if cursor > db.len() {
+        si[I_GLTF_NEED_BYTES] = cursor.to_u32()
+        return CODE_NEED_DB
+    }
     si[I_ENV_CUBE_OFF] = cube_off.to_u32()
     si[I_ENV_SIZE] = base_size
     si[I_ENV_LEVELS] = levels

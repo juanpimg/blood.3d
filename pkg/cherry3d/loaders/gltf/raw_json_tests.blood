@@ -205,3 +205,16 @@ test "raw_json: extreme exponents never trap" {
     let v2 = match jc_f64(c2) { .Some(v) => v.0, .None => assert false }
     assert v2 == 0.0f64
 }
+
+test "raw_json: node matrix is parsed alongside TRS fields" {
+    let s = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"matrix\":[1,0,0,0,0,2,0,0,0,0,3,0,4,5,6,1]}],\"meshes\":[],\"accessors\":[],\"bufferViews\":[]}"
+    let d = decode_doc(s)?
+    let m = d.nodes[0u64].matrix ?? Vec.new<f32>()
+    assert m.len() == 16u64
+    assert m[0u64] == 1.0f32
+    assert m[5u64] == 2.0f32
+    assert m[10u64] == 3.0f32
+    assert m[12u64] == 4.0f32
+    assert m[13u64] == 5.0f32
+    assert m[14u64] == 6.0f32
+}

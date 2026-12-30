@@ -9,6 +9,6 @@ window.arrays = () => { const m = window.bridge.exports.memory.buffer, s = windo
   return { sf: new Float32Array(m, s.sf, 12288), si: new Uint32Array(m, s.si, 16384),
            ev: new Uint32Array(m, s.ev, 2048), out: new Uint32Array(m, s.out, 1048576),
            df: new Float32Array(m, s.df, 131072), du: new Uint32Array(m, s.du, 65536),
-           db: new Uint8Array(m, s.db, 25165824) }; };
+           db: new Uint8Array(m, s.db, 67108864) }; };
 </script>
 </body></html>

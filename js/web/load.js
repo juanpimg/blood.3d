@@ -1,0 +1,143 @@
+// On-demand asset loading for both renderers: HDR/GLB staging, sidecar codecs,
+// `db` growth, KTX2 worker dispatch and decoded images. Kept out of index.js to
+// fit the bridge budget without raising the ceiling.
+const CODECS = ["", "cherry3d-draco.wasm", "cherry3d-ktx2.wasm"];
+// KTX2 transcode targets as [linear, sRGB] GL formats: RGBA8, ASTC 4x4, BC7, ETC2.
+const GL_FORMATS = [[32856, 35907], [37808, 37840], [36492, 36493], [37496, 37500]];
+// Sidecar instances, shared by every mount.
+const modules = [];
+
+// A transcoded KTX2 blob `[format, width, height, levels, _, sizes...]` + data.
+// Format 0 is RGBA8; `up` uploads it to the bound WebGL2 texture and says
+// whether mipmaps still have to be generated.
+function compressed(data) {
+    const [format, width, height, count] = new Uint32Array(data.buffer, 0, 4);
+    let at = 20 + 4 * count;
+    const levels = Array.from(new Uint32Array(data.buffer, 20, count), n => data.subarray(at, at += n));
+    return {
+        width, height, format, levels,
+        up(gl, srgb) {
+            levels.forEach((bytes, l) => {
+                const w = Math.max(width >> l, 1), h = Math.max(height >> l, 1);
+                const internal = GL_FORMATS[format][srgb ? 1 : 0];
+                if (format) gl.compressedTexImage2D(gl.TEXTURE_2D, l, internal, w, h, 0, bytes);
+                else gl.texImage2D(gl.TEXTURE_2D, l, internal, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+            });
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, count - 1);
+            return !format && count === 1;
+        },
+    };
+}
+
+/**
+ * Loads an optional HDR environment and/or GLB into wasm memory. `k` is the
+ * core owned by the renderer: `x` the exports, `a` the `[pointer, length]`
+ * pairs of the seven slices (sf, si, ev, out, df, du, db), `h` the decoded
+ * images and `f` the compressed-texture capability bits. Installs `k.c`, the
+ * `sdk_codec` import, and updates the `db` pair of `a` when it has to grow.
+ */
+export async function load(k, wasmUrl, envUrl, glbUrl) {
+    const x = k.x, a = k.a, transcoded = new Map();
+    let glb = 0;
+    const bytes = () => new Uint8Array(x.memory.buffer);
+    const words = () => new Uint32Array(x.memory.buffer);
+    // `si` word where Blood and the codecs report the `db` size they need.
+    const need = () => (a[2] >>> 2) + 8209;
+    const fetched = async url => new Uint8Array(await (await fetch(url)).arrayBuffer());
+    const stage = data => {
+        const at = x.blood_alloc(data.length, 16) >>> 0;
+        bytes().set(data, at);
+        return at;
+    };
+    const grow = () => {
+        const n = Math.max(words()[need()] >>> 0, 2 * a[13]), at = x.blood_alloc(n, 16) >>> 0;
+        bytes().copyWithin(at, a[12] >>> 0, (a[12] >>> 0) + a[13]);
+        x.blood_free(a[12], a[13]);
+        a[12] = at;
+        a[13] = n;
+    };
+    k.c = (op, input, length, output, capacity, aux) => {
+        if (!op) return k.f | (modules[1] ? 8 : 0) | (modules[2] ? 16 : 0);
+        const m = modules[op];
+        if (!m) return -1;
+        input >>>= 0;
+        output >>>= 0;
+        // Output too small: report the whole `db` size the retry needs.
+        const short = n => (words()[need()] = output - (a[12] >>> 0) + n, -3);
+        const ready = op === 2 && transcoded.get(input - glb);
+        if (ready) {
+            if (ready.length > capacity) return short(ready.length);
+            bytes().set(ready, output);
+            return ready.length;
+        }
+        const at = m.c3d_alloc(length) >>> 0;
+        if (!at) return -2;
+        new Uint8Array(m.memory.buffer).set(new Uint8Array(x.memory.buffer, input, length), at);
+        const result = m.c3d_decode(op, at, length, aux) >>> 0;
+        m.c3d_free(at);
+        if (!result) return -2;
+        const size = new Uint32Array(m.memory.buffer, result, 1)[0];
+        let code = size;
+        if (size > capacity) code = short(size);
+        else bytes().set(new Uint8Array(m.memory.buffer, result + 4, size), output);
+        m.c3d_free(result);
+        return code;
+    };
+    const codec = async i => {
+        if (modules[i]) return;
+        const wasm = await fetched(new URL(CODECS[i], wasmUrl));
+        const { instance } = await WebAssembly.instantiate(wasm, {
+            wasi_snapshot_preview1: new Proxy({}, { get: () => () => 0 })
+        });
+        instance.exports._initialize?.();
+        modules[i] = instance.exports;
+    };
+    if (envUrl) {
+        const data = await fetched(envUrl);
+        let code;
+        do {
+            const at = stage(data);
+            code = x.cherry3d_sdk_load_env(a[2], a[3], a[12], a[13], at, data.length) >>> 0;
+            x.blood_free(at, data.length);
+        } while (code === 72 && (grow(), true));
+        if (code) throw new Error(`cherry3d: invalid HDR environment (C3D-00${code})`);
+    }
+    if (!glbUrl) return;
+    const data = await fetched(glbUrl);
+    const jlen = data.length >= 20 ? new DataView(data.buffer).getUint32(12, true) : 0;
+    if (20 + jlen + 8 <= data.length) {
+        const json = new TextDecoder().decode(data.subarray(20, 20 + jlen));
+        if (json.includes("image/ktx2") || json.includes("KHR_texture_basisu"))
+            await (await import(new URL("ktx2.js", wasmUrl).href))
+                .prepare(wasmUrl.href, data, k.f, transcoded, data, 0);
+    }
+    let code;
+    for (;;) {
+        glb = stage(data);
+        code = x.cherry3d_sdk_load_glb(a[0], a[1], a[2], a[3], a[8], a[9], a[10], a[11],
+            a[12], a[13], glb, data.length) >>> 0;
+        x.blood_free(glb, data.length);
+        if (code === 72) { grow(); continue; }
+        if (code !== 70 && code !== 71) break;
+        const missing = words()[need()] || code - 69;
+        await Promise.all([missing & 1 && codec(1), missing & 2 && codec(2)]);
+    }
+    if (code) throw new Error(`cherry3d: invalid GLB (C3D-00${code})`);
+    const si = a[2] >>> 2, count = words()[si + 8198];
+    for (let i = 0; i < count; i++) {
+        const [kind, offset, length] = words().subarray(si + 12288 + 4 * i);
+        const from = (a[12] >>> 0) + offset, image = bytes().slice(from, from + length);
+        try {
+            if (kind === 2) {
+                k.h[i] = compressed(image);
+                continue;
+            }
+            const blob = new Blob([image], { type: kind === 0 ? "image/png" : "image/jpeg" });
+            const bitmap = await createImageBitmap(blob);
+            const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d");
+            context.drawImage(bitmap, 0, 0);
+            k.h[i] = context.getImageData(0, 0, bitmap.width, bitmap.height);
+            bitmap.close();
+        } catch (_) { k.h[i] = null }
+    }
+}

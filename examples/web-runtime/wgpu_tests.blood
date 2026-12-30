@@ -146,8 +146,38 @@ test "web_runtime: webgpu records one render bundle and replays it until draws c
     assert wg_count(out.view_of(), WG_BUNDLE_BEGIN) == 1u32
 }
 
+test "web_runtime: webgpu declines post and primitive frames with their reasons" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    let db = Vec.filled<u8>(65536u64, 0u8)
+    state_init(mut sf, mut si, 320u32, 180u32)
+    app_setup(mut sf, mut si)
+    assert wgpu_request(mut si, mut db, BACKEND_WEBGPU) == 0u32
+    assert build_frame(mut sf, mut si, mut ev, mut out) == 3u32
+    assert out[CMD_FALLBACK] == 0u32
+    si[I_POST_FLAGS] = POST_FLAG_ALL
+    si[I_PRIM_LINE_COUNT] = 1u32
+    assert build_frame(mut sf, mut si, mut ev, mut out) == 0u32
+    assert out[CMD_FALLBACK] == (WG_NO_POST | WG_NO_PRIMS)
+    assert out[CMD_WORDS].to_u64() == CMD_FIRST
+    // Asking again keeps WebGL2 and repeats the reasons.
+    assert wgpu_request(mut si, mut db, BACKEND_WEBGPU) == (WG_NO_POST | WG_NO_PRIMS)
+    assert si[I_BACKEND] == BACKEND_WEBGL2
+    assert wgpu_request(mut si, mut db, BACKEND_WEBGL2) == 0u32
+    // A `db` without room for the shaders is a reason of its own.
+    si[I_POST_FLAGS] = 0u32
+    si[I_PRIM_LINE_COUNT] = 0u32
+    let tiny = Vec.filled<u8>(16u64, 0u8)
+    assert wgpu_request(mut si, mut tiny, BACKEND_WEBGPU) == WG_NO_ROOM
+    si[I_GLTF_LOADED] = 1u32
+    si[I_GLTF_HAS_PHYSICAL] = 1u32
+    assert wgpu_unsupported(si.view_of()) == WG_NO_PHYSICAL
+}
+
 test "web_runtime: webgpu GLB frame defines materials once and draws shadow then colour" {
-    provide { std.sys.Host } {
+    provide { web_runtime.Codec.Fake, std.sys.Host } {
         let bytes = std.sys.Fs.read("pkg/cherry3d/loaders/gltf/corpus/multi_primitives.glb") ?? return
         let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
         let si = Vec.filled<u32>(SI_LEN, 0u32)

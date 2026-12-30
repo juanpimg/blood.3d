@@ -6,13 +6,18 @@
 // `mount` resolves to `null` when WebGPU cannot be used, so the caller falls
 // back to WebGL2 before the canvas is bound to any context.
 //
-// Not drawn by this backend yet: post-processing and the instanced primitives
-// (lines, points, sprites, text); their state is ignored.
+// Not drawn by this backend yet: post-processing, the instanced primitives
+// (lines, points, sprites, text) and KHR_materials_* materials. Blood reports
+// them in the frame header and the same wasm state moves to WebGL2.
 
 // Slice lengths in words (bytes for `db`), as in abi.blood and gltf_abi.blood.
-const SF = 174080, SI = 46720, EV = 2048, OUT = 1048576, DF = 131072, DU = 65536, DB = 25165824;
-// `si` offsets of the glTF image table.
-const I_IMAGE_COUNT = 8198, I_IMAGE_BASE = 12288;
+const SF = 174080, SI = 46720, EV = 2048, OUT = 1048576, DF = 131072, DU = 65536, DB = 67108864;
+// `out` header word with the `WG_NO_*` reasons of a frame Blood declined, and
+// their names in bit order.
+const CMD_FALLBACK = 4;
+const REASONS = ['post-processing', 'instanced primitives', 'KHR_materials_* materials', 'room for the shaders in db',
+  'canvas free of other contexts'];
+const NO_CANVAS = 16;
 const OP_UPLOAD = 4, OP_UPLOAD_REF = 12, WG_SHADER = 40, WG_FRAME = 41, WG_RECORDS = 42, WG_PASS = 43,
   WG_PIPELINE = 44, WG_BIND = 45, WG_DRAW = 46, WG_BUNDLE_BEGIN = 47, WG_BUNDLE_END = 48, WG_EXECUTE = 49,
   WG_ENV_CUBE = 50, WG_ENV_LUT = 51, WG_MATERIALS = 52, WG_MATERIAL_TEX = 53, WG_BONES = 54,
@@ -73,23 +78,32 @@ async function openDevice() {
   return gpu;
 }
 
-export async function mount(canvas, wasmUrl, gltfUrl, envUrl) {
-  if (!navigator.gpu) return null;
-  let gpu = await openDevice();
-  const context = gpu && canvas.getContext('webgpu');
-  if (!context) return null;
+// `webgl` is index.js `mount`, which takes over a `core` already running.
+export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
+  let gpu = navigator.gpu && await openDevice();
+  if (!gpu) {
+    console.warn('cherry3d webgpu: unavailable; using WebGL2');
+    return null;
+  }
   const format = navigator.gpu.getPreferredCanvasFormat();
-  const configure = () => context.configure({ device: gpu.device, format, alphaMode: 'opaque',
+  // Bound on the first frame WebGPU draws: until then the canvas is free for WebGL2.
+  let context = null;
+  const configure = () => context?.configure({ device: gpu.device, format, alphaMode: 'opaque',
     usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
-  configure();
 
-  const env = new Proxy({}, { get: () => () => {} });
-  const load = async url => new Uint8Array(await (await fetch(new URL(url, location.href))).arrayBuffer());
-  const wasm = (await WebAssembly.instantiate(await load(wasmUrl), { env })).instance.exports;
+  // `sdk_codec` is the only import this backend needs; load.js installs it.
+  const core = { h: [], f: 0 };
+  const env = new Proxy({}, { get: (_, name) => name === 'sdk_codec' ? (...a) => core.c(...a) : () => {} });
+  const url = new URL(wasmUrl, location.href);
+  const module = await (await fetch(url)).arrayBuffer();
+  const wasm = (await WebAssembly.instantiate(module, { env })).instance.exports;
   wasm.__wasm_call_ctors?.();
-  const sizes = { sf: SF * 4, si: SI * 4, ev: EV * 4, out: OUT * 4, df: DF * 4, du: DU * 4, db: DB };
-  const state = {};
-  for (const key in sizes) state[key] = wasm.blood_alloc(sizes[key], 16) >>> 0;
+  // `[pointer, length]` of each slice, the argument list of the frame call.
+  core.x = wasm;
+  core.a = [SF, SI, EV, OUT, DF, DU, DB].flatMap((n, i) => [wasm.blood_alloc(i < 6 ? 4 * n : n, 16) >>> 0, n]);
+  const [sf, si, ev, out, df, du] = [0, 2, 4, 6, 8, 10].map(i => core.a[i]);
+  // `db` moves when a large asset makes load.js grow it.
+  const state = { sf, si, ev, out, df, du, get db() { return core.a[12] >>> 0; } };
 
   // Views are rebuilt whenever wasm memory grows.
   let memory = null, u8, u32;
@@ -105,7 +119,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl) {
   const decoder = new TextDecoder();
   const cssW = () => Math.max(1, canvas.clientWidth || canvas.width);
   const cssH = () => Math.max(1, canvas.clientHeight || canvas.height);
-  const images = [];
+  const images = core.h;
 
   const storageBuffer = size => gpu.buffer(size, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
   const growRecords = size => {
@@ -169,11 +183,16 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl) {
     if (texture) return texture;
     const image = images[id - 1] || { width: 1, height: 1, data: new Uint8Array([255, 255, 255, 255]) };
     const size = [image.width, image.height];
+    // A KTX2 image brings its own levels, always RGBA8 here (no caps reported).
+    const levels = image.levels || [image.data];
     texture = gpu.texture({ size, format: srgb ? 'rgba8unorm-srgb' : 'rgba8unorm',
-      mipLevelCount: 32 - Math.clz32(Math.max(...size)),
+      mipLevelCount: image.levels ? levels.length : 32 - Math.clz32(Math.max(...size)),
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
-    gpu.device.queue.writeTexture({ texture }, image.data, { bytesPerRow: image.width * 4 }, size);
-    generateMipmaps(texture);
+    levels.forEach((data, mipLevel) => {
+      const w = Math.max(image.width >> mipLevel, 1), h = Math.max(image.height >> mipLevel, 1);
+      gpu.device.queue.writeTexture({ texture, mipLevel }, data, { bytesPerRow: w * 4 }, [w, h]);
+    });
+    if (!image.levels) generateMipmaps(texture);
     gpu.textures.set(key, texture);
     return texture;
   };
@@ -363,21 +382,28 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl) {
     u32[o] = kind; u32[o + 1] = a >>> 0; u32[o + 2] = b >>> 0; u32[o + 3] = x; u32[o + 4] = y;
     u32[base] = n + 1;
   };
-  let ratio = 0, lost = false, disposed = false;
+  let ratio = 0, lost = false, disposed = false, next = null, switching = null, bridge = null;
   const resize = () => {
     const dpr = window.devicePixelRatio || 1, w = Math.round(cssW() * dpr), h = Math.round(cssH() * dpr);
     if (canvas.width === w && canvas.height === h && ratio === dpr) return;
     ratio = dpr; canvas.width = w; canvas.height = h;
     event(5, cssW(), cssH(), toBits(w), toBits(h));
   };
-  const slices = [state.sf, SF, state.si, SI, state.ev, EV, state.out, OUT];
+  const request = backend => wasm.cherry3d_sdk_set_backend(state.si, SI, state.db, core.a[13], backend) >>> 0;
   const frame = time => {
+    if (next) return next.frame(time);
     if (lost || disposed) return 0;
     views();
     resize();
-    wasm.cherry3d_sdk_frame(...slices, state.df, DF, state.du, DU, state.db, DB,
-      typeof time === 'number' && isFinite(time) ? time : NaN);
+    wasm.cherry3d_sdk_frame(...core.a, typeof time === 'number' && isFinite(time) ? time : NaN);
     views();
+    const why = u32[(state.out >>> 2) + CMD_FALLBACK];
+    if (why) { fallback(why); return 0; }
+    if (!context) {
+      context = canvas.getContext('webgpu');
+      if (!context) { fallback(NO_CANVAS); return 0; }
+      configure();
+    }
     return run();
   };
 
@@ -403,47 +429,12 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl) {
   watch();
 
   views();
-  wasm.cherry3d_sdk_init(...slices, state.df, DF, state.du, DU, state.db, DB, cssW(), cssH());
-  views();
-  if (wasm.cherry3d_sdk_set_backend(state.si, SI, state.db, DB, 1) !== 1) return null;
-  resize();
+  wasm.cherry3d_sdk_init(...core.a, cssW(), cssH());
 
-  // Copies `bytes` into wasm memory for one loader call; returns its code.
-  const withBytes = (bytes, call) => {
-    const at = wasm.blood_alloc(bytes.length, 16) >>> 0;
-    views();
-    u8.set(bytes, at);
-    const code = call(at, bytes.length) >>> 0;
-    wasm.blood_free(at, bytes.length);
-    views();
-    return code;
-  };
-  if (envUrl) {
-    const code = withBytes(await load(envUrl), (at, n) =>
-      wasm.cherry3d_sdk_load_env(state.si, SI, state.db, DB, at, n));
-    if (code) throw new Error(`cherry3d: invalid HDR environment (C3D-00${code})`);
-  }
-  if (gltfUrl) {
-    const code = withBytes(await load(gltfUrl), (at, n) =>
-      wasm.cherry3d_sdk_load_glb(state.sf, SF, state.si, SI, state.df, DF, state.du, DU, state.db, DB, at, n));
-    if (code) throw new Error(`cherry3d: invalid GLB (C3D-00${code})`);
-    const si = state.si >>> 2, count = u32[si + I_IMAGE_COUNT];
-    for (let i = 0; i < count; i++) {
-      views();
-      const entry = si + I_IMAGE_BASE + 4 * i;
-      const [kind, offset, length] = [u32[entry], u32[entry + 1], u32[entry + 2]];
-      // Decoded through a 2D canvas, exactly like the WebGL2 bridge.
-      try {
-        const blob = new Blob([u8.slice(state.db + offset, state.db + offset + length)],
-          { type: kind === 0 ? 'image/png' : 'image/jpeg' });
-        const bitmap = await createImageBitmap(blob);
-        const surface = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
-        surface.drawImage(bitmap, 0, 0);
-        images[i] = surface.getImageData(0, 0, bitmap.width, bitmap.height);
-        bitmap.close();
-      } catch { images[i] = null; }
-    }
-  }
+  if (envUrl || gltfUrl) await (await import(new URL('load.js', url).href)).load(core, url, envUrl, gltfUrl);
+  const why = request(1);
+  views();
+  resize();
 
   const at = (kind, e, b) => event(kind, e.pointerId, b, toBits(e.offsetX), toBits(e.offsetY));
   const listeners = [
@@ -453,13 +444,50 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl) {
     ['pointercancel', e => at(3, e, e.button)],
     ['wheel', e => event(4, 0, 0, toBits(e.deltaY), 0), { passive: true }],
   ];
-  for (const [type, fn, options] of listeners) canvas.addEventListener(type, fn, options);
-
   let raf = 0;
   const loop = time => { raf = requestAnimationFrame(loop); frame(time / 1000); };
+  // Releases everything of this backend; the wasm state stays.
+  const stop = () => {
+    disposed = true;
+    cancelAnimationFrame(raf);
+    for (const [type, fn] of listeners) canvas.removeEventListener(type, fn);
+    for (const object of gpu.owned) object.destroy();
+    gpu.owned.clear();
+    gpu.device.destroy();
+  };
+  // Hands the running state to WebGL2. A canvas WebGPU already drew cannot get
+  // a GL context, so it is replaced by a clone; the reasons are never silent.
+  const fallback = why => {
+    const reasons = REASONS.filter((_, i) => why >> i & 1);
+    console.warn(`cherry3d webgpu: no ${reasons.join(', ')}; using WebGL2`);
+    const paused = bridge && !raf;
+    stop();
+    request(0);
+    let target = canvas;
+    if (context) {
+      context.unconfigure();
+      target = canvas.cloneNode();
+      canvas.replaceWith(target);
+    }
+    return switching = webgl(target, url, undefined, undefined, core).then(gl => {
+      next = gl;
+      if (paused) gl.pause();
+      // `dispose` stays safe to repeat, as on the WebGPU bridge.
+      const release = gl.dispose;
+      let gone = false;
+      const dispose = () => { if (!gone) release(); gone = true; };
+      Object.assign(bridge || gl, gl, { backend: 'webgl2', canvas: target, dispose });
+      target.dispatchEvent(new CustomEvent('cherry3d:fallback', { bubbles: true, detail: { reasons } }));
+      return gl;
+    });
+  };
+  if (why) return fallback(why);
+
+  for (const [type, fn, options] of listeners) canvas.addEventListener(type, fn, options);
   raf = requestAnimationFrame(loop);
-  return {
+  return bridge = {
     backend: 'webgpu',
+    canvas,
     get adapter() {
       const info = gpu.adapter.info || {};
       return { vendor: info.vendor || '', architecture: info.architecture || '',
@@ -472,19 +500,14 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl) {
     frame,
     readPixels,
     isLost: () => lost,
-    whenReady: () => Promise.resolve(),
+    whenReady: () => switching || Promise.resolve(),
     pause() { cancelAnimationFrame(raf); raf = 0; },
     resume() { if (!disposed) raf ||= requestAnimationFrame(loop); },
     dispose() {
       if (disposed) return;
-      disposed = true;
-      cancelAnimationFrame(raf);
-      for (const [type, fn] of listeners) canvas.removeEventListener(type, fn);
-      for (const object of gpu.owned) object.destroy();
-      gpu.owned.clear();
-      context.unconfigure();
-      gpu.device.destroy();
-      for (const key in state) wasm.blood_free(state[key], sizes[key]);
+      stop();
+      context?.unconfigure();
+      for (let i = 0; i < 14; i += 2) wasm.blood_free(core.a[i], i < 12 ? 4 * core.a[i + 1] : core.a[i + 1]);
     },
   };
 }

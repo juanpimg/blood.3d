@@ -116,7 +116,7 @@ fn derive_smooth_normals(positions: [f32], indices: [u32]) -> Vec<f32> {
 /// Appends one glTF primitive to `db` and records its table entry in `du`.
 ///
 /// Returns `0` on success or `80` (`C3D-0080`) when a fixed table overflows.
-pub fn gltf_write_primitive(mut db: [u8], mut cursor: u64,
+pub fn gltf_write_primitive(mut db: [u8], mut cursor: u64, mut si: [u32],
                             p: cherry3d.loaders.gltf.Primitive, prim_index: u32,
                             material_id: u32, mut du: [u32]) -> u32 {
     let vcount = p.positions.len() / 3u64
@@ -129,7 +129,10 @@ pub fn gltf_write_primitive(mut db: [u8], mut cursor: u64,
     let vbytes = vcount * stride
     let ioff = align4(voff + vbytes)
     let ibytes = icount * 4u64
-    if ioff + ibytes > DB_LEN { return 80u32 }
+    if ioff + ibytes > db.len() {
+        si[I_GLTF_NEED_BYTES] = (ioff + ibytes).to_u32()
+        return CODE_NEED_DB
+    }
     let derived = Vec.new<f32>()
     if p.normals.len() < vcount * 3u64 {
         derived = derive_smooth_normals(p.positions.view_of(), p.indices.view_of())

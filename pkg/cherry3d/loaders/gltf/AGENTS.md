@@ -41,9 +41,13 @@ sin dependencia de vuelta (ni en `test_deps`).
 - **Imágenes**: `Gltf.images` / `ImportedScene.images` conservan los bytes
   codificados; `import_gltf` decodifica PNG/JPEG a RGBA8 con
   `image.decode_into` (`decode_rgba8_image`) y los escribe en `ResourceStore`
-  con formato sRGB/lineal según el slot. `import_gltf_with_codecs` acepta
-  píxeles KTX2 transcodeados por el host; si la imagen no se decodifica se
-  mantiene el fallback codificado y se emite un diagnóstico (`C3D-0065`).
+  con formato sRGB/lineal según el slot. `KHR_texture_basisu` se resuelve en
+  `resolve_tex_ref` como fuente preferente de la textura; `import_gltf_with_codecs`
+  acepta píxeles KTX2 transcodeados por el host; si la imagen no se decodifica
+  se mantiene el fallback codificado y se emite un diagnóstico (`C3D-0065`).
+- **Draco**: `DracoDecoded` incluye `joints`/`weights` opcionales y
+  `decode_with_draco(bytes, decoded)` construye primitivas ya decodificadas por
+  el host (misma API de `expand_draco_glb` para el flujo offline).
 
 Salida: `Gltf` y `ImportedScene` (escena, geometrías, materiales, `pbr_ext_v2`,
 texturas, `primitives`, `nodes`, `skeletons`, `skin_ids`, `clips`, `cameras`,
@@ -147,9 +151,11 @@ blood test pkg/cherry3d/loaders/io
   `sheenColorTexture`, `transmissionTexture`, `anisotropyTexture`,
   `specularTexture`, `thicknessTexture`, `iridescenceTexture`) no se enlazan
   a `MapSlot`.
-- `KHR_draco` requiere `bindings.draco`, `EXT_meshopt_compression` requiere
-  códec externo y KTX2 exige píxeles transcodeados por el host (`C3D-0063/64`).
-  `KHR_materials_variants` y `EXT_mesh_gpu_instancing` tienen helpers de
-  decodificación, pero aún no se integran en `ImportedScene`.
+- `KHR_draco` requiere el códec externo (nativo `bindings.draco` o sidecar
+  wasm del SDK web), `EXT_meshopt_compression` requiere códec externo y KTX2
+  exige píxeles transcodeados por el host (`C3D-0063/64`; en web los códigos
+  de datos corruptos son `C3D-0081/82`). `KHR_materials_variants` y
+  `EXT_mesh_gpu_instancing` tienen helpers de decodificación, pero aún no se
+  integran en `ImportedScene`.
 - `draco.blood`: `parse_draco_header`, `decode_draco_header` y `DracoBinding`;
   el códec C++ queda fuera del wasm (`C3D-0063`, LD-04).

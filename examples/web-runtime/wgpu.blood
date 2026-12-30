@@ -31,6 +31,15 @@ pub const I_WG_PBR_SENT: u64 = 25u64
 /// `si` flag set once materials and their textures were sent.
 pub const I_WG_MATS_SENT: u64 = 26u64
 
+/// Fallback reason: post-processing is enabled.
+pub const WG_NO_POST: u32 = 1u32
+/// Fallback reason: instanced lines, points, sprites or text are active.
+pub const WG_NO_PRIMS: u32 = 2u32
+/// Fallback reason: a loaded material uses a KHR_materials_* extension.
+pub const WG_NO_PHYSICAL: u32 = 4u32
+/// Fallback reason: `db` cannot hold the WGSL sources.
+pub const WG_NO_ROOM: u32 = 8u32
+
 /// Command: compile WGSL `a = shader id` from `db[b..b+c]`.
 pub const WG_SHADER: u32 = 40u32
 /// Command: write the frame uniform; `b` payload words follow inline.
@@ -117,6 +126,44 @@ pub fn wgpu_select(mut si: [u32], mut db: [u8], backend: u32) -> u32 {
     si[I_GLTF_DB_USED] = end.to_u32()
     si[I_BACKEND] = BACKEND_WEBGPU
     BACKEND_WEBGPU
+}
+
+/// `wgpu_select` behind the feature check: 0 when `backend` is in effect.
+pub fn wgpu_request(mut si: [u32], mut db: [u8], backend: u32) -> u32 {
+    if backend != BACKEND_WEBGPU {
+        let _ = wgpu_select(mut si, mut db, backend)
+        return 0u32
+    }
+    let why = wgpu_unsupported(si)
+    if why != 0u32 {
+        let _ = wgpu_select(mut si, mut db, BACKEND_WEBGL2)
+        return why
+    }
+    if wgpu_select(mut si, mut db, backend) == backend { 0u32 } else { WG_NO_ROOM }
+}
+
+/// Scene features the WebGPU backend does not draw yet, as `WG_NO_*` bits.
+pub fn wgpu_unsupported(si: [u32]) -> u32 {
+    let why = if post_active(si) { WG_NO_POST } else { 0u32 }
+    if si[I_PRIM_LINE_COUNT] != 0u32 || si[I_PRIM_POINT_COUNT] != 0u32
+        || si[I_PRIM_LAST_GLYPHS] != 0u32 || si[I_PRIM_TEX_URL_LEN] != 0u32 {
+        why |= WG_NO_PRIMS
+    }
+    if si[I_GLTF_LOADED] != 0u32 && si[I_GLTF_HAS_PHYSICAL] != 0u32 { why |= WG_NO_PHYSICAL }
+    why
+}
+
+/// Writes the fallback reasons into the frame header; true when the scene cannot
+/// be drawn by WebGPU and the frame was left without commands.
+fn wgpu_declines(mut si: [u32], mut out: [u32]) -> bool {
+    let why = wgpu_unsupported(si)
+    out[CMD_FALLBACK] = why
+    if why == 0u32 { return false }
+    out[0u64] = CMD_MAGIC
+    out[CMD_WORDS] = CMD_FIRST.to_u32()
+    out[CMD_DRAWS] = 0u32
+    si[I_DRAW_CALLS] = 0u32
+    true
 }
 
 /// Forgets what the previous device already holds.
