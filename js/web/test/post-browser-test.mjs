@@ -473,7 +473,7 @@ try {
   // ---- 3f. DOF blurs out-of-focus depths, keeps focus sharp, aperture 0 exact ----
   const dof = await evalJS(`(async () => {
     const c = document.getElementById('c'), gl = c.getContext('webgl2');
-    const setup = (flags, focus, aperture) => {
+    const setup = (flags, focus, aperture, radius = 4) => {
       const m = window.bridge.exports.memory.buffer, s = window.bridge.state;
       const sf = new Float32Array(m, s.sf, 12288), si = new Uint32Array(m, s.si, 16384);
       sf[0] = 0; sf[1] = 0; sf[3] = 0; sf[4] = 0; sf[5] = 3.5; sf[6] = 0; sf[7] = 0; sf[8] = 0;
@@ -493,15 +493,19 @@ try {
         sf[o + 14] = left ? 1.0 : -2.0;
       }
       sf[64] = 3.2; sf[65] = 3.2; sf[66] = 3.2; sf[67] = 1;
-      si[8230] = flags; si[8231] = 0; sf[56] = 1; si[8240] = 3;
+      si[8230] = flags; si[8231] = 0; sf[56] = 1; si[8240] = radius;
       sf[57] = 1; sf[58] = 0.8; sf[59] = 0.01; sf[60] = 0.75;
       sf[61] = 0.1; sf[62] = focus; sf[63] = aperture;
     };
-    const render = (flags, focus, aperture) => { setup(flags, focus, aperture); window.bridge.frame(0); return window.px(gl, c); };
+    const render = (flags, focus, aperture, radius = 4) => {
+      setup(flags, focus, aperture, radius); window.bridge.frame(0); return window.px(gl, c);
+    };
     const nearD = (2.5 - 1) / 9, farD = (5.5 - 1) / 9;
     const base = render(1, nearD, 12);
     const dofNear = render(33, nearD, 12);
     const dofFar = render(33, farD, 12);
+    const dofR3 = render(33, farD, 12, 3);
+    const dofR8 = render(33, farD, 12, 8);
     const zeroAp = render(33, nearD, 0);
     const w = c.width, h = c.height;
     const stats = (img, x0, x1) => {
@@ -523,17 +527,30 @@ try {
     const baseLeft = stats(base, 0, w >> 1), baseRight = stats(base, w >> 1, w);
     const leftNear = stats(dofNear, 0, w >> 1), leftFar = stats(dofFar, 0, w >> 1);
     const rightNear = stats(dofNear, w >> 1, w), rightFar = stats(dofFar, w >> 1, w);
+    const spread = img => {
+      let n = 0;
+      for (let y = 0; y < h; y++) for (let x = 0; x < (w >> 1); x++) {
+        const i = ((h - 1 - y) * w + x) * 4;
+        if (base[i] < 90 && img[i] > 140) n++;
+      }
+      return n;
+    };
+    const radiusSpread = [spread(dofR3), spread(dofFar), spread(dofR8)];
     let zeroAll = 0;
     for (let i = 0; i < base.length; i += 4) zeroAll += Math.abs(base[i] - zeroAp[i]);
-    return { nearD, farD, baseLeft, baseRight, leftNear, leftFar, rightNear, rightFar, zeroAll, err: gl.getError() };
+    return { nearD, farD, baseLeft, baseRight, leftNear, leftFar, rightNear, rightFar,
+      radiusSpread, zeroAll, err: gl.getError() };
   })()`);
   if (dof.leftNear.brightPx < 100 || dof.rightFar.brightPx < 50 ||
       dof.leftNear.exact !== dof.leftNear.brightPx || dof.rightFar.exact !== dof.rightFar.brightPx ||
       !(dof.leftFar.meanBright < dof.leftNear.meanBright - 8) ||
+      !(dof.leftFar.meanBright > 120) ||
       !(dof.rightNear.meanBright < dof.rightFar.meanBright - 8) ||
+      !(dof.rightNear.meanBright > 100) ||
+      !(dof.radiusSpread[0] < dof.radiusSpread[1] && dof.radiusSpread[1] < dof.radiusSpread[2]) ||
       dof.zeroAll !== 0 || dof.err !== 0)
     fail(`DOF behavior wrong: ${JSON.stringify(dof)}`);
-  console.log('ok: DOF focus sharp / out-of-focus blur / aperture 0 exact', JSON.stringify(dof));
+  console.log('ok: DOF focus sharp / out-of-focus blur grows with radius / aperture 0 exact', JSON.stringify(dof));
 
   // ---- 4. RGBA8 fallback when EXT_color_buffer_float is missing ----
   const fallback = await evalJS(`(async () => {

@@ -546,7 +546,7 @@ void main() {
 }
 """
 
-/// Depth-of-field disk gather driven by linear depth and circle of confusion.
+/// Half-resolution depth-of-field disk gather driven by linear depth and CoC.
 pub const GLSL_WEB_POST_DOF: str = """
 #version 300 es
 precision highp float;
@@ -562,22 +562,66 @@ float lin(float z) {
     return clamp((v - n) / (f - n), 0.0, 1.0);
 }
 void main() {
-    ivec2 o = ivec2(gl_FragCoord.xy);
-    vec3 center = texelFetch(bmap, o, 0).rgb;
-    float d = lin(texelFetch(nmap, o, 0).r);
+    vec2 fullRes = ap.yz;
+    vec2 centerUv = (gl_FragCoord.xy * 2.0) / fullRes;
+    vec3 center = texture(bmap, centerUv).rgb;
+    float d = lin(texture(nmap, centerUv).r);
     float coc = clamp(abs(d - pp.z) * pp.w, 0.0, ap.x);
-    int r = int(coc);
+    int r = int(coc + 0.5) / 2;
     if (r <= 0) { out_color = vec4(center, 1.0); return; }
-    ivec2 hi = textureSize(bmap, 0) - 1;
+    vec2 stepUv = 2.0 / fullRes;
     vec3 acc = vec3(0.0);
     float cnt = 0.0;
-    for (int dy = -r; dy <= r; dy++)
-        for (int dx = -r; dx <= r; dx++) {
-            if (dx * dx + dy * dy <= r * r) {
-                acc += texelFetch(bmap, clamp(o + ivec2(dx, dy), ivec2(0), hi), 0).rgb;
+    for (int gy = -4; gy <= 4; gy++)
+        for (int gx = -4; gx <= 4; gx++) {
+            float r2 = float(gx * gx + gy * gy);
+            if (r2 <= float(r * r) + 0.25) {
+                acc += texture(bmap, clamp(centerUv + vec2(float(gx), float(gy)) * stepUv, 0.0, 1.0)).rgb;
                 cnt += 1.0;
             }
         }
     out_color = vec4(acc / max(cnt, 1.0), 1.0);
+}
+"""
+
+/// Full-resolution DOF composition: sharp colour vs half-res blurred by CoC.
+pub const GLSL_WEB_POST_DOF_COMP: str = """
+#version 300 es
+precision highp float;
+uniform sampler2D bmap;
+uniform sampler2D nmap;
+uniform sampler2D omap;
+uniform vec4 pp;
+uniform vec4 ap;
+out vec4 out_color;
+float lin(float z) {
+    float n = pp.x, f = pp.y;
+    float zn = z * 2.0 - 1.0;
+    float v = n * f / (f - zn * (f - n));
+    return clamp((v - n) / (f - n), 0.0, 1.0);
+}
+void main() {
+    ivec2 o = ivec2(gl_FragCoord.xy);
+    vec2 fullRes = ap.yz;
+    vec3 sharp = texelFetch(bmap, o, 0).rgb;
+    float d = lin(texelFetch(omap, o, 0).r);
+    float coc = clamp(abs(d - pp.z) * pp.w, 0.0, ap.x);
+    int r = int(coc);
+    vec3 blurred = texture(nmap, (vec2(o) + 1.0) / fullRes).rgb;
+    out_color = vec4(r > 0 ? blurred : sharp, 1.0);
+}
+"""
+
+/// View-space normal encoding for the SSAO normal pre-pass (RGB = n*0.5+0.5).
+pub const GLSL_WEB_POST_NORMAL_FS: str = """
+#version 300 es
+precision highp float;
+in vec3 v_normal;
+uniform mat4 lvp;
+out vec4 out_color;
+void main() {
+    vec3 n = normalize(mat3(lvp) * normalize(v_normal));
+    if (!gl_FrontFacing) n = -n;
+    out_color = vec4(n * 0.5 + 0.5, 1.0);
 }
 """

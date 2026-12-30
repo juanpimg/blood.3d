@@ -569,16 +569,22 @@ window.benchQuality = async () => {
     mean_ao_ref: +(aoHemiRef.reduce((a, b) => a + b, 0) / aoHemiRef.length).toFixed(4)
   };
   // ---- DOF: default radius 3 (29 taps) and equal-work radius 4 (49 taps) vs radius 8 (197 taps) ----
+  const dofBase = cherryShot(1, 0, { frames: 2 });
   const dof8 = cherryShot(33, 0, { frames: 2, radius: 8 });
   const dof3 = cherryShot(33, 0, { frames: 2, radius: 3 });
   const dof4 = cherryShot(33, 0, { frames: 2, radius: 4 });
   const pixDiff = (a, b) => { let s = 0, n = W * H * 3;
     for (let i = 0; i < a.length; i += 4) for (let k = 0; k < 3; k++) s += Math.abs(a[i + k] - b[i + k]);
     return +(s / n).toFixed(3); };
+  const meanCh = a => { let s = 0, n = 0; for (let i = 0; i < a.length; i += 4) { s += a[i] + a[i + 1] + a[i + 2]; n += 3; } return +(s / n).toFixed(3); };
   out.dof = {
     r3_vs_r8_mae: pixDiff(dof3, dof8),
     r4_vs_r8_mae: pixDiff(dof4, dof8),
-    r3_vs_r4_mae: pixDiff(dof3, dof4)
+    r3_vs_r4_mae: pixDiff(dof3, dof4),
+    r3_vs_base_mae: pixDiff(dof3, dofBase),
+    r4_vs_base_mae: pixDiff(dof4, dofBase),
+    r8_vs_base_mae: pixDiff(dof8, dofBase),
+    mean_base: meanCh(dofBase), mean_r3: meanCh(dof3), mean_r4: meanCh(dof4), mean_r8: meanCh(dof8)
   };
   return out;
 };
