@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 477 items en 20 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 479 items en 20 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -1885,9 +1885,12 @@ with `store_close` before the frame is built.
 - `local`: 
 - `colors`: 
 - `groups`: 
-- `glass_start`: 
+- `chunks`: 
+- `chunk_of`: 
+- `glass_chunks`: 
 - `stale`: 
 - `glass`: 
+- `masks`: 
 
 ### `pub fn MeshStore.add(mut s: MeshStore, sf: [f32], si: [u32], geometry_id: u32, material_id: u32, m: math.Mat4) -> u32`
 
@@ -1907,9 +1910,28 @@ Places mesh `id` with the affine matrix `m`; unknown ids are ignored.
 
 Shows or hides mesh `id`; unknown ids are ignored.
 
+### `pub const STORE_CHUNK: u64`
+
+Meshes per culling chunk (one visibility bit each).
+
 ### `pub const STORE_RECORD: u64`
 
 Bytes of one instance record: model (3 vec4), normal (3 vec4), colour.
+
+### `pub struct StoreChunk`
+
+A run of up to `STORE_CHUNK` slots of one group.
+
+**Miembros:**
+
+- `start`: 
+- `count`: 
+- `min`: 
+- `max`: 
+- `shown`: Visible (shown) meshes of the chunk, one bit per slot.
+- `drawn`: Visible bits of the instances the GPU buffer currently holds.
+- `moved`: A mesh moved: the bounds are stale.
+- `changed`: A record changed since the last upload.
 
 ### `pub struct StoreGlass`
 
@@ -1974,13 +1996,15 @@ Buffer slot shared by the transparent runs.
 
 ### `pub struct StoreBatch`
 
-One instanced batch: `count` records at byte `off` of `db`.
+One instanced batch: `count` records at byte `off` of `db`, which only
+have to be uploaded when `fresh`.
 
 **Miembros:**
 
 - `geom`: 
 - `off`: 
 - `count`: 
+- `fresh`: 
 
 ### `pub struct StorePlan`
 

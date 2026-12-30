@@ -169,6 +169,23 @@ try {
     await fail(`store culling: ${JSON.stringify(culled)}`);
   console.log('ok: off-frustum instances culled, one draw per geometry', JSON.stringify(culled));
 
+  for (const [name, flags, n] of [['store', 4, 4096], ['per-mesh', 4 | 2, 100]]) {
+  const cached = await evalJS(`(async () => {
+    const opts = { n: ${n}, flags: ${flags}, dist: 12 };
+    const turn = () => { const a = window.arrays(); a.sf[3] = 1.4; a.sf[6] = 6; };
+    await window.open(opts);
+    window.shot([0, 0]); window.shot([0]); turn();
+    const moved = window.shot([0, 0, 0]);
+    await window.open(opts); turn();
+    const fresh = window.shot([0]);
+    return { ...window.diff(moved.b, fresh.b), visible: [moved.visible, fresh.visible],
+      err: moved.err || fresh.err };
+  })()`);
+  if (cached.err !== 0 || cached.count !== 0 || cached.visible[0] !== cached.visible[1])
+    await fail(`${name}: stale frame after a camera move: ${JSON.stringify(cached)}`);
+  console.log(`ok: ${name} frames follow the camera with transparents`, JSON.stringify(cached));
+  }
+
   const lost = await evalJS(`(async () => {
     await window.open({ n: 400, flags: 4, dist: 10 });
     const before = window.shot([0, 0]);

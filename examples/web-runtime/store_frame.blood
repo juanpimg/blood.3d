@@ -27,12 +27,14 @@ pub const STORE_SLOT_GLASS: u32 = 100u32
 /// Ordered transparent runs per pass before they are merged by geometry.
 pub const STORE_MAX_RUNS: u64 = 128u64
 
-/// One instanced batch: `count` records at byte `off` of `db`.
+/// One instanced batch: `count` records at byte `off` of `db`, which only
+/// have to be uploaded when `fresh`.
 @derive(Copy)
 pub struct StoreBatch {
     geom: u32
     off: u64
     count: u32
+    fresh: bool
 }
 
 /// One step of the transparent pass: a classic draw, or a store run.
@@ -84,10 +86,68 @@ fn store_sees(s: MeshStore, frustum: cherry3d.render.Frustum, slot: u64) -> bool
         [cx + ex, cy + ey, cz + ez])
 }
 
-fn store_copy(s: MeshStore, mut db: [u8], at: u64, slot: u64) {
+/// Number of set bits of `v`.
+@overflow(wrap)
+fn store_bits(v: u64) -> u64 {
+    let x = v - ((v >> 1u64) & 0x5555555555555555u64)
+    x = (x & 0x3333333333333333u64) + ((x >> 2u64) & 0x3333333333333333u64)
+    x = (x + (x >> 4u64)) & 0x0F0F0F0F0F0F0F0Fu64
+    (x * 0x0101010101010101u64) >> 56u64
+}
+
+fn store_copy(s: MeshStore, mut db: [u8], at: u64, slot: u64, count: u64) {
     let from = slot * STORE_RECORD
-    let _ = std.slice.copy_bytes(mut db[at..at + STORE_RECORD],
-        s.records.view_of()[from..from + STORE_RECORD])
+    let bytes = count * STORE_RECORD
+    let _ = std.slice.copy_bytes(mut db[at..at + bytes], s.records.view_of()[from..from + bytes])
+}
+
+/// Visibility bits of chunk `c`: whole chunks are accepted or rejected by
+/// their bounds; only chunks cut by the frustum test their meshes.
+fn store_mask(mut s: MeshStore, frustum: cherry3d.render.Frustum, c: u64) -> u64 {
+    if s.chunks[c].moved { store_bounds(mut s, c) }
+    let chunk = s.chunks[c]
+    let cut = false
+    for plane in frustum.planes {
+        let px = if plane.n[0] >= 0.0f32 { chunk.max[0] } else { chunk.min[0] }
+        let py = if plane.n[1] >= 0.0f32 { chunk.max[1] } else { chunk.min[1] }
+        let pz = if plane.n[2] >= 0.0f32 { chunk.max[2] } else { chunk.min[2] }
+        if plane.distance([px, py, pz]) < 0.0f32 { return 0u64 }
+        let nx = if plane.n[0] >= 0.0f32 { chunk.min[0] } else { chunk.max[0] }
+        let ny = if plane.n[1] >= 0.0f32 { chunk.min[1] } else { chunk.max[1] }
+        let nz = if plane.n[2] >= 0.0f32 { chunk.min[2] } else { chunk.max[2] }
+        if plane.distance([nx, ny, nz]) < 0.0f32 { cut = true }
+    }
+    if !cut { return chunk.shown }
+    let mask = chunk.shown
+    let i = 0u64
+    while i < chunk.count {
+        let bit = 1u64 << i
+        if (mask & bit) != 0u64 && !store_sees(s, frustum, chunk.start + i) {
+            mask = mask ^ bit
+        }
+        i += 1u64
+    }
+    mask
+}
+
+/// Writes the meshes of `mask` of chunk `c` at `at`; returns the new end.
+fn store_gather(s: MeshStore, mut db: [u8], at: u64, c: u64, mask: u64) -> u64 {
+    let chunk = s.chunks[c]
+    let all = u64.MAX >> (64u64 - chunk.count)
+    if mask == all {
+        store_copy(s, mut db, at, chunk.start, chunk.count)
+        return at + chunk.count * STORE_RECORD
+    }
+    let end = at
+    let i = 0u64
+    while i < chunk.count {
+        if (mask & (1u64 << i)) != 0u64 {
+            store_copy(s, mut db, end, chunk.start + i, 1u64)
+            end += STORE_RECORD
+        }
+        i += 1u64
+    }
+    end
 }
 
 /// Culls the store and writes the visible records into the staging area of
@@ -97,45 +157,66 @@ pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8],
                   frustum: cherry3d.render.Frustum, view: math.Mat4,
                   classic_depths: [f32]) -> StorePlan {
     store_sync(mut s, sf, si)
+    // No instanced program yet (first frame or lost context): the GPU buffers
+    // hold nothing.
+    let lost = si[I_STORE_PROG_READY] == 0u32
     let plan = StorePlan { opaque: Vec.new<StoreBatch>(), glass: Vec.new<StoreStep>(), runs: 0u64 }
     let at = store_staging(si)
     let g = 0u64
     while g < s.groups.len() {
         let group = s.groups[g]
-        let start = at
-        let slot = group.start
-        while slot < group.end {
-            if s.shown[s.id_of[slot].to_u64()] != 0u32 && store_sees(s, frustum, slot) {
-                store_copy(s, mut db, at, slot)
-                at += STORE_RECORD
-            }
-            slot += 1u64
+        let fresh = lost
+        let visible = 0u64
+        s.masks.clear()
+        let c = group.first
+        while c < group.last {
+            let mask = store_mask(mut s, frustum, c)
+            let chunk = s.chunks[c]
+            if mask != chunk.drawn || (chunk.changed && mask != 0u64) { fresh = true }
+            visible += store_bits(mask)
+            s.masks.push(mask)
+            c += 1u64
         }
-        if at > start {
+        let start = at
+        if fresh {
+            c = group.first
+            while c < group.last {
+                let mask = s.masks[c - group.first]
+                at = store_gather(s, mut db, at, c, mask)
+                s.chunks[c].drawn = mask
+                s.chunks[c].changed = false
+                c += 1u64
+            }
+        }
+        if visible > 0u64 {
             plan.opaque.push(StoreBatch {
-                geom: group.geom, off: start,
-                count: ((at - start) / STORE_RECORD).to_u32(),
+                geom: group.geom, off: start, count: visible.to_u32(), fresh,
             })
         }
         g += 1u64
     }
     s.glass.clear()
-    let slot = s.glass_start
-    while slot < s.len() {
-        let id = s.id_of[slot]
-        if s.shown[id.to_u64()] != 0u32 && store_sees(s, frustum, slot) {
-            // The translation column of the record: floats 9, 10 and 11.
-            let rec = s.records.view_of()[slot * STORE_RECORD..(slot + 1u64) * STORE_RECORD]
-            let t = math.Vec3.new(
-                std.simd.f32x4.lane(std.simd.f32x4.load(rec, 32u64), 1u64),
-                std.simd.f32x4.lane(std.simd.f32x4.load(rec, 32u64), 2u64),
-                std.simd.f32x4.lane(std.simd.f32x4.load(rec, 32u64), 3u64))
-            let vp = math.Mat4.transform_point3(view, t)
-            s.glass.push(StoreGlass {
-                depth: -vp.z, id, slot: slot.to_u32(), geom: s.geom[id.to_u64()],
-            })
+    let c = s.glass_chunks
+    while c < s.chunks.len() {
+        let mask = store_mask(mut s, frustum, c)
+        let chunk = s.chunks[c]
+        let i = 0u64
+        while i < chunk.count {
+            if (mask & (1u64 << i)) != 0u64 {
+                let slot = chunk.start + i
+                let id = s.id_of[slot]
+                // The translation column of the record: floats 9, 10 and 11.
+                let row = std.simd.f32x4.load(s.records, slot * STORE_RECORD + 32u64)
+                let t = math.Vec3.new(std.simd.f32x4.lane(row, 1u64),
+                    std.simd.f32x4.lane(row, 2u64), std.simd.f32x4.lane(row, 3u64))
+                let vp = math.Mat4.transform_point3(view, t)
+                s.glass.push(StoreGlass {
+                    depth: -vp.z, id, slot: slot.to_u32(), geom: s.geom[id.to_u64()],
+                })
+            }
+            i += 1u64
         }
-        slot += 1u64
+        c += 1u64
     }
     s.glass.sort_by { (a, b) -> std.Ordering =>
         if a.depth > b.depth { std.Ordering.Less }
@@ -165,12 +246,12 @@ fn store_interleave(s: MeshStore, mut plan: StorePlan, mut db: [u8], start: u64,
         let first = at
         while k < n && s.glass[k].geom == geom
             && (c >= classic_depths.len() || classic_depths[c] < s.glass[k].depth) {
-            store_copy(s, mut db, at, s.glass[k].slot.to_u64())
+            store_copy(s, mut db, at, s.glass[k].slot.to_u64(), 1u64)
             at += STORE_RECORD
             k += 1u64
         }
         plan.glass.push(.Run { batch: StoreBatch {
-            geom, off: first, count: ((at - first) / STORE_RECORD).to_u32(),
+            geom, off: first, count: ((at - first) / STORE_RECORD).to_u32(), fresh: true,
         } })
         plan.runs += 1u64
     }
@@ -182,14 +263,14 @@ fn store_interleave(s: MeshStore, mut plan: StorePlan, mut db: [u8], start: u64,
         let j = k
         while j < n {
             if s.glass[j].geom == geom {
-                store_copy(s, mut db, at, s.glass[j].slot.to_u64())
+                store_copy(s, mut db, at, s.glass[j].slot.to_u64(), 1u64)
                 at += STORE_RECORD
             }
             j += 1u64
         }
         if at > first {
             plan.glass.push(.Run { batch: StoreBatch {
-                geom, off: first, count: ((at - first) / STORE_RECORD).to_u32(),
+                geom, off: first, count: ((at - first) / STORE_RECORD).to_u32(), fresh: true,
             } })
             plan.runs += 1u64
         }

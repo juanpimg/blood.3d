@@ -47,7 +47,9 @@ y las pasa en cada export; `abi.blood` fija los offset y `CMD_*` el protocolo.
   (hasta 65536), en el heap de wasm tras un handle `std.hot` guardado en `si`
   (`store_open` / `store_close`, sin globales mutables). Cada malla es un
   registro de 112 B (modelo, normal y color) recalculado solo al moverla;
-  culling de frustum por instancia; un draw instanciado por geometría y tramos
+  trozos de 64 mallas en orden Morton con cota propia (el frustum acepta o
+  descarta el trozo y solo mira las mallas de los que corta) y subida de
+  instancias únicamente cuando cambian; un draw instanciado por geometría y tramos
   atrás→delante para transparentes, intercalados con los clásicos (máx. 128
   tramos por pase; el resto se agrupa por geometría). `OP_UPLOAD_DB` (12) sube
   los registros desde `db` y `OP_BIND` con `d >= 64` enlaza el búfer de

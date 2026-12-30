@@ -3869,11 +3869,13 @@ const	web_runtime	SLOT_BASE	pub const SLOT_BASE: u64	Material texture slot order
 const	web_runtime	SLOT_EMISSIVE	pub const SLOT_EMISSIVE: u64	Material texture slot order: emissive map.	docs/llms-full/web_runtime.md
 const	web_runtime	SLOT_NORMAL	pub const SLOT_NORMAL: u64	Material texture slot order: normal map.	docs/llms-full/web_runtime.md
 const	web_runtime	SLOT_ORM	pub const SLOT_ORM: u64	Material texture slot order: metallic-roughness map.	docs/llms-full/web_runtime.md
+const	web_runtime	STORE_CHUNK	pub const STORE_CHUNK: u64	Meshes per culling chunk (one visibility bit each).	docs/llms-full/web_runtime.md
 const	web_runtime	STORE_MAX_RUNS	pub const STORE_MAX_RUNS: u64	Ordered transparent runs per pass before they are merged by geometry.	docs/llms-full/web_runtime.md
 const	web_runtime	STORE_RECORD	pub const STORE_RECORD: u64	Bytes of one instance record: model (3 vec4), normal (3 vec4), colour.	docs/llms-full/web_runtime.md
 const	web_runtime	STORE_SLOT_BASE	pub const STORE_SLOT_BASE: u32	First buffer slot of the per-geometry instance buffers.	docs/llms-full/web_runtime.md
 const	web_runtime	STORE_SLOT_GLASS	pub const STORE_SLOT_GLASS: u32	Buffer slot shared by the transparent runs.	docs/llms-full/web_runtime.md
-struct	web_runtime	StoreBatch	pub struct StoreBatch	One instanced batch: `count` records at byte `off` of `db`.	docs/llms-full/web_runtime.md
+struct	web_runtime	StoreBatch	pub struct StoreBatch	One instanced batch: `count` records at byte `off` of `db`, which only have to be uploaded when `fresh`.	docs/llms-full/web_runtime.md
+struct	web_runtime	StoreChunk	pub struct StoreChunk	A run of up to `STORE_CHUNK` slots of one group.	docs/llms-full/web_runtime.md
 struct	web_runtime	StoreGlass	pub struct StoreGlass	One visible transparent mesh of the current frame.	docs/llms-full/web_runtime.md
 struct	web_runtime	StorePlan	pub struct StorePlan	What the store draws this frame.	docs/llms-full/web_runtime.md
 enum	web_runtime	StoreStep	pub enum StoreStep	One step of the transparent pass: a classic draw, or a store run.	docs/llms-full/web_runtime.md

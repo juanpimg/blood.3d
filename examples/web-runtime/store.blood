@@ -6,13 +6,18 @@ namespace web_runtime
 // one instanced call per geometry; `store_frame.blood` culls and emits them.
 //
 // Layout: every mesh has a slot; slots of the same opaque geometry are
-// contiguous and transparent meshes come last. The transform of a mesh lives
-// only in its 112-byte instance record and is recomputed when it changes.
+// contiguous, in Morton order, and transparent meshes come last. Runs of 64
+// slots form chunks with their own bounds: the frustum test accepts or rejects
+// whole chunks and only looks at meshes of chunks it cuts. The transform of a
+// mesh lives only in its 112-byte instance record and is recomputed when it
+// changes.
 
 /// Capacity of the store in meshes.
 pub const MAX_STORE_MESHES: u32 = 65536u32
 /// Bytes of one instance record: model (3 vec4), normal (3 vec4), colour.
 pub const STORE_RECORD: u64 = 112u64
+/// Meshes per culling chunk (one visibility bit each).
+pub const STORE_CHUNK: u64 = 64u64
 
 /// `si` word: low half of the store handle.
 pub const I_STORE_LO: u64 = 8290u64
@@ -26,8 +31,25 @@ pub const I_STORE_VISIBLE: u64 = 8295u64
 @derive(Copy)
 struct StoreGroup {
     geom: u32
+    first: u64
+    last: u64
+}
+
+/// A run of up to `STORE_CHUNK` slots of one group.
+@derive(Copy)
+pub struct StoreChunk {
     start: u64
-    end: u64
+    count: u64
+    min: [f32; 3]
+    max: [f32; 3]
+    /// Visible (shown) meshes of the chunk, one bit per slot.
+    shown: u64
+    /// Visible bits of the instances the GPU buffer currently holds.
+    drawn: u64
+    /// A mesh moved: the bounds are stale.
+    moved: bool
+    /// A record changed since the last upload.
+    changed: bool
 }
 
 /// One visible transparent mesh of the current frame.
@@ -52,9 +74,12 @@ pub struct MeshStore {
     local: Vec<f32>
     colors: Vec<f32>
     groups: Vec<StoreGroup>
-    glass_start: u64
+    chunks: Vec<StoreChunk>
+    chunk_of: Vec<u32>
+    glass_chunks: u64
     stale: bool
     glass: Vec<StoreGlass>
+    masks: Vec<u64>
 }
 
 fn store_new() -> MeshStore {
@@ -69,9 +94,12 @@ fn store_new() -> MeshStore {
         local: Vec.filled<f32>(MAX_GEOMETRIES.to_u64() * 6u64, 0.0f32),
         colors: Vec.filled<f32>(MAX_MATERIALS.to_u64() * 4u64, -1.0f32),
         groups: Vec.new<StoreGroup>(),
-        glass_start: 0u64,
+        chunks: Vec.new<StoreChunk>(),
+        chunk_of: Vec.new<u32>(),
+        glass_chunks: 0u64,
         stale: false,
         glass: Vec.new<StoreGlass>(),
+        masks: Vec.new<u64>(),
     }
 }
 
@@ -171,12 +199,25 @@ pub fn MeshStore.set_matrix(mut s: MeshStore, id: u32, m: math.Mat4) {
     s.boxes[b + 3u64] = std.f32.abs(x.x) * ex + std.f32.abs(y.x) * ey + std.f32.abs(z.x) * ez
     s.boxes[b + 4u64] = std.f32.abs(x.y) * ex + std.f32.abs(y.y) * ey + std.f32.abs(z.y) * ez
     s.boxes[b + 5u64] = std.f32.abs(x.z) * ex + std.f32.abs(y.z) * ey + std.f32.abs(z.z) * ez
+    // A stale layout rebuilds every chunk anyway.
+    if !s.stale {
+        let c = s.chunk_of[slot].to_u64()
+        s.chunks[c].moved = true
+        s.chunks[c].changed = true
+    }
 }
 
 /// Shows or hides mesh `id`; unknown ids are ignored.
 pub fn MeshStore.set_visible(mut s: MeshStore, id: u32, visible: bool) {
     if id.to_u64() >= s.shown.len() { return }
     s.shown[id.to_u64()] = if visible { 1u32 } else { 0u32 }
+    if !s.stale {
+        let slot = s.slot_of[id.to_u64()].to_u64()
+        let c = s.chunk_of[slot].to_u64()
+        let bit = 1u64 << (slot - s.chunks[c].start)
+        s.chunks[c].shown = if visible { s.chunks[c].shown | bit }
+            else { s.chunks[c].shown & (u64.MAX ^ bit) }
+    }
 }
 
 /// Picks up material changes and, after meshes were added or a material
@@ -202,42 +243,58 @@ fn store_key(s: MeshStore, id: u64) -> u64 {
     if glass { MAX_GEOMETRIES.to_u64() } else { s.geom[id].to_u64() }
 }
 
-fn store_layout(mut s: MeshStore) {
-    let n = s.geom.len()
-    let keys = MAX_GEOMETRIES.to_u64() + 1u64
-    let next = Vec.filled<u64>(keys, 0u64)
+/// Interleaves the low 10 bits of `v` with two zero bits.
+fn store_spread(v: u64) -> u64 {
+    let x = v & 0x3FFu64
+    x = (x | (x << 16u64)) & 0x30000FFu64
+    x = (x | (x << 8u64)) & 0x300F00Fu64
+    x = (x | (x << 4u64)) & 0x30C30C3u64
+    (x | (x << 2u64)) & 0x9249249u64
+}
+
+/// Sort keys `group | Morton code of the box centre | id` of every mesh.
+fn store_order(s: MeshStore) -> Vec<u64> {
+    let n = s.len()
+    let min = [std.f32.INFINITY, std.f32.INFINITY, std.f32.INFINITY]
+    let max = [-std.f32.INFINITY, -std.f32.INFINITY, -std.f32.INFINITY]
+    let slot = 0u64
+    while slot < n {
+        let a = 0u64
+        while a < 3u64 {
+            let v = s.boxes[slot * 6u64 + a]
+            if v < min[a] { min[a] = v }
+            if v > max[a] { max[a] = v }
+            a += 1u64
+        }
+        slot += 1u64
+    }
+    let order = Vec.with_capacity<u64>(n)
     let id = 0u64
     while id < n {
-        next[store_key(s, id)] += 1u64
-        id += 1u64
-    }
-    s.groups.clear()
-    let at = 0u64
-    let k = 0u64
-    while k < keys {
-        let count = next[k]
-        next[k] = at
-        if count > 0u64 && k < MAX_GEOMETRIES.to_u64() {
-            s.groups.push(StoreGroup { geom: k.to_u32(), start: at, end: at + count })
+        let b = s.slot_of[id].to_u64() * 6u64
+        let code = 0u64
+        let a = 0u64
+        while a < 3u64 {
+            let span = max[a] - min[a]
+            let q = if span > 0.0f32 { (s.boxes[b + a] - min[a]) / span * 1023.0f32 } else { 0.0f32 }
+            code = code | (store_spread(q.to_u64()) << a)
+            a += 1u64
         }
-        at += count
-        k += 1u64
-    }
-    s.glass_start = next[keys - 1u64]
-    // New slot of every mesh, in id order inside each key (stable).
-    let to = Vec.with_capacity<u64>(n)
-    id = 0u64
-    while id < n {
-        let key = store_key(s, id)
-        to.push(next[key])
-        next[key] += 1u64
+        order.push((store_key(s, id) << 48u64) | (code << 16u64) | id)
         id += 1u64
     }
+    order.sort()
+    order
+}
+
+fn store_layout(mut s: MeshStore) {
+    let n = s.geom.len()
+    let order = store_order(s)
     let records = Vec.filled<u8>(n * STORE_RECORD, 0u8)
     let boxes = Vec.filled<f32>(n * 6u64, 0.0f32)
-    id = 0u64
-    while id < n {
-        let slot = to[id]
+    let slot = 0u64
+    while slot < n {
+        let id = order[slot] & 0xFFFFu64
         let from = s.slot_of[id].to_u64()
         records.copy_from_slice(slot * STORE_RECORD, s.records, from * STORE_RECORD,
             STORE_RECORD)
@@ -249,14 +306,70 @@ fn store_layout(mut s: MeshStore) {
         let c = s.mat[id].to_u64() * 4u64
         store_put4(mut records, slot * STORE_RECORD + 96u64,
             s.colors[c], s.colors[c + 1u64], s.colors[c + 2u64], s.colors[c + 3u64])
-        id += 1u64
+        slot += 1u64
     }
-    id = 0u64
-    while id < n {
-        s.slot_of[id] = to[id].to_u32()
-        s.id_of[to[id]] = id.to_u32()
-        id += 1u64
+    slot = 0u64
+    while slot < n {
+        let id = order[slot] & 0xFFFFu64
+        s.slot_of[id] = slot.to_u32()
+        s.id_of[slot] = id.to_u32()
+        slot += 1u64
     }
     s.records = records
     s.boxes = boxes
+    // Cut every group of equal key into chunks.
+    s.groups.clear()
+    s.chunks.clear()
+    s.chunk_of.clear()
+    s.glass_chunks = u64.MAX
+    let start = 0u64
+    while start < n {
+        let key = order[start] >> 48u64
+        let first = s.chunks.len()
+        if key == MAX_GEOMETRIES.to_u64() { s.glass_chunks = first }
+        while start < n && (order[start] >> 48u64) == key {
+            let count = 0u64
+            let shown = 0u64
+            while count < STORE_CHUNK && start + count < n
+                && (order[start + count] >> 48u64) == key {
+                if s.shown[s.id_of[start + count].to_u64()] != 0u32 {
+                    shown = shown | (1u64 << count)
+                }
+                s.chunk_of.push(s.chunks.len().to_u32())
+                count += 1u64
+            }
+            s.chunks.push(StoreChunk {
+                start, count, shown, drawn: 0u64, moved: true, changed: true,
+                min: [0.0f32, 0.0f32, 0.0f32], max: [0.0f32, 0.0f32, 0.0f32],
+            })
+            start += count
+        }
+        if key < MAX_GEOMETRIES.to_u64() {
+            s.groups.push(StoreGroup { geom: key.to_u32(), first, last: s.chunks.len() })
+        }
+    }
+    if s.glass_chunks == u64.MAX { s.glass_chunks = s.chunks.len() }
+}
+
+/// Recomputes the bounds of chunk `c` from the boxes of its meshes.
+fn store_bounds(mut s: MeshStore, c: u64) {
+    let min = [std.f32.INFINITY, std.f32.INFINITY, std.f32.INFINITY]
+    let max = [-std.f32.INFINITY, -std.f32.INFINITY, -std.f32.INFINITY]
+    let slot = s.chunks[c].start
+    let end = slot + s.chunks[c].count
+    while slot < end {
+        let b = slot * 6u64
+        let a = 0u64
+        while a < 3u64 {
+            let lo = s.boxes[b + a] - s.boxes[b + 3u64 + a]
+            let hi = s.boxes[b + a] + s.boxes[b + 3u64 + a]
+            if lo < min[a] { min[a] = lo }
+            if hi > max[a] { max[a] = hi }
+            a += 1u64
+        }
+        slot += 1u64
+    }
+    s.chunks[c].min = min
+    s.chunks[c].max = max
+    s.chunks[c].moved = false
 }
