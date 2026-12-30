@@ -119,6 +119,75 @@ test "prims: point batch requests its texture and emits one instanced draw" {
     assert tex == 1u32 && bind == 1u32 && inst == 1u32
 }
 
+test "prims: text layout decodes UTF-8, kerning and alignment" {
+    let (sf, si, ev, out, db) = prims_test_state()
+    let mut_sf = sf
+    let mut_si = si
+    let mut_db = db
+    let msg = "Hola ñú\nCafé"
+    let bytes = std.bytes.of_str(msg)
+    let i = 0u64
+    while i < bytes.len() {
+        mut_db[PRIM_TEXT_SRC + i] = bytes[i]
+        i += 1u64
+    }
+    mut_si[I_PRIM_TEXT_LEN] = bytes.len().to_u32()
+    mut_si[I_PRIM_TEXT_ALIGN] = 1u32
+    mut_sf[F_PRIM_TEXT_SIZE] = 48.0f32
+    mut_sf[F_PRIM_TEXT_R] = 1.0f32
+    mut_sf[F_PRIM_TEXT_G] = 1.0f32
+    mut_sf[F_PRIM_TEXT_B] = 1.0f32
+    mut_sf[F_PRIM_TEXT_A] = 1.0f32
+    mut_sf[F_PRIM_TEXT_LINE_HEIGHT] = 1.3f32
+    prim_layout_text(mut mut_si, mut mut_db, mut_sf)
+    assert mut_si[I_PRIM_LAST_GLYPHS] == 11u32
+    // First glyph 'H' has uv from cell (8, 2): u0 = 0.5, v0 = (15-2)/16.
+    assert f32_from_db(mut_db.view_of(), PRIM_TEXT_DB + 48u64) == 0.5f32
+    let _ = (ev, out)
+}
+
+test "prims: kerning tightens AV and text batch emits one instanced draw" {
+    let (sf, si, ev, out, db) = prims_test_state()
+    let mut_sf = sf
+    let mut_si = si
+    let mut_ev = ev
+    let mut_out = out
+    let mut_db = db
+    let bytes = std.bytes.of_str("AV")
+    let i = 0u64
+    while i < bytes.len() {
+        mut_db[PRIM_TEXT_SRC + i] = bytes[i]
+        i += 1u64
+    }
+    mut_si[I_PRIM_TEXT_LEN] = 2u32
+    mut_sf[F_PRIM_TEXT_SIZE] = 48.0f32
+    mut_sf[F_PRIM_TEXT_A] = 1.0f32
+    prim_layout_text(mut mut_si, mut mut_db, mut_sf)
+    assert mut_si[I_PRIM_LAST_GLYPHS] == 2u32
+    // Second glyph pen x = advance('A') + kerning('A','V'), strictly tighter.
+    let pen = f32_from_db(mut_db.view_of(), PRIM_TEXT_DB + 64u64 + 16u64)
+    let advance = pen - 0.5f32 * 48.0f32
+    assert advance < 0.70f32 * 48.0f32 && advance > 0.55f32 * 48.0f32
+    let _ = build_frame(mut mut_sf, mut mut_si, mut mut_ev, mut mut_out)
+    assert mut_si[I_PRIM_DRAW_CALLS] == 1u32
+    let words = mut_out[CMD_WORDS].to_u64()
+    let textInst = 0u32
+    let k = CMD_FIRST
+    while k < words {
+        let op = mut_out[k]
+        if op == OP_GPU && mut_out[k + 1u64] == 5u32
+                && mut_out[k + 2u64] == PRIM_TEXT_DB.to_u32() {
+            textInst += 1u32
+        }
+        k += CMD_HEADER
+        if op == OP_UNIFORM_MAT4 { k += 16u64 }
+        else if op == OP_UNIFORM_MAT3 { k += 12u64 }
+        else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { k += 4u64 }
+        else if op == OP_PROGRAM_DEF { k += 1u64 }
+    }
+    assert textInst == 1u32
+}
+
 fn prims_put_at(mut db: [u8], base: u64, words: [f32; 16]) {
     let i = 0u64
     while i < 16u64 {

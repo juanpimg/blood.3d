@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 401 items en 16 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 423 items en 17 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -522,6 +522,36 @@ Converts raw pointer, wheel, resize and context events into orbit motion.
 ### `pub fn invalidate_gl_cache(mut si: [u32])`
 
 Invalidates the GL upload and state caches after a context change or resize.
+
+## `examples/web-runtime/font_metrics.blood`
+
+### `pub const FONT_CELL: u64`
+
+Atlas cell size in pixels.
+
+### `pub const FONT_EM_PX: f32`
+
+Font em size used to rasterise one cell, in atlas pixels.
+
+### `pub const FONT_GLYPH_COUNT: u64`
+
+Number of glyphs in the SDF atlas (U+0020..U+00FF).
+
+### `pub const FONT_GRID: u64`
+
+Atlas grid columns and rows.
+
+### `pub const FONT_ORIGIN_X: f32`
+
+Pen origin X inside a cell, in atlas pixels.
+
+### `pub const FONT_ORIGIN_Y: f32`
+
+Baseline origin Y inside a cell from its top, in atlas pixels.
+
+### `pub const FONT_SDF_SPREAD: f32`
+
+Signed distance field spread in atlas pixels.
 
 ## `examples/web-runtime/frame.blood`
 
@@ -1535,6 +1565,50 @@ Initializes post-processing defaults (all effects off).
 
 Float state offset: perspective size scale `(h / (2 * tan(fov/2)))`.
 
+### `pub const F_PRIM_TEXT_A: u64`
+
+Float state offset: text colour alpha.
+
+### `pub const F_PRIM_TEXT_B: u64`
+
+Float state offset: text colour blue.
+
+### `pub const F_PRIM_TEXT_G: u64`
+
+Float state offset: text colour green.
+
+### `pub const F_PRIM_TEXT_LINE_HEIGHT: u64`
+
+Float state offset: text line height in em.
+
+### `pub const F_PRIM_TEXT_MAX_WIDTH: u64`
+
+Float state offset: text wrap width in pixels (0 = no wrap).
+
+### `pub const F_PRIM_TEXT_PERSPECTIVE: u64`
+
+Float state offset: text perspective size flag.
+
+### `pub const F_PRIM_TEXT_R: u64`
+
+Float state offset: text colour red.
+
+### `pub const F_PRIM_TEXT_SIZE: u64`
+
+Float state offset: text font size in pixels.
+
+### `pub const F_PRIM_TEXT_X: u64`
+
+Float state offset: text anchor world X.
+
+### `pub const F_PRIM_TEXT_Y: u64`
+
+Float state offset: text anchor world Y.
+
+### `pub const F_PRIM_TEXT_Z: u64`
+
+Float state offset: text anchor world Z.
+
 ### `pub const I_PRIM_ATLAS_REQ: u64`
 
 Integer state offset: texture fetch request flag.
@@ -1631,6 +1705,10 @@ Program id: instanced pixel-width lines.
 
 Program id: instanced points and sprites.
 
+### `pub const P_TEXT: u32`
+
+Program id: instanced SDF text glyphs.
+
 ### `pub const SH_LINE_FS: u64`
 
 Shader slot: instanced line fragment shader.
@@ -1647,6 +1725,14 @@ Shader slot: instanced point/sprite fragment shader.
 
 Shader slot: instanced point/sprite vertex shader.
 
+### `pub const SH_TEXT_FS: u64`
+
+Shader slot: instanced SDF text fragment shader.
+
+### `pub const SH_TEXT_VS: u64`
+
+Shader slot: instanced SDF text vertex shader.
+
 ### `pub const U_PRIM_SDF: u32`
 
 Uniform location index of the SDF params vec4 `(threshold, aa_scale, 0, 0)`.
@@ -1662,6 +1748,11 @@ Emits the active primitive batches into the linear GL command stream.
 ### `pub fn prim_init_shaders(mut si: [u32], mut db: [u8])`
 
 Copies the primitive GLSL sources into `db` and records their ranges.
+
+### `pub fn prim_layout_text(mut si: [u32], mut db: [u8], sf: [f32])`
+
+Lays out the UTF-8 text in `db` into glyph instances with kerning,
+alignment, multi-line spacing and word wrapping.
 
 ### `pub fn prim_sort(mut si: [u32], mut db: [u8], sf: [f32])`
 

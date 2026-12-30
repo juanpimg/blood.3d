@@ -848,6 +848,8 @@ const	cherry3d.host.web.gl	GLSL_WEB_POST_SSAO_APPLY	pub const GLSL_WEB_POST_SSAO
 const	cherry3d.host.web.gl	GLSL_WEB_POST_TAA	pub const GLSL_WEB_POST_TAA: str	Temporal antialiasing: 32-point jitter reprojection with 3x3 history clamp.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_VS	pub const GLSL_WEB_POST_VS: str	Full-screen triangle vertex shader shared by all post-processing passes.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_SHADOW_FS	pub const GLSL_WEB_SHADOW_FS: str	GLSL ES 3.00 fragment shader of the depth-only shadow pass (the PBR vertex shader supplies morph/skinning and positions).	docs/llms-full/cherry3d.host.web.gl.md
+const	cherry3d.host.web.gl	GLSL_WEB_TEXT_FS	pub const GLSL_WEB_TEXT_FS: str	Instanced SDF text fragment shader: derivative-based antialiasing at any scale.	docs/llms-full/cherry3d.host.web.gl.md
+const	cherry3d.host.web.gl	GLSL_WEB_TEXT_VS	pub const GLSL_WEB_TEXT_VS: str	Instanced SDF/MSDF text vertex shader: one quad per glyph cell.	docs/llms-full/cherry3d.host.web.gl.md
 enum	cherry3d.host.web.gl	GlBufferKind	pub enum GlBufferKind	Which resident buffer family an incremental update targets.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	GlBufferKind.code	pub fn GlBufferKind.code(k: GlBufferKind) -> u32	The `Gl.map_resource` / `Gl.update_buffer` code of `k`.	docs/llms-full/cherry3d.host.web.gl.md
 struct	cherry3d.host.web.gl	GlDraw	pub struct GlDraw	A draw the replay emits: one indexed range with its own model matrix and albedo.	docs/llms-full/cherry3d.host.web.gl.md
@@ -3567,6 +3569,13 @@ const	web_runtime	EV_POINTER_UP	pub const EV_POINTER_UP: u32	Pointer moved.	docs
 const	web_runtime	EV_RESIZE	pub const EV_RESIZE: u32	Wheel or pinch zoom.	docs/llms-full/web_runtime.md
 const	web_runtime	EV_WHEEL	pub const EV_WHEEL: u32	Pointer released or canceled.	docs/llms-full/web_runtime.md
 const	web_runtime	EV_WORDS	pub const EV_WORDS: u64	u32 words per raw event.	docs/llms-full/web_runtime.md
+const	web_runtime	FONT_CELL	pub const FONT_CELL: u64	Atlas cell size in pixels.	docs/llms-full/web_runtime.md
+const	web_runtime	FONT_EM_PX	pub const FONT_EM_PX: f32	Font em size used to rasterise one cell, in atlas pixels.	docs/llms-full/web_runtime.md
+const	web_runtime	FONT_GLYPH_COUNT	pub const FONT_GLYPH_COUNT: u64	Number of glyphs in the SDF atlas (U+0020..U+00FF).	docs/llms-full/web_runtime.md
+const	web_runtime	FONT_GRID	pub const FONT_GRID: u64	Atlas grid columns and rows.	docs/llms-full/web_runtime.md
+const	web_runtime	FONT_ORIGIN_X	pub const FONT_ORIGIN_X: f32	Pen origin X inside a cell, in atlas pixels.	docs/llms-full/web_runtime.md
+const	web_runtime	FONT_ORIGIN_Y	pub const FONT_ORIGIN_Y: f32	Baseline origin Y inside a cell from its top, in atlas pixels.	docs/llms-full/web_runtime.md
+const	web_runtime	FONT_SDF_SPREAD	pub const FONT_SDF_SPREAD: f32	Signed distance field spread in atlas pixels.	docs/llms-full/web_runtime.md
 const	web_runtime	F_AMB_B	pub const F_AMB_B: u64	Ambient light blue.	docs/llms-full/web_runtime.md
 const	web_runtime	F_AMB_G	pub const F_AMB_G: u64	Ambient light green.	docs/llms-full/web_runtime.md
 const	web_runtime	F_AMB_R	pub const F_AMB_R: u64	Ambient light red.	docs/llms-full/web_runtime.md
@@ -3612,6 +3621,17 @@ const	web_runtime	F_POST_SSAO_BIAS	pub const F_POST_SSAO_BIAS: u64	Float state o
 const	web_runtime	F_POST_SSAO_INTENSITY	pub const F_POST_SSAO_INTENSITY: u64	Float state offset: SSAO intensity.	docs/llms-full/web_runtime.md
 const	web_runtime	F_POST_TAA_BLEND	pub const F_POST_TAA_BLEND: u64	Float state offset: TAA current-frame blend weight.	docs/llms-full/web_runtime.md
 const	web_runtime	F_PRIM_PERSP_SCALE	pub const F_PRIM_PERSP_SCALE: u64	Float state offset: perspective size scale `(h / (2 * tan(fov/2)))`.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_A	pub const F_PRIM_TEXT_A: u64	Float state offset: text colour alpha.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_B	pub const F_PRIM_TEXT_B: u64	Float state offset: text colour blue.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_G	pub const F_PRIM_TEXT_G: u64	Float state offset: text colour green.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_LINE_HEIGHT	pub const F_PRIM_TEXT_LINE_HEIGHT: u64	Float state offset: text line height in em.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_MAX_WIDTH	pub const F_PRIM_TEXT_MAX_WIDTH: u64	Float state offset: text wrap width in pixels (0 = no wrap).	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_PERSPECTIVE	pub const F_PRIM_TEXT_PERSPECTIVE: u64	Float state offset: text perspective size flag.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_R	pub const F_PRIM_TEXT_R: u64	Float state offset: text colour red.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_SIZE	pub const F_PRIM_TEXT_SIZE: u64	Float state offset: text font size in pixels.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_X	pub const F_PRIM_TEXT_X: u64	Float state offset: text anchor world X.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_Y	pub const F_PRIM_TEXT_Y: u64	Float state offset: text anchor world Y.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_Z	pub const F_PRIM_TEXT_Z: u64	Float state offset: text anchor world Z.	docs/llms-full/web_runtime.md
 const	web_runtime	F_TARGET_X	pub const F_TARGET_X: u64	Orbit target X.	docs/llms-full/web_runtime.md
 const	web_runtime	F_TARGET_Y	pub const F_TARGET_Y: u64	Orbit target Y.	docs/llms-full/web_runtime.md
 const	web_runtime	F_TARGET_Z	pub const F_TARGET_Z: u64	Orbit target Z.	docs/llms-full/web_runtime.md
@@ -3780,6 +3800,7 @@ const	web_runtime	P_SIMPLE_NORMAL	pub const P_SIMPLE_NORMAL: u32	Post program id
 const	web_runtime	P_SSAO	pub const P_SSAO: u32	Post program id: SSAO.	docs/llms-full/web_runtime.md
 const	web_runtime	P_SSAO_APPLY	pub const P_SSAO_APPLY: u32	Post program id: SSAO blur and colour multiply.	docs/llms-full/web_runtime.md
 const	web_runtime	P_TAA	pub const P_TAA: u32	Post program id: TAA.	docs/llms-full/web_runtime.md
+const	web_runtime	P_TEXT	pub const P_TEXT: u32	Program id: instanced SDF text glyphs.	docs/llms-full/web_runtime.md
 const	web_runtime	SF_LEN	pub const SF_LEN: u64	Length in f32 words of the state float slice.	docs/llms-full/web_runtime.md
 const	web_runtime	SHADOW_SIZE	pub const SHADOW_SIZE: u32	Edge size of the directional shadow map.	docs/llms-full/web_runtime.md
 const	web_runtime	SH_BLOOM_BRIGHT	pub const SH_BLOOM_BRIGHT: u64	Shader slot: bloom bright extraction fragment shader.	docs/llms-full/web_runtime.md
@@ -3802,6 +3823,8 @@ const	web_runtime	SH_SIMPLE_VS	pub const SH_SIMPLE_VS: u64	Shader slot: simple s
 const	web_runtime	SH_SSAO	pub const SH_SSAO: u64	Shader slot: SSAO fragment shader.	docs/llms-full/web_runtime.md
 const	web_runtime	SH_SSAO_APPLY	pub const SH_SSAO_APPLY: u64	Shader slot: SSAO blur/apply fragment shader.	docs/llms-full/web_runtime.md
 const	web_runtime	SH_TAA	pub const SH_TAA: u64	Shader slot: TAA fragment shader.	docs/llms-full/web_runtime.md
+const	web_runtime	SH_TEXT_FS	pub const SH_TEXT_FS: u64	Shader slot: instanced SDF text fragment shader.	docs/llms-full/web_runtime.md
+const	web_runtime	SH_TEXT_VS	pub const SH_TEXT_VS: u64	Shader slot: instanced SDF text vertex shader.	docs/llms-full/web_runtime.md
 const	web_runtime	SI_LEN	pub const SI_LEN: u64	Length in u32 words of the state integer slice.	docs/llms-full/web_runtime.md
 const	web_runtime	SLOT_ALPHA	pub const SLOT_ALPHA: u64	Material texture slot order: alpha map.	docs/llms-full/web_runtime.md
 const	web_runtime	SLOT_AO	pub const SLOT_AO: u64	Material texture slot order: occlusion map.	docs/llms-full/web_runtime.md
@@ -3895,6 +3918,7 @@ fn	web_runtime	post_scene_target	pub fn post_scene_target(si: [u32]) -> u32	Scen
 fn	web_runtime	post_state_defaults	pub fn post_state_defaults(mut sf: [f32], mut si: [u32])	Initializes post-processing defaults (all effects off).	docs/llms-full/web_runtime.md
 fn	web_runtime	prim_emit	pub fn prim_emit(mut si: [u32], mut out: [u32], p: u64, vp: math.Mat4, w: u32, h: u32, fov: f32) -> u64	Emits the active primitive batches into the linear GL command stream.	docs/llms-full/web_runtime.md
 fn	web_runtime	prim_init_shaders	pub fn prim_init_shaders(mut si: [u32], mut db: [u8])	Copies the primitive GLSL sources into `db` and records their ranges.	docs/llms-full/web_runtime.md
+fn	web_runtime	prim_layout_text	pub fn prim_layout_text(mut si: [u32], mut db: [u8], sf: [f32])	Lays out the UTF-8 text in `db` into glyph instances with kerning, alignment, multi-line spacing and word wrapping.	docs/llms-full/web_runtime.md
 fn	web_runtime	prim_sort	pub fn prim_sort(mut si: [u32], mut db: [u8], sf: [f32])	Sorts all active primitive batches back-to-front before they are uploaded.	docs/llms-full/web_runtime.md
 fn	web_runtime	replay_imports	pub fn replay_imports(out: [u32], draw_calls: u32) -> u32 needs { ProbeGl }	Replays `draw_calls` commands from `out` through the `ProbeGl` imports.	docs/llms-full/web_runtime.md
 fn	web_runtime	sdk_frame	pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], du: [u32], mut db: [u8], time_s: f32) -> u32 needs { ProbeGl }	The single JS→wasm call per frame: clock parameter, animation, events, culling and GL commands.	docs/llms-full/web_runtime.md

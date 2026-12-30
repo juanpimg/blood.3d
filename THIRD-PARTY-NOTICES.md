@@ -62,3 +62,36 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## DejaVu Sans — atlas SDF (DejaVu Fonts License)
+
+El atlas `js/web/assets/dejavu_sdf.bin` y las tablas de avances y kerning de
+`examples/web-runtime/font_metrics.blood` se generan con
+`tools/gen-font-atlas.py` a partir de `/usr/share/fonts/TTF/DejaVuSans.ttf`
+(DejaVu Sans, © Bitstream, Inc., © Tavmjong Bah, © DejaVu Fonts contributors).
+Licencia libre y permisiva (DejaVu Fonts License, basada en Bitstream Vera):
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of the Font Software, to use, copy, merge, publish, distribute, and/or sell
+copies of the Font Software, and to permit persons to whom the Font Software
+is furnished to do so, subject to the following conditions:
+
+The above copyright and trademark notices and this permission notice shall be
+included in all copies of one or more of the Font Software typefaces.
+
+The Font Software may be modified, altered, or added to, and in particular the
+designs of glyphs and characters may be added, provided that such modification,
+alteration or addition is done exclusively with the Font Software itself and
+that the name or names of the copyright holders are not used to promote,
+endorse or advertise any modified version, except to acknowledge the
+contribution(s) of the copyright holders and with their prior written
+permission.
+
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF COPYRIGHT, PATENT,
+TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE
+FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, INCLUDING ANY GENERAL, SPECIAL,
+INDIRECT, INCIDENTAL, OR CONSEQUENTIAL DAMAGES, WHETHER IN AN ACTION OF
+CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF THE USE OR INABILITY TO USE
+THE FONT SOFTWARE OR FROM OTHER DEALINGS IN THE FONT SOFTWARE.
