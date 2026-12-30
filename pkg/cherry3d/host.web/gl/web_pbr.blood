@@ -265,6 +265,20 @@ vec3 computeMultiBounceOcclusion(float visibility, vec3 albedo) {
     vec3 c = 2.7552 * albedo + 0.6903;
     return max(vec3(visibility), ((visibility * a + b) * visibility + c) * visibility);
 }
+#ifdef EXT_PHYSICAL
+vec3 get_indirect_light_radiance(vec3 lookupVec, vec3 lookupNormal, float rough) {
+    float alpha = rough * rough;
+    float t = 2.0 * alpha / (1.0 + alpha);
+    vec3 radianceVec = normalize(mix(lookupVec, lookupNormal, pow(rough, 4.0)));
+    float dotRL = radianceVec.y;
+    float pixelHalfWidth = 0.5 * length(vec2(dFdx(dotRL), dFdy(dotRL)));
+    float lobeWidth2 = t * t * (1.0 - dotRL * dotRL);
+    float upper = sqrt(pow(dotRL + pixelHalfWidth, 2.0) + lobeWidth2);
+    float lower = sqrt(pow(dotRL - pixelHalfWidth, 2.0) + lobeWidth2);
+    float w = clamp(dotRL / max(upper + lower, 2e-4) + 0.5, 0.0, 1.0);
+    return mix(amb * 0.45, amb * 1.25, w);
+}
+#endif
 float get_shadow(vec3 world_pos, vec3 n, vec3 L) {
     if (spar.w < 0.5) return 1.0;
     vec4 sp = lvp * vec4(world_pos, 1.0);
@@ -422,7 +436,11 @@ void main() {
         irradiance = mix(ground, sky, geometryNormal.y * 0.5 + 0.5) * PI;
         vec3 reflectVec = reflect(-geometryViewDir, geometryNormal);
         reflectVec = normalize(mix(reflectVec, geometryNormal, pow(rough, 4.0)));
+#ifdef EXT_PHYSICAL
+        radiance = get_indirect_light_radiance(reflectVec, geometryNormal, rough);
+#else
         radiance = mix(ground, sky, reflectVec.y * 0.5 + 0.5);
+#endif
     }
     vec3 singleD = vec3(0.0), multiD = vec3(0.0);
     vec3 singleM = vec3(0.0), multiM = vec3(0.0);
@@ -486,11 +504,13 @@ void main() {
         rv = normalize(mix(rv, nonPerturbedNormal, pow(ccRough, 4.0)));
         ccRadiance = textureLod(icube, rv, ipar.z * ccRough * (2.0 - ccRough)).rgb * ipar.y;
     } else {
-        vec3 sky = amb * 1.25;
-        vec3 ground = amb * 0.45;
         vec3 rv = reflect(-geometryViewDir, nonPerturbedNormal);
+#ifdef EXT_PHYSICAL
+        ccRadiance = get_indirect_light_radiance(rv, nonPerturbedNormal, ccRough);
+#else
         rv = normalize(mix(rv, nonPerturbedNormal, pow(ccRough, 4.0)));
-        ccRadiance = mix(ground, sky, rv.y * 0.5 + 0.5);
+        ccRadiance = mix(amb * 0.45, amb * 1.25, rv.y * 0.5 + 0.5);
+#endif
     }
     vec3 Fcc = F_Schlick(vec3(0.04), 1.0, dotNVcc);
     vec3 ccSpec = ccDirect + ccRadiance * env_brdf(vec3(0.04), 1.0, dotNVcc, ccRough);

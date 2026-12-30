@@ -7,7 +7,7 @@ const CODECS = ["", "cherry3d-draco.wasm", "cherry3d-ktx2.wasm"];
  * Loads an optional HDR environment and/or GLB into wasm memory using state
  * `S` owned by the bridge, reporting the GLB base pointer via `setGLB`.
  */
-export async function load(S, setGLB, envUrl, glbUrl) {
+export async function load(S, setGLB, setDB, envUrl, glbUrl) {
     const sync = () => {
         S.z(S.ee);
         S.m = new Uint8Array(S.ee.memory.buffer);
@@ -18,7 +18,7 @@ export async function load(S, setGLB, envUrl, glbUrl) {
         sync();
         S.m.set(S.m.subarray(S.oe, S.oe + S.n), r);
         S.ee.blood_free(S.oe, S.n);
-        S.oe = r; S.n = n; S.N = S.oe; S._e.db = S.oe;
+        S.oe = r; S.n = n; S.N = S.oe; S._e.db = S.oe; setDB(r, n);
     };
     const codec = async i => {
         if (S.SC[i]) return;
@@ -44,7 +44,12 @@ export async function load(S, setGLB, envUrl, glbUrl) {
     }
     if (!glbUrl) return;
     const buf = await (await fetch(glbUrl)).arrayBuffer(), bytes = new Uint8Array(buf);
-    await (await import(new URL("ktx2.js", S.WU).href)).prepare(S.WU.href, bytes, S.K, S.UC, bytes, 0);
+    const jlen = bytes.length >= 20 ? new DataView(buf, 0, bytes.length).getUint32(12, true) : 0;
+    if (20 + jlen + 8 <= bytes.length) {
+        const js = new TextDecoder().decode(bytes.subarray(20, 20 + jlen));
+        if (js.includes("image/ktx2") || js.includes("KHR_texture_basisu"))
+            await (await import(new URL("ktx2.js", S.WU).href)).prepare(S.WU.href, bytes, S.K, S.UC, bytes, 0);
+    }
     let code;
     for (;;) {
         const ptr = S.ee.blood_alloc(bytes.length, 16) >>> 0;
