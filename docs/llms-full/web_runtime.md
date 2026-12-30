@@ -10,12 +10,12 @@
 | Target | wasm32 |
 | Runtime | geometry, controls, pick, scene, render, math |
 | Entry | `web_runtime.main` |
-| Deps | cherry3d.host.web.gl, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.render.cpu, cherry3d.render.post, cherry3d.material, cherry3d.geometry, cherry3d.controls, cherry3d.pick, cherry3d.scene, cherry3d.render, math |
+| Deps | cherry3d.host.web.gl, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.render.cpu, cherry3d.render.post, cherry3d.material, cherry3d.geometry, cherry3d.core, cherry3d.controls, cherry3d.pick, cherry3d.scene, cherry3d.render, math |
 | Test deps | — |
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 363 items en 15 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 369 items en 18 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -1110,6 +1110,16 @@ C3D code (40..45 from the loader, 80 when a fixed table overflows).
 
 Replays `draw_calls` commands from `out` through the `ProbeGl` imports.
 
+## `examples/web-runtime/lights.blood`
+
+### `pub fn light_attenuation(d: f32, range: f32) -> f32`
+
+Physical attenuation for a point/spot light at distance d with range r.
+
+### `pub fn spot_cone(cos_theta: f32, inner: f32, outer: f32) -> f32`
+
+Spot cone factor given cos angle between light-to-surface and spot direction.
+
 ## `examples/web-runtime/main.blood`
 
 ### `pub fn main() -> u8`
@@ -1512,3 +1522,23 @@ Scene target id to bind before drawing (MSAA target or resolved HDR).
 ### `pub fn post_state_defaults(mut sf: [f32], mut si: [u32])`
 
 Initializes post-processing defaults (all effects off).
+
+## `examples/web-runtime/shadows.blood`
+
+### `pub fn cascade_split(i: u32, n: u32, near: f32, far: f32, lambda: f32) -> f32`
+
+Logarithmic cascade split distance.
+
+### `pub fn cube_face(d: [f32]) -> u32`
+
+Selects a cube-map face index (0..5) from a direction.
+
+## `examples/web-runtime/tiles.blood`
+
+### `pub fn light_in_tile(light_pos: [f32], tile_min: [f32], tile_max: [f32], radius: f32) -> bool`
+
+Returns true when a light sphere intersects a tile's view frustum AABB.
+
+### `pub fn tile_index(px: u32, py: u32, tile_size: u32, tiles_x: u32) -> u32`
+
+Computes the tile index for a screen-space position.
