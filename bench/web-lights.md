@@ -33,21 +33,22 @@ leyera. Se conservan aquí como referencia histórica del before.
 
 | Caso | Antes (shader único) | cherry3d | three.js r188 | Vía three.js | Vía cherry3d / ratio |
 |---|---:|---:|---:|---|---|
-| 1 luz | 1,257 | **0,370** | 0,543 | una pasada | variante `DIRECT_LIGHTS`, 1,47× |
-| 16 luces | 5,540 | **1,531** | 2,856 | una pasada | tiles 32 px, 1,87× |
-| 64 luces | 19,352 | **6,133** | 11,431 | una pasada | tiles 32 px, 1,86× |
-| 256 luces | 19,630 | **24,451** | 49,435 | depth pre-pass + 2×192 aditivo | tiles 32 px, 2,02× |
-| sombra de foco | 1,590 | **0,744** | 0,742 | una pasada | atlas en caché + PCF 9 taps, 1,00× |
-| sombra de punto | 0,583 | **0,781** | 0,992 | una pasada | atlas en caché + PCF 9 taps, 1,27× |
-| cascadas direccionales (2) | 1,075 | **0,688** | 0,838 | una pasada | atlas en caché + 1 cascada pesada, 1,22× |
+| 1 luz | 1,257 | **0,390** | 0,553 | una pasada | variante `DIRECT_LIGHTS`, 1,42× |
+| 16 luces | 5,540 | **1,526** | 2,863 | una pasada | tiles 32 px, 1,88× |
+| 64 luces | 19,352 | **6,011** | 11,159 | una pasada | tiles 32 px, 1,86× |
+| 256 luces | 19,630 | **24,171** | 49,160 | depth pre-pass + 2×192 aditivo | tiles 32 px, 2,03× |
+| sombra de foco | 1,590 | **0,736** | 0,746 | una pasada | atlas en caché + PCF 9 taps, 1,01× |
+| sombra de punto | 0,583 | **0,754** | 1,000 | una pasada | atlas en caché + PCF 9 taps, 1,33× |
+| cascadas direccionales (2) | 1,075 | **0,589** | 0,738 | una pasada | atlas en caché + 1 cascada pesada, 1,25× |
 
-`loadavg` al inicio: `5.98 5.55 4.79`; al final: `7.93 6.00 5.04`.
+`loadavg` al inicio: `6.90 6.27 5.39`; al final: `9.38 7.12 5.81` (carga
+externa alta en la máquina; se comparan lotes alternos en ambos motores).
 Adaptador en **ambos** motores: `ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics
-(ADL GT2), OpenGL ES 3.2)`, 1600×900, `highp=23`. En una repetición con carga
-de máquina menor (`loadavg 5.37 5.70 4.60 -> 4.85 5.58 4.57`) la sombra de
-foco quedó en `0,706` frente a `0,716` (1,01×); en la medición publicada
-queda empatada a 0,3 % dentro del ruido. Todas las cargas y lotes se publican
-en `js/web/test/lights-bench.mjs` (`--json` imprime las 5 cargas por caso).
+(ADL GT2), OpenGL ES 3.2)`, 1600×900, `highp=23`. En otra repetición
+(`loadavg 5.98 5.55 4.79 -> 7.93 6.00 5.04`) la sombra de foco quedó en
+`0,744` frente a `0,742` (empate a 0,3 %); la diferencia está dentro del
+ruido del driver. Todas las cargas y lotes se publican en
+`js/web/test/lights-bench.mjs` (`--json` imprime las 5 cargas por caso).
 
 ## Causa medida y optimizaciones
 
