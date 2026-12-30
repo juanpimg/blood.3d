@@ -69,16 +69,19 @@ test "web_runtime: punctual PBR variants are emitted with lights" {
     si[I_GLTF_FS_OFF] = 0u32
     si[I_GLTF_FS_LEN] = src.len().to_u32()
     si[I_GLTF_DB_USED] = align4(src.len()).to_u32()
-    let pvlen = light_variant_copy(mut db, align4(src.len()), 0u64, src.len())
-    du[DU_MAT_PUNCT_BASE] = align4(src.len()).to_u32()
-    du[DU_MAT_PUNCT_BASE + 1u64] = pvlen.to_u32()
+    du[DU_MAT_VARIANT_BASE] = 0u32
+    du[DU_MAT_VARIANT_BASE + 1u64] = src.len().to_u32()
+    si[I_PUNCT_MASK] = FEAT_PUNCT
     si[I_GLTF_MAT_COUNT] = 1u32
     si[I_GLTF_LOADED] = 1u32
     si[I_LIGHT_COUNT] = 1u32
-    let p = lights_emit_pbr_variants(mut si, du, mut out, CMD_FIRST, false)
+    let p = lights_emit_pbr_variants(mut si, du, mut db, mut out, CMD_FIRST, false)
     assert p > CMD_FIRST
-    assert si[I_GLTF_PBR_PUNCT_READY] == 1u32
-    assert pvlen > src.len()
+    assert out[CMD_FIRST] == OP_PROGRAM_DEF
+    assert out[CMD_FIRST + 1u64] == lit_program(FEAT_PUNCT, false, 0u32)
+    assert out[CMD_FIRST + CMD_HEADER].to_u64() > src.len()
+    // Compiled once per feature mask.
+    assert lights_emit_pbr_variants(mut si, du, mut db, mut out, p, false) == p
 }
 
 test "web_runtime: light_set appends one punctual light" {
@@ -227,7 +230,76 @@ test "web_runtime: punctual variants keep the material defines" {
         i += 1u64
     }
     let dst = align4(src.len())
-    let n = light_variant_copy(mut db, dst, 0u64, src.len())
+    let n = light_variant_copy(mut db, dst, 0u64, src.len(), FEAT_PUNCT)
     let out = std.text.from_utf8_slice(db[dst..dst + n]) ?? ""
     assert out.contains("#define MAP_BASE\n#define ALPHA_MASK\n#define PUNCTUAL_LIGHTS\n")
+}
+
+test "web_runtime: feature mask names only what the scene uses" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    state_init(mut sf, mut si, 256u32, 256u32)
+    light_state_init(mut si)
+    sf[F_AMB_R] = 0.0f32; sf[F_AMB_G] = 0.0f32; sf[F_AMB_B] = 0.0f32
+    sf[F_LCOL_R] = 0.0f32; sf[F_LCOL_G] = 0.0f32; sf[F_LCOL_B] = 0.0f32
+    light_set(mut df, mut si, [0.0f32, 0.0f32, 2.0f32], [0.0f32, 0.0f32, 1.0f32],
+        [1.0f32, 1.0f32, 1.0f32], 8.0f32, 0.0f32, 0.0f32, 0.0f32)
+    assert light_features(sf, si, df) == FEAT_PUNCT
+    // A spot light, then a sun, ambient and shadows each add their bit.
+    df[DF_LIGHT_STATE + 7u64] = 1.0f32
+    sf[F_LCOL_G] = 0.5f32
+    sf[F_AMB_B] = 0.1f32
+    si[I_LIGHT_FLAGS] = 5u32
+    assert light_features(sf, si, df)
+        == (FEAT_PUNCT | FEAT_SHAPED | FEAT_DIR | FEAT_INDIRECT | FEAT_CSM | FEAT_PSHADOW)
+    df[DF_LIGHT_STATE + 7u64] = 0.0f32
+    df[DF_LIGHT_STATE + 11u64] = 1.0f32
+    assert (light_features(sf, si, df) & FEAT_SHAPED) != 0u32
+}
+
+test "web_runtime: variants carry an opt-out define for every unused feature" {
+    let db = Vec.filled<u8>(DB_LEN, 0u8)
+    let src = "#version 300 es\n#define MAP_BASE\nprecision highp float;\n"
+    let i = 0u64
+    while i < src.len() {
+        db[i] = src.byte(i)
+        i += 1u64
+    }
+    let dst = align4(src.len())
+    let n = light_variant_copy(mut db, dst, 0u64, src.len(), FEAT_PUNCT | FEAT_DIR)
+    let out = std.text.from_utf8_slice(db[dst..dst + 220u64]) ?? ""
+    assert n > 220u64
+    assert out.contains("#define DIRECT_LIGHTS\n#define NO_PSHADOW\n#define PLAIN_POINTS\n#define NO_CSM\n#define NO_INDIRECT\n")
+    assert !out.contains("#define NO_DIR\n")
+    assert !out.contains("#define NO_PUNCTUAL\n")
+}
+
+test "web_runtime: full-screen lights skip the tile lists on the glTF path" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    state_init(mut sf, mut si, 512u32, 512u32)
+    light_state_init(mut si)
+    si[I_GLTF_LOADED] = 1u32
+    let i = 0u32
+    while i < 32u32 {
+        light_set(mut df, mut si, [0.0f32, 0.0f32, -3.0f32], [0.0f32, 0.0f32, 1.0f32],
+            [1.0f32, 1.0f32, 1.0f32], 50.0f32, 0.0f32, 0.0f32, 0.0f32)
+        i += 1u32
+    }
+    let rows = lights_prepare(mut df, mut si, math.Mat4.IDENTITY, 512u32, 512u32,
+        0.9f32, 1.0f32, 0.1f32, 100.0f32)
+    assert rows == 4u32
+    assert si[I_LIGHT_TILED] == 0u32
+    // Small lights leave most tiles empty, so the lists pay off.
+    let k = 0u64
+    while k < 32u64 {
+        df[DF_LIGHT_STATE + k * LIGHT_STRIDE + 3u64] = 0.1f32
+        k += 1u64
+    }
+    let rows2 = lights_prepare(mut df, mut si, math.Mat4.IDENTITY, 512u32, 512u32,
+        0.9f32, 1.0f32, 0.1f32, 100.0f32)
+    assert rows2 > 4u32
+    assert si[I_LIGHT_TILED] == 1u32
 }

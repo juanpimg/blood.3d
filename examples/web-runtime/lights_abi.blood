@@ -23,6 +23,9 @@ pub const TILE_PX: u32 = 32u32
 /// Tiles packed in one 256-texel row. A tile is 4 texels holding a bit mask of
 /// lights, 24 bits per float, so no tile ever drops a light.
 pub const TILES_PER_ROW: u32 = 64u32
+/// Up to this many lights the glTF shader loops over all of them: reading tile
+/// masks costs more than rejecting them.
+pub const DIRECT_LIGHT_MAX: u32 = 8u32
 /// Light bits stored per float of a tile mask (exact integers in f32).
 pub const LIGHT_BITS: u32 = 24u32
 
@@ -56,18 +59,68 @@ pub const I_LIGHT_PROG: u64 = 8265u64
 pub const I_LIGHT_SHADOW_PROG: u64 = 8266u64
 /// Integer state offset: tile edge in pixels of the last frame.
 pub const I_LIGHT_TILE_PX: u64 = 8267u64
-/// Integer state offset: punctual PBR variants compiled flag.
-pub const I_GLTF_PBR_PUNCT_READY: u64 = 8257u64
-/// Integer state offset: linear-HDR punctual PBR variants compiled flag.
-pub const I_GLTF_PBR_PUNCT_LIN_READY: u64 = 8258u64
-/// Base of per-material punctual PBR variant sources in `du` (off, len, flags, spare).
-pub const DU_MAT_PUNCT_BASE: u64 = 16900u64
-/// Base of per-material linear-HDR punctual PBR variant sources in `du`.
-pub const DU_MAT_PUNCT_LIN_BASE: u64 = 17200u64
-/// Base program id of punctual PBR variants.
-pub const P_PBR_PUNCT_BASE: u32 = 1000u32
-/// Base program id of linear-HDR punctual PBR variants.
-pub const P_PBR_PUNCT_LIN_BASE: u32 = 1200u32
+/// Base program id of punctual PBR variants; see `lit_program`.
+pub const P_PBR_PUNCT_BASE: u32 = 4096u32
+
+/// Feature bit: the frame has punctual lights.
+pub const FEAT_PUNCT: u32 = 1u32
+/// Feature bit: fragments read per-tile light masks.
+pub const FEAT_TILED: u32 = 2u32
+/// Feature bit: a punctual light casts shadows.
+pub const FEAT_PSHADOW: u32 = 4u32
+/// Feature bit: a light is a spot or has a decay other than 2.
+pub const FEAT_SHAPED: u32 = 8u32
+/// Feature bit: directional shadow cascades are active.
+pub const FEAT_CSM: u32 = 16u32
+/// Feature bit: the directional light has a colour.
+pub const FEAT_DIR: u32 = 32u32
+/// Feature bit: ambient or image-based light is non-zero.
+pub const FEAT_INDIRECT: u32 = 64u32
+
+/// Integer state offset: feature mask of the current lit frame.
+pub const I_PUNCT_MASK: u64 = 8268u64
+/// Integer state offset: 1 when the last light texture carries tile masks.
+pub const I_LIGHT_TILED: u64 = 8269u64
+/// Integer state base of the 8-word set of compiled lit variants.
+pub const I_PUNCT_BUILT: u64 = 8270u64
+
+/// Program id of a lit PBR variant: feature mask, HDR flag and material.
+pub fn lit_program(mask: u32, post_on: bool, mat: u32) -> u32 {
+    P_PBR_PUNCT_BASE + mask * 128u32 + (if post_on { MAX_GLTF_MATERIALS } else { 0u32 }) + mat
+}
+
+/// Forgets every compiled lit variant (new asset or lost context).
+pub fn lit_variants_reset(mut si: [u32]) {
+    let i = 0u64
+    while i < 8u64 {
+        si[I_PUNCT_BUILT + i] = 0u32
+        i += 1u64
+    }
+}
+
+/// Features the current frame needs from the lit shader. `FEAT_TILED` is not
+/// part of it: it follows the light texture built for the frame.
+pub fn light_features(sf: [f32], si: [u32], df: [f32]) -> u32 {
+    let mask = 0u32
+    let count = si[I_LIGHT_COUNT]
+    if count != 0u32 { mask |= FEAT_PUNCT }
+    if (si[I_LIGHT_FLAGS] & 12u32) != 0u32 { mask |= FEAT_PSHADOW }
+    if (si[I_LIGHT_FLAGS] & 3u32) != 0u32 { mask |= FEAT_CSM }
+    let i = 0u32
+    while i < count {
+        let s = DF_LIGHT_STATE + i.to_u64() * LIGHT_STRIDE
+        if df[s + 7u64] > 0.5f32 || df[s + 11u64] != 2.0f32 { mask |= FEAT_SHAPED }
+        i += 1u32
+    }
+    if sf[F_LCOL_R] != 0.0f32 || sf[F_LCOL_G] != 0.0f32 || sf[F_LCOL_B] != 0.0f32 {
+        mask |= FEAT_DIR
+    }
+    if si[I_ENV_READY] != 0u32 || sf[F_AMB_R] != 0.0f32 || sf[F_AMB_G] != 0.0f32
+        || sf[F_AMB_B] != 0.0f32 {
+        mask |= FEAT_INDIRECT
+    }
+    mask
+}
 
 /// Program id of the simple Lambert-like shader with punctual lights.
 pub const P_SIMPLE_LIT: u32 = 901u32
@@ -106,8 +159,7 @@ pub fn light_state_init(mut si: [u32]) {
     si[I_LIGHT_FLAGS] = 0u32
     si[I_LIGHT_PROG] = u32.MAX
     si[I_LIGHT_SHADOW_PROG] = u32.MAX
-    si[I_GLTF_PBR_PUNCT_READY] = 0u32
-    si[I_GLTF_PBR_PUNCT_LIN_READY] = 0u32
+    lit_variants_reset(mut si)
 }
 
 /// Copies the simple lit shader sources into `db` at the shared staging cursor.
@@ -160,6 +212,60 @@ fn clamp_u32(v: u32, lo: u32, hi: u32) -> u32 {
     if v < lo { lo } else if v > hi { hi } else { v }
 }
 
+/// Inclusive tile rectangle `(x0, x1, y0, y1)` reached by light `li`.
+fn light_tile_rect(df: [f32], li: u32, view: math.Mat4, width: u32, height: u32,
+                   tile_px: u32, fov: f32, aspect: f32, near: f32,
+                   far: f32) -> (u32, u32, u32, u32) {
+    let tx = tiles_along(width, tile_px)
+    let ty = tiles_along(height, tile_px)
+    let tan_half = std.f32.tan(fov * 0.5f32)
+    let half_x = std.f32.atan(tan_half * aspect)
+    let tan_x = std.f32.tan(half_x)
+    let s = DF_LIGHT_STATE + li.to_u64() * LIGHT_STRIDE
+    let range = df[s + 3u64]
+    let radius = if range > 0.0f32 { range } else { far * 2.0f32 }
+    let c = math.Mat4.transform_point3(view,
+        math.Vec3.new(df[s], df[s + 1u64], df[s + 2u64]))
+    let z = -c.z
+    let x0: u32 = 0u32
+    let x1: u32 = 0u32
+    let y0: u32 = 0u32
+    let y1: u32 = 0u32
+    if z - radius <= near || z <= radius || z - radius > far {
+        x0 = 0u32; x1 = tx - 1u32; y0 = 0u32; y1 = ty - 1u32
+    } else {
+        // Tangent planes of the light sphere through the camera: each
+        // screen axis only sees the distance in its own plane.
+        let dist_x = std.f32.hypot(c.x, z)
+        let dist_y = std.f32.hypot(c.y, z)
+        let alpha_x = if radius >= dist_x { std.f32.PI * 0.5f32 }
+            else { std.f32.asin(radius / dist_x) }
+        let alpha_y = if radius >= dist_y { std.f32.PI * 0.5f32 }
+            else { std.f32.asin(radius / dist_y) }
+        let tx_a = std.f32.clamp(std.f32.atan2(c.x, z) - alpha_x,
+            -half_x - 0.2f32, half_x + 0.2f32)
+        let tx_b = std.f32.clamp(std.f32.atan2(c.x, z) + alpha_x,
+            -half_x - 0.2f32, half_x + 0.2f32)
+        let ty_a = std.f32.clamp(std.f32.atan2(c.y, z) - alpha_y,
+            -fov * 0.5f32 - 0.2f32, fov * 0.5f32 + 0.2f32)
+        let ty_b = std.f32.clamp(std.f32.atan2(c.y, z) + alpha_y,
+            -fov * 0.5f32 - 0.2f32, fov * 0.5f32 + 0.2f32)
+        let nx0 = std.f32.clamp(std.f32.tan(tx_a) / tan_x, -1.0f32, 1.0f32)
+        let nx1 = std.f32.clamp(std.f32.tan(tx_b) / tan_x, -1.0f32, 1.0f32)
+        let ny0 = std.f32.clamp(std.f32.tan(ty_a) / tan_half, -1.0f32, 1.0f32)
+        let ny1 = std.f32.clamp(std.f32.tan(ty_b) / tan_half, -1.0f32, 1.0f32)
+        let px0 = ((nx0 + 1.0f32) * 0.5f32 * width.to_f32()).to_u32()
+        let px1 = ((nx1 + 1.0f32) * 0.5f32 * width.to_f32()).to_u32()
+        let py0 = ((ny0 + 1.0f32) * 0.5f32 * height.to_f32()).to_u32()
+        let py1 = ((ny1 + 1.0f32) * 0.5f32 * height.to_f32()).to_u32()
+        x0 = clamp_u32(px0 / tile_px, 0u32, tx - 1u32)
+        x1 = clamp_u32(px1 / tile_px, 0u32, tx - 1u32)
+        y0 = clamp_u32(py0 / tile_px, 0u32, ty - 1u32)
+        y1 = clamp_u32(py1 / tile_px, 0u32, ty - 1u32)
+    }
+    (x0, x1, y0, y1)
+}
+
 /// Builds the RGBA32F light/tile texture in `df` for the current frame.
 /// Returns the number of texture rows (4 light rows + tile-list rows).
 pub fn light_build_texture(mut df: [f32], si: [u32], view: math.Mat4,
@@ -195,6 +301,21 @@ pub fn light_build_texture(mut df: [f32], si: [u32], view: math.Mat4,
         df[b + w * 3u64 + 3u64] = df[s + 15u64]
         li += 1u32
     }
+    // Tile masks only pay off when lights leave tiles untouched: measure how
+    // much of the grid they cover before writing them. The simple app shader
+    // always reads the masks.
+    let covered = 0u64
+    let lc = 0u32
+    while lc < count {
+        let (x0, x1, y0, y1) = light_tile_rect(df, lc, view, width, height, tile_px,
+            fov, aspect, near, far)
+        covered += ((x1 - x0 + 1u32) * (y1 - y0 + 1u32)).to_u64()
+        lc += 1u32
+    }
+    if si[I_GLTF_LOADED] != 0u32
+        && (count <= DIRECT_LIGHT_MAX || covered * 4u64 >= (tiles * count).to_u64() * 3u64) {
+        return LIGHT_ROWS.to_u32()
+    }
     let z = LIGHT_ROWS * 1024u64
     let nz = trows.to_u64() * 1024u64
     let k = 0u64
@@ -202,53 +323,10 @@ pub fn light_build_texture(mut df: [f32], si: [u32], view: math.Mat4,
         df[tex + z + k] = 0.0f32
         k += 1u64
     }
-    let tan_half = std.f32.tan(fov * 0.5f32)
-    let half_x = std.f32.atan(tan_half * aspect)
-    let tan_x = std.f32.tan(half_x)
     let lj = 0u32
     while lj < count {
-        let s = DF_LIGHT_STATE + lj.to_u64() * LIGHT_STRIDE
-        let range = df[s + 3u64]
-        let radius = if range > 0.0f32 { range } else { far * 2.0f32 }
-        let c = math.Mat4.transform_point3(view,
-            math.Vec3.new(df[s], df[s + 1u64], df[s + 2u64]))
-        let z = -c.z
-        let x0: u32 = 0u32
-        let x1: u32 = 0u32
-        let y0: u32 = 0u32
-        let y1: u32 = 0u32
-        if z - radius <= near || z <= radius || z - radius > far {
-            x0 = 0u32; x1 = tx - 1u32; y0 = 0u32; y1 = ty - 1u32
-        } else {
-            // Tangent planes of the light sphere through the camera: each
-            // screen axis only sees the distance in its own plane.
-            let dist_x = std.f32.hypot(c.x, z)
-            let dist_y = std.f32.hypot(c.y, z)
-            let alpha_x = if radius >= dist_x { std.f32.PI * 0.5f32 }
-                else { std.f32.asin(radius / dist_x) }
-            let alpha_y = if radius >= dist_y { std.f32.PI * 0.5f32 }
-                else { std.f32.asin(radius / dist_y) }
-            let tx_a = std.f32.clamp(std.f32.atan2(c.x, z) - alpha_x,
-                -half_x - 0.2f32, half_x + 0.2f32)
-            let tx_b = std.f32.clamp(std.f32.atan2(c.x, z) + alpha_x,
-                -half_x - 0.2f32, half_x + 0.2f32)
-            let ty_a = std.f32.clamp(std.f32.atan2(c.y, z) - alpha_y,
-                -fov * 0.5f32 - 0.2f32, fov * 0.5f32 + 0.2f32)
-            let ty_b = std.f32.clamp(std.f32.atan2(c.y, z) + alpha_y,
-                -fov * 0.5f32 - 0.2f32, fov * 0.5f32 + 0.2f32)
-            let nx0 = std.f32.clamp(std.f32.tan(tx_a) / tan_x, -1.0f32, 1.0f32)
-            let nx1 = std.f32.clamp(std.f32.tan(tx_b) / tan_x, -1.0f32, 1.0f32)
-            let ny0 = std.f32.clamp(std.f32.tan(ty_a) / tan_half, -1.0f32, 1.0f32)
-            let ny1 = std.f32.clamp(std.f32.tan(ty_b) / tan_half, -1.0f32, 1.0f32)
-            let px0 = ((nx0 + 1.0f32) * 0.5f32 * width.to_f32()).to_u32()
-            let px1 = ((nx1 + 1.0f32) * 0.5f32 * width.to_f32()).to_u32()
-            let py0 = ((ny0 + 1.0f32) * 0.5f32 * height.to_f32()).to_u32()
-            let py1 = ((ny1 + 1.0f32) * 0.5f32 * height.to_f32()).to_u32()
-            x0 = clamp_u32(px0 / tile_px, 0u32, tx - 1u32)
-            x1 = clamp_u32(px1 / tile_px, 0u32, tx - 1u32)
-            y0 = clamp_u32(py0 / tile_px, 0u32, ty - 1u32)
-            y1 = clamp_u32(py1 / tile_px, 0u32, ty - 1u32)
-        }
+        let (x0, x1, y0, y1) = light_tile_rect(df, lj, view, width, height, tile_px,
+            fov, aspect, near, far)
         // Lights are visited once each, so adding the bit never carries.
         let word = (lj / LIGHT_BITS).to_u64()
         let bit = (1u32 << (lj % LIGHT_BITS)).to_f32()

@@ -20,6 +20,15 @@ float shadow_pcf(vec4 sc, vec2 origin, float scale, float bias) {
     vec2 texel = scale / vec2(textureSize(smap, 0)) * max(spar[0].y, 1.0);
     // Light projections are [0,1] in clip z and the depth buffer holds z * 0.5 + 0.5.
     float ref = sc.z * 0.5 + 0.5 - bias;
+    // Taps at most half a texel apart sit on the texels of the four corners:
+    // when those agree all nine agree, without reading them.
+    if (scale * max(spar[0].y, 1.0) <= 0.5) {
+        float c = step(ref, texture(smap, uv - texel).r)
+                + step(ref, texture(smap, uv + vec2(texel.x, -texel.y)).r)
+                + step(ref, texture(smap, uv + vec2(-texel.x, texel.y)).r)
+                + step(ref, texture(smap, uv + texel).r);
+        if (c == 0.0 || c == 4.0) return c * 0.25;
+    }
     float sum = 0.0;
     for (int y = -1; y <= 1; y++) {
         for (int x = -1; x <= 1; x++) {
@@ -163,9 +172,9 @@ void main() {
 
 
 /// Full PBR fragment shader with shadow atlas and punctual lights, used by
-/// the punctual program variants.
-/// Full PBR fragment shader with shadow atlas and punctual lights, used by
-/// the punctual program variants.
+/// the punctual program variants. Opt-out defines strip what a frame does not
+/// use: `NO_PUNCTUAL`, `DIRECT_LIGHTS` (no tile masks), `NO_PSHADOW`,
+/// `PLAIN_POINTS` (no spots, decay 2), `NO_CSM`, `NO_DIR` and `NO_INDIRECT`.
 pub const GLSL_WEB_PBR_PUNCT_FS: str = """
 precision highp float;
 in vec3 v_world_pos;
@@ -259,6 +268,15 @@ float shadow_pcf(vec4 sc, vec2 origin, float scale, float bias) {
     vec2 texel = scale / vec2(textureSize(smap, 0)) * max(spar[0].y, 1.0);
     // Light projections are [0,1] in clip z and the depth buffer holds z * 0.5 + 0.5.
     float ref = sc.z * 0.5 + 0.5 - bias;
+    // Taps at most half a texel apart sit on the texels of the four corners:
+    // when those agree all nine agree, without reading them.
+    if (scale * max(spar[0].y, 1.0) <= 0.5) {
+        float c = step(ref, texture(smap, uv - texel).r)
+                + step(ref, texture(smap, uv + vec2(texel.x, -texel.y)).r)
+                + step(ref, texture(smap, uv + vec2(-texel.x, texel.y)).r)
+                + step(ref, texture(smap, uv + texel).r);
+        if (c == 0.0 || c == 4.0) return c * 0.25;
+    }
     float sum = 0.0;
     for (int y = -1; y <= 1; y++) {
         for (int x = -1; x <= 1; x++) {
@@ -268,6 +286,7 @@ float shadow_pcf(vec4 sc, vec2 origin, float scale, float bias) {
     }
     return sum / 9.0;
 }
+#ifndef NO_CSM
 float cascade_sample(vec3 world_pos, vec3 n, vec3 L, int c) {
     vec4 sp = lvp[c] * vec4(world_pos, 1.0);
     return shadow_pcf(sp, vec2(float(c) * 0.5, 0.0), 0.5, spar[0].x);
@@ -275,14 +294,19 @@ float cascade_sample(vec3 world_pos, vec3 n, vec3 L, int c) {
 float get_shadow(vec3 world_pos, vec3 n, vec3 L) {
     if (spar[1].z < 0.5 || spar[0].w < 0.5) return 1.0;
     float depth = dot(world_pos - cp, spar[4].xyz) / spar[4].w;
-    float s0 = cascade_sample(world_pos, n, L, 0);
-    if (spar[1].z < 1.5) return s0;
+    if (spar[1].z < 1.5) return cascade_sample(world_pos, n, L, 0);
     float split = spar[1].x;
     float margin = max(0.25 * split * split, 0.005);
     float fade = smoothstep(split - margin * 0.5, split + margin * 0.5, depth);
-    float s1 = cascade_sample(world_pos, n, L, 1);
+    // Only the cascades that weigh in the blend are sampled.
+    float s0 = fade < 1.0 ? cascade_sample(world_pos, n, L, 0) : 0.0;
+    float s1 = fade > 0.0 ? cascade_sample(world_pos, n, L, 1) : 0.0;
     return clamp((mix(s0, s1, fade) - 0.03) * 1.03, 0.0, 1.0);
 }
+#else
+float get_shadow(vec3 world_pos, vec3 n, vec3 L) { return 1.0; }
+#endif
+#ifndef NO_PSHADOW
 float punctual_shadow(vec3 world_pos, vec3 light_pos, float kind) {
     if (kind < 0.5) return 1.0;
     if (kind < 1.5) {
@@ -301,6 +325,7 @@ float punctual_shadow(vec3 world_pos, vec3 light_pos, float kind) {
     vec2 origin = vec2(0.5 + float(face % 3) * (170.0 / 1024.0), 0.5 + float(face / 3) * (170.0 / 1024.0));
     return shadow_pcf(sp, origin, 170.0 / 1024.0, spar[3].x);
 }
+#endif
 #ifdef NO_UV
 vec2 slot_uv(int slot) {
     return v_uv0;
@@ -396,6 +421,9 @@ void main() {
     vec2 dfg = textureLod(blut, vec2(dotNV, rough), 0.0).rg;
     float EssMs = dfg.x + dfg.y;
     vec3 multiScatteringCompensation = 1.0 + specularColorBlended * (1.0 / max(EssMs, 1e-4) - 1.0);
+#ifdef NO_DIR
+    vec3 directSpecular = vec3(0.0), directDiffuse = vec3(0.0);
+#else
     vec3 L = normalize(ld);
     float dotNL = clamp(dot(geometryNormal, L), 0.0, 1.0);
     float shadow = get_shadow(v_world_pos, geometryNormal, L);
@@ -407,6 +435,16 @@ void main() {
     float dotVH = clamp(dot(geometryViewDir, halfDir), 0.0, 1.0);
     vec3 F = F_Schlick(specularColor, specularF90, dotVH);
     vec3 directDiffuse = directIrradiance * (diffuseContribution * RECIPROCAL_PI) * (1.0 - F);
+#endif
+#ifndef NO_PUNCTUAL
+    // GGX terms shared by every light.
+    float a2 = rough * rough;
+    a2 *= a2;
+    float kv = sqrt(a2 + (1.0 - a2) * dotNV * dotNV);
+#ifdef DIRECT_LIGHTS
+    {
+    for (int li = 0; li < int(tpar.w); li++) {
+#else
 if (tpar.w > 0.5) {
     ivec2 tile = ivec2(gl_FragCoord.xy) / int(tpar.z);
     int tid = tile.y * int(tpar.x) + tile.x;
@@ -422,35 +460,60 @@ if (tpar.w > 0.5) {
         int low = bits & -bits;
         bits ^= low;
         int li = w * 24 + (floatBitsToInt(float(low)) >> 23) - 127;
+#endif
         vec4 lp = texelFetch(lights, ivec2(li, 0), 0);
-        vec4 lc4 = texelFetch(lights, ivec2(li, 1), 0);
-        vec4 ld4 = texelFetch(lights, ivec2(li, 2), 0);
-        vec4 lpar4 = texelFetch(lights, ivec2(li, 3), 0);
         vec3 lv = lp.xyz - v_world_pos;
-        float dist = length(lv);
+        float d2 = dot(lv, lv);
+        // The window is zero past the range: nothing else needs reading.
+        if (lp.w > 0.0 && d2 >= lp.w * lp.w) continue;
+        vec4 lc4 = texelFetch(lights, ivec2(li, 1), 0);
+        float dist = sqrt(d2);
         vec3 Lp = lv / max(dist, 1e-6);
+        float nl = clamp(dot(geometryNormal, Lp), 0.0, 1.0);
+#ifdef PLAIN_POINTS
+        float att = 1.0 / max(d2, 0.01);
+#else
+        vec4 ld4 = texelFetch(lights, ivec2(li, 2), 0);
         float att = 1.0 / max(pow(dist, ld4.w), 0.01);
+#endif
         if (lp.w > 0.0) {
             float wnd = clamp(1.0 - light_pow4(dist / lp.w), 0.0, 1.0);
             att *= wnd * wnd;
         }
+#ifndef PLAIN_POINTS
         if (lc4.w > 0.5) {
-            float ac = dot(Lp, normalize(ld4.xyz));
-            att *= smoothstep(lpar4.x, lpar4.y, ac);
+            vec4 cone = texelFetch(lights, ivec2(li, 3), 0);
+            att *= smoothstep(cone.x, cone.y, dot(Lp, normalize(ld4.xyz)));
         }
-        vec3 irr = clamp(dot(geometryNormal, Lp), 0.0, 1.0) * lc4.rgb * att
-                 * punctual_shadow(v_world_pos, lp.xyz, lpar4.z);
+#endif
+        vec3 irr = nl * lc4.rgb * att;
         if (irr == vec3(0.0)) continue;
-        vec3 sbrdf = BRDF_GGX(Lp, geometryViewDir, geometryNormal,
-            specularColorBlended, specularF90, rough);
-        vec3 hDir = normalize(Lp + geometryViewDir);
-        vec3 Fp = F_Schlick(specularColor, specularF90,
-            clamp(dot(geometryViewDir, hDir), 0.0, 1.0));
-        directSpecular += irr * sbrdf * multiScatteringCompensation;
-        directDiffuse += irr * (diffuseContribution * RECIPROCAL_PI) * (1.0 - Fp);
+#ifndef NO_PSHADOW
+        irr *= punctual_shadow(v_world_pos, lp.xyz, texelFetch(lights, ivec2(li, 3), 0).z);
+#endif
+        vec3 H = normalize(Lp + geometryViewDir);
+        float dotNH = clamp(dot(geometryNormal, H), 0.0, 1.0);
+        float dotVH = clamp(dot(geometryViewDir, H), 0.0, 1.0);
+        float fresnel = exp2((-5.55473 * dotVH - 6.98316) * dotVH);
+        float smith = 0.5 / max(nl * kv + dotNV * sqrt(a2 + (1.0 - a2) * nl * nl), EPSILON);
+        float denom = dotNH * dotNH * (a2 - 1.0) + 1.0;
+        float ggx = RECIPROCAL_PI * a2 / max(denom * denom, 1e-12);
+        directSpecular += irr * (specularColorBlended * (1.0 - fresnel) + vec3(specularF90 * fresnel))
+                        * (smith * ggx) * multiScatteringCompensation;
+        directDiffuse += irr * (diffuseContribution * RECIPROCAL_PI)
+                       * (1.0 - (specularColor * (1.0 - fresnel) + vec3(specularF90 * fresnel)));
+#ifdef DIRECT_LIGHTS
+    }
+    }
+#else
       }
     }
 }
+#endif
+#endif
+#ifdef NO_INDIRECT
+    vec3 outgoing = directDiffuse + directSpecular + totalEmissiveRadiance;
+#else
     vec3 irradiance;
     vec3 radiance;
     if (ipar.x > 0.5) {
@@ -486,6 +549,7 @@ if (tpar.w > 0.5) {
 #endif
     vec3 outgoing = directDiffuse + directSpecular + indirectDiffuse + indirectSpecular
                   + totalEmissiveRadiance;
+#endif
 #ifdef LINEAR_HDR
     out_color = vec4(max(outgoing, vec3(0.0)), alpha);
 #else

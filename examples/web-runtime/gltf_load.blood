@@ -381,8 +381,7 @@ pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32],
     si[I_GLTF_LOADED] = 0u32
     si[I_GLTF_PBR_READY] = 0u32
     si[I_GLTF_PBR_LIN_READY] = 0u32
-    si[I_GLTF_PBR_PUNCT_READY] = 0u32
-    si[I_GLTF_PBR_PUNCT_LIN_READY] = 0u32
+    lit_variants_reset(mut si)
     si[I_GL_PROGRAM] = u32.MAX
     si[I_GL_VAO] = u32.MAX
     si[I_GLTF_NODE_COUNT] = 0u32
@@ -544,13 +543,6 @@ pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32],
         du[vo + 1u64] = vlen
         du[vo + 2u64] = flags
         du[vo + 3u64] = 0u32
-        let pvlen = light_variant_copy(mut db, cursor, voff.to_u64(), vlen.to_u64())
-        let pvo = DU_MAT_PUNCT_BASE + vi * DU_MAT_VARIANT_STRIDE
-        du[pvo] = cursor.to_u32()
-        du[pvo + 1u64] = pvlen.to_u32()
-        du[pvo + 2u64] = flags
-        du[pvo + 3u64] = 0u32
-        cursor = align4(cursor + pvlen)
         if align4(cursor) + src_len + 512u64 > DB_LEN {
             return gltf_cap(13u32, (align4(cursor) + src_len + 512u64).to_u32(),
                 DB_LEN.to_u32())
@@ -562,13 +554,6 @@ pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32],
         du[lvo + 1u64] = lvlen
         du[lvo + 2u64] = flags | 2048u32
         du[lvo + 3u64] = 0u32
-        let lpvlen = light_variant_copy(mut db, cursor, lvoff.to_u64(), lvlen.to_u64())
-        let lpvo = DU_MAT_PUNCT_LIN_BASE + vi * DU_MAT_VARIANT_STRIDE
-        du[lpvo] = cursor.to_u32()
-        du[lpvo + 1u64] = lpvlen.to_u32()
-        du[lpvo + 2u64] = flags | 2048u32
-        du[lpvo + 3u64] = 0u32
-        cursor = align4(cursor + lpvlen)
         vi += 1u64
     }
 
