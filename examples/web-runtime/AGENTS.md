@@ -45,9 +45,11 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
 - Al perder el dispositivo, `wgpu_invalidate` hace que Blood reenvíe geometría,
   texturas y entorno; el puente recompila los shaders.
 - Líneas, puntos/sprites y texto SDF se dibujan en WebGPU con `prims.wgsl` y
-  `wgpu_prims.blood` (mismos 64 B/instancia que `prims.blood`). Sin
-  post-proceso ni materiales `KHR_materials_*`: `wgpu_declines` devuelve las
-  razones `WG_NO_*` y el frame cae a WebGL2 avisando en consola.
+  `wgpu_prims.blood` (mismos 64 B/instancia que `prims.blood`). La cadena
+  completa de post-proceso (`post.wgsl`, comandos `WG_POST_*`) y los materiales
+  `KHR_materials_*` (`pbr.wgsl`, `WG_MATERIAL_PHYS`, `WG_TRANS_BIND`) son
+  nativos; `wgpu_unsupported` devuelve 0 y la vuelta a WebGL2 queda solo para
+  un canvas con otro contexto o ficheros WGSL ausentes.
 
 ## Módulos
 

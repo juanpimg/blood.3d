@@ -832,7 +832,6 @@ fn wg_post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32],
         let dhh = (h / 2u32) + (h % 2u32)
         let pp = [sf[F_NEAR], sf[F_FAR], sf[F_POST_DOF_FOCUS], sf[F_POST_DOF_APERTURE]]
         let ap = [si[I_POST_DOF_RADIUS].to_f32(), w.to_f32(), h.to_f32(), 0.0f32]
-        let zero = [0.0f32, 0.0f32, 0.0f32, 0.0f32]
         let id = math.Mat4.IDENTITY
         mut_p = wg_post_pass_draw(mut out, mut_p, mut_slot, P_WG_DOF, T_DOF_HALF, dhw, dhh,
             pp, ap, id, id, [0u32, mut_src, 0u32, 1u32, T_SCENE, 1u32])
