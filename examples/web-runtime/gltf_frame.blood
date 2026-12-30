@@ -329,7 +329,7 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u3
         let prim = du[doff + 1u64].to_u64()
         let skin = du[doff + 2u64]
         let mat = du[doff + 3u64].to_u64()
-        let lit = si[I_LIGHT_COUNT] != 0u32
+        let lit = si[I_LIGHT_COUNT] != 0u32 || shadow_on
         let pid = if post_on {
             if lit { P_PBR_PUNCT_LIN_BASE + mat.to_u32() } else { 100u32 + mat.to_u32() }
         } else if lit {

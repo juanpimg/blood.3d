@@ -97,6 +97,8 @@ cutoff window and `smoothstep(coneCos, penumbraCos, angleCos)`).
 
 Full PBR fragment shader with shadow atlas and punctual lights, used by
 the punctual program variants.
+Full PBR fragment shader with shadow atlas and punctual lights, used by
+the punctual program variants.
 
 ### `pub const GLSL_WEB_SIMPLE_LIT_VS: str`
 

@@ -94,30 +94,71 @@ pub fn lights_shadow_prepare(mut sf: [f32], mut si: [u32], mut df: [f32],
     }
     let mask = 0u32
     let ld = math.Vec3.new(sf[F_LDIR_X], sf[F_LDIR_Y], sf[F_LDIR_Z]).normalize_or_zero()
-    let center = math.Vec3.new(sf[F_BOUNDS_CX], sf[F_BOUNDS_CY], sf[F_BOUNDS_CZ])
-    let r = if sf[F_BOUNDS_R] > 0.0f32 { sf[F_BOUNDS_R] } else { 2.5f32 }
-    let dist = r * 2.5f32 + 0.5f32
-    let ext = r * 1.15f32 + 0.05f32
-    let lnear = if dist - r * 1.6f32 > 0.01f32 { dist - r * 1.6f32 } else { 0.01f32 }
-    let lfar = dist + r * 1.6f32 + 0.1f32
-    let eye = center.add(ld.scale(dist))
-    let up = if std.f32.abs(ld.y) > 0.99f32 { math.Vec3.new(1.0f32, 0.0f32, 0.0f32) }
-        else { math.Vec3.new(0.0f32, 1.0f32, 0.0f32) }
-    let lview = math.Mat4.look_at_rh(eye, center, up)
     let near = if sf[F_NEAR] > 0.001f32 { sf[F_NEAR] } else { 0.1f32 }
     let far = if sf[F_FAR] > near + 0.01f32 { sf[F_FAR] } else { 100.0f32 }
     let n = if cascades > 2u32 { 2u32 } else { cascades }
-    let split = cascade_split(1u32, n, near, far, 0.5f32)
-    let split_world = lnear + (lfar - lnear) * (split / far)
-    let lproj = math.Mat4.orthographic_rh_zo(-ext, ext, -ext, ext, lnear, lfar)
-    shadow_put_par(mut sf, mut df, 0u64, SHADOW_BIAS, 1.0f32, 1.0f32, 1.0f32)
-    shadow_put_par(mut sf, mut df, 1u64, split_world, n.to_f32(), 0.0f32, 0.0f32)
-    let c = 0u32
-    while c < n {
-        shadow_put_mat4(mut sf, mut df, c.to_u64(), math.Mat4.mul(lproj, lview))
-        mask |= 1u32 << c
-        c += 1u32
+    let yaw = sf[F_CAM_YAW]
+    let pitch = sf[F_CAM_PITCH]
+    let cp_cos = std.f32.cos(pitch)
+    let fwd = math.Vec3.new(-cp_cos * std.f32.sin(yaw), -std.f32.sin(pitch),
+        -cp_cos * std.f32.cos(yaw)).normalize_or_zero()
+    let cam_pos = math.Vec3.new(sf[F_CAM_X], sf[F_CAM_Y], sf[F_CAM_Z])
+    shadow_put_par(mut sf, mut df, 4u64, fwd.x, fwd.y, fwd.z, far)
+    if n > 0u32 {
+        let proj = math.Mat4.perspective_rh_zo(sf[F_FOV], aspect, near, far)
+        let vp = math.Mat4.mul(proj, view)
+        let inv = math.Mat4.try_inverse(vp) ?? math.Mat4.IDENTITY
+        let span = far - near
+        let zscale = (far + near) / span
+        let zoffset = 2.0f32 * far * near / span
+        let s0 = near
+        let c = 0u32
+        while c < n {
+            let s1 = cascade_split(c + 1u32, n, near, far, 0.5f32)
+            // Frustum slice corners in world space.
+            let mn = [std.f32.INFINITY, std.f32.INFINITY, std.f32.INFINITY]
+            let mx = [-std.f32.INFINITY, -std.f32.INFINITY, -std.f32.INFINITY]
+            let z0 = zscale - zoffset / s0
+            let z1 = zscale - zoffset / s1
+            let k = 0u64
+            while k < 8u64 {
+                let z = if (k & 4u64) != 0u64 { z1 } else { z0 }
+                let nx = if (k & 1u64) != 0u64 { 1.0f32 } else { -1.0f32 }
+                let ny = if (k & 2u64) != 0u64 { 1.0f32 } else { -1.0f32 }
+                let p4 = math.Mat4.mul_vec4(inv, math.Vec4.new(nx, ny, z, 1.0f32))
+                let w = if std.f32.abs(p4.w) > 1.0e-6f32 { p4.w } else { 1.0f32 }
+                let p3 = [p4.x / w, p4.y / w, p4.z / w]
+                let a = 0u64
+                while a < 3u64 {
+                    if p3[a] < mn[a] { mn[a] = p3[a] }
+                    if p3[a] > mx[a] { mx[a] = p3[a] }
+                    a += 1u64
+                }
+                k += 1u64
+            }
+            let center = math.Vec3.new((mn[0u64] + mx[0u64]) * 0.5f32,
+                (mn[1u64] + mx[1u64]) * 0.5f32, (mn[2u64] + mx[2u64]) * 0.5f32)
+            let dx = mx[0u64] - mn[0u64]
+            let dy = mx[1u64] - mn[1u64]
+            let dz = mx[2u64] - mn[2u64]
+            let radius = std.f32.sqrt(dx * dx + dy * dy + dz * dz) * 0.75f32 + 1.0f32
+            let margin = radius * 0.5f32
+            let eye = center.add(ld.scale(radius + margin))
+            let up = if std.f32.abs(ld.y) > 0.7f32 { math.Vec3.new(0.0f32, 0.0f32, 1.0f32) }
+                else { math.Vec3.new(0.0f32, 1.0f32, 0.0f32) }
+            let lview = math.Mat4.look_at_rh(eye, center, up)
+            let lproj = math.Mat4.orthographic_rh_zo(-radius, radius, -radius, radius,
+                0.01f32, 2.0f32 * (radius + margin))
+            shadow_put_mat4(mut sf, mut df, c.to_u64(), math.Mat4.mul(lproj, lview))
+            mask |= 1u32 << c
+            s0 = s1
+            c += 1u32
+        }
+        shadow_put_par(mut sf, mut df, 0u64, SHADOW_BIAS, 1.0f32, 1.0f32, 1.0f32)
+        shadow_put_par(mut sf, mut df, 1u64,
+            cascade_split(1u32, n, near, far, 0.5f32) / far, n.to_f32(), 0.0f32, 0.0f32)
     }
+    let _ = cam_pos
     // Punctual shadow casters: shadow kind 1 = spot, 2 = point.
     let li = 0u32
     while li < si[I_LIGHT_COUNT] {

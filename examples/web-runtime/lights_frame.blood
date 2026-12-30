@@ -64,7 +64,9 @@ pub fn light_variant_copy(mut db: [u8], dst: u64, off: u64, len: u64) -> u64 {
 pub fn lights_emit_pbr_variants(mut si: [u32], du: [u32], mut out: [u32],
                                 p: u64, post_on: bool) -> u64 {
     let q = p
-    if si[I_LIGHT_COUNT] == 0u32 || si[I_GLTF_LOADED] == 0u32 { return q }
+    if (si[I_LIGHT_COUNT] == 0u32 && si[I_LIGHT_CASCADES] == 0u32) || si[I_GLTF_LOADED] == 0u32 {
+        return q
+    }
     let ready = if post_on { I_GLTF_PBR_PUNCT_LIN_READY } else { I_GLTF_PBR_PUNCT_READY }
     if si[ready] != 0u32 { return q }
     let dst_tbl = if post_on { DU_MAT_PUNCT_LIN_BASE } else { DU_MAT_PUNCT_BASE }

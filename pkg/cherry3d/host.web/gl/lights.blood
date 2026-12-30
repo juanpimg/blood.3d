@@ -45,13 +45,22 @@ float punctual_shadow(vec3 world_pos, vec3 light_pos, float kind) {
     vec2 origin = vec2(0.5 + float(face % 3) * (170.0 / 1024.0), 0.5 + float(face / 3) * (170.0 / 1024.0));
     return shadow_pcf(sp, origin, 170.0 / 1024.0, spar[3].x);
 }
-float directional_shadow(vec3 world_pos, vec3 n, vec3 L) {
-    if (spar[1].z < 0.5 || spar[0].w < 0.5) return 1.0;
-    int c = (spar[1].z > 1.5 && distance(cp, world_pos) > spar[1].x) ? 1 : 0;
+float cascade_sample(vec3 world_pos, vec3 n, vec3 L, int c) {
     vec4 sp = lvp[c] * vec4(world_pos, 1.0);
     float ndl = max(dot(n, L), 0.0);
     float bias = max(spar[0].x * (1.0 - ndl), spar[0].x * 0.25);
     return shadow_pcf(sp, vec2(float(c) * 0.5, 0.0), 0.5, bias);
+}
+float directional_shadow(vec3 world_pos, vec3 n, vec3 L) {
+    if (spar[1].z < 0.5 || spar[0].w < 0.5) return 1.0;
+    float depth = dot(world_pos - cp, spar[4].xyz) / spar[4].w;
+    float s0 = cascade_sample(world_pos, n, L, 0);
+    if (spar[1].z < 1.5) return s0;
+    float split = spar[1].x;
+    float margin = max(0.25 * split * split, 0.005);
+    float fade = smoothstep(split - margin * 0.5, split + margin * 0.5, depth);
+    float s1 = cascade_sample(world_pos, n, L, 1);
+    return clamp((mix(s0, s1, fade) - 0.03) * 1.03, 0.0, 1.0);
 }
 """
 
@@ -148,6 +157,8 @@ void main() {
 """
 
 
+/// Full PBR fragment shader with shadow atlas and punctual lights, used by
+/// the punctual program variants.
 /// Full PBR fragment shader with shadow atlas and punctual lights, used by
 /// the punctual program variants.
 pub const GLSL_WEB_PBR_PUNCT_FS: str = """
@@ -250,13 +261,22 @@ float shadow_pcf(vec4 sc, vec2 origin, float scale, float bias) {
     }
     return sum / 9.0;
 }
-float get_shadow(vec3 world_pos, vec3 n, vec3 L) {
-    if (spar[0].w < 0.5) return 1.0;
-    int c = (spar[1].z > 1.5 && distance(cp, world_pos) > spar[1].x) ? 1 : 0;
+float cascade_sample(vec3 world_pos, vec3 n, vec3 L, int c) {
     vec4 sp = lvp[c] * vec4(world_pos, 1.0);
     float ndl = max(dot(n, L), 0.0);
     float bias = max(spar[0].x * (1.0 - ndl), spar[0].x * 0.25);
     return shadow_pcf(sp, vec2(float(c) * 0.5, 0.0), 0.5, bias);
+}
+float get_shadow(vec3 world_pos, vec3 n, vec3 L) {
+    if (spar[1].z < 0.5 || spar[0].w < 0.5) return 1.0;
+    float depth = dot(world_pos - cp, spar[4].xyz) / spar[4].w;
+    float s0 = cascade_sample(world_pos, n, L, 0);
+    if (spar[1].z < 1.5) return s0;
+    float split = spar[1].x;
+    float margin = max(0.25 * split * split, 0.005);
+    float fade = smoothstep(split - margin * 0.5, split + margin * 0.5, depth);
+    float s1 = cascade_sample(world_pos, n, L, 1);
+    return clamp((mix(s0, s1, fade) - 0.03) * 1.03, 0.0, 1.0);
 }
 float punctual_shadow(vec3 world_pos, vec3 light_pos, float kind) {
     if (kind < 0.5) return 1.0;

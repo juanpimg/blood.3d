@@ -35,12 +35,7 @@ pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
             math.Vec3.new(0.0f32, 1.0f32, 0.0f32))
         let _ = lights_prepare(mut df, mut si, view, si[I_CANVAS_W], si[I_CANVAS_H],
             sf[F_FOV], sf[F_ASPECT], sf[F_NEAR], sf[F_FAR])
-        let mask = lights_shadow_prepare(mut sf, mut si, mut df, view, sf[F_ASPECT])
-        // glTF directional shadows without punctual lights use the native
-        // full-texture shadow path; the atlas is used with punctual shadows.
-        si[I_LIGHT_FLAGS] = if si[I_GLTF_LOADED] != 0u32 && si[I_LIGHT_COUNT] == 0u32 {
-            0u32
-        } else { mask }
+        si[I_LIGHT_FLAGS] = lights_shadow_prepare(mut sf, mut si, mut df, view, sf[F_ASPECT])
     }
     let n = if si[I_GLTF_LOADED] != 0u32 {
         gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, mut du, mut db)
