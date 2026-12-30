@@ -114,20 +114,43 @@ void main() {
 }
 """
 
-/// Bloom 2x2 box downsample.
+/// Bloom 5x5 Gaussian downsample (progressive pyramid level, sigma 1 texel).
 pub const GLSL_WEB_POST_BLOOM_DOWN: str = """
 #version 300 es
 precision highp float;
 uniform sampler2D bmap;
 out vec4 out_color;
+const float W[5] = float[5](0.05448868, 0.24420134, 0.40261995, 0.24420134, 0.05448868);
 void main() {
-    ivec2 q = ivec2(gl_FragCoord.xy) * 2;
-    ivec2 hi = textureSize(bmap, 0) - 1;
-    vec3 a = texelFetch(bmap, clamp(q, ivec2(0), hi), 0).rgb;
-    vec3 b = texelFetch(bmap, clamp(q + ivec2(1, 0), ivec2(0), hi), 0).rgb;
-    vec3 c = texelFetch(bmap, clamp(q + ivec2(0, 1), ivec2(0), hi), 0).rgb;
-    vec3 d = texelFetch(bmap, clamp(q + ivec2(1, 1), ivec2(0), hi), 0).rgb;
-    out_color = vec4(((a + b) + (c + d)) * 0.25, 1.0);
+    ivec2 q = ivec2(gl_FragCoord.xy);
+    vec2 srcSize = vec2(textureSize(bmap, 0));
+    vec2 center = (vec2(q) * 2.0 + 1.0) / srcSize;
+    vec3 acc = vec3(0.0);
+    for (int dy = -2; dy <= 2; dy++)
+        for (int dx = -2; dx <= 2; dx++)
+            acc += texture(bmap, center + vec2(float(dx), float(dy)) / srcSize).rgb
+                * (W[dx + 2] * W[dy + 2]);
+    out_color = vec4(acc, 1.0);
+}
+"""
+
+/// Bloom separable 25-tap Gaussian blur on the coarsest level (sigma 6 texels).
+pub const GLSL_WEB_POST_BLOOM_DOWN_WIDE: str = """
+#version 300 es
+precision highp float;
+uniform sampler2D bmap;
+uniform vec4 pp;
+out vec4 out_color;
+const float W[25] = float[25](0.00934425, 0.01286107, 0.01721656, 0.02241568, 0.02838531, 0.03496002, 0.04187800, 0.04879064, 0.05528703, 0.06093213, 0.06531391, 0.06809282, 0.06904515, 0.06809282, 0.06531391, 0.06093213, 0.05528703, 0.04879064, 0.04187800, 0.03496002, 0.02838531, 0.02241568, 0.01721656, 0.01286107, 0.00934425);
+void main() {
+    ivec2 q = ivec2(gl_FragCoord.xy);
+    vec2 inv = 1.0 / vec2(textureSize(bmap, 0));
+    vec2 center = (vec2(q) + 0.5) * inv;
+    vec2 dir = (pp.x > 0.5 ? vec2(1.0, 0.0) : vec2(0.0, 1.0)) * inv;
+    vec3 acc = vec3(0.0);
+    for (int i = -12; i <= 12; i++)
+        acc += texture(bmap, center + float(i) * dir).rgb * W[i + 12];
+    out_color = vec4(acc, 1.0);
 }
 """
 
@@ -176,14 +199,15 @@ void main() {
     vec3 a = mix(bc(i0), bc(i0 + ivec2(1, 0)), f.x);
     vec3 b = mix(bc(i0 + ivec2(0, 1)), bc(i0 + ivec2(1, 1)), f.x);
     vec3 base = texelFetch(bmap, o, 0).rgb;
-    out_color = vec4(base + (a + (b - a) * f.y) * pp.x, 1.0);
+    out_color = vec4(base + (a + (b - a) * f.y) * pp.x * 1.8, 1.0);
 }
 """
 
-/// Screen-space ambient occlusion: 32-tap rotated hemisphere from depth.
+/// Screen-space ambient occlusion: 96-tap 4D-Halton hemisphere with view normals.
 pub const GLSL_WEB_POST_SSAO: str = """
 #version 300 es
 precision highp float;
+uniform sampler2D bmap;
 uniform sampler2D nmap;
 uniform mat4 vp;
 uniform mat4 um;
@@ -200,45 +224,142 @@ float lin_dist(float d) {
     float n = pp.x, f = pp.y;
     return n * f / (f - zn * (f - n));
 }
+const vec3 KERNEL[96] = vec3[96](
+    vec3(0.00000000, -0.10149916, 0.06089950),
+    vec3(-0.12015108, 0.08010072, 0.09612086),
+    vec3(0.12034836, -0.18720856, 0.14441803),
+    vec3(-0.26801675, -0.03970619, 0.28588453),
+    vec3(0.22897620, 0.50883600, 0.03663619),
+    vec3(-0.29063958, -0.64586573, 0.27901400),
+    vec3(0.08587753, 0.01272260, 0.05038149),
+    vec3(-0.08131390, 0.07227903, 0.05947531),
+    vec3(0.01833995, -0.13585149, 0.12324448),
+    vec3(-0.22800395, -0.15763236, 0.04864084),
+    vec3(0.32568231, 0.21229662, 0.14590568),
+    vec3(-0.34653885, -0.39017708, 0.26614184),
+    vec3(0.38255212, -0.03778293, 0.69369451),
+    vec3(-0.01164789, 0.05867083, 0.08200112),
+    vec3(0.11339719, -0.06239845, 0.01555161),
+    vec3(-0.18229613, 0.03600911, 0.06222374),
+    vec3(0.01864367, 0.25410627, 0.15511531),
+    vec3(-0.15970604, -0.31096202, 0.26283051),
+    vec3(0.31523324, -0.10378049, 0.51558147),
+    vec3(-0.66436740, 0.46528087, 0.15461641),
+    vec3(0.04090490, -0.08241580, 0.04712245),
+    vec3(-0.04356535, 0.00860550, 0.13011518),
+    vec3(0.12858231, 0.11136474, 0.12027392),
+    vec3(-0.19415508, -0.09735411, 0.22940169),
+    vec3(0.26961615, 0.37280258, 0.01150362),
+    vec3(-0.20057294, 0.59429019, 0.13350135),
+    vec3(0.46832742, -0.66438367, 0.27793103),
+    vec3(-0.06745294, -0.03701121, 0.07290913),
+    vec3(0.06448775, 0.05277305, 0.11909967),
+    vec3(-0.01827868, -0.22024681, 0.01403803),
+    vec3(0.32188587, -0.02967178, 0.08514954),
+    vec3(-0.38582461, 0.23109527, 0.17842521),
+    vec3(0.02498215, -0.42438806, 0.51802978),
+    vec3(-0.42791479, 0.12397202, 0.77412638),
+    vec3(0.06012360, 0.09081851, 0.00995930),
+    vec3(-0.09314366, -0.11679205, 0.03732226),
+    vec3(0.10847288, -0.09046846, 0.18821250),
+    vec3(-0.09187985, 0.18149107, 0.28897526),
+    vec3(0.29112390, -0.25302621, 0.33090308),
+    vec3(-0.69176206, -0.01012180, 0.10494287),
+    vec3(0.19374748, 0.81134747, 0.40671471),
+    vec3(-0.05013283, -0.06661871, 0.07700403),
+    vec3(0.10694669, 0.03420282, 0.11863953),
+    vec3(-0.10540899, 0.15561354, 0.16474871),
+    vec3(0.16187996, -0.32960175, 0.06694359),
+    vec3(-0.12127488, -0.20761461, 0.47604434),
+    vec3(0.55918373, 0.31232399, 0.35047322),
+    vec3(-0.65510581, -0.43729498, 0.55516829),
+    vec3(0.00962119, 0.00633494, 0.09934199),
+    vec3(-0.05801442, 0.10401825, 0.00228488),
+    vec3(0.14064342, -0.09065515, 0.05116460),
+    vec3(-0.21225435, 0.09183962, 0.13454904),
+    vec3(0.11525021, 0.31871663, 0.20652838),
+    vec3(-0.06966995, -0.42386855, 0.36384436),
+    vec3(0.72430406, -0.24375299, 0.04807233),
+    vec3(-0.08657258, 0.04240988, 0.02836810),
+    vec3(0.03079959, -0.10255666, 0.06420395),
+    vec3(-0.07300194, -0.01602237, 0.17027297),
+    vec3(0.16048973, 0.13507670, 0.19113629),
+    vec3(-0.30032619, -0.28614957, 0.05427071),
+    vec3(0.47891193, 0.16397314, 0.30241692),
+    vec3(-0.02583275, 0.68377059, 0.41001742),
+    vec3(0.06657026, -0.06023402, 0.04782751),
+    vec3(-0.09593926, -0.02045501, 0.08732605),
+    vec3(0.00647728, 0.18936053, 0.05637826),
+    vec3(-0.16541441, -0.22345109, 0.11474424),
+    vec3(0.30540177, 0.00731228, 0.31746977),
+    vec3(-0.36495968, 0.33744630, 0.36576725),
+    vec3(0.20719591, -0.33705071, 0.73010962),
+    vec3(-0.06474397, 0.06479726, 0.04861841),
+    vec3(0.08549366, 0.10063652, 0.04198611),
+    vec3(-0.13794022, -0.12880613, 0.09245506),
+    vec3(0.05596702, -0.05404771, 0.30883843),
+    vec3(-0.14266336, 0.21074050, 0.38744886),
+    vec3(0.47813170, -0.43306840, 0.01791245),
+    vec3(-0.80375058, 0.11398552, 0.29545047),
+    vec3(0.04383664, 0.08451271, 0.04758204),
+    vec3(-0.02202613, -0.07209965, 0.12566224),
+    vec3(0.15891023, 0.05506960, 0.14702263),
+    vec3(-0.23120316, 0.24460414, 0.01605099),
+    vec3(0.03698561, -0.46951934, 0.12498176),
+    vec3(-0.40273133, -0.31035050, 0.44294480),
+    vec3(0.54981533, 0.32483806, 0.63148520),
+    vec3(-0.05519528, -0.06321917, 0.07097856),
+    vec3(0.14181467, -0.04446472, 0.04494850),
+    vec3(-0.06151612, 0.20178576, 0.10880524),
+    vec3(0.26495535, -0.17511452, 0.16125283),
+    vec3(-0.38112514, 0.05707805, 0.33670538),
+    vec3(0.11770006, 0.45544969, 0.52381960),
+    vec3(-0.28404688, -0.87804137, 0.13777768),
+    vec3(0.09763362, -0.03485703, 0.04776670),
+    vec3(-0.10282436, 0.07814893, 0.10228380),
+    vec3(0.10247391, -0.15728080, 0.16825509),
+    vec3(-0.01864687, -0.01145926, 0.37552318),
+    vec3(0.44062130, 0.29487710, 0.08506158),
+    vec3(-0.61882143, -0.30726073, 0.24931402)
+);
 void main() {
     vec2 uv = gl_FragCoord.xy / ap.zw;
     float d = texture(nmap, uv).r;
     if (d >= 0.99999) { out_color = vec4(1.0); return; }
     vec3 p = view_pos(uv, d);
-    vec3 n = normalize(cross(dFdx(p), dFdy(p)));
-    if (dot(n, -p) < 0.0) n = -n;
+    vec3 n = normalize(texelFetch(bmap, ivec2(gl_FragCoord.xy), 0).rgb * 2.0 - 1.0);
     vec2 cell = vec2(float(int(gl_FragCoord.x) & 3), float(int(gl_FragCoord.y) & 3));
-    float ang = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831853;
-    vec3 up = abs(n.z) < 0.999 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
-    vec3 t = normalize(cross(up, n));
+    float rnd = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453) * 2.0 - 1.0;
+    vec3 random = vec3(rnd);
+    vec3 t = normalize(random - n * dot(random, n));
     vec3 b = cross(n, t);
     float radius = pp.z;
+    float m00 = um[0][0];
+    float m11 = um[1][1];
+    float near = pp.x, far = pp.y;
+    float kA = 2.0 * far - near;
+    float kB = 2.0 * (far - near);
+    float kNF = near * far;
     float occ = 0.0;
-    for (int i = 0; i < 32; i++) {
-        float fi = float(i) + 0.5;
-        float h1 = fract(sin(float(i) * 12.9898 + 1.0) * 43758.5453);
-        float h2 = fract(sin(float(i) * 78.233 + 2.0) * 43758.5453);
-        float h3 = fract(sin(float(i) * 37.719 + 3.0) * 43758.5453);
-        vec3 d0 = normalize(vec3(h1 * 2.0 - 1.0, h2 * 2.0 - 1.0, h3));
-        float ca = cos(ang), sa = sin(ang);
-        vec3 d1 = vec3(d0.x * ca - d0.y * sa, d0.x * sa + d0.y * ca, d0.z);
-        vec3 dir = t * d1.x + b * d1.y + n * d1.z;
-        float scale = 0.1 + 0.9 * (fi / 32.0) * (fi / 32.0);
-        vec3 sp = p + dir * radius * scale;
-        vec4 clip = um * vec4(sp, 1.0);
-        vec2 suv = clip.xy / clip.w * 0.5 + 0.5;
+    for (int i = 0; i < 96; i++) {
+        vec3 d0 = KERNEL[i];
+        vec3 dir = t * d0.x + b * d0.y + n * d0.z;
+        vec3 sp = p + dir * radius;
+        float invw = -1.0 / sp.z;
+        vec2 suv = vec2(m00 * sp.x, m11 * sp.y) * invw * 0.5 + 0.5;
         if (suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) continue;
         float sd = texture(nmap, suv).r;
         if (sd >= 0.99999) continue;
-        float diff = (-sp.z) - lin_dist(sd);
+        float sceneDist = kNF / (kA - kB * sd);
+        float diff = (-sp.z) - sceneDist;
         if (diff > ap.x && diff < ap.y) occ += 1.0;
     }
-    float ao = clamp(1.0 - (occ / 32.0) * pp.w, 0.0, 1.0);
+    float ao = clamp(1.0 - (occ / 96.0) * pp.w, 0.0, 1.0);
     out_color = vec4(ao, ao, ao, 1.0);
 }
 """
 
-/// SSAO 5x5 box blur and multiply onto linear HDR colour.
+/// SSAO exact 5x5 box blur in 9 bilinear taps and multiply onto linear HDR colour.
 pub const GLSL_WEB_POST_SSAO_APPLY: str = """
 #version 300 es
 precision highp float;
@@ -247,11 +368,14 @@ uniform sampler2D nmap;
 out vec4 out_color;
 void main() {
     ivec2 o = ivec2(gl_FragCoord.xy);
-    ivec2 hi = textureSize(nmap, 0) - 1;
+    vec2 res = vec2(textureSize(nmap, 0));
+    vec2 uv = (vec2(o) + 0.5) / res;
+    vec2 d = 1.5 / res;
     float sum = 0.0;
-    for (int dy = -2; dy <= 2; dy++)
-        for (int dx = -2; dx <= 2; dx++)
-            sum += texelFetch(nmap, clamp(o + ivec2(dx, dy), ivec2(0), hi), 0).r;
+    for (int j = -1; j <= 1; j++)
+        for (int i = -1; i <= 1; i++)
+            sum += texture(nmap, uv + vec2(float(i), float(j)) * d).r
+                * float((i == 0 ? 1 : 2) * (j == 0 ? 1 : 2));
     float ao = sum / 25.0;
     out_color = vec4(texelFetch(bmap, o, 0).rgb * ao, 1.0);
 }
@@ -382,7 +506,7 @@ void main() {
 }
 """
 
-/// Temporal antialiasing: Halton jitter reprojection with 3x3 history clamp.
+/// Temporal antialiasing: 32-point jitter reprojection with 3x3 history clamp.
 pub const GLSL_WEB_POST_TAA: str = """
 #version 300 es
 precision highp float;
@@ -408,7 +532,7 @@ void main() {
         out_color = vec4(cur, 1.0);
         return;
     }
-    vec3 hist = texture(omap, puv).rgb;
+    vec3 hist = pp.y > 0.5 ? texelFetch(omap, o, 0).rgb : texture(omap, puv).rgb;
     vec3 lo = cur, hiC = cur;
     for (int dy = -1; dy <= 1; dy++)
         for (int dx = -1; dx <= 1; dx++) {
@@ -422,7 +546,7 @@ void main() {
 }
 """
 
-/// Depth-of-field disk gather driven by linear depth and circle of confusion.
+/// Half-resolution depth-of-field disk gather driven by linear depth and CoC.
 pub const GLSL_WEB_POST_DOF: str = """
 #version 300 es
 precision highp float;
@@ -438,22 +562,66 @@ float lin(float z) {
     return clamp((v - n) / (f - n), 0.0, 1.0);
 }
 void main() {
-    ivec2 o = ivec2(gl_FragCoord.xy);
-    vec3 center = texelFetch(bmap, o, 0).rgb;
-    float d = lin(texelFetch(nmap, o, 0).r);
+    vec2 fullRes = ap.yz;
+    vec2 centerUv = (gl_FragCoord.xy * 2.0) / fullRes;
+    vec3 center = texture(bmap, centerUv).rgb;
+    float d = lin(texture(nmap, centerUv).r);
     float coc = clamp(abs(d - pp.z) * pp.w, 0.0, ap.x);
-    int r = int(coc);
+    int r = int(coc + 0.5) / 2;
     if (r <= 0) { out_color = vec4(center, 1.0); return; }
-    ivec2 hi = textureSize(bmap, 0) - 1;
+    vec2 stepUv = 2.0 / fullRes;
     vec3 acc = vec3(0.0);
     float cnt = 0.0;
-    for (int dy = -r; dy <= r; dy++)
-        for (int dx = -r; dx <= r; dx++) {
-            if (dx * dx + dy * dy <= r * r) {
-                acc += texelFetch(bmap, clamp(o + ivec2(dx, dy), ivec2(0), hi), 0).rgb;
+    for (int gy = -4; gy <= 4; gy++)
+        for (int gx = -4; gx <= 4; gx++) {
+            float r2 = float(gx * gx + gy * gy);
+            if (r2 <= float(r * r) + 0.25) {
+                acc += texture(bmap, clamp(centerUv + vec2(float(gx), float(gy)) * stepUv, 0.0, 1.0)).rgb;
                 cnt += 1.0;
             }
         }
     out_color = vec4(acc / max(cnt, 1.0), 1.0);
+}
+"""
+
+/// Full-resolution DOF composition: sharp colour vs half-res blurred by CoC.
+pub const GLSL_WEB_POST_DOF_COMP: str = """
+#version 300 es
+precision highp float;
+uniform sampler2D bmap;
+uniform sampler2D nmap;
+uniform sampler2D omap;
+uniform vec4 pp;
+uniform vec4 ap;
+out vec4 out_color;
+float lin(float z) {
+    float n = pp.x, f = pp.y;
+    float zn = z * 2.0 - 1.0;
+    float v = n * f / (f - zn * (f - n));
+    return clamp((v - n) / (f - n), 0.0, 1.0);
+}
+void main() {
+    ivec2 o = ivec2(gl_FragCoord.xy);
+    vec2 fullRes = ap.yz;
+    vec3 sharp = texelFetch(bmap, o, 0).rgb;
+    float d = lin(texelFetch(omap, o, 0).r);
+    float coc = clamp(abs(d - pp.z) * pp.w, 0.0, ap.x);
+    int r = int(coc);
+    vec3 blurred = texture(nmap, (vec2(o) + 1.0) / fullRes).rgb;
+    out_color = vec4(r > 0 ? blurred : sharp, 1.0);
+}
+"""
+
+/// View-space normal encoding for the SSAO normal pre-pass (RGB = n*0.5+0.5).
+pub const GLSL_WEB_POST_NORMAL_FS: str = """
+#version 300 es
+precision highp float;
+in vec3 v_normal;
+uniform mat4 lvp;
+out vec4 out_color;
+void main() {
+    vec3 n = normalize(mat3(lvp) * normalize(v_normal));
+    if (!gl_FrontFacing) n = -n;
+    out_color = vec4(n * 0.5 + 0.5, 1.0);
 }
 """

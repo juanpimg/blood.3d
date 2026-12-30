@@ -34,6 +34,19 @@ pub fn geometry_box(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u
         cherry3d.geometry.box(math.Vec3.new(size[0u64], size[1u64], size[2u64]), 1u32, 1u32, 1u32))
 }
 
+/// Appends an extruded 2D polygon along `+Z` as interleaved position + normal
+/// and u32 indices; returns the index count, or 0 on invalid input.
+pub fn geometry_extrude(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64,
+                        points: [[f32; 2]], depth: f32) -> u32 {
+    let res: Result<cherry3d.geometry.Geometry, cherry3d.geometry.GeometryError> =
+        try { .Ok(cherry3d.geometry.extrude_geometry(points, depth)?) }
+        catch { e => .Err(e) }
+    match res {
+        .Err(_) => 0u32,
+        .Ok(g) => emit_geometry(mut verts, mut vlen, mut idx, mut ilen, g),
+    }
+}
+
 /// Appends a UV sphere as interleaved position + normal and u32 indices; returns index count.
 pub fn geometry_sphere(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64,
                        radius: f32, width_segments: u32, height_segments: u32) -> u32 {
@@ -46,6 +59,38 @@ pub fn geometry_plane(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen:
                       width: f32, height: f32) -> u32 {
     emit_geometry(mut verts, mut vlen, mut idx, mut ilen,
         cherry3d.geometry.plane(width, height, 1u32, 1u32))
+}
+
+
+
+/// Appends a cylinder, returns index count.
+pub fn geometry_cylinder(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64,
+                         radius_top: f32, radius_bottom: f32, height: f32,
+                         radial_segments: u32, height_segments: u32, open_ended: bool) -> u32 {
+    emit_geometry(mut verts, mut vlen, mut idx, mut ilen,
+        cherry3d.geometry.cylinder(radius_top, radius_bottom, height, radial_segments, height_segments, open_ended))
+}
+
+/// Appends a cone, returns index count.
+pub fn geometry_cone(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64,
+                     radius: f32, height: f32, radial_segments: u32, height_segments: u32,
+                     open_ended: bool) -> u32 {
+    emit_geometry(mut verts, mut vlen, mut idx, mut ilen,
+        cherry3d.geometry.cone(radius, height, radial_segments, height_segments, open_ended))
+}
+
+/// Appends a torus, returns index count.
+pub fn geometry_torus(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64,
+                      radius: f32, tube: f32, radial_segments: u32, tubular_segments: u32, arc: f32) -> u32 {
+    emit_geometry(mut verts, mut vlen, mut idx, mut ilen,
+        cherry3d.geometry.torus(radius, tube, radial_segments, tubular_segments, arc))
+}
+
+/// Appends a capsule, returns index count.
+pub fn geometry_capsule(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64,
+                        radius: f32, length: f32, cap_segments: u32, radial_segments: u32) -> u32 {
+    emit_geometry(mut verts, mut vlen, mut idx, mut ilen,
+        cherry3d.geometry.capsule(radius, length, cap_segments, radial_segments))
 }
 
 /// Appends custom interleaved position + normal vertices and u32 indices.

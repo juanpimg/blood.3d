@@ -20,7 +20,8 @@
     "dist/cherry3d-web.wasm",
     "dist/cherry3d-draco.wasm",
     "dist/cherry3d-ktx2.wasm",
-    "dist/ktx2.js"
+    "dist/ktx2.js",
+    "dist/load.js"
   ],
   "scripts": {
     "build:wasm": "bash build.sh",

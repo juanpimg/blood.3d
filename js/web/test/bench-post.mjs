@@ -464,9 +464,66 @@ function aoError(ao, ref) {
     affected_px: an, mean_ao: +(sum / n).toFixed(4) };
 }
 
+function toLinearRGB(bytes) {
+  const out = new Float32Array(W * H * 3);
+  for (let p = 0; p < W * H; p++) {
+    const i = p * 4, o = p * 3;
+    out[o] = DEC_LUT[bytes[i]]; out[o + 1] = DEC_LUT[bytes[i + 1]]; out[o + 2] = DEC_LUT[bytes[i + 2]];
+  }
+  return out;
+}
+function gaussianBlurLum(src, sigma) {
+  const r = Math.ceil(sigma * 3);
+  const k = new Float32Array(2 * r + 1);
+  let sum = 0;
+  for (let i = -r; i <= r; i++) { k[i + r] = Math.exp(-0.5 * i * i / (sigma * sigma)); sum += k[i + r]; }
+  for (let i = 0; i < k.length; i++) k[i] /= sum;
+  const tmp = new Float32Array(W * H), out = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let a = 0;
+    for (let i = -r; i <= r; i++) { const xx = Math.max(0, Math.min(W - 1, x + i)); a += src[y * W + xx] * k[i + r]; }
+    tmp[y * W + x] = a;
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let a = 0;
+    for (let i = -r; i <= r; i++) { const yy = Math.max(0, Math.min(H - 1, y + i)); a += tmp[yy * W + x] * k[i + r]; }
+    out[y * W + x] = a;
+  }
+  return out;
+}
+function bloomQuality(baseBytes, bloomBytes) {
+  const lb = toLinearRGB(baseBytes), lo = toLinearRGB(bloomBytes);
+  const delta = new Float32Array(W * H), src = new Float32Array(W * H);
+  for (let p = 0; p < W * H; p++) {
+    const o = p * 3;
+    const luma = 0.2126 * lb[o] + 0.7152 * lb[o + 1] + 0.0722 * lb[o + 2];
+    const lumaO = 0.2126 * lo[o] + 0.7152 * lo[o + 1] + 0.0722 * lo[o + 2];
+    delta[p] = Math.max(0, lumaO - luma);
+    src[p] = Math.max(0, luma - 0.8);
+  }
+  let energy = 0, rsum = 0, sr = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const p = y * W + x, r = Math.hypot(x - W / 2, y - H / 2);
+    energy += delta[p]; sr += delta[p] * r;
+  }
+  rsum = sr / Math.max(energy, 1e-9);
+  let best = { sigma: 0, mae: 1e9, gain: 0 };
+  for (const sigma of [6, 10, 14, 18, 24, 30, 38, 48, 60, 80]) {
+    const g = gaussianBlurLum(src, sigma);
+    let num = 0, den = 0;
+    for (let p = 0; p < W * H; p++) { num += delta[p] * g[p]; den += g[p] * g[p]; }
+    const gain = den > 0 ? num / den : 0;
+    let mae = 0;
+    for (let p = 0; p < W * H; p++) mae += Math.abs(delta[p] - gain * g[p]);
+    mae = mae / (W * H) * 255;
+    if (mae < best.mae) best = { sigma, mae: +mae.toFixed(3), gain: +gain.toFixed(3) };
+  }
+  return { ...best, energy: +(energy / (W * H) * 255).toFixed(3), mean_r: +rsum.toFixed(2) };
+}
 window.benchQuality = async () => {
   const out = {};
   S.renderer.setClearColor(0x000000, 1);
+
   // ---- 8x8 SSAA reference and antialiasing error ----
   const refC = cherryReference();
   const refT = threeReference();
@@ -474,18 +531,25 @@ window.benchQuality = async () => {
   out.aa.cherry.base = imageError(cherryShot(1, 0, { frames: 2 }), refC);
   out.aa.cherry.fxaa = imageError(cherryShot(9, 0, { frames: 2 }), refC);
   out.aa.cherry.msaa = imageError(cherryShot(65, 0, { frames: 2 }), refC);
-  out.aa.cherry.taa = imageError(cherryShot(17, 0, { frames: 32, blend: 0.1 }), refC);
+  const taaC = cherryShot(17, 0, { frames: 32, blend: 0.1 });
+  out.aa.cherry.taa = imageError(taaC, refC);
   out.aa.three.fxaa = imageError(threeShot('fxaa', { frames: 2 }), refT);
   out.aa.three.msaa = imageError(threeShot('msaa', { frames: 2 }), refT);
-  out.aa.three.taa = imageError(threeShot('taa', { frames: 32 }), refT);
+  const taaT = threeShot('taa', { frames: 32 });
+  out.aa.three.taa = imageError(taaT, refT);
   out.aa.three.ssaa = imageError(threeShot('ssaa', { frames: 1 }), refT);
   out.aa.three.base = imageError(threeShot('hdr', { frames: 2 }), refT);
+
+  // ---- Bloom halo shape/radius vs a Gaussian reference of the bright pass ----
+  out.bloom = {
+    cherry: bloomQuality(cherryShot(1, 0, { frames: 2 }), cherryShot(3, 0, { frames: 2 })),
+    three: bloomQuality(threeShot('hdr', { frames: 2 }), threeShot('bloom', { frames: 2 }))
+  };
 
   // ---- SSAO AO-factor error vs many-sample references ----
   const baseC = cherryShot(1, 0, { frames: 2, exp: 0.25 });
   window.__baseImg = baseC;
   const aoC = aoFactor(cherryShot(5, 0, { frames: 2, exp: 0.25 }));
-  const boxRefC = cherryShot(5, 0, { frames: 2, exp: 0.25 }); // placeholder (not used)
   const baseT = threeShot('hdr', { frames: 2, exp: 0.25 });
   window.__baseImg = baseT;
   const aoT = aoFactor(threeShot('ssao', { frames: 2, exp: 0.25 }));
@@ -497,6 +561,7 @@ window.benchQuality = async () => {
   out.ssao = {
     cherry_vs_box16: aoError(aoC, aoBoxRef),
     cherry_vs_hemi128: aoError(aoC, aoHemiRef),
+    cherry_vs_three: aoError(aoC, aoT),
     three_vs_hemi128: aoError(aoT, aoHemiRef),
     three_vs_box16: aoError(aoT, aoBoxRef),
     mean_ao_cherry: +(aoC.reduce((a, b) => a + b, 0) / aoC.length).toFixed(4),
@@ -504,16 +569,22 @@ window.benchQuality = async () => {
     mean_ao_ref: +(aoHemiRef.reduce((a, b) => a + b, 0) / aoHemiRef.length).toFixed(4)
   };
   // ---- DOF: default radius 3 (29 taps) and equal-work radius 4 (49 taps) vs radius 8 (197 taps) ----
+  const dofBase = cherryShot(1, 0, { frames: 2 });
   const dof8 = cherryShot(33, 0, { frames: 2, radius: 8 });
   const dof3 = cherryShot(33, 0, { frames: 2, radius: 3 });
   const dof4 = cherryShot(33, 0, { frames: 2, radius: 4 });
   const pixDiff = (a, b) => { let s = 0, n = W * H * 3;
     for (let i = 0; i < a.length; i += 4) for (let k = 0; k < 3; k++) s += Math.abs(a[i + k] - b[i + k]);
     return +(s / n).toFixed(3); };
+  const meanCh = a => { let s = 0, n = 0; for (let i = 0; i < a.length; i += 4) { s += a[i] + a[i + 1] + a[i + 2]; n += 3; } return +(s / n).toFixed(3); };
   out.dof = {
     r3_vs_r8_mae: pixDiff(dof3, dof8),
     r4_vs_r8_mae: pixDiff(dof4, dof8),
-    r3_vs_r4_mae: pixDiff(dof3, dof4)
+    r3_vs_r4_mae: pixDiff(dof3, dof4),
+    r3_vs_base_mae: pixDiff(dof3, dofBase),
+    r4_vs_base_mae: pixDiff(dof4, dofBase),
+    r8_vs_base_mae: pixDiff(dof8, dofBase),
+    mean_base: meanCh(dofBase), mean_r3: meanCh(dof3), mean_r4: meanCh(dof4), mean_r8: meanCh(dof8)
   };
   return out;
 };
@@ -537,7 +608,7 @@ const freePort = () => new Promise(r => {
   const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); });
 });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const hp = await freePort(), cp = await freePort(), profile = `/tmp/opencode/chrome-bench-post-${process.pid}`;
+const hp = await freePort(), cp = await freePort(), profile = `/home/jp/.cache/c3d-wt/tmp/chrome-bench-post-${process.pid}`;
 await new Promise(r => server.listen(hp, '127.0.0.1', r));
 const chrome = spawn('google-chrome-stable', ['--headless=new', '--use-angle=gl', '--no-sandbox',
   '--disable-dev-shm-usage', `--remote-debugging-port=${cp}`, `--user-data-dir=${profile}`,
@@ -605,11 +676,11 @@ try {
     hdr: { cherry: 'escena 512x512 RGBA16F+depth24, output 1 tap', three: 'RenderPass 512x512 HalfFloat + OutputPass 1 tap' },
     msaa: { cherry: 'escena 4x RGBA16F+depth24, blit resolve, output 1 tap', three: 'render target HalfFloat samples:4 + RenderPass + OutputPass 1 tap' },
     'tonemap-aces': { cherry: 'output 1 tap, ACES Narkowicz', three: 'OutputPass 1 tap, ACESFilmic (RRT/ODT)' },
-    bloom: { cherry: '3 niveles RGBA16F: bright+down 4 taps, down 4, down 4, up 5, up 5, composite 5 (27 taps)', three: 'UnrealBloom 5 mips RGBA16F: highpass 1, 2x blur por mip kernels [6,10,14,18,22] (80 taps), composite 5 mips' },
-    ssao: { cherry: '32 hemisphere depth taps + 4x4 rotation + 5x5 blur/apply (25 AO taps + 1 color), RGBA16F', three: 'SSAOPass real r187: pase normal+depth (escena), 32 taps hemisferio, blur 5x5 (25 taps), composite, HalfFloat' },
+    bloom: { cherry: '5 niveles RGBA16F: bright 4 taps, 4 down 5x5 gaussiano (sigma 1 texel), blur ancho separable 25+25 taps en 1/32, 4 up bilineal aditivo, composite 5 taps', three: 'UnrealBloom 5 mips RGBA16F: highpass 1, 2x blur separable por mip kernels [6,10,14,18,22] (80 taps), composite 5 mips' },
+    ssao: { cherry: 'pase normal+depth (escena), 96 taps hemisferio 4D-Halton + rotacion 4x4 + blur 5x5 exacto en 9 taps bilinear/apply, RGBA16F', three: 'SSAOPass real r187: pase normal+depth (escena), 32 taps hemisferio, blur 5x5 (25 taps), composite, HalfFloat' },
     fxaa: { cherry: 'FXAA 3.11: 9 taps vecindad + hasta 6+6 edge steps + 1 tap final, 512x512 RGBA16F', three: 'FXAAPass real r188: FXAA 3.11 mismo algoritmo (9 + 6+6 + 1), 512x512 HalfFloat' },
-    taa: { cherry: '1 pase 512x512 RGBA16F: 1 color + 1 depth + 1 history bilinear + 9 vecindad, 2 history targets, jitter Halton + reproyeccion', three: 'TAARenderPass real r187 (acumula 32 frames, sin reproyeccion): 1 escena/frame + copia acumulacion + hold, 3 targets HalfFloat' },
-    dof: { cherry: '1 pase 512x512 RGBA16F: hasta 49 taps disco (radius 4, default) + 1 depth', three: 'BokehPass real r188: pase depth escena + 41 taps BokehShader + 1 depth, HalfFloat' },
+    taa: { cherry: '1 pase 512x512 RGBA16F: 1 color + 1 depth + 1 history + 9 vecindad, 2 history targets, jitter 32 puntos + reproyeccion; camara estatica acumula 1/(n+1) con historial exacto, movimiento usa blend configurado', three: 'TAARenderPass real r187 (acumula 32 frames, sin reproyeccion): 1 escena/frame + copia acumulacion + hold, 3 targets HalfFloat' },
+    dof: { cherry: 'media resolucion 256x256 RGBA16F: hasta 49 taps disco con radio proporcional al CoC (radius 4) + composicion CoC full-res (1 color + 1 depth + 1 half-res)', three: 'BokehPass real r188: pase depth escena + 41 taps BokehShader + 1 depth, HalfFloat' },
     'dof-r3': { cherry: '1 pase 512x512 RGBA16F: hasta 29 taps disco (radius 3) + 1 depth (menos trabajo que 41 de Bokeh)', three: 'BokehPass real r188: pase depth escena + 41 taps + 1 depth' }
   };
   const rows = [];

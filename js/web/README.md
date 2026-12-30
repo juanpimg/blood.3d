@@ -62,13 +62,25 @@ solicita anisotropía (por defecto 1, como three.js).
   `dispose()`.
 - Post-proceso dirigido desde Blood con flags en `si[I_POST_FLAGS]`: HDR
   RGBA16F (fallback RGBA8), tone mapping neutro/ACES/AgX, MSAA 4x, bloom
-  (3 niveles), SSAO (32 taps hemisferio + blur 5x5), FXAA 3.11, TAA (jitter
-  Halton + reproyección) y DOF (disco hasta radius 4). Con todos los flags a
+  (5 niveles con downsample/upsample progresivo), SSAO (pase de normales +
+  96 taps hemisferio + blur 5x5), FXAA 3.11, TAA (jitter 32 puntos, acumulacion
+  estatica y reproyeccion) y DOF (media resolucion con composicion CoC, radio
+  hasta 4). Con todos los flags a
   0 la imagen y el coste son los del camino directo original.
+- Primitivas instanciadas desde Blood (`prims.blood`): líneas de grosor en
+  píxeles (guiones y uniones), puntos y sprites con textura y orden
+  transparente, texto SDF nítido a cualquier escala (atlas R8 de DejaVu Sans,
+  licencia libre en `THIRD-PARTY-NOTICES.md`, descargado solo si se usa;
+  multilinea, alineación, kerning, acentos y ñ) y extrusión de polígonos 2D.
+  Un draw instanciado por lote; sin primitivas activas la imagen legacy es
+  bit-exacta. `bridge.whenReady()` resuelve cuando se han descargado las
+  texturas solicitadas.
 
 ## Puente
 
-`index.js` está minificado y cabe en ≤ 5120 B brotli (hoy 5117 B). Carga el
+`index.js` está minificado y cabe en ≤ 5120 B brotli (hoy 4857 B; la carga de
+HDR/GLB y el despacho KTX2 viven en `dist/load.js` y `dist/ktx2.js`, bajo
+demanda). Carga el
 wasm, ejecuta el búfer lineal de comandos GL en una pasada (una sola llamada
 JS→wasm por frame), reenvía eventos crudos a memoria wasm y gestiona
 `requestAnimationFrame`. No tiene clases ni dependencias. Para medir el camino

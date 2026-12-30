@@ -22,7 +22,7 @@ const freePort = () => new Promise(r => {
   const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); });
 });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const hp = await freePort(), cp = await freePort(), profile = `/tmp/opencode/chrome-post-${process.pid}`;
+const hp = await freePort(), cp = await freePort(), profile = `/home/jp/.cache/c3d-wt/tmp/chrome-post-${process.pid}`;
 await new Promise(r => server.listen(hp, '127.0.0.1', r));
 const chrome = spawn('google-chrome-stable', [
   '--headless=new', '--use-angle=gl', '--no-sandbox', '--disable-dev-shm-usage',
@@ -240,7 +240,7 @@ try {
     const dimBloom = render(0.5, false, 3, 0.8);
     const w = c.width, h = c.height;
     const bg = [Math.round(255 * (0.05 <= 0.0031308 ? 12.92 * 0.05 : 1.055 * Math.pow(0.05, 0.4166666667) - 0.055)), 0, 0];
-    let obj = 0, halo = 0, haloSum = 0, farChanged = 0, zeroDiff = 0, dimDiff = 0;
+    let obj = 0, halo = 0, haloSum = 0, haloPx = 0, farChanged = 0, farPx = 0, zeroDiff = 0, dimDiff = 0;
     const lum = (b, x, y) => { const i = ((h - 1 - y) * w + x) * 4; return b[i] + b[i + 1] + b[i + 2]; };
     const isObj = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -260,21 +260,21 @@ try {
       if (near) {
         const d = (withBloom[i] - noBloom[i]) + (withBloom[i + 1] - noBloom[i + 1]) + (withBloom[i + 2] - noBloom[i + 2]);
         if (d > 6) halo++;
-        haloSum += d;
+        haloSum += d; haloPx++;
       } else {
         let far = true;
-        for (let dy = -24; dy <= 24 && far; dy++) for (let dx = -24; dx <= 24; dx++) {
+        for (let dy = -96; dy <= 96 && far; dy++) for (let dx = -96; dx <= 96; dx++) {
           const nx = x + dx, ny = y + dy;
           if (nx >= 0 && ny >= 0 && nx < w && ny < h && isObj[ny * w + nx]) { far = false; break; }
         }
-        if (far) farChanged += Math.abs(withBloom[i] - noBloom[i]) + Math.abs(withBloom[i + 1] - noBloom[i + 1]) + Math.abs(withBloom[i + 2] - noBloom[i + 2]);
+        if (far) { farChanged += Math.abs(withBloom[i] - noBloom[i]) + Math.abs(withBloom[i + 1] - noBloom[i + 1]) + Math.abs(withBloom[i + 2] - noBloom[i + 2]); farPx++; }
       }
     }
-    return { obj, halo, haloSum, farChanged, zeroDiff, dimDiff, err: gl.getError() };
+    return { obj, halo, haloSum, haloAvg: haloPx ? +(haloSum / haloPx / 3).toFixed(3) : 0, farChanged, farPx, farAvg: farPx ? +(farChanged / farPx / 3).toFixed(3) : 0, zeroDiff, dimDiff, err: gl.getError() };
   })()`);
-  if (bloom.obj < 1000 || bloom.halo < 150 || bloom.farChanged !== 0 || bloom.zeroDiff !== 0 || bloom.dimDiff !== 0 || bloom.err !== 0)
+  if (bloom.obj < 1000 || bloom.halo < 150 || bloom.farAvg > bloom.haloAvg * 0.45 || bloom.farAvg > 45 || bloom.zeroDiff !== 0 || bloom.dimDiff !== 0 || bloom.err !== 0)
     fail(`bloom behavior wrong: ${JSON.stringify(bloom)}`);
-  console.log('ok: bloom halo, far field unchanged, dim/strength=0 bit-exact', JSON.stringify(bloom));
+  console.log('ok: bloom halo spreads broadly, far field dimmer, dim/strength=0 bit-exact', JSON.stringify(bloom));
 
   // ---- 3c. SSAO darkens occluded background edges, leaves flats intact ----
   const ssao = await evalJS(`(async () => {
@@ -473,7 +473,7 @@ try {
   // ---- 3f. DOF blurs out-of-focus depths, keeps focus sharp, aperture 0 exact ----
   const dof = await evalJS(`(async () => {
     const c = document.getElementById('c'), gl = c.getContext('webgl2');
-    const setup = (flags, focus, aperture) => {
+    const setup = (flags, focus, aperture, radius = 4) => {
       const m = window.bridge.exports.memory.buffer, s = window.bridge.state;
       const sf = new Float32Array(m, s.sf, 12288), si = new Uint32Array(m, s.si, 16384);
       sf[0] = 0; sf[1] = 0; sf[3] = 0; sf[4] = 0; sf[5] = 3.5; sf[6] = 0; sf[7] = 0; sf[8] = 0;
@@ -493,15 +493,19 @@ try {
         sf[o + 14] = left ? 1.0 : -2.0;
       }
       sf[64] = 3.2; sf[65] = 3.2; sf[66] = 3.2; sf[67] = 1;
-      si[8230] = flags; si[8231] = 0; sf[56] = 1; si[8240] = 3;
+      si[8230] = flags; si[8231] = 0; sf[56] = 1; si[8240] = radius;
       sf[57] = 1; sf[58] = 0.8; sf[59] = 0.01; sf[60] = 0.75;
       sf[61] = 0.1; sf[62] = focus; sf[63] = aperture;
     };
-    const render = (flags, focus, aperture) => { setup(flags, focus, aperture); window.bridge.frame(0); return window.px(gl, c); };
+    const render = (flags, focus, aperture, radius = 4) => {
+      setup(flags, focus, aperture, radius); window.bridge.frame(0); return window.px(gl, c);
+    };
     const nearD = (2.5 - 1) / 9, farD = (5.5 - 1) / 9;
     const base = render(1, nearD, 12);
     const dofNear = render(33, nearD, 12);
     const dofFar = render(33, farD, 12);
+    const dofR3 = render(33, farD, 12, 3);
+    const dofR8 = render(33, farD, 12, 8);
     const zeroAp = render(33, nearD, 0);
     const w = c.width, h = c.height;
     const stats = (img, x0, x1) => {
@@ -523,17 +527,30 @@ try {
     const baseLeft = stats(base, 0, w >> 1), baseRight = stats(base, w >> 1, w);
     const leftNear = stats(dofNear, 0, w >> 1), leftFar = stats(dofFar, 0, w >> 1);
     const rightNear = stats(dofNear, w >> 1, w), rightFar = stats(dofFar, w >> 1, w);
+    const spread = img => {
+      let n = 0;
+      for (let y = 0; y < h; y++) for (let x = 0; x < (w >> 1); x++) {
+        const i = ((h - 1 - y) * w + x) * 4;
+        if (base[i] < 90 && img[i] > 140) n++;
+      }
+      return n;
+    };
+    const radiusSpread = [spread(dofR3), spread(dofFar), spread(dofR8)];
     let zeroAll = 0;
     for (let i = 0; i < base.length; i += 4) zeroAll += Math.abs(base[i] - zeroAp[i]);
-    return { nearD, farD, baseLeft, baseRight, leftNear, leftFar, rightNear, rightFar, zeroAll, err: gl.getError() };
+    return { nearD, farD, baseLeft, baseRight, leftNear, leftFar, rightNear, rightFar,
+      radiusSpread, zeroAll, err: gl.getError() };
   })()`);
   if (dof.leftNear.brightPx < 100 || dof.rightFar.brightPx < 50 ||
       dof.leftNear.exact !== dof.leftNear.brightPx || dof.rightFar.exact !== dof.rightFar.brightPx ||
       !(dof.leftFar.meanBright < dof.leftNear.meanBright - 8) ||
+      !(dof.leftFar.meanBright > 120) ||
       !(dof.rightNear.meanBright < dof.rightFar.meanBright - 8) ||
+      !(dof.rightNear.meanBright > 100) ||
+      !(dof.radiusSpread[0] < dof.radiusSpread[1] && dof.radiusSpread[1] < dof.radiusSpread[2]) ||
       dof.zeroAll !== 0 || dof.err !== 0)
     fail(`DOF behavior wrong: ${JSON.stringify(dof)}`);
-  console.log('ok: DOF focus sharp / out-of-focus blur / aperture 0 exact', JSON.stringify(dof));
+  console.log('ok: DOF focus sharp / out-of-focus blur grows with radius / aperture 0 exact', JSON.stringify(dof));
 
   // ---- 4. RGBA8 fallback when EXT_color_buffer_float is missing ----
   const fallback = await evalJS(`(async () => {

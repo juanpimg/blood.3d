@@ -10,6 +10,7 @@ pub fn sdk_init(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
                 width: u32, height: u32) -> u32 {
     state_init(mut sf, mut si, width, height)
     gltf_init_shaders(mut si, mut db)
+    prim_init_shaders(mut si, mut db)
     si[I_APP_BASE + 16u64] = width
     si[I_APP_BASE + 17u64] = height
     app_setup(mut sf, mut si)
@@ -20,10 +21,12 @@ pub fn sdk_init(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
 /// culling and GL commands.
 @export("cherry3d_sdk_frame")
 pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
-                 mut df: [f32], du: [u32], time_s: f32) -> u32 needs { ProbeGl } {
+                 mut df: [f32], du: [u32], mut db: [u8], time_s: f32) -> u32 needs { ProbeGl } {
     if !state_valid(sf, si) { return 0u32 }
     let t = if time_s == time_s && time_s >= 0.0f32 { time_s }
         else { sf[F_TIME] + sf[F_DT] }
+    prim_extrude(mut sf, mut si)
+    prim_sort(mut si, mut db, sf)
     let dt = t - sf[F_TIME]
     sf[F_DT] = if dt > 0.0f32 { if dt > 0.1f32 { 0.1f32 } else { dt } } else { 0.0f32 }
     sf[F_TIME] = t

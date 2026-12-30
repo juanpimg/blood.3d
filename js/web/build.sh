@@ -7,6 +7,7 @@ export PATH="$HOME/.blood/bin:$PATH"
 export BLOOD_WASM_LD="$PWD/js/web/wasm-ld-undef.sh"
 mkdir -p js/web/dist
 cp js/web/ktx2.js js/web/dist/ktx2.js
+cp js/web/load.js js/web/dist/load.js
 blood build examples/web-runtime --emit cdylib --target wasm32-unknown-unknown --release \
     -o js/web/dist/cherry3d-web.wasm
 if [ "${CHERRY3D_SKIP_CODECS:-0}" != "1" ]; then

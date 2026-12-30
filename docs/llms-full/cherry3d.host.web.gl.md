@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/cherry3d/host.web/gl/AGENTS.md](../../pkg/cherry3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 101 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 110 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/cherry3d/host.web/gl/batch.blood`
 
@@ -350,7 +350,11 @@ Final full-resolution additive bloom composite.
 
 ### `pub const GLSL_WEB_POST_BLOOM_DOWN: str`
 
-Bloom 2x2 box downsample.
+Bloom 5x5 Gaussian downsample (progressive pyramid level, sigma 1 texel).
+
+### `pub const GLSL_WEB_POST_BLOOM_DOWN_WIDE: str`
+
+Bloom separable 25-tap Gaussian blur on the coarsest level (sigma 6 texels).
 
 ### `pub const GLSL_WEB_POST_BLOOM_UP: str`
 
@@ -358,13 +362,21 @@ Bloom bilinear upsample added onto the finer level.
 
 ### `pub const GLSL_WEB_POST_DOF: str`
 
-Depth-of-field disk gather driven by linear depth and circle of confusion.
+Half-resolution depth-of-field disk gather driven by linear depth and CoC.
+
+### `pub const GLSL_WEB_POST_DOF_COMP: str`
+
+Full-resolution DOF composition: sharp colour vs half-res blurred by CoC.
 
 ### `pub const GLSL_WEB_POST_FXAA: str`
 
 FXAA 3.11 (NVIDIA algorithm; GLSL port based on three.js FXAAShader, MIT,
 Copyright 2010-2026 Three.js Authors): 9-tap luma neighbourhood, dominant
 edge, up to 6+6 edge steps and subpixel blending.
+
+### `pub const GLSL_WEB_POST_NORMAL_FS: str`
+
+View-space normal encoding for the SSAO normal pre-pass (RGB = n*0.5+0.5).
 
 ### `pub const GLSL_WEB_POST_OUTPUT: str`
 
@@ -380,19 +392,45 @@ Linear HDR vertex shader of the simple (non-glTF) web scene.
 
 ### `pub const GLSL_WEB_POST_SSAO: str`
 
-Screen-space ambient occlusion: 32-tap rotated hemisphere from depth.
+Screen-space ambient occlusion: 96-tap 4D-Halton hemisphere with view normals.
 
 ### `pub const GLSL_WEB_POST_SSAO_APPLY: str`
 
-SSAO 5x5 box blur and multiply onto linear HDR colour.
+SSAO exact 5x5 box blur in 9 bilinear taps and multiply onto linear HDR colour.
 
 ### `pub const GLSL_WEB_POST_TAA: str`
 
-Temporal antialiasing: Halton jitter reprojection with 3x3 history clamp.
+Temporal antialiasing: 32-point jitter reprojection with 3x3 history clamp.
 
 ### `pub const GLSL_WEB_POST_VS: str`
 
 Full-screen triangle vertex shader shared by all post-processing passes.
+
+## `pkg/cherry3d/host.web/gl/prim.blood`
+
+### `pub const GLSL_WEB_LINE_FS: str`
+
+Instanced line fragment shader: screen-space dashes and round caps/joins.
+
+### `pub const GLSL_WEB_LINE_VS: str`
+
+Instanced line vertex shader: screen-space expansion to exact pixel width.
+
+### `pub const GLSL_WEB_POINT_FS: str`
+
+Instanced point/sprite fragment shader: textured or solid, square or round.
+
+### `pub const GLSL_WEB_POINT_VS: str`
+
+Instanced point/sprite vertex shader with perspective or screen-space size.
+
+### `pub const GLSL_WEB_TEXT_FS: str`
+
+Instanced SDF text fragment shader: derivative-based antialiasing at any scale.
+
+### `pub const GLSL_WEB_TEXT_VS: str`
+
+Instanced SDF/MSDF text vertex shader: one quad per glyph cell.
 
 ## `pkg/cherry3d/host.web/gl/replay.blood`
 

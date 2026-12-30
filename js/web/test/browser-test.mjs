@@ -22,7 +22,7 @@ const freePort = () => new Promise(r => {
 });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const httpPort = await freePort(), cdpPort = await freePort();
-const profile = `/tmp/opencode/chrome-c3d-${process.pid}`;
+const profile = `/home/jp/.cache/c3d-wt/tmp/chrome-c3d-${process.pid}`;
 await new Promise(r => server.listen(httpPort, '127.0.0.1', r));
 const chrome = spawn('google-chrome-stable', [
   '--headless=new', '--use-angle=gl', '--no-sandbox', '--disable-dev-shm-usage',
@@ -31,7 +31,7 @@ const chrome = spawn('google-chrome-stable', [
 ], { stdio: ['ignore', 'ignore', 'pipe'] });
 chrome.stderr.on('data', d => { if (/GL_INVALID/.test(String(d))) process.stderr.write('[chrome] ' + String(d).slice(0, 200)); });
 const errors = [];
-const cleanup = () => { try { ws?.close(); } catch {} chrome.kill('SIGTERM'); server.close(); fs.rmSync(profile, { recursive: true, force: true }); };
+const cleanup = () => { try { ws?.close(); } catch {} chrome.kill('SIGTERM'); server.close(); setTimeout(() => { try { fs.rmSync(profile, { recursive: true, force: true }); } catch {} }, 200); };
 process.on('exit', cleanup);
 const fail = msg => { console.error('FAIL:', msg); if (errors.length) console.error('PAGE ERRORS:', errors.slice(0, 10).join(' | ')); cleanup(); process.exit(1); };
 

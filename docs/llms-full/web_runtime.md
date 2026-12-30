@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 374 items en 16 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 461 items en 18 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -577,6 +577,36 @@ Converts raw pointer, wheel, resize and context events into orbit motion.
 
 Invalidates the GL upload and state caches after a context change or resize.
 
+## `examples/web-runtime/font_metrics.blood`
+
+### `pub const FONT_CELL: u64`
+
+Atlas cell size in pixels.
+
+### `pub const FONT_EM_PX: f32`
+
+Font em size used to rasterise one cell, in atlas pixels.
+
+### `pub const FONT_GLYPH_COUNT: u64`
+
+Number of glyphs in the SDF atlas (U+0020..U+00FF).
+
+### `pub const FONT_GRID: u64`
+
+Atlas grid columns and rows.
+
+### `pub const FONT_ORIGIN_X: f32`
+
+Pen origin X inside a cell, in atlas pixels.
+
+### `pub const FONT_ORIGIN_Y: f32`
+
+Baseline origin Y inside a cell from its top, in atlas pixels.
+
+### `pub const FONT_SDF_SPREAD: f32`
+
+Signed distance field spread in atlas pixels.
+
 ## `examples/web-runtime/frame.blood`
 
 ### `pub fn build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) -> u32`
@@ -589,15 +619,32 @@ Builds the frame command stream and packed draw records; returns draw count.
 
 Appends a box as interleaved position + normal and u32 indices; returns index count.
 
+### `pub fn geometry_capsule(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, radius: f32, length: f32, cap_segments: u32, radial_segments: u32) -> u32`
+
+Appends a capsule, returns index count.
+
+### `pub fn geometry_cone(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, radius: f32, height: f32, radial_segments: u32, height_segments: u32, open_ended: bool) -> u32`
+
+Appends a cone, returns index count.
+
 ### `pub fn geometry_custom(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, positions: [f32], normals: [f32], indices: [u32]) -> u32`
 
 Appends custom interleaved position + normal vertices and u32 indices.
+
+### `pub fn geometry_cylinder(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, radius_top: f32, radius_bottom: f32, height: f32, radial_segments: u32, height_segments: u32, open_ended: bool) -> u32`
+
+Appends a cylinder, returns index count.
 
 ### `pub fn geometry_data(sf: [f32], si: [u32], id: u32) -> (Vec<f32>, Vec<u32>, u32)`
 
 Materializes the vertices and indices of geometry `id` into caller-owned slices.
 
 Returns `(vertex_floats, index_words, index_count)`.
+
+### `pub fn geometry_extrude(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, points: [[f32; 2]], depth: f32) -> u32`
+
+Appends an extruded 2D polygon along `+Z` as interleaved position + normal
+and u32 indices; returns the index count, or 0 on invalid input.
 
 ### `pub fn geometry_local_box(sf: [f32], id: u32) -> math.Aabb`
 
@@ -610,6 +657,10 @@ Appends a plane in XY (normal +Z), returns index count.
 ### `pub fn geometry_sphere(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, radius: f32, width_segments: u32, height_segments: u32) -> u32`
 
 Appends a UV sphere as interleaved position + normal and u32 indices; returns index count.
+
+### `pub fn geometry_torus(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, radius: f32, tube: f32, radial_segments: u32, tubular_segments: u32, arc: f32) -> u32`
+
+Appends a torus, returns index count.
 
 ### `pub fn state_add_geometry(mut sf: [f32], mut si: [u32], kind: u32, p0: f32, p1: f32, p2: f32, p3: f32, verts: [f32], vlen: u64, idx: [u32], ilen: u64) -> u32`
 
@@ -1190,7 +1241,7 @@ Loads and prefilter an HDR environment; returns 0 or a C3D code (60..62, 80).
 
 ## `examples/web-runtime/gltf_frame.blood`
 
-### `pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32], mut out: [u32], vp: math.Mat4, proj_post: math.Mat4, vp_plain: math.Mat4, cam: [f32; 3]) -> u32`
+### `pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32], mut out: [u32], vp: math.Mat4, proj_post: math.Mat4, vp_plain: math.Mat4, view: math.Mat4, cam: [f32; 3]) -> u32`
 
 Builds the GLB frame command stream and returns the number of draws.
 
@@ -1232,7 +1283,7 @@ Replays `draw_calls` commands from `out` through the `ProbeGl` imports.
 
 Entry point required by the package.
 
-### `pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], du: [u32], time_s: f32) -> u32 needs { ProbeGl }`
+### `pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], du: [u32], mut db: [u8], time_s: f32) -> u32 needs { ProbeGl }`
 
 The single JS→wasm call per frame: clock parameter, animation, events,
 culling and GL commands.
@@ -1341,6 +1392,10 @@ Integer state offset: SSAO hemisphere radius in hundredths of a unit.
 
 Integer state offset: current TAA history target id (0 = none).
 
+### `pub const I_POST_TAA_FRAMES: u64`
+
+Integer state offset: accumulated TAA frames in the current history.
+
 ### `pub const I_POST_TARGETS_READY: u64`
 
 Integer state offset: post targets ready flag.
@@ -1409,6 +1464,10 @@ Post program id: bloom composite.
 
 Post program id: bloom 2x2 downsample.
 
+### `pub const P_BLOOM_DOWN_WIDE: u32`
+
+Post program id: bloom wide coarse downsample.
+
 ### `pub const P_BLOOM_UP: u32`
 
 Post program id: bloom bilinear upsample add.
@@ -1417,9 +1476,17 @@ Post program id: bloom bilinear upsample add.
 
 Post program id: depth of field.
 
+### `pub const P_DOF_COMP: u32`
+
+Post program id: DOF full-resolution CoC composite.
+
 ### `pub const P_FXAA: u32`
 
 Post program id: FXAA.
+
+### `pub const P_NORMAL: u32`
+
+Post program id: glTF PBR vertex + view-normal pre-pass.
 
 ### `pub const P_OUTPUT: u32`
 
@@ -1428,6 +1495,10 @@ Post program id: final output/tonemap pass.
 ### `pub const P_SIMPLE: u32`
 
 Post program id: linear HDR simple scene shader.
+
+### `pub const P_SIMPLE_NORMAL: u32`
+
+Post program id: simple scene vertex + view-normal pre-pass.
 
 ### `pub const P_SSAO: u32`
 
@@ -1453,6 +1524,10 @@ Shader slot: bloom composite fragment shader.
 
 Shader slot: bloom downsample fragment shader.
 
+### `pub const SH_BLOOM_DOWN_WIDE: u64`
+
+Shader slot: bloom wide coarse downsample fragment shader.
+
 ### `pub const SH_BLOOM_UP: u64`
 
 Shader slot: bloom upsample fragment shader.
@@ -1461,9 +1536,17 @@ Shader slot: bloom upsample fragment shader.
 
 Shader slot: depth-of-field fragment shader.
 
+### `pub const SH_DOF_COMP: u64`
+
+Shader slot: DOF CoC composite fragment shader.
+
 ### `pub const SH_FXAA: u64`
 
 Shader slot: FXAA fragment shader.
+
+### `pub const SH_NORMAL_FS: u64`
+
+Shader slot: view-normal fragment shader.
 
 ### `pub const SH_OUTPUT: u64`
 
@@ -1501,6 +1584,22 @@ Full-resolution ping-pong HDR target A.
 
 Full-resolution ping-pong HDR target B.
 
+### `pub const T_B4: u32`
+
+Bloom sixteenth-resolution level.
+
+### `pub const T_B5: u32`
+
+Bloom thirty-second-resolution level.
+
+### `pub const T_B5B: u32`
+
+Bloom thirty-second-resolution wide-blurred level.
+
+### `pub const T_B5H: u32`
+
+Bloom thirty-second-resolution horizontal wide-blur intermediate.
+
 ### `pub const T_BE: u32`
 
 Bloom eighth-resolution level.
@@ -1521,6 +1620,18 @@ Bloom quarter-resolution level.
 
 Bloom quarter-resolution upsample destination.
 
+### `pub const T_BU3: u32`
+
+Bloom eighth-resolution upsample destination.
+
+### `pub const T_BU4: u32`
+
+Bloom sixteenth-resolution upsample destination.
+
+### `pub const T_DOF_HALF: u32`
+
+Half-resolution depth-of-field target.
+
 ### `pub const T_H0: u32`
 
 TAA history target 0.
@@ -1532,6 +1643,10 @@ TAA history target 1.
 ### `pub const T_MSAA: u32`
 
 Render target id of the 4x MSAA scene (renderbuffers only).
+
+### `pub const T_NORMAL: u32`
+
+SSAO normal pre-pass target (colour + depth texture).
 
 ### `pub const T_SCENE: u32`
 
@@ -1564,3 +1679,242 @@ Scene target id to bind before drawing (MSAA target or resolved HDR).
 ### `pub fn post_state_defaults(mut sf: [f32], mut si: [u32])`
 
 Initializes post-processing defaults (all effects off).
+
+## `examples/web-runtime/prims.blood`
+
+### `pub const F_PRIM_EXTRUDE_PTS: u64`
+
+Float state offset: base of pending 2D extrusion points (x, y pairs).
+
+### `pub const F_PRIM_PERSP_SCALE: u64`
+
+Float state offset: perspective size scale `(h / (2 * tan(fov/2)))`.
+
+### `pub const F_PRIM_TEXT_A: u64`
+
+Float state offset: text colour alpha.
+
+### `pub const F_PRIM_TEXT_B: u64`
+
+Float state offset: text colour blue.
+
+### `pub const F_PRIM_TEXT_G: u64`
+
+Float state offset: text colour green.
+
+### `pub const F_PRIM_TEXT_LINE_HEIGHT: u64`
+
+Float state offset: text line height in em.
+
+### `pub const F_PRIM_TEXT_MAX_WIDTH: u64`
+
+Float state offset: text wrap width in pixels (0 = no wrap).
+
+### `pub const F_PRIM_TEXT_PERSPECTIVE: u64`
+
+Float state offset: text perspective size flag.
+
+### `pub const F_PRIM_TEXT_R: u64`
+
+Float state offset: text colour red.
+
+### `pub const F_PRIM_TEXT_SIZE: u64`
+
+Float state offset: text font size in pixels.
+
+### `pub const F_PRIM_TEXT_X: u64`
+
+Float state offset: text anchor world X.
+
+### `pub const F_PRIM_TEXT_Y: u64`
+
+Float state offset: text anchor world Y.
+
+### `pub const F_PRIM_TEXT_Z: u64`
+
+Float state offset: text anchor world Z.
+
+### `pub const I_PRIM_ATLAS_REQ: u64`
+
+Integer state offset: texture fetch request flag.
+
+### `pub const I_PRIM_DIRTY: u64`
+
+Integer state offset: dirty bits (1 lines, 2 points, 4 text) for buffer uploads.
+
+### `pub const I_PRIM_DRAW_CALLS: u64`
+
+Integer state offset: instanced draws emitted in the last frame.
+
+### `pub const I_PRIM_EXTRUDE_COUNT: u64`
+
+Integer state offset: number of 2D polygon points for extrusion.
+
+### `pub const I_PRIM_EXTRUDE_DEPTH: u64`
+
+Integer state offset: extrusion depth bits (f32).
+
+### `pub const I_PRIM_EXTRUDE_GEOM: u64`
+
+Integer state offset: target geometry id for extrusion.
+
+### `pub const I_PRIM_EXTRUDE_REQ: u64`
+
+Integer state offset: pending polygon extrusion request flag.
+
+### `pub const I_PRIM_LAST_GLYPHS: u64`
+
+Integer state offset: glyph instances generated by the last text layout.
+
+### `pub const I_PRIM_LAST_LINE_COUNT: u64`
+
+Integer state offset: uploaded line instance count.
+
+### `pub const I_PRIM_LAST_POINT_COUNT: u64`
+
+Integer state offset: uploaded point instance count.
+
+### `pub const I_PRIM_LINE_COUNT: u64`
+
+Integer state offset: number of line instances in `db`.
+
+### `pub const I_PRIM_POINT_COUNT: u64`
+
+Integer state offset: number of point/sprite instances in `db`.
+
+### `pub const I_PRIM_PROG_READY: u64`
+
+Integer state offset: primitive program definitions ready flag.
+
+### `pub const I_PRIM_SH_BASE: u64`
+
+Integer state offset: base of the primitive shader offset/length table.
+
+### `pub const I_PRIM_SH_STRIDE: u64`
+
+u32 words per primitive shader table entry (byte offset, byte length).
+
+### `pub const I_PRIM_TEXT_ALIGN: u64`
+
+Integer state offset: text horizontal alignment (0 left, 1 centre, 2 right).
+
+### `pub const I_PRIM_TEXT_LEN: u64`
+
+Integer state offset: byte length of the UTF-8 text source in `db`.
+
+### `pub const I_PRIM_TEX_FMT: u64`
+
+Integer state offset: requested texture format (0 = R8, 1 = RGBA8).
+
+### `pub const I_PRIM_TEX_H: u64`
+
+Integer state offset: requested texture height in pixels.
+
+### `pub const I_PRIM_TEX_URL_LEN: u64`
+
+Integer state offset: length of the NUL-terminated texture URL in `db`.
+
+### `pub const I_PRIM_TEX_W: u64`
+
+Integer state offset: requested texture width in pixels.
+
+### `pub const PRIM_EXTRUDE_MAX_POINTS: u32`
+
+Maximum number of 2D polygon points accepted for extrusion.
+
+### `pub const PRIM_INSTANCE_BYTES: u64`
+
+Bytes per instance.
+
+### `pub const PRIM_LINE_DB: u64`
+
+Byte offset in `db` of the line instance array (capacity 100000).
+
+### `pub const PRIM_POINT_DB: u64`
+
+Byte offset in `db` of the point/sprite instance array (capacity 100000).
+
+### `pub const PRIM_SORT_TMP_DB: u64`
+
+Byte offset in `db` of the sorting scratch temporary instance.
+
+### `pub const PRIM_TEXT_DB: u64`
+
+Byte offset in `db` of the text glyph instance array.
+
+### `pub const PRIM_TEXT_SRC: u64`
+
+Byte offset in `db` of the UTF-8 text source.
+
+### `pub const PRIM_TEX_KEY: u32`
+
+Texture cache key of the primitive atlas/sprite (`bmap` sampler unit 0).
+
+### `pub const PRIM_URL_DB: u64`
+
+Byte offset in `db` of the NUL-terminated texture URL string.
+
+### `pub const P_LINE: u32`
+
+Program id: instanced pixel-width lines.
+
+### `pub const P_POINT: u32`
+
+Program id: instanced points and sprites.
+
+### `pub const P_TEXT: u32`
+
+Program id: instanced SDF text glyphs.
+
+### `pub const SH_LINE_FS: u64`
+
+Shader slot: instanced line fragment shader.
+
+### `pub const SH_LINE_VS: u64`
+
+Shader slot: instanced line vertex shader.
+
+### `pub const SH_POINT_FS: u64`
+
+Shader slot: instanced point/sprite fragment shader.
+
+### `pub const SH_POINT_VS: u64`
+
+Shader slot: instanced point/sprite vertex shader.
+
+### `pub const SH_TEXT_FS: u64`
+
+Shader slot: instanced SDF text fragment shader.
+
+### `pub const SH_TEXT_VS: u64`
+
+Shader slot: instanced SDF text vertex shader.
+
+### `pub const U_PRIM_SDF: u32`
+
+Uniform location index of the SDF params vec4 `(threshold, aa_scale, 0, 0)`.
+
+### `pub const U_PRIM_VIEWPORT: u32`
+
+Uniform location index of the viewport vec4 `(w, h, perspective_scale, sdf_range)`.
+
+### `pub fn prim_emit(mut si: [u32], mut out: [u32], p: u64, vp: math.Mat4, w: u32, h: u32, fov: f32) -> u64`
+
+Emits the active primitive batches into the linear GL command stream.
+
+### `pub fn prim_extrude(mut sf: [f32], mut si: [u32])`
+
+Builds a requested 2D polygon extrusion into a custom geometry slot.
+
+### `pub fn prim_init_shaders(mut si: [u32], mut db: [u8])`
+
+Copies the primitive GLSL sources into `db` and records their ranges.
+
+### `pub fn prim_layout_text(mut si: [u32], mut db: [u8], sf: [f32])`
+
+Lays out the UTF-8 text in `db` into glyph instances with kerning,
+alignment, multi-line spacing and word wrapping.
+
+### `pub fn prim_sort(mut si: [u32], mut db: [u8], sf: [f32])`
+
+Sorts all active primitive batches back-to-front before they are uploaded.

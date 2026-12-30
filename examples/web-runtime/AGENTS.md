@@ -44,9 +44,19 @@ y las pasa en cada export; `abi.blood` fija los offset y `CMD_*` el protocolo.
   demanda; el búfer de comandos es de 65536 palabras (`CMD_LEN`); los records
   de la app corta siguen en `OUT_DRAWS = 8192`.
 - `pkg/cherry3d/host.web/gl/web_pbr.blood`: shaders GLSL del PBR web.
+- `prims.blood`, `font_metrics.blood`: lotes instanciados dirigidos desde Blood
+  (líneas de grosor en píxeles con guiones y uniones redondas, puntos y sprites
+  texturizados con tamaño en píxeles o perspectiva y orden transparente,
+  texto SDF con atlas DejaVu Sans de licencia libre descargado solo si se usa,
+  y extrusión de polígonos 2D). Instancias de 64 B en `db`; `OP_GPU` sub-ops
+  5 (quad instanciado), 6 (textura bajo demanda) y 7 (bind de textura);
+  `bridge.whenReady()` espera la descarga del atlas. Cuentas a 0 = ningún
+  comando y imagen bit-exacta.
 - `post.blood`: pipeline de post-proceso dirigido desde Blood (`si[I_POST_FLAGS]`:
-  HDR/tonemap, bloom 3 niveles, SSAO 32 taps hemisferio + blur 5x5, FXAA 3.11,
-  TAA con jitter Halton y reproyección, DOF disco radius 4 y MSAA 4x; todos
+  HDR/tonemap, bloom 5 niveles con downsample gaussiano/upsample progresivo,
+  SSAO 96 taps hemisferio con pase de normales + blur 5x5, FXAA 3.11, TAA con
+  jitter de 32 puntos, acumulación estática y reproyección, DOF a media
+  resolución con composición CoC y MSAA 4x; todos
   apagados = camino directo actual, sin comandos extra). Los destinos se
   recrean en resize y pérdida de contexto; `js/web/index.js` solo interpreta
   `OP_GPU` (targets, blit, textura, triángulo a pantalla completa).
@@ -58,7 +68,8 @@ export PATH="$HOME/.blood/bin:$PATH"
 blood test examples/web-runtime
 bash js/web/build.sh
 node js/web/test/browser-test.mjs .
-node js/web/test/gltf-browser-test.mjs .
-node js/web/test/codec-test.mjs .
-node js/web/test/post-browser-test.mjs .
+node js/web/test/lines-browser-test.mjs .
+node js/web/test/points-browser-test.mjs .
+node js/web/test/text-browser-test.mjs .
+node js/web/test/extrude-browser-test.mjs .
 ```
