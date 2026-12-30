@@ -95,7 +95,7 @@ try {
       sf[13] = 0.25; sf[14] = 0.25; sf[15] = 0.25;
       sf[16] = 0; sf[17] = 0; sf[18] = 1;
       sf[19] = 0; sf[20] = 0; sf[21] = 0;
-      si[6] = 1; si[320] = 2; si[321] = 0; si[576] = 1;
+      si[6] = 1; si[320] = 2; si[321] = 0; si[576] = 1; si[800] = 999;
       const o = 192; for (let i = 0; i < 16; i++) sf[o + i] = (i % 5 === 0) ? 1 : 0;
       sf[64] = linear * 4; sf[65] = linear * 4; sf[66] = linear * 4; sf[67] = 1;
       si[8230] = flags; si[8231] = tm || 0; sf[56] = 1;
@@ -175,7 +175,7 @@ try {
       sf[9] = 0.9; sf[10] = 0.1; sf[11] = 100; sf[12] = c.width / c.height;
       sf[13] = 0.2; sf[14] = 0.2; sf[15] = 0.2; sf[16] = 0.3; sf[17] = 0.5; sf[18] = 0.8;
       sf[19] = 1; sf[20] = 1; sf[21] = 1; sf[22] = 0.05; sf[23] = 0.06; sf[24] = 0.09;
-      si[6] = 1; si[320] = 0; si[321] = 0; si[576] = 1;
+      si[6] = 1; si[320] = 0; si[321] = 0; si[576] = 1; si[800] = 999;
       const o = 192; for (let i = 0; i < 16; i++) sf[o + i] = 0;
       sf[o] = 1.3; sf[o + 5] = 1.3; sf[o + 10] = 1.3; sf[o + 15] = 1;
       const a = 0.7; sf[o] = Math.cos(a) * 1.3; sf[o + 2] = -Math.sin(a) * 1.3;
@@ -213,12 +213,12 @@ try {
       sf[19] = 0; sf[20] = 0; sf[21] = 0;
       sf[22] = 0.05; sf[23] = 0.05; sf[24] = 0.05;
       if (bright) {
-        si[6] = 1; si[320] = 2; si[321] = 0; si[576] = 1;
+        si[6] = 1; si[320] = 2; si[321] = 0; si[576] = 1; si[800] = 999;
         const o = 192; for (let i = 0; i < 16; i++) sf[o + i] = 0;
         const sc = 0.18; sf[o] = sc; sf[o + 5] = sc; sf[o + 10] = sc; sf[o + 15] = 1;
         sf[64] = linear * 4; sf[65] = linear * 4; sf[66] = linear * 4; sf[67] = 1;
       } else {
-        si[6] = 1; si[320] = 2; si[321] = 0; si[576] = 1;
+        si[6] = 1; si[320] = 2; si[321] = 0; si[576] = 1; si[800] = 999;
         const o = 192; for (let i = 0; i < 16; i++) sf[o + i] = 0;
         sf[o] = 1; sf[o + 5] = 1; sf[o + 10] = 1; sf[o + 15] = 1;
         sf[64] = linear * 4; sf[65] = linear * 4; sf[66] = linear * 4; sf[67] = 1;
@@ -288,7 +288,7 @@ try {
       sf[9] = 0.9; sf[10] = 1; sf[11] = 10; sf[12] = c.width / c.height;
       sf[13] = 0.25; sf[14] = 0.25; sf[15] = 0.25; sf[16] = 0; sf[17] = 0; sf[18] = 1;
       sf[19] = 0; sf[20] = 0; sf[21] = 0; sf[22] = 0.05; sf[23] = 0.05; sf[24] = 0.05;
-      si[7] = 2; si[6] = 2;
+      si[7] = 2; si[6] = 2; si[800] = 999;
       si[320] = 2; si[321] = 0; si[576] = 1;
       si[322] = 2; si[323] = 1; si[577] = 1;
       const o0 = 192, o1 = 208;
@@ -341,6 +341,71 @@ try {
   if (ssao.edgeDark < 100 || ssao.fgChanged !== 0 || ssao.farChanged !== 0 || ssao.zeroDiff !== 0 || ssao.msaaDark < 100 || ssao.err !== 0)
     fail(`SSAO behavior wrong: ${JSON.stringify(ssao)}`);
   console.log('ok: SSAO darkens occluded edges, flats/far field unchanged, MSAA depth resolves', JSON.stringify(ssao));
+
+  // ---- 3d. FXAA smooths the dominant edge axis and leaves flats intact ----
+  const fxaa = await evalJS(`(async () => {
+    const c = document.getElementById('c'), gl = c.getContext('webgl2');
+    const setup = flags => {
+      const m = window.bridge.exports.memory.buffer, s = window.bridge.state;
+      const sf = new Float32Array(m, s.sf, 12288), si = new Uint32Array(m, s.si, 16384);
+      sf[0] = 0; sf[1] = 0; sf[3] = 0; sf[4] = 0; sf[5] = 3.5; sf[6] = 0; sf[7] = 0; sf[8] = 0;
+      sf[9] = 0.9; sf[10] = 0.1; sf[11] = 100; sf[12] = c.width / c.height;
+      sf[13] = 0.25; sf[14] = 0.25; sf[15] = 0.25; sf[16] = 0; sf[17] = 0; sf[18] = 1;
+      sf[19] = 0; sf[20] = 0; sf[21] = 0; sf[22] = 0.05; sf[23] = 0.05; sf[24] = 0.05;
+      si[7] = 2; si[6] = 2; si[800] = 999;
+      si[320] = 2; si[321] = 0; si[576] = 1;
+      si[322] = 2; si[323] = 1; si[577] = 1;
+      for (let i = 0; i < 32; i++) sf[192 + i] = 0;
+      sf[192] = 1; sf[197] = 1; sf[202] = 1; sf[207] = 1; sf[204] = -4;
+      sf[208] = 1; sf[213] = 1; sf[218] = 1; sf[223] = 1; sf[220] = 4;
+      sf[64] = 3.2; sf[65] = 3.2; sf[66] = 3.2; sf[67] = 1;
+      sf[68] = 0.2; sf[69] = 0.2; sf[70] = 0.2; sf[71] = 1;
+      si[8230] = flags; si[8231] = 0; sf[56] = 1; si[8233] = 0; si[8234] = 0; si[8235] = 0; si[8238] = 0;
+      si[8240] = 3; sf[57] = 1; sf[58] = 0.8; sf[59] = 0.01; sf[60] = 0.75;
+      sf[61] = 0.1; sf[62] = 0.4; sf[63] = 12;
+    };
+    const render = flags => { setup(flags); window.bridge.frame(0); window.bridge.frame(0); return window.px(gl, c); };
+    const base = render(1), aa = render(9);
+    const w = c.width, h = c.height;
+    const dec = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    const enc = v => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 0.4166666667) - 0.055));
+    const lum = (b, x, y) => { x = Math.max(0, Math.min(w - 1, x)); y = Math.max(0, Math.min(h - 1, y));
+      const i = ((h - 1 - y) * w + x) * 4;
+      return 0.2126 * dec(b[i]) + 0.7152 * dec(b[i + 1]) + 0.0722 * dec(b[i + 2]); };
+    let changed = 0, interiorChanged = 0, formulaPx = 0, formulaSum = 0, formulaMax = 0, midBase = 0, midAa = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = ((h - 1 - y) * w + x) * 4;
+      const d = Math.abs(base[i] - aa[i]) + Math.abs(base[i + 1] - aa[i + 1]) + Math.abs(base[i + 2] - aa[i + 2]);
+      if (d > 0) changed++;
+      if (x > 4 && x < w - 5) {
+        if (base[i] > 30 && base[i] < 220) midBase++;
+        if (aa[i] > 30 && aa[i] < 220) midAa++;
+      }
+      const lc = lum(base, x, y), ll = lum(base, x - 1, y), lr = lum(base, x + 1, y),
+        lu = lum(base, x, y - 1), ld = lum(base, x, y + 1);
+      const mn = Math.min(lc, ll, lr, lu, ld), mx = Math.max(lc, ll, lr, lu, ld);
+      if (mx - mn < 0.06) { if (d !== 0) interiorChanged++; continue; }
+      const pick = (px, py, k) => { px = Math.max(0, Math.min(w - 1, px)); py = Math.max(0, Math.min(h - 1, py));
+        return dec(base[((h - 1 - py) * w + px) * 4 + k]); };
+      const exp = [];
+      for (let k = 0; k < 3; k++) {
+        const cl = dec(base[i + k]);
+        const bl = Math.abs(ll - lr) >= Math.abs(lu - ld)
+          ? (pick(x - 1, y, k) + pick(x + 1, y, k)) * 0.5
+          : (pick(x, y - 1, k) + pick(x, y + 1, k)) * 0.5;
+        exp[k] = enc(cl * 0.5 + bl * 0.5);
+        const e = Math.abs(aa[i + k] - exp[k]);
+        formulaSum += e; if (e > formulaMax) formulaMax = e;
+      }
+      formulaPx++;
+    }
+    return { changed, interiorChanged, midBase, midAa, formulaPx,
+      formulaMean: formulaPx ? +(formulaSum / (formulaPx * 3)).toFixed(3) : 0, formulaMax, err: gl.getError() };
+  })()`);
+  if (fxaa.changed < 50 || fxaa.interiorChanged !== 0 || fxaa.midAa <= fxaa.midBase ||
+      fxaa.formulaMean > 3 || fxaa.formulaMax > 12 || fxaa.err !== 0)
+    fail(`FXAA behavior wrong: ${JSON.stringify(fxaa)}`);
+  console.log('ok: FXAA dominant-axis blend matches formula, flats unchanged', JSON.stringify(fxaa));
 
   // ---- 4. RGBA8 fallback when EXT_color_buffer_float is missing ----
   const fallback = await evalJS(`(async () => {

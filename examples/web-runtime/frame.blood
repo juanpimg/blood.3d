@@ -207,6 +207,7 @@ pub fn build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) 
     if post_on {
         mut_cur = post_prepare(mut si, mut out, mut_cur, si[I_CANVAS_W], si[I_CANVAS_H])
         mut_cur = emit_cmd(mut out, mut_cur, OP_GPU, 1u32, post_scene_target(si), 0u32, 0u32)
+        mut_cur = emit_state(mut si, mut out, mut_cur, 0u32, 1u32)
     }
     let cur = emit_cmd(mut out, mut_cur, OP_CLEAR, std.f32.to_bits(sf[F_CLEAR_R]),
         std.f32.to_bits(sf[F_CLEAR_G]), std.f32.to_bits(sf[F_CLEAR_B]), std.f32.to_bits(1.0f32))

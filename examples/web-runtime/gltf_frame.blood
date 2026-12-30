@@ -113,6 +113,7 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
         p = emit_program_def(mut out, p, 1u32, si[I_GLTF_VS_OFF], si[I_GLTF_VS_LEN],
             si[I_SHADOW_FS_OFF], si[I_SHADOW_FS_LEN])
         si[I_GL_SHADOW_PROG] = 1u32
+        si[I_GL_PROGRAM] = u32.MAX
     }
     if post_on {
         p = post_prepare(mut si, mut out, p, si[I_CANVAS_W], si[I_CANVAS_H])
@@ -126,6 +127,7 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
                 vm += 1u64
             }
             si[I_GLTF_PBR_LIN_READY] = 1u32
+            si[I_GL_PROGRAM] = u32.MAX
         }
     } else if si[I_GLTF_PBR_READY] == 0u32 {
         let vm = 0u64
@@ -137,6 +139,7 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
             vm += 1u64
         }
         si[I_GLTF_PBR_READY] = 1u32
+        si[I_GL_PROGRAM] = u32.MAX
     }
     if si[I_SHADOW_UPLOADED] == 0u32 {
         p = emit_cmd(mut out, p, OP_SHADOW_INIT, SHADOW_SIZE, 0u32, 0u32, 0u32)

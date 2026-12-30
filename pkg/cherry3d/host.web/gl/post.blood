@@ -205,3 +205,27 @@ void main() {
     out_color = vec4(texelFetch(bmap, c, 0).rgb * ao, 1.0);
 }
 """
+
+/// Luma-guided 5-tap FXAA (dominant-axis blend on high-contrast edges).
+pub const GLSL_WEB_POST_FXAA: str = """
+#version 300 es
+precision highp float;
+uniform sampler2D bmap;
+out vec4 out_color;
+float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+void main() {
+    ivec2 o = ivec2(gl_FragCoord.xy);
+    ivec2 hi = textureSize(bmap, 0) - 1;
+    vec3 c = texelFetch(bmap, o, 0).rgb;
+    vec3 l = texelFetch(bmap, clamp(o + ivec2(-1, 0), ivec2(0), hi), 0).rgb;
+    vec3 r = texelFetch(bmap, clamp(o + ivec2(1, 0), ivec2(0), hi), 0).rgb;
+    vec3 u = texelFetch(bmap, clamp(o + ivec2(0, 1), ivec2(0), hi), 0).rgb;
+    vec3 d = texelFetch(bmap, clamp(o + ivec2(0, -1), ivec2(0), hi), 0).rgb;
+    float lc = luma(c), ll = luma(l), lr = luma(r), lu = luma(u), ld = luma(d);
+    float mn = min(lc, min(min(ll, lr), min(lu, ld)));
+    float mx = max(lc, max(max(ll, lr), max(lu, ld)));
+    if (mx - mn < 0.06) { out_color = vec4(c, 1.0); return; }
+    vec3 bl = abs(ll - lr) >= abs(lu - ld) ? (l + r) * 0.5 : (u + d) * 0.5;
+    out_color = vec4(c * 0.5 + bl * 0.5, 1.0);
+}
+"""
