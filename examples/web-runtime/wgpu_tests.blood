@@ -1,0 +1,81 @@
+namespace web_runtime
+
+// The WebGPU command stream: same scene, same draw records, no GL opcodes.
+
+/// Inline payload words that follow a command header, as the JS bridge skips them.
+fn wg_payload_words(op: u32, b: u32, c: u32) -> u64 {
+    if op == OP_UPLOAD { (c.to_u64() + 3u64) / 4u64 }
+    else if op == WG_FRAME { b.to_u64() }
+    else { 0u64 }
+}
+
+/// Collects the `(op, a, b, c, d)` headers of one command stream.
+fn wg_commands(out: [u32]) -> Vec<(u32, u32, u32, u32, u32)> {
+    let list = Vec.new<(u32, u32, u32, u32, u32)>()
+    let p = CMD_FIRST
+    while p < out[CMD_WORDS].to_u64() {
+        list.push((out[p], out[p + 1u64], out[p + 2u64], out[p + 3u64], out[p + 4u64]))
+        p += CMD_HEADER + wg_payload_words(out[p], out[p + 2u64], out[p + 3u64])
+    }
+    list
+}
+
+fn wg_count(out: [u32], op: u32) -> u32 {
+    let n = 0u32
+    for c in wg_commands(out) {
+        if c.0 == op { n += 1u32 }
+    }
+    n
+}
+
+test "web_runtime: webgpu backend emits its own opcodes over the same records" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    let db = Vec.filled<u8>(65536u64, 0u8)
+    state_init(mut sf, mut si, 320u32, 180u32)
+    app_setup(mut sf, mut si)
+    assert wgpu_select(mut si, mut db, BACKEND_WEBGPU) == BACKEND_WEBGPU
+    assert si[I_WG_MESH_LEN] > 0u32
+    let draws = build_frame(mut sf, mut si, mut ev, mut out)
+    assert draws == 3u32
+    let of = out.view_of()
+    assert wg_count(of, WG_SHADER) == 1u32
+    assert wg_count(of, WG_FRAME) == 1u32
+    assert wg_count(of, WG_RECORDS) == 1u32
+    assert wg_count(of, WG_PASS) == 1u32
+    assert wg_count(of, WG_DRAW) == 3u32
+    assert wg_count(of, OP_UPLOAD) == 6u32
+    assert wg_count(of, OP_DRAW) == 0u32
+    assert wg_count(of, OP_UNIFORM_MAT4) == 0u32
+    // Shader and geometry are only sent once per device.
+    let _ = build_frame(mut sf, mut si, mut ev, mut out)
+    assert wg_count(out.view_of(), WG_SHADER) == 0u32
+    assert wg_count(out.view_of(), OP_UPLOAD) == 0u32
+}
+
+test "web_runtime: webgpu merges consecutive meshes of one geometry" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    let db = Vec.filled<u8>(65536u64, 0u8)
+    state_init(mut sf, mut si, 320u32, 180u32)
+    let g = state_add_geometry(mut sf, mut si, 0u32, 1.0f32, 1.0f32, 1.0f32, 0.0f32,
+        Vec.new<f32>(), 0u64, Vec.new<u32>(), 0u64)
+    let m = state_add_material(mut sf, mut si, [1.0f32, 0.0f32, 0.0f32, 1.0f32])
+    let _ = state_add_mesh(mut sf, mut si, g, m)
+    let _ = state_add_mesh(mut sf, mut si, g, m)
+    let _ = wgpu_select(mut si, mut db, BACKEND_WEBGPU)
+    assert build_frame(mut sf, mut si, mut ev, mut out) == 2u32
+    let cmds = wg_commands(out.view_of())
+    let merged = 0u32
+    for c in cmds {
+        if c.0 == WG_DRAW {
+            assert c.2 == 2u32 && c.3 == 0u32
+            merged += 1u32
+        }
+    }
+    assert merged == 1u32
+}

@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 434 items en 17 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 456 items en 19 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -1184,6 +1184,11 @@ Loads an HDR environment into the runtime; returns 0 or a numeric C3D code.
 
 Loads a GLB from wasm memory; returns 0 or a numeric C3D diagnostic code.
 
+### `pub fn sdk_set_backend(mut si: [u32], mut db: [u8], backend: u32) -> u32`
+
+Selects the command backend right after init (0 WebGL2, 1 WebGPU);
+returns the backend in effect.
+
 ### `pub fn sdk_set_imports(mut si: [u32], enabled: u32) -> u32`
 
 Selects the imports command path for the buffer-vs-imports benchmark.
@@ -1802,3 +1807,98 @@ alignment, multi-line spacing and word wrapping.
 ### `pub fn prim_sort(mut si: [u32], mut db: [u8], sf: [f32])`
 
 Sorts all active primitive batches back-to-front before they are uploaded.
+
+## `examples/web-runtime/wgpu.blood`
+
+### `pub const BACKEND_WEBGL2: u32`
+
+Backend selector value: WebGL2 command stream (default).
+
+### `pub const BACKEND_WEBGPU: u32`
+
+Backend selector value: WebGPU command stream.
+
+### `pub const I_BACKEND: u64`
+
+`si` offset of the selected backend.
+
+### `pub const I_WG_MESH_LEN: u64`
+
+`si` offset of the mesh WGSL byte length.
+
+### `pub const I_WG_MESH_OFF: u64`
+
+`si` offset of the mesh WGSL byte offset in `db`.
+
+### `pub const I_WG_MESH_SENT: u64`
+
+`si` flag set once the mesh shader was sent to the current device.
+
+### `pub const WG_BIND: u32`
+
+Command: bind vertex buffer slot `a` and index buffer slot `b`.
+
+### `pub const WG_DRAW: u32`
+
+Command: indexed draw of `a` indices, `b` instances, first instance `c`.
+
+### `pub const WG_FRAME: u32`
+
+Command: write the frame uniform; `b` payload words follow inline.
+
+### `pub const WG_FRAME_WORDS: u64`
+
+Words of the frame uniform: view-projection plus three vec4.
+
+### `pub const WG_PASS: u32`
+
+Command: open the frame pass, clearing to the float bits `a, b, c`.
+
+### `pub const WG_PIPELINE: u32`
+
+Command: set pipeline: shader `a`, state `b`, vertex stride `c`, layout `d`.
+
+### `pub const WG_RECORDS: u32`
+
+Command: upload `b` draw records that start at output word `a`.
+
+### `pub const WG_SHADER: u32`
+
+Command: compile WGSL `a = shader id` from `db[b..b+c]`.
+
+### `pub const WG_SHADER_MESH: u32`
+
+Shader id of the flat-colour mesh program.
+
+### `pub const WG_STATE_BLEND: u32`
+
+Pipeline state bit: alpha blending.
+
+### `pub const WG_STATE_CULL: u32`
+
+Pipeline state bit: back-face culling.
+
+### `pub const WG_STATE_DEPTH_WRITE: u32`
+
+Pipeline state bit: depth writes.
+
+### `pub fn wgpu_invalidate(mut si: [u32])`
+
+Forgets what the previous device already holds.
+
+### `pub fn wgpu_select(mut si: [u32], mut db: [u8], backend: u32) -> u32`
+
+Selects the command backend after `state_init`, staging the WGSL sources in
+`db`; returns the backend in effect (WebGL2 when `db` cannot hold them).
+
+## `examples/web-runtime/wgpu_mesh_wgsl.blood`
+
+### `pub const WGSL_WEB_MESH: str`
+
+WGSL of the web runtime's flat-colour meshes (ambient + one directional
+light), matching the WebGL2 program of the JS bridge output for output.
+
+Per-draw data lives in one read-only storage array indexed by
+`instance_index`; its 128-byte element is the runtime's 32-word draw record
+(model, normal matrix, colour, mesh id, blend flag, geometry id), so the
+records are uploaded verbatim.

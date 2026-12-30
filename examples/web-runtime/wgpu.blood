@@ -1,0 +1,137 @@
+namespace web_runtime
+
+// WebGPU backend of the runtime. The scene logic (events, camera, culling,
+// sorting, picking) is shared with WebGL2; only the command stream differs.
+// Commands are WebGPU-shaped: five header words `[op, a, b, c, d]`, an optional
+// inline payload, and no GL state. `js/web/webgpu.js` executes them.
+
+/// Backend selector value: WebGL2 command stream (default).
+pub const BACKEND_WEBGL2: u32 = 0u32
+/// Backend selector value: WebGPU command stream.
+pub const BACKEND_WEBGPU: u32 = 1u32
+
+/// `si` offset of the selected backend.
+pub const I_BACKEND: u64 = 18u64
+/// `si` offset of the mesh WGSL byte offset in `db`.
+pub const I_WG_MESH_OFF: u64 = 19u64
+/// `si` offset of the mesh WGSL byte length.
+pub const I_WG_MESH_LEN: u64 = 20u64
+/// `si` flag set once the mesh shader was sent to the current device.
+pub const I_WG_MESH_SENT: u64 = 21u64
+
+/// Command: compile WGSL `a = shader id` from `db[b..b+c]`.
+pub const WG_SHADER: u32 = 40u32
+/// Command: write the frame uniform; `b` payload words follow inline.
+pub const WG_FRAME: u32 = 41u32
+/// Command: upload `b` draw records that start at output word `a`.
+pub const WG_RECORDS: u32 = 42u32
+/// Command: open the frame pass, clearing to the float bits `a, b, c`.
+pub const WG_PASS: u32 = 43u32
+/// Command: set pipeline: shader `a`, state `b`, vertex stride `c`, layout `d`.
+pub const WG_PIPELINE: u32 = 44u32
+/// Command: bind vertex buffer slot `a` and index buffer slot `b`.
+pub const WG_BIND: u32 = 45u32
+/// Command: indexed draw of `a` indices, `b` instances, first instance `c`.
+pub const WG_DRAW: u32 = 46u32
+
+/// Pipeline state bit: alpha blending.
+pub const WG_STATE_BLEND: u32 = 1u32
+/// Pipeline state bit: depth writes.
+pub const WG_STATE_DEPTH_WRITE: u32 = 2u32
+/// Pipeline state bit: back-face culling.
+pub const WG_STATE_CULL: u32 = 4u32
+
+/// Shader id of the flat-colour mesh program.
+pub const WG_SHADER_MESH: u32 = 0u32
+
+/// Words of the frame uniform: view-projection plus three vec4.
+pub const WG_FRAME_WORDS: u64 = 28u64
+
+fn wg_copy_str(mut db: [u8], at: u64, text: str) -> u64 {
+    let i = 0u64
+    while i < text.len() {
+        db[at + i] = text.byte(i)
+        i += 1u64
+    }
+    text.len()
+}
+
+/// Selects the command backend after `state_init`, staging the WGSL sources in
+/// `db`; returns the backend in effect (WebGL2 when `db` cannot hold them).
+pub fn wgpu_select(mut si: [u32], mut db: [u8], backend: u32) -> u32 {
+    if backend != BACKEND_WEBGPU {
+        si[I_BACKEND] = BACKEND_WEBGL2
+        return BACKEND_WEBGL2
+    }
+    let text = WGSL_WEB_MESH
+    let at = align4(si[I_GLTF_DB_USED].to_u64())
+    if at + text.len() > db.len() { return BACKEND_WEBGL2 }
+    let len = wg_copy_str(mut db, at, text)
+    si[I_WG_MESH_OFF] = at.to_u32()
+    si[I_WG_MESH_LEN] = len.to_u32()
+    si[I_GLTF_DB_USED] = align4(at + len).to_u32()
+    si[I_BACKEND] = BACKEND_WEBGPU
+    BACKEND_WEBGPU
+}
+
+/// Forgets what the previous device already holds.
+pub fn wgpu_invalidate(mut si: [u32]) {
+    si[I_WG_MESH_SENT] = 0u32
+}
+
+/// Emits the WebGPU stream of the flat-colour scene: one record upload and one
+/// instanced draw per run of records sharing geometry and blend state.
+fn wgpu_emit_meshes(mut sf: [f32], mut si: [u32], mut out: [u32],
+                    opaques: Vec<DrawRec>, trans: Vec<DrawRec>, vp: math.Mat4) -> u32 {
+    let total = opaques.len() + trans.len()
+    out[0u64] = CMD_MAGIC
+    out[CMD_DRAWS] = total.to_u32()
+    out[CMD_OPAQUE] = opaques.len().to_u32()
+    let p = CMD_FIRST
+    if si[I_WG_MESH_SENT] == 0u32 {
+        p = emit_cmd(mut out, p, WG_SHADER, WG_SHADER_MESH, si[I_WG_MESH_OFF], si[I_WG_MESH_LEN], 0u32)
+        si[I_WG_MESH_SENT] = 1u32
+    }
+    let k = 0u64
+    while k < total {
+        let d = if k < opaques.len() { opaques[k] } else { trans[k - opaques.len()] }
+        p = emit_upload(mut sf, mut si, mut out, p, d.geom_id)
+        write_draw_record(mut out, k, d)
+        k += 1u64
+    }
+    let ld = math.Vec3.new(sf[F_LDIR_X], sf[F_LDIR_Y], sf[F_LDIR_Z]).normalize_or_zero()
+    p = emit_cmd(mut out, p, WG_FRAME, (p + CMD_HEADER).to_u32(), WG_FRAME_WORDS.to_u32(), 0u32, 0u32)
+    p = emit_floats(mut out, p, [
+        vp.x_axis.x, vp.x_axis.y, vp.x_axis.z, vp.x_axis.w,
+        vp.y_axis.x, vp.y_axis.y, vp.y_axis.z, vp.y_axis.w,
+        vp.z_axis.x, vp.z_axis.y, vp.z_axis.z, vp.z_axis.w,
+        vp.w_axis.x, vp.w_axis.y, vp.w_axis.z, vp.w_axis.w,
+    ])
+    p = emit_floats(mut out, p, [ld.x, ld.y, ld.z, 0.0f32,
+        sf[F_LCOL_R], sf[F_LCOL_G], sf[F_LCOL_B], 0.0f32,
+        sf[F_AMB_R], sf[F_AMB_G], sf[F_AMB_B], 0.0f32])
+    p = emit_cmd(mut out, p, WG_RECORDS, OUT_DRAWS.to_u32(), total.to_u32(), 0u32, 0u32)
+    p = emit_cmd(mut out, p, WG_PASS, std.f32.to_bits(sf[F_CLEAR_R]),
+        std.f32.to_bits(sf[F_CLEAR_G]), std.f32.to_bits(sf[F_CLEAR_B]), 0u32)
+    let first = 0u64
+    while first < total {
+        let d = if first < opaques.len() { opaques[first] } else { trans[first - opaques.len()] }
+        let next = first + 1u64
+        while next < total {
+            let e = if next < opaques.len() { opaques[next] } else { trans[next - opaques.len()] }
+            if e.geom_id != d.geom_id || e.blend != d.blend { break }
+            next += 1u64
+        }
+        let state = if d.blend == 0u32 { WG_STATE_DEPTH_WRITE | WG_STATE_CULL }
+            else { WG_STATE_BLEND | WG_STATE_CULL }
+        p = emit_cmd(mut out, p, WG_PIPELINE, WG_SHADER_MESH, state, 24u32, 0u32)
+        let g = d.geom_id.to_u64()
+        p = emit_cmd(mut out, p, WG_BIND, si[I_GEOM_ARRAY_SLOT_BASE + g],
+            si[I_GEOM_INDEX_SLOT_BASE + g], 0u32, 0u32)
+        p = emit_cmd(mut out, p, WG_DRAW, d.index_count, (next - first).to_u32(), first.to_u32(), 0u32)
+        first = next
+    }
+    out[CMD_WORDS] = p.to_u32()
+    si[I_DRAW_CALLS] = total.to_u32()
+    total.to_u32()
+}

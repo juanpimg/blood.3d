@@ -50,6 +50,7 @@ pub fn invalidate_gl_cache(mut si: [u32]) {
     si[I_POST_HAS_PREV] = 0u32
     si[I_POST_TAA_CUR] = 0u32
     si[I_POST_TAA_FRAMES] = 0u32
+    wgpu_invalidate(mut si)
 }
 
 /// Converts raw pointer, wheel, resize and context events into orbit motion.

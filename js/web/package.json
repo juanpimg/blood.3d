@@ -14,6 +14,7 @@
   "files": [
     "index.js",
     "index.d.ts",
+    "webgpu.js",
     "README.md",
     "examples/cube.html",
     "examples/gltf.html",

@@ -199,6 +199,9 @@ pub fn build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) 
         else if a.mesh_id > b.mesh_id { std.Ordering.Greater }
         else { std.Ordering.Equal }
     }
+    if si[I_BACKEND] == BACKEND_WEBGPU {
+        return wgpu_emit_meshes(mut sf, mut si, mut out, opaques, trans, vp)
+    }
     let total = opaques.len() + trans.len()
     let p = CMD_FIRST
     out[0u64] = CMD_MAGIC

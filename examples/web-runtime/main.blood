@@ -56,6 +56,13 @@ pub fn sdk_load_env(mut si: [u32], mut db: [u8], bytes: [u8]) -> u32 {
     gltf_load_env(mut si, mut db, bytes)
 }
 
+/// Selects the command backend right after init (0 WebGL2, 1 WebGPU);
+/// returns the backend in effect.
+@export("cherry3d_sdk_set_backend")
+pub fn sdk_set_backend(mut si: [u32], mut db: [u8], backend: u32) -> u32 {
+    wgpu_select(mut si, mut db, backend)
+}
+
 /// Selects the imports command path for the buffer-vs-imports benchmark.
 @export("cherry3d_sdk_set_imports")
 pub fn sdk_set_imports(mut si: [u32], enabled: u32) -> u32 {
