@@ -1,6 +1,6 @@
 # M4 · Pipeline CPU completo, `RenderList` y escena canónica — informe
 
-Rama `m4-cpu-pipeline`, worktree `/home/jp/Escritorio/Proyectos/cherry3d-m4`.
+Rama `m4-cpu-pipeline`, worktree `<worktree>/cherry3d-m4`.
 Spec: `docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md` §2.4, §2.5, §4,
 §5.2 y §6 M4.
 

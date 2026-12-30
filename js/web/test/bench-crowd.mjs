@@ -31,7 +31,7 @@ const COUNTS = arg('--counts', '10000,50000').split(',').map(Number);
 const ENGINES = arg('--engines', 'cherry,mesh,instanced,batched').split(',');
 const ROUNDS = Number(arg('--rounds', '5'));
 const SHOTS = arg('--shots', '');
-const TMP = arg('--tmp', '/home/jp/.cache/c3d-wt/tmp');
+const TMP = arg('--tmp', process.env.TMPDIR || '/tmp');
 
 const PAGE = `<!doctype html><html><head><meta charset="utf-8">
 <style>canvas{width:640px;height:360px;display:block}</style>

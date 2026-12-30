@@ -17,6 +17,9 @@
     "./package.json": "./package.json"
   },
   "files": [
+    "LICENSE",
+    "NOTICE",
+    "THIRD-PARTY-NOTICES.md",
     "index.js",
     "index.d.ts",
     "api.js",

@@ -7,7 +7,8 @@ const cwd = new URL('..', import.meta.url).pathname;
 const [pack] = JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json'], { cwd, encoding: 'utf8' }));
 const files = new Set(pack.files.map(f => f.path));
 const required = [
-  'package.json', 'README.md', 'index.js', 'index.d.ts', 'api.js', 'api.d.ts',
+  'package.json', 'README.md', 'LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES.md',
+  'index.js', 'index.d.ts', 'api.js', 'api.d.ts',
   'webgpu.js', 'dist/cherry3d-web.wasm', 'dist/cherry3d-draco.wasm',
   'dist/cherry3d-ktx2.wasm', 'dist/load.js', 'dist/workers.js',
   'wgsl/mesh.wgsl', 'wgsl/pbr.wgsl', 'wgsl/post.wgsl', 'wgsl/prims.wgsl',

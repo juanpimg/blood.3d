@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { launch, pairPage } from './wgpu-harness.mjs';
 
 const ROOT = path.resolve(process.argv[2] || '.');
-const FX = '/home/jp/.cache/c3d-wt/tmp/c3d-gltf-fixtures';
+const FX = (process.env.TMPDIR || '/tmp') + '/c3d-gltf-fixtures';
 execFileSync(process.execPath, [path.join(ROOT, 'js/web/test/gltf-browser-test.mjs'), ROOT, '--fixtures-only']);
 const page = await launch({ '/repo/': ROOT, '/fx/': FX }, { pages: { '/pair.html': pairPage(512, 512) } });
 const { evalJS, goto, errors } = page;

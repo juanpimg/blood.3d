@@ -10,10 +10,10 @@ import net from 'node:net';
 import { spawn } from 'node:child_process';
 
 const REPO = path.resolve(process.argv[2] || '.');
-const THREE = path.resolve(process.argv[3] || '/home/jp/.cache/c3d-wt/tmp/node_modules/three');
+const THREE = path.resolve(process.argv[3] || (process.env.TMPDIR || '/tmp') + '/node_modules/three');
 const ONLY = process.argv[4] || '';
-const FX = '/home/jp/.cache/c3d-wt/tmp/lights-fixtures';
-const CHROME_PROFILE = `/home/jp/.cache/c3d-wt/tmp/chrome-lights-${process.pid}`;
+const FX = (process.env.TMPDIR || '/tmp') + '/lights-fixtures';
+const CHROME_PROFILE = `${process.env.TMPDIR || '/tmp'}/chrome-lights-${process.pid}`;
 fs.mkdirSync(FX, { recursive: true });
 
 // ---- minimal deterministic GLB builder (one plane, one white PBR material) ----

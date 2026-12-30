@@ -10,7 +10,8 @@
 # temporal bajo /tmp/opencode y se borran al terminar. Los resultados crudos
 # se guardan en bench/browser/out/threejs-suite/raw.json.
 set -eu
-export PATH="$HOME/.blood/bin:/home/jp/.local/opt/node24/bin:$PATH"
+export PATH="$HOME/.blood/bin:$PATH"
+[ -z "${NPM_DIR:-}" ] || export PATH="$NPM_DIR:$PATH"
 HERE=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 ROOT=$(CDPATH= cd -- "$HERE/../.." && pwd)
 THREE_VER=0.188.0

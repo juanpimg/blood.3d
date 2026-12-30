@@ -1,8 +1,16 @@
-cherry3d
+cherry3d 0.1.0 (pre-release)
 Copyright (c) 2026 cherry3d contributors
 
-Permissive core implementation in Blood 0.0.19 with zero vendored JS engines.
+Motor de gráficos 3D en tiempo real escrito en Blood 0.0.28, compilado a
+`wasm32-unknown-unknown` para el navegador y ejecutado de forma nativa en
+Linux/macOS. Licencia MIT (`LICENSE`).
 
-- Conformance reference mapping: three.js r188 (MIT License) tracked as metadata in `docs/parity-status.json`.
-- Khronos glTF 2.0 specification formats & extensions implemented cleanly in native Blood.
-- Browser host glue (`bench/browser/gl-host.js`, `bench/browser/cherry3d-loader.js`) is first-party MIT code driving WebGL2 from Blood WASM exports.
+Componentes de terceros distribuidos con el SDK web o con las películas de
+ejemplo: consulta `THIRD-PARTY-NOTICES.md` (Draco 1.5.9 y Basis Universal /
+KTX-Software 4.4.2, Apache-2.0; DejaVu Sans, DejaVu Fonts License;
+FXAA 3.11 y tabla de jitter TAA, three.js MIT; DamagedHelmet CC BY 4.0;
+Fox y studio_small_09 CC0 1.0).
+
+La conformidad funcional se mide frente a three.js r188 (MIT); dicha
+biblioteca no se distribuye con cherry3d. Los formatos y extensiones glTF 2.0
+se implementan en Blood sin código copiado de Khronos.

@@ -132,7 +132,7 @@ Receta de previews v9 (`CACHE_TAG=showcase-v9-02`, `ssaa:1` override)
 `ea63da6b04b201c0e6d168854ccbaa0e2e269b02a8f6746a25fe090f4ad170e0`) y anclas
 `pixel_blake3` (f0/f180/f405/f540/f870):
 `128cfa85…`, `8e0a66fb…`, `1a886cd9…`, `bf5674ba…`, `71cbf44b…` en
-`/home/jp/opencode-showcase-v13/v9b/`. El render final de 900 frames de 9B
+`evidence/showcase-v13/v9b/`. El render final de 900 frames de 9B
 (`video_sha256=ab2a6963…`, `recipe_hash=aaf92982…`, `ssaa:2`) queda invalidado
 por v9 y aún no se ha vuelto a renderizar; `video_sha256` de v9 se registrará
 tras integrar y ejecutar el render completo. Reconciliación histórica en

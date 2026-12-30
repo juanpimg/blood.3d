@@ -91,7 +91,7 @@ export const MATERIALS = {
 };
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const dir = process.argv[2] || '/home/jp/.cache/c3d-wt/tmp/c3d-wgpu-fx';
+  const dir = process.argv[2] || (process.env.TMPDIR || '/tmp') + '/c3d-wgpu-fx';
   buildFixture(dir, 'base', null);
   for (const [name, ext] of Object.entries(MATERIALS)) buildFixture(dir, name, ext);
   console.log(dir);

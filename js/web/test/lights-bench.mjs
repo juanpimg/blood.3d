@@ -15,10 +15,10 @@ import { spawn } from 'node:child_process';
 import zlib from 'node:zlib';
 
 const REPO = path.resolve(process.argv[2] || '.');
-const THREE = path.resolve(process.argv[3] || '/home/jp/.cache/c3d-wt/tmp/node_modules/three');
+const THREE = path.resolve(process.argv[3] || (process.env.TMPDIR || '/tmp') + '/node_modules/three');
 const JSON_OUT = process.argv.includes('--json');
-const FX = '/home/jp/.cache/c3d-wt/tmp/lights-fixtures';
-const PROFILE = `/home/jp/.cache/c3d-wt/tmp/chrome-lights-bench2-${process.pid}`;
+const FX = (process.env.TMPDIR || '/tmp') + '/lights-fixtures';
+const PROFILE = `${process.env.TMPDIR || '/tmp'}/chrome-lights-bench2-${process.pid}`;
 const opt = name => { const a = process.argv.find(x => x.startsWith(`--${name}=`)); return a ? a.slice(name.length + 3) : null; };
 const ONLY = opt('only')?.split(','), SHOTS = opt('shots'), KEEP = opt('ref');
 const CHECK = process.argv.includes('--check');

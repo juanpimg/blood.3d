@@ -15,7 +15,7 @@ cd "$(dirname "$0")/.."
 frames="0,180,405,540,870"
 backend="both"
 require=""
-cpu_dir="${CHERRY3D_CPU_GOLDEN_DIR:-$HOME/opencode-gpu-qa/v14/cpu_golden}"
+cpu_dir="${CHERRY3D_CPU_GOLDEN_DIR:-evidence/gpu-qa/v14/cpu_golden}"
 json=0
 exact=0
 fixture_cpu=""

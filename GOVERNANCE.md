@@ -1,6 +1,6 @@
 # Gobernanza
 
-cherry3d es un proyecto pre-alpha con **un mantenedor**: JP decide.
+cherry3d (v0.1.0, pre-release) es un proyecto con **un mantenedor**.
 
 - Las decisiones técnicas se registran como `D-xx` (paridad) o `Q-x` (técnicas)
   en `docs/parity-decisions.md` y `docs/architecture.md`. El registro canónico
@@ -8,6 +8,7 @@ cherry3d es un proyecto pre-alpha con **un mantenedor**: JP decide.
 - Cambiar un presupuesto (techo o estado) exige un PR con la medición adjunta y
   un acta en `bench/calibration.md`.
 - Los cambios entran por PR revisado por el mantenedor; no hay comité ni
-  votación.
+  votación. Los disparadores automáticos de GitHub Actions están desactivados:
+  las verificaciones se ejecutan en local antes de publicar.
 - Las contribuciones siguen [`CONTRIBUTING.md`](CONTRIBUTING.md): discusión
   técnica sobre el código, sin ataques personales.

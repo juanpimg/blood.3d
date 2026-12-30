@@ -141,7 +141,7 @@
 
 **Files:**
 - Modify: `films/showcase/scene.blood`/`film.json`/`AGENTS.md` (opt-in DOF/motion blur/film grade tras previews aprobadas), `bench/calibration.md`, `docs/state.md`, docs generadas
-- Create/Update evidencia en `/home/jp/opencode-showcase-v16/` (previews f405/f540/f870, métricas clipping/contraste/tiempo) y render final de 900 frames si el look cambia.
+- Create/Update evidencia en `evidence/showcase-v16/` (previews f405/f540/f870, métricas clipping/contraste/tiempo) y render final de 900 frames si el look cambia.
 
 **Interfaces:**
 - Consumes: B1–B3 (DOF/shutter/grade), pipeline de render CPU y `verify_artifact`.

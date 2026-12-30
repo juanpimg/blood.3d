@@ -1,7 +1,7 @@
 # Informe · track AI-documentation (M24, artefactos de IA)
 
 Rama `docs-ai-artifacts`, worktree independiente en
-`/home/jp/Escritorio/Proyectos/cherry3d-docs`, creada desde `main` y
+`<worktree>/cherry3d-docs`, creada desde `main` y
 **rebasada sobre `a99d95f`** cuando `main` avanzó con M1 (incluido el paquete
 nuevo `cherry3d.scene`). Trabajo **aditivo**: no se ha tocado ni una línea de
 `pkg/**` ni de `examples/**`; solo `tools/`, `docs/` y `AGENTS.md`.

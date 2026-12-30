@@ -22,7 +22,7 @@ const freePort = () => new Promise(r => {
 });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const httpPort = await freePort(), cdpPort = await freePort();
-const profile = `/home/jp/.cache/c3d-wt/tmp/chrome-c3d-${process.pid}`;
+const profile = `${process.env.TMPDIR || '/tmp'}/chrome-c3d-${process.pid}`;
 await new Promise(r => server.listen(httpPort, '127.0.0.1', r));
 const chrome = spawn('google-chrome-stable', [
   '--headless=new', '--use-angle=gl', '--no-sandbox', '--disable-dev-shm-usage',

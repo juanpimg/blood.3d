@@ -134,7 +134,7 @@
 
 **Files:**
 - Modify: `tools/check-bit-exact.sh` (modo `--frames all`/`--video` verifica 900 frames y `video_sha256`), `tools/ai-gates.sh` (gate `exact` documentado), `tools/ci.sh` (si aplica), `AGENTS.md`, `docs/state.md`, `bench/calibration.md`, `bench/perf-log.jsonl`, `README.md`, `skills/cherry3d/SKILL.md`, `docs/agent-quickstart.md`, `docs/ai-recipes.md`, docs generadas
-- Create/Update: `bench/bit-exact-baseline.json` (métricas finales), evidencia en `/home/jp/opencode-exact/`
+- Create/Update: `bench/bit-exact-baseline.json` (métricas finales), evidencia en `evidence/exact/`
 - Test: `tools/tests/check_bit_exact_test.sh` (fixture 900/`--video`), gates completas
 
 **Interfaces:**
@@ -142,7 +142,7 @@
 - Produces: renders exactos CPU/GL/WGPU de 900 frames con **mismo `video_sha256`** y `verify_artifact ok=true` bit-exacto; `tools/check-bit-exact.sh --video` compara hashes de frames decodificados y falla si difieren; gate `exact` en `tools/ai-gates.sh` (documentado; en máquina sin GPU devuelve error claro, nunca `ok`); métricas de rendimiento exact mode (s/frame CPU/GL/WGPU) y acta en `bench/calibration.md`; `docs/state.md` actualizado (D2 logrado, deudas restantes, cómo ejecutar).
 - [ ] **Step 1: Test RED**: `check_bit_exact_test.sh` con dos vídeos fixture de 2 frames idénticos → `--video` pasa; con un frame distinto → falla; `tools/ai-gates.sh exact --json` sin GPU → exit != 0 con mensaje claro (no `ok`).
 - [ ] **Step 2: Run** tests → FAIL.
-- [ ] **Step 3: Renderizar** 900 frames en modo exacto CPU/GL/WGPU (1 Chrome a la vez, workers 1–2, `free -h` >4 GiB, salidas en `/home/jp/opencode-exact/`, nunca `/tmp`), `verify_artifact`, `ffprobe`, comparar `video_sha256`; medir tiempos y registrar en `bench/perf-log.jsonl` (hipótesis/decisión/métricas/paridad D2).
+- [ ] **Step 3: Renderizar** 900 frames en modo exacto CPU/GL/WGPU (1 Chrome a la vez, workers 1–2, `free -h` >4 GiB, salidas en `evidence/exact/`, nunca `/tmp`), `verify_artifact`, `ffprobe`, comparar `video_sha256`; medir tiempos y registrar en `bench/perf-log.jsonl` (hipótesis/decisión/métricas/paridad D2).
 - [ ] **Step 4: Run** `tools/check-bit-exact.sh --video --require d2 --json` → PASS; `tools/ai-gates.sh <8 gates> --json`, `ci.sh native/wasm`, MCP 53+, budgets 51, parity 328, spikes 12, context/repo/deps/check-docs, `sha256sum -c tools/ai-eval.sha256` → PASS; actualizar docs/actas/conteos (51 paquetes si `render.exact` se registra; tests reales) y regenerar docs.
 - [ ] **Step 5: Commit** `docs: wave 16 bit-exact D2 acta, state and gate` (más commits de features ya hechos).
 

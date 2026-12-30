@@ -871,7 +871,7 @@ especular indirecto metálico en `pkg/cherry3d/host.web.wgpu/pbr.blood`
 y se alineó `bench/browser/showcase-gpu.js` (cilindro `open-ended`,
 `EXPOSURE_SCALE 0,35`, `SPEC_BOOST 3,0`). Comparación de los cinco mismos
 frames contra el golden CPU `ssaa=1` (diagnóstico en
-`/home/jp/opencode-gpu-qa/v4_diag/`):
+`evidence/gpu-qa/v4_diag/`):
 
 | Frame | WebGL2 PSNR (dB) | WebGL2 SSIM global | WebGL2 SSIM 8×8 | WebGPU PSNR (dB) | WebGPU SSIM global | WebGPU SSIM 8×8 |
 |---:|---:|---:|---:|---:|---:|---:|
@@ -1060,7 +1060,7 @@ son de la receta antigua `0b019bf` (ganancia HDRI `0,075`, luces
 cambia además el look; un shader CPU de paridad exacta frente a esos goldens
 daba solo 8–15 dB. Plan: regenerar la familia de goldens con la receta actual
 antes de volver a evaluar C9. La carta C9 sigue intacta en sus otras mediciones
-(55,833 dB / 0,999985 / ΔE 0,0957). Evidencia: `/home/jp/opencode-gpu-qa/v5_final_*`.
+(55,833 dB / 0,999985 / ΔE 0,0957). Evidencia: `evidence/gpu-qa/v5_final_*`.
 
 ### (b) PT 5B · `cpu_pt` en pipeline, cono filtrado y corto de demostración
 
@@ -1076,7 +1076,7 @@ A/B a 180×320: **PSNR 30,245 → 30,397 dB**, **SSIM 0,9640 → 0,9653**,
 `preview_frame`/`verify_artifact` y `examples/pt-showcase/scene_setup.blood`
 comparte la construcción de escena con el nuevo `films/showcase-pt`
 (360×640, 60 frames, 30 fps, 2 spp, 8 workers): demo
-`/home/jp/opencode-pt/film_pt.mp4` en **38,2 s**,
+`evidence/pt/film_pt.mp4` en **38,2 s**,
 `verify_artifact full 60/60 bit-exacto`, `video_sha256=79d4a962…`.
 Tests: `render.pt` 42, `cherry3d.video` 117.
 
@@ -1100,7 +1100,7 @@ antes del cambio de look. Nueva receta
 `d8a0a35625db17eb98c98e242432082c25c420d90a509d8e46f8700a94d785f6`.
 **El `video_sha256=bb2a7310…` anterior queda invalidado**: no se han
 renderizado los 900 frames con el nuevo look y no se inventa un hash nuevo.
-Previews en `/home/jp/opencode-showcase-v5/iter7b/`.
+Previews en `evidence/showcase-v5/iter7b/`.
 
 ### (d) Wasm 5D · `web-gltf` por debajo de three.js y migración 0.0.23
 
@@ -1170,7 +1170,7 @@ con área negativa, de modo que `Cull.Back` descartaba el **exterior** del
 Fix general sin tocar layouts congelados, índices ni importador; la compensación
 de culling inverso del arnés GPU queda obsoleta y se revisará en Ola 7.
 
-Evidencia visual `/home/jp/opencode-helmet/after_f405.png` (frente a
+Evidencia visual `evidence/helmet/after_f405.png` (frente a
 `before_f405.png`): casco exterior sólido (visor frontal, paneles PBR, anillo
 emisivo, sin interior), zorro con orientación correcta, pedestal/mármol/decals/
 fondo intactos. Hashes del showcase: frame 180 `e623cbaf… → ed165be0…`,
@@ -1193,14 +1193,14 @@ aplicados **una sola vez** en ambos backends. Tamaños verificados:
 `--check-shaders` y `blood check` en verde.
 
 Se regeneraron goldens CPU **pre-6E** en
-`/home/jp/opencode-gpu-qa/v6/cpu_golden/` (`recipe=cce05ae5e0a2a8b50c2807a2feccc65d795ada2dc1d7f23cd6f0e53755732322`,
+`evidence/gpu-qa/v6/cpu_golden/` (`recipe=cce05ae5e0a2a8b50c2807a2feccc65d795ada2dc1d7f23cd6f0e53755732322`,
 `scene.blood @ a4e34c9`, look 5C con casco hueco, `cpu_raster`, `ssaa: 1`,
 `post: neutral`, frames 0/180/405/540/870). Métricas PSNR dB / SSIM frente a
 esos goldens (frames 0/180/405/540/870): WebGL2 **16,39 / 14,85 / 13,56 /
 14,50 / 14,45 dB** y SSIM **0,1029 / 0,3252 / 0,2487 / 0,1563 / 0,0529**;
 WebGPU **17,81 / 13,67 / 12,72 / 13,91 / 13,73 dB** y SSIM **0,1131 /
 0,2729 / 0,2466 / 0,2318 / 0,1483** (región `top` de frame 180: 31,6 dB
-estructural). Evidencia en `/home/jp/opencode-gpu-qa/v6/status.json`,
+estructural). Evidencia en `evidence/gpu-qa/v6/status.json`,
 `measure.py` y `final_{webgl2,webgpu}_metrics.json`.
 
 > **Estos goldens y métricas quedan OBSOLETOS por el fix 6E** (cambia el
@@ -1223,7 +1223,7 @@ Render CPU de `films/showcase` en copia congelada de `a4e34c9`, look 5C,
 audio `415cebdcad4984c3f77ee2aae19740d0900b37e275a933931165f12412d6d39a`,
 **15 983 483 B**, `verify_artifact ok=true` (`checked_frames=[0,450,899]`,
 `mismatches=[]`, `policy=bit-exact`), `ffprobe` h264 1080×1920 30/1 fps,
-900 frames, 30,000000 s + AAC. Evidencia: `/home/jp/opencode-render-v6/`
+900 frames, 30,000000 s + AAC. Evidencia: `evidence/render-v6/`
 (`driver.log`, `manifest.json`, `render.json`, `verify.json`, `ffprobe.json`).
 
 > **Invalidado por 6E**: ese MP4 tiene el casco hueco pre-fix. El fichero
@@ -1290,7 +1290,7 @@ Hashes del showcase (`cpu_raster ssaa:1`), frames 180 / 405 / 870:
 | 405 | `9b112c19…` | `8f8aaa371947f9715edf349b54e62f5d02b4c077752f68570174939a64b1c4ca` |
 | 870 | `7b147055…` | `3c9f565684ac409e1dc7a5a275e09496d20c2167bc5a2ae82c24163488e97abd` |
 
-Evidencia visual: `/home/jp/opencode-shadowfix/before_f405.png` y
+Evidencia visual: `evidence/shadowfix/before_f405.png` y
 `after_f405.png` (desaparece el bloque rectangular del suelo). No se ajustó el
 contacto del zorro ni el contraste: fuera de alcance; el aspecto plano procede
 de la luz y los materiales de la escena, no de este artefacto.
@@ -1366,11 +1366,11 @@ Cambios medidos frente a los goldens CPU vigentes post-6E/7C/7D:
 - **Emisivo de fondo:** `be = 0,5` (antes `5,0`), igualando la emisión lineal
   total del CPU.
 
-Goldens CPU frescos en `/home/jp/opencode-gpu-qa/v7/cpu_golden/`:
+Goldens CPU frescos en `evidence/gpu-qa/v7/cpu_golden/`:
 `backend=cpu_raster`, `post=neutral`, `ssaa=1`, frames 0/180/405/540/870,
 `recipe_hash=5828a1fa9ad218f915fe37013b197ba303d03565b02133ada3cdcea16b5784bd`
 (casco exterior sólido, sin rectángulos). Evidencia en
-`/home/jp/opencode-gpu-qa/v7/status.json` y `sbs_final.png`.
+`evidence/gpu-qa/v7/status.json` y `sbs_final.png`.
 Tamaños: `gl-host.js` **18 996 B**, `wgpu-host.js` **24 516 B ≤ 24 576 B**.
 
 Métricas PSNR (dB) / SSIM global **antes → después** contra esos goldens
@@ -1421,8 +1421,8 @@ reutilizados).
   `mismatches: []`, `policy: "bit-exact"`, `backend: "cpu_raster"`.
 - `ffprobe`: h264 1080×1920 30/1 fps, 900 frames, 30,000000 s + AAC 44100 Hz
   mono (30 s).
-- Evidencia: `/home/jp/opencode-render-v7/{render,verify,ffprobe,manifest}.json`
-  y `/home/jp/opencode-render-v7/qa/{storyboard,key_f0405_t13.5s,key_f0870_t29.0s}.png`;
+- Evidencia: `evidence/render-v7/{render,verify,ffprobe,manifest}.json`
+  y `evidence/render-v7/qa/{storyboard,key_f0405_t13.5s,key_f0870_t29.0s}.png`;
   el MP4 `out/showcase30.mp4` (idéntico, 25d776fb…) está copiado en
   `films/showcase/out/showcase30.mp4` y es artefacto ignorado, no commiteado.
 
@@ -1464,7 +1464,7 @@ sin tocar los shaders de producción:
   `wgpu-host.js` **24 516 B ≤ 24 576 B**.
 
 Medición contra los **goldens pre-8B** `recipe_hash=5828a1fa…`
-(`/home/jp/opencode-gpu-qa/v7/cpu_golden`, `cpu_raster`, `post:neutral`,
+(`evidence/gpu-qa/v7/cpu_golden`, `cpu_raster`, `post:neutral`,
 `ssaa:1`, frames 0/180/405/540/870; `gpu_error=null` en todas las capturas).
 PSNR (dB) / SSIM global **antes (v7) → después (v8)**:
 
@@ -1493,7 +1493,7 @@ de 900 frames ni `ok` falseado. Además, estos goldens `5828a1fa…` quedan
 > siguiente debe corregir radiancia/normales/mips, regenerar goldens post-8B y
 > re-medir desde esa base. La carta C9 PBR frente a three.js r188 sigue intacta:
 > **55,833 dB / 0,999985 / ΔE 0,0957** (`ok = true`).
-> Evidencia: `/home/jp/opencode-gpu-qa/v8/` (`status.json`, `v8final_*_metrics.json`,
+> Evidencia: `evidence/gpu-qa/v8/` (`status.json`, `v8final_*_metrics.json`,
 > `sbs_v8.png`). Validación: `blood check` y tests host **27/27**.
 
 ### (b) 8B · correcciones visuales y nuevo look del showcase
@@ -1528,7 +1528,7 @@ congelada `5c79879` el hash real de esta misma receta visual es
 Anclas `pixel_blake3` CPU `ssaa:1` f0/f180/f405/f540/f870:
 `a4c7ad14…` / `019571be…` / `8c9467c4…` / `8d051e03…` / `b59cb116…`
 (idénticas a los goldens 9A y al `ssaa:1` de `5c79879`; 9B usa `ssaa:2`);
-evidencia `/home/jp/opencode-showcase-v8/final/`.
+evidencia `evidence/showcase-v8/final/`.
 Reconciliación completa en Ola 9 `(d)`. **Este look invalida el render final
 de 7B** (`25d776fb…` / `ab89cdf9…`) y todos los anteriores.
 
@@ -1579,7 +1579,7 @@ huecos), 75 códigos `C3D`. Estado vigente en `docs/state.md`.
 
 ### (a) 9A · decisión de revertir 8A exacto y restaurar el arnés v7 + deltas 8B
 
-Se integra desde `/home/jp/opencode-gpu-v9/ws` el arnés de shaders de
+Se integra desde `evidence/gpu-v9/ws` el arnés de shaders de
 **producción v7 + deltas de look 8B** en `bench/browser/showcase-gpu.js` y
 `bench/browser/wgpu-host.js`: key/fill/rim `3,20/0,06/1,35`, exposición `1,12`,
 viñeta `0,46`, `be=1`, ambient WGPU v7, cadena de mips completa 128→1 con SH9
@@ -1594,7 +1594,7 @@ suelo ~**10× baja** frente al golden CPU (misma divergencia que en v8). El
 arnés v7 de producción + 8B recupera ~14 dB de PSNR y ~+0,6 de SSIM global.
 
 Medición sobre **goldens CPU frescos post-8B**
-(`/home/jp/opencode-gpu-qa/v9/cpu_golden`, `cpu_raster`, `post:neutral`,
+(`evidence/gpu-qa/v9/cpu_golden`, `cpu_raster`, `post:neutral`,
 `ssaa:1`, frames 0/180/405/540/870; `recipe_hash=91a580ca…`;
 `pixel_blake3` `a4c7ad14…`/`019571be…`/`8c9467c4…`/`8d051e03…`/
 `b59cb116…`, anclas 8B bit-exactas; `gpu_error=null` en todas las capturas).
@@ -1617,7 +1617,7 @@ producción (BRDF/SH9/IBL) difieren del rasterizador CPU.
 de 900 frames ni `ok` falseado; no se ejecutó ni se inventa ningún `ok` de
 C9. La carta C9 PBR frente a three.js r188 sigue intacta: **55,833 dB /
 0,999985 / ΔE 0,0957** (`ok = true`). Evidencia:
-`/home/jp/opencode-gpu-qa/v9/` (`sbs_v9_f180.png`, `report.json`,
+`evidence/gpu-qa/v9/` (`sbs_v9_f180.png`, `report.json`,
 `status.json`, `final_webgl2_metrics.json`, `final_webgpu_metrics.json`).
 Validado en la copia aislada: `blood check`, host.web/wgpu **27/27**,
 **1438/1438** tests, goldens **19/19 ×3**, `blood lint` 0 findings, MCP
@@ -1667,9 +1667,9 @@ worker-s/frame**).
   `tolerance: null`.
 - `ffprobe`: h264 High 1080×1920 30/1 fps, 900 frames, 30,000000 s +
   AAC LC 44100 Hz mono (30,000000 s).
-- Evidencia: `/home/jp/opencode-render-v9/{render,verify,ffprobe,manifest}.json`
-  y `/home/jp/opencode-render-v9/qa/{storyboard,key_f0405_t13.5s,key_f0870_t29.0s}.png`;
-  el MP4 (`ab2a6963…`) está en `/home/jp/opencode-render-v9/out/showcase30.mp4`
+- Evidencia: `evidence/render-v9/{render,verify,ffprobe,manifest}.json`
+  y `evidence/render-v9/qa/{storyboard,key_f0405_t13.5s,key_f0870_t29.0s}.png`;
+  el MP4 (`ab2a6963…`) está en `evidence/render-v9/out/showcase30.mp4`
   y copiado en `films/showcase/out/showcase30.mp4` (artefacto ignorado, no
   commiteado).
 
@@ -1729,7 +1729,7 @@ CPU vigente no cambia:** `video_sha256=ab2a6963…` / `recipe_hash=aaf92982…`
 
 ### (a) 10A · corrección del default metálico y causas medidas de C9
 
-Cambio integrado desde `/home/jp/opencode-gpu-v10/ws` en
+Cambio integrado desde `evidence/gpu-v10/ws` en
 `bench/browser/showcase-gpu.js` (1 línea): `metallic: pbr.metallicFactor ?? 0`
 (en vez de `?? 1`), acorde con el importador glTF de Blood, que fija `metal=0`
 para `DamagedHelmet` (dieléctrico). Sin otros cambios en el arnés ni en los
@@ -1745,7 +1745,7 @@ GL** / **31,2–80,7 WGPU**, suelo f180 **57,8 / 59,0**, fondo **2–7** salvo
 f405 **18,0 / 29,6**.
 
 **Causas raíz diagnosticadas (medidas, no supuestas; evidencia
-`/home/jp/opencode-gpu-qa/v10/report.json`):**
+`evidence/gpu-qa/v10/report.json`):**
 
 1. **Post de los goldens:** `post: neutral` (`PostSettings.off` +
    `ColorPipeline.neutral`) = **una sola OETF sRGB del HDR lineal** de
@@ -1790,7 +1790,7 @@ referencia 32 spp: denoise **24,98 → 25,72 dB** / SSIM **0,9260 → 0,9374**;
 AO **+0,33 dB / +0,0062** con **+14 %** de coste de trazado; contraste del
 póster std **29,1 → 38,8**, `clipHi 0,07 %`, `clipLo 0,00 %`.
 
-- **Póster final:** `/home/jp/opencode-pt/poster_pt.png`, 1080×1920, 24 spp,
+- **Póster final:** `evidence/pt/poster_pt.png`, 1080×1920, 24 spp,
   8 workers, **252 447,6 ms**, **197,14 kspp/s**, `exposure=1,70`, `aces`,
   `hash_fnv64=4895883300356620843`,
   `sha256=078cdd6440a7cd78bcff7746d4c5dc7c40ccc4141f69d84a4de71789408f03fc`;
@@ -1798,7 +1798,7 @@ póster std **29,1 → 38,8**, `clipHi 0,07 %`, `clipLo 0,00 %`.
 - **Determinismo** (`examples/pt-showcase/verify-determinism.sh`, muestra del
   script `180x320 4spp`, *no* el póster): 2 corridas idénticas,
   `fnv64=9364724853974261587`, `sha256=71dc1544…`.
-- **Demo película PT:** `/home/jp/opencode-pt/film_pt.mp4`, 360×640, 60 frames,
+- **Demo película PT:** `evidence/pt/film_pt.mp4`, 360×640, 60 frames,
   30 fps, 2 spp, 4 workers MCP, **35,2 s**, `video_sha256=1c7b7b36…`,
   `recipe_hash=befd91ab…`, `verify_artifact ok=true` bit-exacto en
   `[f0, f30, f59]`, `mismatches:[]`; `ffprobe` h264 yuv420p 360×640 30/1,
@@ -1860,7 +1860,7 @@ vigente en `docs/state.md`. **El render final CPU vigente no cambia:**
 
 ### (a) 11A · arnés exacto CPU-model neutral, IBL embebido y fixes GPU
 
-Integrado desde `/home/jp/opencode-gpu-v11/ws`: `bench/browser/showcase-gpu.js`
+Integrado desde `evidence/gpu-v11/ws`: `bench/browser/showcase-gpu.js`
 vuelve a la base exacta CPU-model de 8A con los deltas de look 8B, ahora con
 post **neutral** (una sola OETF sRGB, sin AgX/exposición/WB/viñeta) sobre los
 mismos goldens CPU post-8B de 9A/10A (`recipe_hash=91a580ca…`, `ssaa:1`,
@@ -1905,7 +1905,7 @@ render GPU de 900 frames ni `ok` falseado. Limitación dominante: el solape
 sombra/albedo del suelo (~12 % en f180) y la radiancia de fondo WGPU /
 chroma-post WGSL pendiente. Carta C9 PBR frente a three.js r188 intacta:
 **55,833 dB / 0,999985 / ΔE 0,0957** (`ok = true`). Evidencia
-`/home/jp/opencode-gpu-qa/v11/`. Validado en la copia aislada: `blood check`,
+`evidence/gpu-qa/v11/`. Validado en la copia aislada: `blood check`,
 host web/wgpu 27/27, 1449/1449 tests, goldens 19/19 ×3, `blood lint` 0,
 `no-mutable-globals`, MCP 46/46 y `--check-shaders`.
 
@@ -1941,7 +1941,7 @@ vigente en `docs/state.md`. **El render final CPU vigente no cambia:**
 `video_sha256=ab2a6963…` / `recipe_hash=aaf92982…` (9B); tampoco el póster PT
 `078cdd64…` ni la demo `1c7b7b36…` (10B).
 
-Integrado desde `/home/jp/opencode-gpu-v12/ws`: únicamente el arnés
+Integrado desde `evidence/gpu-v12/ws`: únicamente el arnés
 `bench/browser/showcase-gpu.js` (**108 347 B**), `bench/browser/showcase-shaders.js`
 (**29 868 B**) y el fichero nuevo `bench/browser/showcase-decal.js`
 (**87 569 B**, `SHOWCASE_DECAL_B64`: `contact_marble_128.bin` exacto). **No se
@@ -2003,7 +2003,7 @@ y `films/showcase/out/showcase30_gpu_webgpu.mp4`
 
 **Limitación residual:** ~0,005 RMSE lineal en IBL especular por el downsample
 de mips `32/32/16 → 32/16/8`. Evidencia completa en
-`/home/jp/opencode-gpu-qa/v12/` (`c9_900_*.json`, `v12_webgl2.mp4`,
+`evidence/gpu-qa/v12/` (`c9_900_*.json`, `v12_webgl2.mp4`,
 `v12_webgpu.mp4`, `final_*_metrics.json`, `*_verify.json`, `*_ffprobe.json`).
 
 ### Verificación en reposo de Ola 12
@@ -2055,7 +2055,7 @@ suelo −22..−28 % (f405 0,65 → 0,48) y de la pared −40..−45 % (f870 1,1
 `ea63da6b04b201c0e6d168854ccbaa0e2e269b02a8f6746a25fe090f4ad170e0` (sin
 override); anclas `pixel_blake3` f0/f180/f405/f540/f870:
 `128cfa85…` / `8e0a66fb…` / `1a886cd9…` / `bf5674ba…` / `71cbf44b…`.
-Evidencia `/home/jp/opencode-showcase-v13/v9b/`. **El render final de 900 frames
+Evidencia `evidence/showcase-v13/v9b/`. **El render final de 900 frames
 de 9B (`video_sha256=ab2a6963…` / `recipe_hash=aaf92982…`, look 8B) queda
 invalidado por v9**: no hay `video_sha256` de v9 aún (render pendiente de
 Ola 14).
@@ -2087,7 +2087,7 @@ workers en `--release`; rayo miss/sombra 1384 → 148 ms/200k (9,3×); denoise
 `recipe_hash=7ee77cd0…`,
 `video_sha256=ee3bb46dd55d44cbc83713db9b39f1cf353670cc34ba33ef089a299a6643fc47`,
 `verify_artifact` bit-exacto (f0/f30/f59), `ffprobe` h264 360×640 30 fps 2 s
-(`/home/jp/opencode-pt/film_pt.mp4`). `examples/pt-showcase/verify-determinism.sh`
+(`evidence/pt/film_pt.mp4`). `examples/pt-showcase/verify-determinism.sh`
 actualizado a `fnv64=16806433731208360467` / `sha256=af98f277…`; golden
 Cornell `d629e8d9…` intacto. Límites: sin haces volumétricos en el fondo
 superior, facetas del zorro, grano temporal a 2–3 spp y denoiser guiado solo
@@ -2106,7 +2106,7 @@ producción, `showcase-ibl.js` y `showcase-decal.js` intactos; `gl-host.js`
 18 996 B ≤ 20 480 B, `wgpu-host.js` 24 516 B ≤ 24 576 B, `--check-shaders` OK.
 
 **Diff contra goldens CPU (look 8B) antes → después** (máx LSB / media / p99 /
-%bytes idénticos / PSNR dB), evidencia `/home/jp/opencode-gpu-qa/v13/`,
+%bytes idénticos / PSNR dB), evidencia `evidence/gpu-qa/v13/`,
 `base_diffstats.json` → `it6_diffstats.json`:
 
 | Frame | WebGL2 antes | WebGL2 después | WebGPU antes | WebGPU después |
@@ -2185,7 +2185,7 @@ acne. **Defecto menor honesto:** finos destellos/blancos de 1–2 px en la arist
 dorsal, oreja y base de la cola del zorro en f405 (costuras de mesh low-poly)
 y límite de color dorsal poligonal heredado de `Fox.glb`.
 
-Evidencia `/home/jp/opencode-render-v14/` (`driver.log`, `render.json`,
+Evidencia `evidence/render-v14/` (`driver.log`, `render.json`,
 `manifest.json`, `verify.json`, `ffprobe.json`, `qa/`). **Vigencia:** este es el
 render final vigente de look v9; `video_sha256=ab2a6963…` /
 `recipe_hash=aaf92982…` (9B, look 8B) y anteriores pasan a históricos,
@@ -2200,7 +2200,7 @@ Solo arnés de navegador, sin tocar shaders de producción ni `gl-host.js` /
 `(luma+0,02)/(luma+0,20)` en GLSL y WGSL). Techos JS intactos: `gl-host.js`
 18 996 B ≤ 20 480 B, `wgpu-host.js` 24 516 B ≤ 24 576 B; `--check-shaders` OK.
 
-Goldens CPU v9 en `/home/jp/opencode-gpu-qa/v14/cpu_golden/`,
+Goldens CPU v9 en `evidence/gpu-qa/v14/cpu_golden/`,
 `recipe_hash=90ced5ded84b3311c8d39bf83ac8da4f04f396592571d3e6df5ca616c699b443`,
 anclas `pixel_blake3` f0/f180/f405/f540/f870 `128cfa85…`/`8e0a66fb…`/
 `1a886cd9…`/`bf5674ba…`/`71cbf44b…` (idénticas a las de 13B). Adaptadores:

@@ -1,6 +1,6 @@
 # Informe de M3 · Rasterizador CPU de referencia y contrato `Renderer`
 
-Rama `m3-cpu-raster`, worktree `/home/jp/Escritorio/Proyectos/cherry3d-m3`,
+Rama `m3-cpu-raster`, worktree `<worktree>/cherry3d-m3`,
 partiendo de `08bc3b3` (los briefs M1–M3 sobre `main`). Ocho commits, 43
 ficheros, +5 259 / −20 líneas.
 
@@ -322,7 +322,7 @@ cercana.
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-cd /home/jp/Escritorio/Proyectos/cherry3d-m3
+cd <worktree>/cherry3d-m3
 
 blood check && blood test && blood lint
 tools/ai-gates.sh no-gpu

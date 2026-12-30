@@ -23,7 +23,7 @@ math`), `cherry3d.core` por `.Path`; `verify` solo como `test_deps`. Targets:
 nativo (`linux-x64`) para tests y `wasm32-unknown-unknown` para compilación del
 probe. Sin GPU: todo el hito es CPU/software.
 
-**Spec.** `/home/jp/Escritorio/Proyectos/cherry3d/docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md`
+**Spec.** `<workspace>/docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md`
 §1 (principios), §2.3 (dueños y cierre), §2.5 (revisiones), §3.2 (D-01..D-03),
 §4 (`B-FRAME-CPU`, `B-ALLOC-HOT`, `B-TEST-TIME`) y §6 M1.
 

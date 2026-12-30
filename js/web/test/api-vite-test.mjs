@@ -16,7 +16,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const freePort = () => new Promise(r => {
   const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); });
 });
-const profile = `/home/jp/.cache/c3d-wt/tmp/chrome-vite-${process.pid}`;
+const profile = `${process.env.TMPDIR || '/tmp'}/chrome-vite-${process.pid}`;
 let server, chrome, ws, closed = false;
 const cleanup = async () => {
   if (closed) return; closed = true;

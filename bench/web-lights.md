@@ -27,7 +27,7 @@ leyera. Se conservan aquí como referencia histórica del before.
   `gl.finish()` no lo hacía en este driver). Se publica la mediana de las 5 cargas.
 - Un único llamado JS→wasm por frame (`cherry3d_sdk_frame`), 0 imports wasm→JS.
 - Driver: `google-chrome-stable --headless=new --use-angle=gl`, perfil nuevo en
-  `/home/jp/.cache/c3d-wt/tmp`, `three@0.188.0` sin commitear.
+  `$TMPDIR`, `three@0.188.0` sin commitear.
 
 ## Resultados (mediana de 5 cargas, ms/frame)
 

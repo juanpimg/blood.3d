@@ -66,7 +66,7 @@ const freePort = () => new Promise(r => {
   const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); });
 });
 const port = await freePort();
-const dir = fs.mkdtempSync(path.join(process.env.TMPDIR || '/home/jp/.cache/c3d-wt/tmp', 'life-'));
+const dir = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'life-'));
 const chrome = spawn('google-chrome-stable', ['--headless=new', '--use-angle=gl', '--no-sandbox',
   '--disable-dev-shm-usage', '--window-size=700,700', `--remote-debugging-port=${port}`,
   `--user-data-dir=${dir}/profile`, 'about:blank'],

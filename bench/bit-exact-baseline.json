@@ -3,7 +3,7 @@
   "frame": 405,
   "width": 1080,
   "height": 1920,
-  "cpu_golden": "/home/jp/opencode-gpu-qa/v14/cpu_golden/000405.rgba",
+  "cpu_golden": "evidence/gpu-qa/v14/cpu_golden/000405.rgba",
   "recipe_hash": "ccaa6ee849b750d7e33a956e5ea4bf8ac44f47b09e913a97a3e52a64aaf57045",
   "measured_with": "tools/check-bit-exact.sh --frames 405 --backend both --json",
   "backends": {

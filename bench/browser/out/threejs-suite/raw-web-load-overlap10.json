@@ -3,7 +3,7 @@
  "runs": 10,
  "matchFormat": true,
  "cores": 20,
- "base": "/home/jp/.cache/c3d-wt/tmp/base-overlap",
+ "base": "$TMPDIR/base-overlap",
  "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
  "results": {
   "Avocado-Draco.glb": {

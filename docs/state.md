@@ -176,7 +176,7 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   legibles, sin recortes/acne/banding; **defecto menor honesto**: finos
   destellos/blancos de 1–2 px en arista dorsal, oreja y base de la cola del
   zorro en f405 (costuras mesh low-poly) y límite de color dorsal poligonal
-  heredado de `Fox.glb`. Evidencia `/home/jp/opencode-render-v14/`; MP4
+  heredado de `Fox.glb`. Evidencia `evidence/render-v14/`; MP4
   ignorado en `films/showcase/out/showcase30.mp4`. **Render final vigente**;
   `ab2a6963…`/`aaf92982…` y anteriores pasan a históricos (invalidados por v9).
 - **14B · C9 v9 revalidado en WebGL2 y WebGPU (5 anclas, sin render GPU 900
@@ -184,7 +184,7 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   0,0070/0,0085/0,0120 con Bayer4+SDEC, `computeSmoothNormals` 60° / weld
   1e-4 f32) y `showcase-shaders.js` (32 033 B; roll-off de grano
   `(luma+0,02)/(luma+0,20)` GLSL/WGSL). Goldens CPU v9 en
-  `/home/jp/opencode-gpu-qa/v14/cpu_golden/`,
+  `evidence/gpu-qa/v14/cpu_golden/`,
   `recipe_hash=90ced5ded84b3311c8d39bf83ac8da4f04f396592571d3e6df5ca616c699b443`,
   anclas `128cfa85…`/`8e0a66fb…`/`1a886cd9…`/`bf5674ba…`/`71cbf44b…`.
   **C9 SÍ alcanzado** en f0/f180/f405/f540/f870 en ambos backends: GL
@@ -198,7 +198,7 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   cubemap, G-buffer f16 y rasterizado. Render GPU 900 frames **abortado por
   cambio de alcance** (opcional para C9; 615 frames GL cacheados, MP4 parcial
   no entregable); carta C9 three.js r188 intacta 55,833 dB / 0,999985 /
-  ΔE 0,0957. Evidencia `/home/jp/opencode-gpu-qa/v14/`.
+  ΔE 0,0957. Evidencia `evidence/gpu-qa/v14/`.
 - **14C · Cierre de 10 familias P2 de paridad:** Obb/Capsule,
   ImprovedNoise/simplex/Halton, colormaps/HSV/P3, SurfaceSampler,
   Hilbert/Gosper, compresión octaédrica, camera sort, box-line/loft,
@@ -229,7 +229,7 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   (`ssaa:1`) / `ea63da6b04b201c0e6d168854ccbaa0e2e269b02a8f6746a25fe090f4ad170e0`
   (sin override), `pixel_blake3` f0/f180/f405/f540/f870 `128cfa85…` /
   `8e0a66fb…` / `1a886cd9…` / `bf5674ba…` / `71cbf44b…`
-  (`/home/jp/opencode-showcase-v13/v9b/`). **Invalida el render 9B**;
+  (`evidence/showcase-v13/v9b/`). **Invalida el render 9B**;
   `video_sha256` de v9 pendiente (Ola 14). +3 tests.
 - **13C · PT de producción:** `pt_scene_enable_stochastic_env` (CDF luminancia×
   sólido angular en `PtIbl`, NEE con oclusión real + MIS contra escape BSDF,
@@ -255,7 +255,7 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   GL↔WGPU empeora (f0 45,36→35,54 dB; f870 47,53→42,86 dB). Causas restantes:
   `log2/pow` hardware vs `mathdet`, G-buffer f16 CPU, `cubeSampleBilinear`,
   siluetas (máx 100–140 LSB) y AgX en bajo fade. Tabla completa y evidencia
-  `/home/jp/opencode-gpu-qa/v13/` en
+  `evidence/gpu-qa/v13/` en
   [`bench/calibration.md`](../bench/calibration.md) (Acta · Ola 13).
 - **Puertas Ola 13 en reposo:** 8/8 `ai-gates.sh --json`, `ci.sh native`/`wasm`,
   MCP 46/46, 51 presupuestos, 318/318 paridad, 12 spikes,
@@ -292,7 +292,7 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   `showcase30_gpu_webgpu.mp4`. Carta C9 three.js r188 intacta 55,833 dB /
   0,999985 / ΔE 0,0957 (no repetida). Limitación residual: ~0,005 RMSE lineal
   en IBL especular por downsample de mips `32/32/16 → 32/16/8`. Evidencia
-  `/home/jp/opencode-gpu-qa/v12/`; acta en
+  `evidence/gpu-qa/v12/`; acta en
   [`bench/calibration.md`](../bench/calibration.md) (Ola 12).
 - **Puertas Ola 12 en reposo:** 8/8 `ai-gates.sh --json`, `ci.sh native`/`wasm`,
   MCP 46/46, 51 presupuestos, 318/318 paridad, 12 spikes,
@@ -325,7 +325,7 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   900 frames GPU ni `ok` falseado; residual dominante: solape sombra/albedo del
   suelo (~12 % en f180) y radiancia de fondo WGPU / chroma-post WGSL. Carta C9
   intacta 55,833 dB / 0,999985 / ΔE 0,0957. Evidencia
-  `/home/jp/opencode-gpu-qa/v11/`. `gl-host.js` 18 996 B, `wgpu-host.js`
+  `evidence/gpu-qa/v11/`. `gl-host.js` 18 996 B, `wgpu-host.js`
   24 516 B.
 - **11B correcciones de auditoría docs:** cifras y enlaces de `README.md`,
   `AGENTS.md`, `bench/ai_readiness.md`, `bench/comparison-threejs.md`,
@@ -377,7 +377,7 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   `packDepthToRGBA`.
 - **10A GPU C9 (no cerrado):** `bench/browser/showcase-gpu.js` corrige el
   default glTF `metallic: pbr.metallicFactor ?? 0` (1 línea; Blood importa
-  `metal=0`). Diagnóstico medido (`/home/jp/opencode-gpu-qa/v10/`): los goldens
+  `metal=0`). Diagnóstico medido (`evidence/gpu-qa/v10/`): los goldens
   CPU usan `post: neutral` = **una sola OETF sRGB del HDR lineal** (sin
   AgX/exposición 1,12/WB/viñeta 0,46/bloom/SSAO/FXAA/grano), mientras 8A
   aplicaba AgX+WB encima deprimiendo medios ~10×; `raw_shadow=depth*2-1`
@@ -423,7 +423,7 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   y suelo f180 (57,8/59,0); fondo casi paridad (2–7 salvo f405 13,9/25,9);
   los shaders de producción difieren del BRDF/SH9/IBL CPU. Carta C9 PBR frente
   a three.js r188 intacta: **55,833 dB / 0,999985 / ΔE 0,0957** (`ok=true`).
-  Evidencia `/home/jp/opencode-gpu-qa/v9/` (`sbs_v9_f180.png`, `report.json`,
+  Evidencia `evidence/gpu-qa/v9/` (`sbs_v9_f180.png`, `report.json`,
   `status.json`, `final_*_metrics.json`). Validado: `blood check`, host
   web/wgpu 27/27, 1438/1438 tests, goldens 19/19 ×3, lint 0, MCP 46/46,
   `--check-shaders`.
@@ -438,7 +438,7 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   **13 604 614 B (13,0 MiB)**, 3,63 Mb/s. `verify_artifact ok=true`,
   `[0,450,899]`, `mismatches:[]`, `bit-exact`, `tolerance:null`; `ffprobe`
   h264 1080×1920 30/1 900 frames 30,000000 s + AAC 44100 Hz mono 30 s.
-  Evidencia `/home/jp/opencode-render-v9/{render,verify,ffprobe,manifest}.json`
+  Evidencia `evidence/render-v9/{render,verify,ffprobe,manifest}.json`
   y `qa/{storyboard,key_f0405_t13.5s,key_f0870_t29.0s}.png`; MP4 ignorado en
   `films/showcase/out/showcase30.mp4` (no commiteado).
 - **9C split `render/cpu`:** `scene_render_v2.blood` 1 182 → **448 LOC** +
@@ -475,7 +475,7 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   **C9 NO cerrado**, sin render GPU de 900 frames; umbral intacto ≥ 30 dB y
   SSIM ≥ 0,95. Esos goldens quedan **obsoletos por 8B**. La carta C9 PBR frente
   a three.js r188 sigue intacta: **55,833 dB / 0,999985 / ΔE 0,0957**
-  (`ok=true`). Evidencia `/home/jp/opencode-gpu-qa/v8/`. **9A revirtió esta
+  (`ok=true`). Evidencia `evidence/gpu-qa/v8/`. **9A revirtió esta
   base al arnés v7 + 8B y eliminó `showcase-shaders.js` por código muerto.**
 - **8B look del showcase (fixes visuales):** bandas diagonales de la pared
   (backdrop lineal→sRGB + Bayer4 diferido a la única cuantización
@@ -492,7 +492,7 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   (`CACHE_TAG=showcase-v8-01`, **contextual/histórico, no vigente**; ver
   reconciliación abajo), hashes CPU `ssaa:1 post neutral` f0/f180/f405/
   f540/f870: `a4c7ad14…` / `019571be…` / `8c9467c4…` / `8d051e03…` /
-  `b59cb116…` (evidencia `/home/jp/opencode-showcase-v8/final/`).
+  `b59cb116…` (evidencia `evidence/showcase-v8/final/`).
 - **8C color PT (deuda de doble sRGB resuelta):** `pt_rgba8_from_hdr` y
   `pt_frame_to_rgba8` aplican una sola OETF sRGB (0,5 → 188);
   `films/showcase-pt` sin compensación; `examples/pt-showcase` usa

@@ -15,7 +15,7 @@ const arg = (name, fallback) => {
   return i >= 0 && i + 1 < args.length ? args[i + 1] : fallback;
 };
 const REPO = path.resolve(arg('--repo', '.'));
-const TMP = process.env.CHERRY3D_TMP || '/home/jp/.cache/c3d-wt/tmp';
+const TMP = process.env.CHERRY3D_TMP || process.env.TMPDIR || '/tmp';
 const FX = path.join(TMP, 'c3d-wgpu-fx');
 const LOADS = 5, BATCH = 20;
 const THREE_DIR = arg('--three', '');

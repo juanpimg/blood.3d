@@ -33,7 +33,7 @@ Verificación determinista: `examples/pt-showcase/verify-determinism.sh`.
 Para iterar rápido:
 
 ```sh
-blood run pt_showcase_cli.main -- /home/jp/opencode-pt/iter.png 360 640 4 8
+blood run pt_showcase_cli.main -- evidence/pt/iter.png 360 640 4 8
 ```
 
 ## Escena

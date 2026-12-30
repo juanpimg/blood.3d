@@ -20,7 +20,7 @@ if (!THREE_DIR || !fs.existsSync(path.join(THREE_DIR, 'build/three.webgpu.js')))
   console.error('bench-wgpu-three-fx: pass --three <three@0.188.0 dir>');
   process.exit(2);
 }
-const TMP = process.env.CHERRY3D_TMP || '/home/jp/.cache/c3d-wt/tmp';
+const TMP = process.env.CHERRY3D_TMP || process.env.TMPDIR || '/tmp';
 const FX = path.join(TMP, 'c3d-wgpu-fx');
 buildFixture(FX, 'base', null);
 for (const [name, ext] of Object.entries(MATERIALS)) buildFixture(FX, name, ext);

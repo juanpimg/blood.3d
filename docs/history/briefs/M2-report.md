@@ -1,6 +1,6 @@
 # M2 · Informe de entrega — datos de render
 
-**Rama:** `m2-render-data` · **Worktree:** `/home/jp/Escritorio/Proyectos/cherry3d-m2`
+**Rama:** `m2-render-data` · **Worktree:** `<worktree>/cherry3d-m2`
 **Base:** `8e4d755` (cierre de M0) · **Commits:** 10 (`7470664..1b1aa33`)
 **Estado:** hito completo y verde en local; **integración con `main` pendiente y
 planificada** (§9 de este informe).

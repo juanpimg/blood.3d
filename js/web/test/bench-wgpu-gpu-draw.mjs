@@ -9,7 +9,7 @@ import path from 'node:path';
 import { launch } from './wgpu-harness.mjs';
 
 const ROOT = path.resolve(process.argv[2] || '.');
-const THREE = path.resolve(process.argv[3] || '/home/jp/.cache/c3d-wt/tmp/node_modules/three');
+const THREE = path.resolve(process.argv[3] || (process.env.TMPDIR || '/tmp') + '/node_modules/three');
 const countArg = process.argv.find(a => a.startsWith('--counts='));
 // 200000 is blocked by the engine's 16-bit mesh id packing in store_order;
 // the largest valid store size is 65536.

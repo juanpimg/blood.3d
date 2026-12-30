@@ -7,9 +7,9 @@ sigue TDD y se cierra con evidencia medible.
 ## Antes de empezar
 
 1. Lee [`AGENTS.md`](AGENTS.md) y el `AGENTS.md` del paquete que vas a tocar.
-2. Sincroniza con `origin/main` y reclama el hito o tarea en
-   [`docs/history/work-queue.md`](docs/history/work-queue.md): un dueño por tarea, sin dos
-   agentes modificando el mismo árbol.
+2. Sincroniza con `origin/main` y coordina el hito o tarea antes de tocar el
+   árbol: un dueño por tarea, sin dos agentes modificando el mismo árbol.
+   [`docs/history/work-queue.md`](docs/history/work-queue.md) es histórico (solo lectura).
 3. Instala Blood 0.0.28 (`blood toolchain install 0.0.28`) y añade
    `$HOME/.blood/bin` a `PATH`.
 
@@ -26,17 +26,20 @@ sigue TDD y se cierra con evidencia medible.
    códigos no se reutilizan entre enums (`tools/check-c3d.sh`).
 5. **Presupuestos**: si un cambio altera un techo o estado `B-*`, acompáñalo
    de medición y fila en [`bench/calibration.md`](bench/calibration.md).
-6. **Commit atómico** por tarea y push a `main` tras sincronizar.
+6. **Commit atómico** por tarea y, cuando proceda, push a `main` tras sincronizar.
 
 ## Puertas
 
 Durante el desarrollo usa solo los checks del paquete tocado. **Antes de abrir
-un PR o publicar**, ejecuta una sola pasada completa:
+un PR o publicar**, ejecuta una sola pasada completa en local (los disparadores
+automáticos de GitHub Actions están desactivados):
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
 tools/gen-packages.sh --write && tools/gen-docs.sh --write
 tools/ai-gates.sh no-gpu       # goldens dev/release/guard, docs, test completo, globales
+tools/ai-gates.sh docs         # C3D, ///, contexto, docs generadas, disciplina
+tools/ai-gates.sh size         # builds wasm + techos brotli
 tools/ai-gates.sh bench        # jerarquía + techos .Dura medidos + blood bench
 tools/parity/check.sh          # 330 familias y test_id verificados
 examples/run.sh --all-native

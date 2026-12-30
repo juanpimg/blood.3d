@@ -12,7 +12,7 @@
 // Usage:
 //   node js/web/test/bench-post-quality.mjs \
 //     --three <r188 build dir> --addons <addons dir with SSAOPass/TAARenderPass> \
-//     --repo . --out /home/jp/.cache/c3d-wt/tmp/quality.json \
+//     --repo . --out ${TMPDIR}/quality.json \
 //     --frames 20 --rounds 5
 import http from 'node:http';
 import fs from 'node:fs';
@@ -43,7 +43,7 @@ if (!THREE_DIR || !ADDONS_DIR || !fs.existsSync(path.join(THREE_DIR, 'three.modu
   process.exit(2);
 }
 
-const refDir = '/home/jp/.cache/c3d-wt/tmp';
+const refDir = (process.env.TMPDIR || '/tmp') + '';
 fs.copyFileSync(path.join(REPO, 'js/web/load.js'), `${refDir}/load.js`);
 fs.copyFileSync(path.join(REPO, 'js/web/workers.js'), `${refDir}/workers.js`);
 cornerGLB(`${refDir}/corner.glb`, 'corner');
@@ -318,7 +318,7 @@ const freePort = () => new Promise(r => {
   const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); });
 });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const hp = await freePort(), cp = await freePort(), profile = `/home/jp/.cache/c3d-wt/tmp/chrome-bench-post-quality-${process.pid}`;
+const hp = await freePort(), cp = await freePort(), profile = `${process.env.TMPDIR || '/tmp'}/chrome-bench-post-quality-${process.pid}`;
 await new Promise(r => server.listen(hp, '127.0.0.1', r));
 const chrome = spawn('google-chrome-stable', ['--headless=new', '--use-angle=gl', '--ignore-gpu-blocklist',
   '--no-sandbox', '--disable-dev-shm-usage', `--remote-debugging-port=${cp}`, `--user-data-dir=${profile}`,

@@ -149,7 +149,7 @@ echo "ok: repo scaffold"
 tools/check-repo.sh
 # esperado: "check-repo: missing workspace.blood" ... exit 1
 ~/.blood/bin/blood check
-# esperado: "error: no Blood workspace or package found in /home/jp/Escritorio/Proyectos/cherry3d"
+# esperado: "error: no Blood workspace or package found in <workspace>"
 #           exit 2 (no_project)
 ```
 

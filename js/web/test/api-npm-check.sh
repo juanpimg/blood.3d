@@ -4,9 +4,8 @@
 # Chrome. All test projects and the tarball live outside the repo.
 set -eu
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
-TMP="${TMPDIR:-/home/jp/.cache/c3d-wt/tmp}"
-NPM="${NPM_DIR:-/home/jp/.local/opt/node24/bin}"
-export PATH="$NPM:$PATH"
+TMP="${TMPDIR:-/tmp}"
+if [ -n "${NPM_DIR:-}" ]; then export PATH="$NPM_DIR:$PATH"; fi
 OUT="$TMP/c3d-npm-check"
 PKG="$ROOT/js/web"
 rm -rf "$OUT"

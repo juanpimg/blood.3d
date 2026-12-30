@@ -1,6 +1,6 @@
 # Informe · enriquecimiento de la paridad con three.js r188
 
-Rama `parity-subjects`, worktree `/home/jp/Escritorio/Proyectos/cherry3d-parity`,
+Rama `parity-subjects`, worktree `<worktree>/cherry3d-parity`,
 partiendo de `main` en `8e4d755`.
 
 Objetivo: que la puerta de paridad diga algo. Antes pasaba con sujetos

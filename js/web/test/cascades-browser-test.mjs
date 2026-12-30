@@ -10,9 +10,9 @@ import net from 'node:net';
 import { spawn } from 'node:child_process';
 
 const REPO = path.resolve(process.argv[2] || '.');
-const THREE = path.resolve(process.argv[3] || '/home/jp/.cache/c3d-wt/tmp/node_modules/three');
-const FX = '/home/jp/.cache/c3d-wt/tmp/lights-fixtures';
-const PROFILE = `/home/jp/.cache/c3d-wt/tmp/chrome-csm-${process.pid}`;
+const THREE = path.resolve(process.argv[3] || (process.env.TMPDIR || '/tmp') + '/node_modules/three');
+const FX = (process.env.TMPDIR || '/tmp') + '/lights-fixtures';
+const PROFILE = `${process.env.TMPDIR || '/tmp'}/chrome-csm-${process.pid}`;
 fs.mkdirSync(FX, { recursive: true });
 
 // --- GLB with floor (XZ, y=-1) and a near + far box ---

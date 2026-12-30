@@ -8,7 +8,7 @@ import net from 'node:net';
 import { spawn } from 'node:child_process';
 
 const ROOT = path.resolve(process.argv[2] || '.');
-const THREE = '/home/jp/.cache/c3d-wt/c3d-comp-assets/three/package';
+const THREE = process.env.CHERRY3D_THREE || (process.env.TMPDIR || '/tmp') + '/c3d-comp-assets/three/package';
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm',
   '.glb': 'model/gltf-binary', '.hdr': 'application/octet-stream' };
 const server = http.createServer((req, res) => {
@@ -25,7 +25,7 @@ const freePort = () => new Promise(r => {
   const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); });
 });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const hp = await freePort(), cp = await freePort(), profile = `/home/jp/.cache/c3d-wt/tmp/chrome-lod-${process.pid}`;
+const hp = await freePort(), cp = await freePort(), profile = `${process.env.TMPDIR || '/tmp'}/chrome-lod-${process.pid}`;
 await new Promise(r => server.listen(hp, '127.0.0.1', r));
 const chrome = spawn('google-chrome-stable', [
   '--headless=new', '--use-angle=gl', '--no-sandbox', '--disable-dev-shm-usage',
