@@ -114,6 +114,27 @@ export async function launch(roots, { pages = {}, flags = [] } = {}) {
   } catch (e) { await close(); throw e; }
 }
 
+/** Page script: `grid(n)` returns a state setup with `n` static meshes that
+ *  alternate box and sphere (so no engine can merge consecutive draws), written
+ *  straight into the Blood state tables (see `mesh_ref_off` in abi.blood). */
+export const GRID_SETUP = `window.grid = n => (v, br) => {
+  const { sf, si } = v, cols = Math.ceil(Math.sqrt(n * 16 / 9)), rows = Math.ceil(n / cols);
+  sf[0] = 0; sf[3] = 0; sf[4] = 0; sf[5] = 10; sf[6] = 0; sf[7] = 0; sf[8] = 0;
+  si[800] = 10239; // park the demo animation on an unused mesh slot
+  si[6] = n;
+  const step = Math.min(14 / cols, 8 / rows), s = step / 1.6;
+  for (let i = 0; i < n; i++) {
+    const geometry = i & 1, material = i % 3 === 1 ? 2 : 0;
+    const at = i < 128 ? 320 + i * 2 : 16384 + (i - 128) * 3;
+    si[at] = geometry; si[at + 1] = material;
+    si[i < 128 ? 576 + i : at + 2] = 1;
+    const m = i < 128 ? 192 + i * 16 : 12288 + (i - 128) * 16;
+    const k = s / (geometry ? 1.5 : 1.2);
+    sf.set([k, 0, 0, 0, 0, k, 0, 0, 0, 0, k, 0,
+      (i % cols - (cols - 1) / 2) * step, (Math.floor(i / cols) - (rows - 1) / 2) * step, 0, 1], m);
+  }
+};`;
+
 /** Page with one canvas per backend and pixel helpers shared by the tests. */
 export const PAIR_PAGE = `<!doctype html><html><head><meta charset="utf-8">
 <style>html,body{margin:0}canvas{width:320px;height:180px;display:inline-block}</style></head><body>
@@ -127,8 +148,8 @@ window.open2 = async (gltf, env) => {
   return { a: window.a.backend || 'webgl2', b: window.b.backend || 'webgl2', adapter: window.b.adapter || null };
 };
 window.views = br => { const m = br.exports.memory.buffer, s = br.state;
-  return { sf: new Float32Array(m, s.sf, s.lengths?.sf ?? 12288), si: new Uint32Array(m, s.si, s.lengths?.si ?? 16384),
-    out: new Uint32Array(m, s.out, s.lengths?.out ?? 16384) }; };
+  return { sf: new Float32Array(m, s.sf, 174080), si: new Uint32Array(m, s.si, 46720),
+    out: new Uint32Array(m, s.out, 1048576) }; };
 // Both reads run in the same task as the frame: a WebGPU texture expires on yield.
 window.grab = id => { const c = document.getElementById(id), k = new OffscreenCanvas(c.width, c.height).getContext('2d');
   k.drawImage(c, 0, 0); return k.getImageData(0, 0, c.width, c.height).data; };

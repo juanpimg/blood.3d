@@ -125,7 +125,7 @@ try {
     si[577] = 1; bridge.frame(); bridge.frame(); const blended = px();
     const a = window.arrays();
     const flags = [];
-    for(let i=0;i<a.si[15];i++) flags.push(a.out[8192+i*32+30]);
+    for(let i=0;i<a.si[15];i++) flags.push(a.out[655360+i*32+30]);
     return {opaque, blended, flags, opaqueCount:a.out[3]};
   })()`);
   if (!(alpha.blended[0] < alpha.opaque[0] - 10 && alpha.blended[2] > alpha.opaque[2] + 10))

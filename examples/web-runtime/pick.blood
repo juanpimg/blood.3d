@@ -15,7 +15,7 @@ fn soup_positions(interleaved: [f32]) -> Vec<f32> {
 }
 
 fn matrix_of(sf: [f32], mesh_id: u32) -> math.Mat4 {
-    let f = F_MESH_BASE + mesh_id.to_u64() * 16u64
+    let f = mesh_matrix_off(mesh_id)
     math.Mat4.from_cols(
         math.Vec4.new(sf[f], sf[f + 1u64], sf[f + 2u64], sf[f + 3u64]),
         math.Vec4.new(sf[f + 4u64], sf[f + 5u64], sf[f + 6u64], sf[f + 7u64]),
@@ -31,12 +31,11 @@ pub fn pick_scene(sf: [f32], si: [u32], origin: [f32], dir: [f32]) -> u32 {
     let node_to_mesh = std.Map.new<u32, u32>()
     let i = 0u32
     while i < si[I_MESH_COUNT] {
-        let mi = i.to_u64()
-        if si[I_MESH_VISIBLE_BASE + mi] == 0u32 {
+        if si[mesh_visible_off(i)] == 0u32 {
             i += 1u32
             continue
         }
-        let geom = si[I_MESH_BASE + mi * 2u64]
+        let geom = si[mesh_ref_off(i)]
         let (verts, idx, _) = geometry_data(sf, si, geom)
         let trs = cherry3d.scene.Trs.from_mat4(matrix_of(sf, i)) ?? cherry3d.scene.Trs.identity()
         let added: Result<cherry3d.scene.NodeId, cherry3d.scene.SceneError> =

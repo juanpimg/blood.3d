@@ -568,7 +568,8 @@ try {
 
   // Zero-JS example page: one canvas tag with data-gltf + data-env loads and animates.
   await cdp('Page.navigate', { url: `${base}/js/web/examples/gltf.html` });
-  const page = await evalJS(`(async()=>{ const c=document.querySelector('canvas'); let gl=null, a=null, non=0;
+  const page = await evalJS(`(async()=>{ let c=null, gl=null, a=null, non=0;
+    for(let k=0;k<100&&!(c=document.querySelector('canvas'));k++) await new Promise(r=>setTimeout(r,50));
     for(let i=0;i<80;i++){
       if(c.width>300){ gl=gl||c.getContext('webgl2'); const b=new Uint8Array(c.width*c.height*4);
         gl.readPixels(0,0,c.width,c.height,gl.RGBA,gl.UNSIGNED_BYTE,b); non=0;

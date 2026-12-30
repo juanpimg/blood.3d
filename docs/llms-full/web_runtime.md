@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 456 items en 19 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 466 items en 19 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -215,6 +215,10 @@ Base of the material table (4 f32 per material).
 
 Base of the mesh model matrices (16 f32 per mesh).
 
+### `pub const F_MESH_EXT_BASE: u64`
+
+`sf` offset of the model matrices of the meshes past `MESH_BASE_COUNT`.
+
 ### `pub const F_NEAR: u64`
 
 Near plane.
@@ -343,6 +347,10 @@ Per-mesh (geometry_id, material_id) pairs.
 
 Number of meshes in the scene.
 
+### `pub const I_MESH_EXT_BASE: u64`
+
+`si` offset of the `(geometry, material, visible)` triples past `MESH_BASE_COUNT`.
+
 ### `pub const I_MESH_VISIBLE_BASE: u64`
 
 Per-mesh visibility flag.
@@ -374,6 +382,10 @@ Maximum number of materials in one scene.
 ### `pub const MAX_MESHES: u32`
 
 Maximum number of meshes in one scene.
+
+### `pub const MESH_BASE_COUNT: u32`
+
+Meshes held in the compact tables; later ids live in the extension areas.
 
 ### `pub const OP_BIND: u32`
 
@@ -470,6 +482,18 @@ Uniform view_proj (mat4).
 ### `pub const VERSION: u32`
 
 Format version of the state and command protocol.
+
+### `pub fn mesh_matrix_off(mesh_id: u32) -> u64`
+
+`sf` offset of the 16-word model matrix of `mesh_id`.
+
+### `pub fn mesh_ref_off(mesh_id: u32) -> u64`
+
+`si` offset of the `(geometry, material)` pair of `mesh_id`.
+
+### `pub fn mesh_visible_off(mesh_id: u32) -> u64`
+
+`si` offset of the visibility flag of `mesh_id`.
 
 ### `pub fn state_add_material(mut sf: [f32], mut si: [u32], rgba: [f32]) -> u32`
 
@@ -1822,6 +1846,10 @@ Backend selector value: WebGPU command stream.
 
 `si` offset of the selected backend.
 
+### `pub const I_WG_BUNDLE: u64`
+
+`si` offset of the draw-list signature of the recorded render bundle (0 = none).
+
 ### `pub const I_WG_MESH_LEN: u64`
 
 `si` offset of the mesh WGSL byte length.
@@ -1838,9 +1866,21 @@ Backend selector value: WebGPU command stream.
 
 Command: bind vertex buffer slot `a` and index buffer slot `b`.
 
+### `pub const WG_BUNDLE_BEGIN: u32`
+
+Command: start recording the render bundle; pipeline, bind and draw follow.
+
+### `pub const WG_BUNDLE_END: u32`
+
+Command: finish the render bundle.
+
 ### `pub const WG_DRAW: u32`
 
 Command: indexed draw of `a` indices, `b` instances, first instance `c`.
+
+### `pub const WG_EXECUTE: u32`
+
+Command: execute the recorded bundle in the open pass.
 
 ### `pub const WG_FRAME: u32`
 

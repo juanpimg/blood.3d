@@ -6,9 +6,9 @@
 // `mount` resolves to `null` when WebGPU cannot be used, so the caller falls
 // back to WebGL2 before the canvas is bound to any context.
 
-const SF = 12288, SI = 16384, EV = 2048, OUT = 16384, DF = 131072, DU = 65536, DB = 25165824;
+const SF = 174080, SI = 46720, EV = 2048, OUT = 1048576, DF = 131072, DU = 65536, DB = 25165824;
 const OP_UPLOAD = 4, WG_SHADER = 40, WG_FRAME = 41, WG_RECORDS = 42, WG_PASS = 43,
-  WG_PIPELINE = 44, WG_BIND = 45, WG_DRAW = 46;
+  WG_PIPELINE = 44, WG_BIND = 45, WG_DRAW = 46, WG_BUNDLE_BEGIN = 47, WG_BUNDLE_END = 48, WG_EXECUTE = 49;
 const RECORD_BYTES = 128, FRAME_BYTES = 112;
 const BLEND = 1, DEPTH_WRITE = 2, CULL = 4;
 
@@ -27,7 +27,7 @@ async function openDevice() {
     adapter, device, layout,
     pipelineLayout: device.createPipelineLayout({ bindGroupLayouts: [layout] }),
     frameUniform: device.createBuffer({ size: FRAME_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
-    shaders: [], buffers: [], pipelines: new Map(), records: null, group: null, depth: null,
+    shaders: [], buffers: [], pipelines: new Map(), records: null, group: null, depth: null, bundle: null,
   };
 }
 
@@ -94,7 +94,7 @@ export async function mount(canvas, wasmUrl, gltfUrl) {
   const run = () => {
     const { device, buffers } = gpu;
     const base = state.out >>> 2, end = u32[base + 1] >>> 0;
-    let encoder = null, pass = null;
+    let encoder = null, pass = null, list = null;
     for (let i = 8; i < end;) {
       const at = base + i, op = u32[at], a = u32[at + 1], b = u32[at + 2], c = u32[at + 3], d = u32[at + 4];
       i += 5;
@@ -125,14 +125,20 @@ export async function mount(canvas, wasmUrl, gltfUrl) {
             clearValue: [fromBits(a), fromBits(b), fromBits(c), 1] }],
           depthStencilAttachment: { view: gpu.depth.createView(), depthClearValue: 1,
             depthLoadOp: 'clear', depthStoreOp: 'discard' } });
+      } else if (op === WG_BUNDLE_BEGIN) {
+        list = device.createRenderBundleEncoder({ colorFormats: [format], depthStencilFormat: 'depth24plus' });
       } else if (op === WG_PIPELINE) {
-        pass.setPipeline(pipeline(a, b, c));
-        pass.setBindGroup(0, gpu.group);
+        list.setPipeline(pipeline(a, b, c));
+        list.setBindGroup(0, gpu.group);
       } else if (op === WG_BIND) {
-        pass.setVertexBuffer(0, buffers[a]);
-        pass.setIndexBuffer(buffers[b], 'uint32');
+        list.setVertexBuffer(0, buffers[a]);
+        list.setIndexBuffer(buffers[b], 'uint32');
       } else if (op === WG_DRAW) {
-        pass.drawIndexed(a, b, 0, 0, c);
+        list.drawIndexed(a, b, 0, 0, c);
+      } else if (op === WG_BUNDLE_END) {
+        gpu.bundle = list.finish();
+      } else if (op === WG_EXECUTE) {
+        pass.executeBundles([gpu.bundle]);
       }
     }
     if (pass) { pass.end(); device.queue.submit([encoder.finish()]); }

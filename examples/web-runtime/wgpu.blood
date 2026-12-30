@@ -19,6 +19,9 @@ pub const I_WG_MESH_LEN: u64 = 20u64
 /// `si` flag set once the mesh shader was sent to the current device.
 pub const I_WG_MESH_SENT: u64 = 21u64
 
+/// `si` offset of the draw-list signature of the recorded render bundle (0 = none).
+pub const I_WG_BUNDLE: u64 = 22u64
+
 /// Command: compile WGSL `a = shader id` from `db[b..b+c]`.
 pub const WG_SHADER: u32 = 40u32
 /// Command: write the frame uniform; `b` payload words follow inline.
@@ -33,6 +36,12 @@ pub const WG_PIPELINE: u32 = 44u32
 pub const WG_BIND: u32 = 45u32
 /// Command: indexed draw of `a` indices, `b` instances, first instance `c`.
 pub const WG_DRAW: u32 = 46u32
+/// Command: start recording the render bundle; pipeline, bind and draw follow.
+pub const WG_BUNDLE_BEGIN: u32 = 47u32
+/// Command: finish the render bundle.
+pub const WG_BUNDLE_END: u32 = 48u32
+/// Command: execute the recorded bundle in the open pass.
+pub const WG_EXECUTE: u32 = 49u32
 
 /// Pipeline state bit: alpha blending.
 pub const WG_STATE_BLEND: u32 = 1u32
@@ -77,10 +86,23 @@ pub fn wgpu_select(mut si: [u32], mut db: [u8], backend: u32) -> u32 {
 /// Forgets what the previous device already holds.
 pub fn wgpu_invalidate(mut si: [u32]) {
     si[I_WG_MESH_SENT] = 0u32
+    si[I_WG_BUNDLE] = 0u32
 }
 
-/// Emits the WebGPU stream of the flat-colour scene: one record upload and one
-/// instanced draw per run of records sharing geometry and blend state.
+/// One run of consecutive records drawn with a single instanced call.
+@derive(Copy)
+struct WgRun {
+    state: u32
+    geom: u32
+    first: u32
+    count: u32
+}
+
+fn wg_mix(h: u32, v: u32) -> u32 { (h ^ v).wrapping_mul(16777619u32) }
+
+/// Emits the WebGPU stream of the flat-colour scene: one record upload, one
+/// instanced draw per run of records sharing geometry and blend state, and the
+/// draw list kept in a render bundle that is recorded again only when it changes.
 fn wgpu_emit_meshes(mut sf: [f32], mut si: [u32], mut out: [u32],
                     opaques: Vec<DrawRec>, trans: Vec<DrawRec>, vp: math.Mat4) -> u32 {
     let total = opaques.len() + trans.len()
@@ -92,13 +114,28 @@ fn wgpu_emit_meshes(mut sf: [f32], mut si: [u32], mut out: [u32],
         p = emit_cmd(mut out, p, WG_SHADER, WG_SHADER_MESH, si[I_WG_MESH_OFF], si[I_WG_MESH_LEN], 0u32)
         si[I_WG_MESH_SENT] = 1u32
     }
+    let runs = Vec.new<WgRun>()
+    let signature = 2166136261u32
     let k = 0u64
     while k < total {
         let d = if k < opaques.len() { opaques[k] } else { trans[k - opaques.len()] }
+        let before = p
         p = emit_upload(mut sf, mut si, mut out, p, d.geom_id)
+        // A new buffer invalidates the bundle that referenced the old one.
+        if p != before { si[I_WG_BUNDLE] = 0u32 }
         write_draw_record(mut out, k, d)
+        let state = if d.blend == 0u32 { WG_STATE_DEPTH_WRITE | WG_STATE_CULL }
+            else { WG_STATE_BLEND | WG_STATE_CULL }
+        let last = runs.len()
+        if last > 0u64 && runs[last - 1u64].geom == d.geom_id && runs[last - 1u64].state == state {
+            runs[last - 1u64].count += 1u32
+        } else {
+            runs.push(WgRun { state, geom: d.geom_id, first: k.to_u32(), count: 1u32 })
+        }
+        signature = wg_mix(wg_mix(signature, state), d.geom_id)
         k += 1u64
     }
+    signature = wg_mix(signature, total.to_u32()) | 1u32
     let ld = math.Vec3.new(sf[F_LDIR_X], sf[F_LDIR_Y], sf[F_LDIR_Z]).normalize_or_zero()
     p = emit_cmd(mut out, p, WG_FRAME, (p + CMD_HEADER).to_u32(), WG_FRAME_WORDS.to_u32(), 0u32, 0u32)
     p = emit_floats(mut out, p, [
@@ -111,26 +148,30 @@ fn wgpu_emit_meshes(mut sf: [f32], mut si: [u32], mut out: [u32],
         sf[F_LCOL_R], sf[F_LCOL_G], sf[F_LCOL_B], 0.0f32,
         sf[F_AMB_R], sf[F_AMB_G], sf[F_AMB_B], 0.0f32])
     p = emit_cmd(mut out, p, WG_RECORDS, OUT_DRAWS.to_u32(), total.to_u32(), 0u32, 0u32)
+    if si[I_WG_BUNDLE] != signature {
+        p = emit_cmd(mut out, p, WG_BUNDLE_BEGIN, 0u32, 0u32, 0u32, 0u32)
+        let state = u32.MAX
+        let geom = u32.MAX
+        for r in runs {
+            if r.state != state {
+                state = r.state
+                p = emit_cmd(mut out, p, WG_PIPELINE, WG_SHADER_MESH, state, 24u32, 0u32)
+            }
+            if r.geom != geom {
+                geom = r.geom
+                let g = geom.to_u64()
+                p = emit_cmd(mut out, p, WG_BIND, si[I_GEOM_ARRAY_SLOT_BASE + g],
+                    si[I_GEOM_INDEX_SLOT_BASE + g], 0u32, 0u32)
+            }
+            p = emit_cmd(mut out, p, WG_DRAW, si[I_GEOM_INDEX_COUNT_BASE + r.geom.to_u64()],
+                r.count, r.first, 0u32)
+        }
+        p = emit_cmd(mut out, p, WG_BUNDLE_END, 0u32, 0u32, 0u32, 0u32)
+        si[I_WG_BUNDLE] = signature
+    }
     p = emit_cmd(mut out, p, WG_PASS, std.f32.to_bits(sf[F_CLEAR_R]),
         std.f32.to_bits(sf[F_CLEAR_G]), std.f32.to_bits(sf[F_CLEAR_B]), 0u32)
-    let first = 0u64
-    while first < total {
-        let d = if first < opaques.len() { opaques[first] } else { trans[first - opaques.len()] }
-        let next = first + 1u64
-        while next < total {
-            let e = if next < opaques.len() { opaques[next] } else { trans[next - opaques.len()] }
-            if e.geom_id != d.geom_id || e.blend != d.blend { break }
-            next += 1u64
-        }
-        let state = if d.blend == 0u32 { WG_STATE_DEPTH_WRITE | WG_STATE_CULL }
-            else { WG_STATE_BLEND | WG_STATE_CULL }
-        p = emit_cmd(mut out, p, WG_PIPELINE, WG_SHADER_MESH, state, 24u32, 0u32)
-        let g = d.geom_id.to_u64()
-        p = emit_cmd(mut out, p, WG_BIND, si[I_GEOM_ARRAY_SLOT_BASE + g],
-            si[I_GEOM_INDEX_SLOT_BASE + g], 0u32, 0u32)
-        p = emit_cmd(mut out, p, WG_DRAW, d.index_count, (next - first).to_u32(), first.to_u32(), 0u32)
-        first = next
-    }
+    p = emit_cmd(mut out, p, WG_EXECUTE, 0u32, 0u32, 0u32, 0u32)
     out[CMD_WORDS] = p.to_u32()
     si[I_DRAW_CALLS] = total.to_u32()
     total.to_u32()

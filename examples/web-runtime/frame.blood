@@ -146,11 +146,10 @@ pub fn build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) 
     let trans = Vec.new<DrawRec>()
     let i = 0u32
     while i < si[I_MESH_COUNT] {
-        let mi = i.to_u64()
-        if si[I_MESH_VISIBLE_BASE + mi] != 0u32 {
-            let geom = si[I_MESH_BASE + mi * 2u64]
-            let mat = si[I_MESH_BASE + mi * 2u64 + 1u64]
-            let mf = F_MESH_BASE + mi * 16u64
+        if si[mesh_visible_off(i)] != 0u32 {
+            let geom = si[mesh_ref_off(i)]
+            let mat = si[mesh_ref_off(i) + 1u64]
+            let mf = mesh_matrix_off(i)
             let m = math.Mat4.IDENTITY
             m.x_axis = math.Vec4.new(sf[mf], sf[mf + 1u64], sf[mf + 2u64], sf[mf + 3u64])
             m.y_axis = math.Vec4.new(sf[mf + 4u64], sf[mf + 5u64], sf[mf + 6u64], sf[mf + 7u64])

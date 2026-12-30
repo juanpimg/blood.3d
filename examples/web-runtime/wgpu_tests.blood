@@ -79,3 +79,68 @@ test "web_runtime: webgpu merges consecutive meshes of one geometry" {
     }
     assert merged == 1u32
 }
+
+/// Adds `n` small boxes and spheres in a row, alternating geometry.
+fn wg_row(mut sf: [f32], mut si: [u32], n: u32) {
+    let cube = state_add_geometry(mut sf, mut si, 0u32, 0.2f32, 0.2f32, 0.2f32, 0.0f32,
+        Vec.new<f32>(), 0u64, Vec.new<u32>(), 0u64)
+    let ball = state_add_geometry(mut sf, mut si, 1u32, 0.1f32, 8.0f32, 6.0f32, 0.0f32,
+        Vec.new<f32>(), 0u64, Vec.new<u32>(), 0u64)
+    let m = state_add_material(mut sf, mut si, [1.0f32, 0.0f32, 0.0f32, 1.0f32])
+    state_camera(mut sf, 0.0f32, 0.0f32, 60.0f32, 0.0f32, 0.0f32, 0.0f32)
+    let i = 0u32
+    while i < n {
+        let id = state_add_mesh(mut sf, mut si, if i % 2u32 == 0u32 { cube } else { ball }, m)
+        assert id == i
+        let x = (i % 100u32).to_f32() * 0.3f32 - 15.0f32
+        let y = (i / 100u32).to_f32() * 0.1f32 - 5.0f32
+        state_set_matrix(mut sf, id, math.Mat4.from_translation(math.Vec3.new(x, y, 0.0f32)))
+        i += 1u32
+    }
+}
+
+test "web_runtime: 10000 meshes fit the webgl2 command stream and records" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 320u32, 180u32)
+    wg_row(mut sf, mut si, 10000u32)
+    assert build_frame(mut sf, mut si, mut ev, mut out) == 10000u32
+    let words = out[CMD_WORDS].to_u64()
+    assert words < OUT_DRAWS
+    // The last command is the draw of the last mesh: nothing was truncated.
+    assert out[words - CMD_HEADER] == OP_DRAW
+    assert out[OUT_DRAWS + 9999u64 * DRAW_STRIDE + D_MESH_ID] == 9999u32
+    // A mesh beyond the first 128 keeps its own visibility flag.
+    si[mesh_visible_off(9999u32)] = 0u32
+    assert build_frame(mut sf, mut si, mut ev, mut out) == 9999u32
+}
+
+test "web_runtime: webgpu records one render bundle and replays it until draws change" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    let db = Vec.filled<u8>(65536u64, 0u8)
+    state_init(mut sf, mut si, 320u32, 180u32)
+    wg_row(mut sf, mut si, 400u32)
+    let _ = wgpu_select(mut si, mut db, BACKEND_WEBGPU)
+    assert build_frame(mut sf, mut si, mut ev, mut out) == 400u32
+    assert wg_count(out.view_of(), WG_BUNDLE_BEGIN) == 1u32
+    assert wg_count(out.view_of(), WG_DRAW) == 400u32
+    // Only geometry changes rebind; the shared state sets one pipeline.
+    assert wg_count(out.view_of(), WG_PIPELINE) == 1u32
+    assert wg_count(out.view_of(), WG_EXECUTE) == 1u32
+    let _ = build_frame(mut sf, mut si, mut ev, mut out)
+    assert wg_count(out.view_of(), WG_BUNDLE_BEGIN) == 0u32
+    assert wg_count(out.view_of(), WG_DRAW) == 0u32
+    assert wg_count(out.view_of(), WG_EXECUTE) == 1u32
+    si[mesh_visible_off(7u32)] = 0u32
+    let _ = build_frame(mut sf, mut si, mut ev, mut out)
+    assert wg_count(out.view_of(), WG_BUNDLE_BEGIN) == 1u32
+    // A new device forgets the bundle.
+    wgpu_invalidate(mut si)
+    let _ = build_frame(mut sf, mut si, mut ev, mut out)
+    assert wg_count(out.view_of(), WG_BUNDLE_BEGIN) == 1u32
+}

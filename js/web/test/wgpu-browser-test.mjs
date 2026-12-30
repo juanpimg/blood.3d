@@ -3,7 +3,7 @@
 //
 //   node js/web/test/wgpu-browser-test.mjs [repo]
 import path from 'node:path';
-import { launch, PAIR_PAGE } from './wgpu-harness.mjs';
+import { launch, PAIR_PAGE, GRID_SETUP } from './wgpu-harness.mjs';
 
 const ROOT = path.resolve(process.argv[2] || '.');
 const page = await launch({ '/repo/': ROOT }, { pages: { '/pair.html': PAIR_PAGE } });
@@ -87,6 +87,20 @@ try {
   })()`);
   check(recovered.during.lost && recovered.during.words === 0 && !recovered.lost && recovered.fresh
     && recovered.max === 0 && recovered.fg > 2000, 'device lost and recovered', recovered);
+
+  // Many meshes: boxes and spheres in a grid, past the old 128-mesh tables.
+  await page.cdp('Emulation.setDeviceMetricsOverride', { width: 1400, height: 1000, deviceScaleFactor: 1, mobile: false });
+  await evalJS(`for (const id of ['gl', 'gpu']) Object.assign(document.getElementById(id).style, { width: '320px', height: '180px' })`);
+  await evalJS(GRID_SETUP);
+  for (const n of [400, 2000, 10000]) {
+    const many = await evalJS(`(async () => {
+      await shot(grid(${n}), 1.5);
+      const s = await shot(grid(${n}), 1.5);
+      return { ...compare(s.a, s.b), draws: [views(a).si[15], views(b).si[15]] };
+    })()`);
+    check(many.draws[0] === n && many.draws[1] === n && many.fg > 3000 && many.mae < 0.25 && many.farPct < 0.5,
+      `${n} meshes match webgl2`, many);
+  }
 
   const disposed = await evalJS(`(async () => {
     const device = b.device, mine = () => [...live].filter(r => r.owner === device).length, before = mine();
