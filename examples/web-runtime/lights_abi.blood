@@ -51,6 +51,8 @@ pub const I_LIGHT_FS_LEN: u64 = 8263u64
 pub const I_LIGHT_FLAGS: u64 = 8264u64
 /// Integer state offset: program id last bound by the light uniform helper.
 pub const I_LIGHT_PROG: u64 = 8265u64
+/// Integer state offset: program id last bound by the shadow uniform helper.
+pub const I_LIGHT_SHADOW_PROG: u64 = 8266u64
 /// Integer state offset: punctual PBR variants compiled flag.
 pub const I_GLTF_PBR_PUNCT_READY: u64 = 8257u64
 /// Integer state offset: linear-HDR punctual PBR variants compiled flag.
@@ -100,6 +102,7 @@ pub fn light_state_init(mut si: [u32]) {
     si[I_LIGHT_CASCADES] = 0u32
     si[I_LIGHT_FLAGS] = 0u32
     si[I_LIGHT_PROG] = u32.MAX
+    si[I_LIGHT_SHADOW_PROG] = u32.MAX
     si[I_GLTF_PBR_PUNCT_READY] = 0u32
     si[I_GLTF_PBR_PUNCT_LIN_READY] = 0u32
 }

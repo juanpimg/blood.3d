@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/cherry3d/host.web/gl/AGENTS.md](../../pkg/cherry3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 108 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 109 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/cherry3d/host.web/gl/batch.blood`
 
@@ -92,6 +92,11 @@ shaders. With `PBR_LIGHTS` defined it accumulates into `directDiffuse` and
 `directSpecular`; otherwise it accumulates into `lit`. Attenuation and
 spot penumbra match three.js r188 (`1 / max(d^decay, 0.01)` times the
 cutoff window and `smoothstep(coneCos, penumbraCos, angleCos)`).
+
+### `pub const GLSL_WEB_PBR_PUNCT_FS: str`
+
+Full PBR fragment shader with shadow atlas and punctual lights, used by
+the punctual program variants.
 
 ### `pub const GLSL_WEB_SIMPLE_LIT_VS: str`
 

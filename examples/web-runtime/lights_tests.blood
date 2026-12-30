@@ -95,6 +95,27 @@ test "web_runtime: light_set appends one punctual light" {
     assert df[DF_LIGHT_STATE + 13u64] == 0.9f32
 }
 
+test "web_runtime: shadow pass emits depth draws for one spot light" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 256u32, 256u32)
+    light_state_init(mut si)
+    light_set(mut df, mut si, [0.0f32, 0.0f32, 2.0f32], [0.0f32, 0.0f32, 1.0f32],
+        [1.0f32, 1.0f32, 1.0f32], 8.0f32, 1.0f32, 0.62f32, 0.81f32)
+    df[DF_LIGHT_STATE + 14u64] = 1.0f32
+    si[I_GLTF_VS_OFF] = 0u32
+    si[I_GLTF_VS_LEN] = 10u32
+    si[I_SHADOW_FS_OFF] = 0u32
+    si[I_SHADOW_FS_LEN] = 10u32
+    let view = math.Mat4.IDENTITY
+    let mask = lights_shadow_prepare(mut sf, mut si, mut df, view, 1.0f32)
+    assert mask == 4u32
+    let p = lights_shadow_simple(mut sf, mut si, mut out, CMD_FIRST, mask)
+    assert p > CMD_FIRST
+}
+
 test "web_runtime: light uniforms are emitted once per program" {
     let si = Vec.filled<u32>(SI_LEN, 0u32)
     let out = Vec.filled<u32>(CMD_LEN, 0u32)

@@ -50,12 +50,13 @@ pub fn light_variant_copy(mut db: [u8], dst: u64, off: u64, len: u64) -> u64 {
         db[dst + p + j] = def.byte(j)
         j += 1u64
     }
-    let k = p
-    while k < len {
-        db[dst + p + def.len() + (k - p)] = db[off + k]
+    let body = cherry3d.host.web.gl.GLSL_WEB_PBR_PUNCT_FS
+    let k = 0u64
+    while k < body.len() {
+        db[dst + p + def.len() + k] = body.byte(k)
         k += 1u64
     }
-    len + def.len()
+    p + def.len() + body.len()
 }
 
 /// Defines punctual PBR program variants on the first frame with lights. The

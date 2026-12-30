@@ -93,7 +93,15 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u3
     out[0u64] = CMD_MAGIC
     out[CMD_DRAWS] = total
     out[CMD_OPAQUE] = opaque_count
-    let p = lights_emit_frame(si, mut out, CMD_FIRST)
+    let shadow_on = si[I_LIGHT_FLAGS] != 0u32
+    let p0 = lights_emit_frame(si, mut out, CMD_FIRST)
+    if si[I_SHADOW_UPLOADED] == 0u32 {
+        p0 = emit_cmd(mut out, p0, OP_SHADOW_INIT, SHADOW_SIZE, 0u32, 0u32, 0u32)
+        si[I_SHADOW_UPLOADED] = 1u32
+    }
+    let p = if shadow_on {
+        lights_shadow_gltf(sf, mut si, df, du, mut out, p0, si[I_LIGHT_FLAGS])
+    } else { p0 }
     let ld = math.Vec3.new(sf[F_LDIR_X], sf[F_LDIR_Y], sf[F_LDIR_Z]).normalize_or_zero()
     if ld.length() < 1.0e-6f32 { ld = math.Vec3.new(0.0f32, 1.0f32, 0.0f32) }
     let center = math.Vec3.new(sf[F_BOUNDS_CX], sf[F_BOUNDS_CY], sf[F_BOUNDS_CZ])
@@ -146,11 +154,8 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u3
         si[I_GLTF_PBR_READY] = 1u32
         si[I_GL_PROGRAM] = u32.MAX
     }
-    if si[I_SHADOW_UPLOADED] == 0u32 {
-        p = emit_cmd(mut out, p, OP_SHADOW_INIT, SHADOW_SIZE, 0u32, 0u32, 0u32)
-        si[I_SHADOW_UPLOADED] = 1u32
-    }
     // Shadow depth pass: skinned and morphed vertices are already in place.
+    if !shadow_on {
     p = emit_cmd(mut out, p, OP_BIND_SHADOW_FBO, 1u32, 0u32, 0u32, 0u32)
     p = emit_state_full(mut si, mut out, p, 0u32, 1u32, 1u32, 1u32)
     p = emit_cmd(mut out, p, OP_CLEAR, std.f32.to_bits(0.0f32), 0u32, 0u32,
@@ -217,6 +222,7 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u3
             df[mo + 2u64], df[mo + 3u64]])
         p = emit_cmd(mut out, p, OP_DRAW, icount, 0u32, 1u32, 0u32)
         sk += 1u64
+    }
     }
     if post_on && (si[I_POST_FLAGS] & POST_FLAG_SSAO) != 0u32 {
         p = emit_cmd(mut out, p, OP_GPU, 1u32, T_NORMAL, 0u32, 0u32)
@@ -333,9 +339,12 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u3
             p = emit_cmd(mut out, p, OP_PROGRAM, pid, 0u32, 0u32, 0u32)
             si[I_GL_PROGRAM] = pid
             p = lights_bind_uniforms(mut si, mut out, p, pid)
+            p = lights_shadow_uniforms(mut si, mut out, p, pid)
             p = emit_mat4(mut out, p, U_VIEW_PROJ, vp)
-            p = emit_mat4(mut out, p, U_LIGHT_VP, lvp)
-            p = emit_vec4(mut out, p, U_SHADOW_PARAMS, [0.0015f32, 1.0f32, 1.0f32, 1.0f32])
+            if !shadow_on {
+                p = emit_mat4(mut out, p, U_LIGHT_VP, lvp)
+                p = emit_vec4(mut out, p, U_SHADOW_PARAMS, [0.0015f32, 1.0f32, 1.0f32, 1.0f32])
+            }
             p = emit_vec3(mut out, p, U_LIGHT_DIR, [ld.x, ld.y, ld.z])
             p = emit_vec3(mut out, p, U_LIGHT_COLOR, [sf[F_LCOL_R], sf[F_LCOL_G], sf[F_LCOL_B]])
             p = emit_vec3(mut out, p, U_AMBIENT, [sf[F_AMB_R], sf[F_AMB_G], sf[F_AMB_B]])

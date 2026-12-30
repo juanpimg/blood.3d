@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 412 items en 19 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 427 items en 20 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -1173,6 +1173,10 @@ Integer state offset: flag set once the simple lit program was defined.
 
 Integer state offset: number of shadow-casting punctual lights.
 
+### `pub const I_LIGHT_SHADOW_PROG: u64`
+
+Integer state offset: program id last bound by the shadow uniform helper.
+
 ### `pub const I_LIGHT_TILE_ROWS: u64`
 
 Integer state offset: number of tile-list texture rows of the last frame.
@@ -1304,6 +1308,65 @@ zero-light path keeps the original variants so its image stays bit-exact.
 
 Builds the light/tile texture into `df` and records the tile geometry in
 `si` for the command stream. Returns the texture height in rows.
+
+## `examples/web-runtime/lights_shadow.blood`
+
+### `pub const DF_SHADOW_PAR: u64`
+
+Base of the 8 shadow parameter vec4s in `df`.
+
+### `pub const DF_SHADOW_VP: u64`
+
+Base of the 8 shadow view-projection matrices in `df`.
+
+### `pub const F_SHADOW_PAR: u64`
+
+Mirror of the shadow parameters in `sf`.
+
+### `pub const F_SHADOW_VP: u64`
+
+Mirror of the shadow matrices in `sf` for the simple app shadow pass.
+
+### `pub const SHADOW_ATLAS: u32`
+
+Edge size of the shared shadow atlas.
+
+### `pub const SHADOW_BIAS: f32`
+
+Shadow bias used by all passes.
+
+### `pub const SHADOW_FACE: u32`
+
+Edge size of one cube face inside the 3x2 point shadow grid.
+
+### `pub const SHADOW_SLOT: u32`
+
+Edge size of one 512x512 atlas slot.
+
+### `pub fn lights_shadow_gltf(sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [u32], p: u64, mask: u32) -> u64`
+
+Emits the depth pre-pass for the glTF scene into all active slots.
+
+### `pub fn lights_shadow_prepare(mut sf: [f32], mut si: [u32], mut df: [f32], view: math.Mat4, aspect: f32) -> u32`
+
+Builds all shadow view-projection matrices and parameters in `df`.
+Returns a bitmask of active atlas slots (bit `s` = slot `s`).
+
+### `pub fn lights_shadow_simple(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64, mask: u32) -> u64`
+
+Emits the depth pre-pass for the simple app scene into all active slots.
+
+### `pub fn lights_shadow_uniforms(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64`
+
+Emits the shadow matrix/parameter array uniforms after a program switch.
+
+### `pub fn shadow_face_viewport(face: u32) -> (u32, u32, u32)`
+
+Viewport of one 256x256 cube face inside the point shadow slot.
+
+### `pub fn shadow_viewport(slot: u32) -> (u32, u32, u32)`
+
+Viewport origin and size of one atlas slot.
 
 ## `examples/web-runtime/main.blood`
 

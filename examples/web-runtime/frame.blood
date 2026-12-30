@@ -126,7 +126,20 @@ pub fn build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) 
     sf[F_CAM_X] = pose.position.x
     sf[F_CAM_Y] = pose.position.y
     sf[F_CAM_Z] = pose.position.z
-    let p = lights_emit_frame(si, mut out, CMD_FIRST)
+    let p0 = lights_emit_frame(si, mut out, CMD_FIRST)
+    let p0 = if si[I_LIGHT_FLAGS] != 0u32 && si[I_SHADOW_UPLOADED] == 0u32 {
+        si[I_SHADOW_UPLOADED] = 1u32
+        emit_cmd(mut out, p0, OP_SHADOW_INIT, SHADOW_SIZE, 0u32, 0u32, 0u32)
+    } else { p0 }
+    let p0 = if si[I_LIGHT_FLAGS] != 0u32 && si[I_GL_SHADOW_PROG] == 0u32 {
+        si[I_GL_SHADOW_PROG] = 1u32
+        si[I_GL_PROGRAM] = u32.MAX
+        emit_program_def(mut out, p0, 1u32, si[I_GLTF_VS_OFF], si[I_GLTF_VS_LEN],
+            si[I_SHADOW_FS_OFF], si[I_SHADOW_FS_LEN])
+    } else { p0 }
+    let p = if si[I_LIGHT_FLAGS] != 0u32 {
+        lights_shadow_simple(mut sf, mut si, mut out, p0, si[I_LIGHT_FLAGS])
+    } else { p0 }
     if si[I_APP_BASE + 23u64] != 0u32 {
         si[I_APP_BASE + 23u64] = 0u32
         let cx = std.f32.from_bits(si[I_APP_BASE + 24u64])
@@ -206,7 +219,7 @@ pub fn build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) 
     out[CMD_OPAQUE] = opaques.len().to_u32()
     let post_on = post_active(si)
     let mut_cur = p
-    if si[I_LIGHT_COUNT] != 0u32 && si[I_LIGHT_PROG_READY] == 0u32 {
+    if (si[I_LIGHT_COUNT] != 0u32 || si[I_LIGHT_CASCADES] != 0u32) && si[I_LIGHT_PROG_READY] == 0u32 {
         mut_cur = emit_program_def(mut out, mut_cur, P_SIMPLE_LIT, si[I_LIGHT_VS_OFF],
             si[I_LIGHT_VS_LEN], si[I_LIGHT_FS_OFF], si[I_LIGHT_FS_LEN])
         si[I_LIGHT_PROG_READY] = 1u32
@@ -250,15 +263,22 @@ pub fn build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) 
         mut_cur = emit_cmd(mut out, mut_cur, OP_GPU, 1u32, post_scene_target(si), 0u32, 0u32)
         mut_cur = emit_state(mut si, mut out, mut_cur, 0u32, 1u32)
     }
+    if si[I_LIGHT_FLAGS] != 0u32 {
+        mut_cur = emit_cmd(mut out, mut_cur, OP_BIND_SHADOW_FBO, 0u32, 0u32, 0u32, 0u32)
+    }
     let cur = emit_cmd(mut out, mut_cur, OP_CLEAR, std.f32.to_bits(sf[F_CLEAR_R]),
         std.f32.to_bits(sf[F_CLEAR_G]), std.f32.to_bits(sf[F_CLEAR_B]), std.f32.to_bits(1.0f32))
     cur = emit_state(mut si, mut out, cur, 0u32, 1u32)
-    let prog0 = if si[I_LIGHT_COUNT] != 0u32 { P_SIMPLE_LIT }
+    if si[I_LIGHT_FLAGS] != 0u32 {
+        cur = emit_cmd(mut out, cur, OP_BIND_SHADOW_TEX, 8u32, 0u32, 0u32, 0u32)
+    }
+    let prog0 = if si[I_LIGHT_COUNT] != 0u32 || si[I_LIGHT_CASCADES] != 0u32 { P_SIMPLE_LIT }
         else if post_on { P_SIMPLE } else { 0u32 }
     if si[I_GL_PROGRAM] != prog0 {
         si[I_GL_PROGRAM] = prog0
         cur = emit_cmd(mut out, cur, OP_PROGRAM, prog0, 0u32, 0u32, 0u32)
         cur = lights_bind_uniforms(mut si, mut out, cur, prog0)
+        cur = lights_shadow_uniforms(mut si, mut out, cur, prog0)
     }
     cur = emit_mat4(mut out, cur, U_VIEW_PROJ, vp_post)
     let ld = math.Vec3.new(sf[F_LDIR_X], sf[F_LDIR_Y], sf[F_LDIR_Z]).normalize_or_zero()

@@ -36,7 +36,7 @@ window.grid = (n) => {
   }
   return out
 };
-window.initCherry = async (lights) => {
+window.initCherry = async (lights, shadow = 0, cascades = 0) => {
   if (window.cb) window.cb.dispose()
   const c = document.getElementById('cc')
   window.cb = await mount(c, '/repo/js/web/dist/cherry3d-web.wasm')
@@ -53,12 +53,18 @@ window.initCherry = async (lights) => {
   sf[192]=1; sf[197]=1; sf[202]=1; sf[207]=1
   sf[64]=1; sf[65]=1; sf[66]=1; sf[67]=1
   si[I_LIGHT_COUNT]=lights.length
+  si[8256]=cascades
   for (let i=0;i<lights.length;i++) {
     const L=lights[i], o=DF_LIGHT_STATE+i*LIGHT_STRIDE
     df[o]=L.pos[0]; df[o+1]=L.pos[1]; df[o+2]=L.pos[2]; df[o+3]=L.distance
     df[o+4]=L.color[0]; df[o+5]=L.color[1]; df[o+6]=L.color[2]; df[o+7]=0
     df[o+8]=0; df[o+9]=0; df[o+10]=1; df[o+11]=2
-    df[o+12]=0; df[o+13]=0; df[o+14]=-1; df[o+15]=1
+    df[o+12]=0; df[o+13]=0; df[o+14]=shadow; df[o+15]=1
+  }
+  if (shadow || cascades) {
+    si[6]=2; si[320+2]=0; si[321+2]=0; si[576+2]=1;
+    const o=192+16; for(let k=0;k<16;k++) sf[o+k]=0;
+    sf[o]=0.5; sf[o+5]=0.5; sf[o+10]=0.5; sf[o+12]=0.5; sf[o+14]=1.0; sf[o+15]=1.0;
   }
   const gl = c.getContext('webgl2')
   for (let i=0;i<3;i++) window.cb.frame(0)
@@ -72,7 +78,7 @@ window.runCherry = (n) => {
   gl.finish()
   return (performance.now()-t0)/n
 };
-window.initThree = (lights, batched) => {
+window.initThree = (lights, batched, shadow = 0, cascades = 0) => {
   if (window.tr) { window.tr.dispose(); window.tr=null }
   const c = document.getElementById('tc')
   const renderer = new THREE.WebGLRenderer({ canvas:c, antialias:false, alpha:false, preserveDrawingBuffer:true })
@@ -87,13 +93,28 @@ window.initThree = (lights, batched) => {
     blending: batched ? THREE.AdditiveBlending : THREE.NormalBlending,
     depthWrite: !batched, depthTest: !batched })
   const scene = new THREE.Scene()
-  scene.add(new THREE.Mesh(geo, mat))
+  const plane = new THREE.Mesh(geo, mat)
+  if (shadow || cascades) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap
+    plane.receiveShadow = true }
+  scene.add(plane)
+  if (shadow || cascades) {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.6,0.6,0.6), mat)
+    box.position.set(0.5,0,1.0); box.castShadow = true; scene.add(box)
+  }
   const addLights = (dst, list) => {
     for (const L of list) {
       const p = new THREE.PointLight(
         new THREE.Color().setRGB(L.color[0],L.color[1],L.color[2],THREE.LinearSRGBColorSpace),
         1, L.distance, 2)
-      p.position.set(...L.pos); dst.add(p)
+      p.position.set(...L.pos)
+      if (shadow) { p.castShadow = true; p.shadow.mapSize.set(512,512); p.shadow.bias = -0.0015 }
+      dst.add(p)
+    }
+    if (cascades) {
+      const d = new THREE.DirectionalLight(0xffffff,1)
+      d.position.set(0,0,3); d.target.position.set(0,0,-1); d.castShadow = true
+      d.shadow.mapSize.set(512,512); d.shadow.bias = -0.0015
+      dst.add(d,d.target)
     }
   }
   let rt = null, quad = null, qcam = null
@@ -209,20 +230,25 @@ try {
   await cdp('Page.enable'); await cdp('Runtime.enable');
   const loadavgStart = loadavg();
   const med = xs => { const s = xs.slice().sort((a, b) => a - b); return s[s.length >> 1]; };
-  const cases = [1, 16, 64, 256];
+  const cases = [
+    { name: '1', n: 1 }, { name: '16', n: 16 }, { name: '64', n: 64 }, { name: '256', n: 256 },
+    { name: 'spot-shadow', n: 1, shadow: 1 }, { name: 'point-shadow', n: 1, shadow: 2 },
+    { name: 'cascades', n: 0, cascades: 2 },
+  ];
   const results = [];
-  for (const n of cases) {
+  for (const c of cases) {
+    const n = c.n, shadow = c.shadow || 0, cascades = c.cascades || 0;
     const cherry = [], three = [], single = [];
     let threeNote = '';
     for (let load = 0; load < 5; load++) {
       await cdp('Page.navigate', { url: `http://127.0.0.1:${hp}/bench.html` });
       for (let i = 0; i < 60; i++) { if (await evalJS(`typeof window.runCherry==='function'`)) break; await sleep(100); }
       const lights = await evalJS(`window.grid(${n})`);
-      await evalJS(`window.initCherry(${JSON.stringify(lights)})`);
+      await evalJS(`window.initCherry(${JSON.stringify(lights)}, ${shadow}, ${cascades})`);
       let singleOk = false
       if (n === 256) {
         errors.length = 0
-        const sinit = await evalJS(`window.initThree(${JSON.stringify(lights)}, false)`)
+        const sinit = await evalJS(`window.initThree(${JSON.stringify(lights)}, false, ${shadow}, ${cascades})`)
         await sleep(50)
         const shaderErr = errors.find(e => /MAX_FRAGMENT_UNIFORM_VECTORS/.test(e))
         singleOk = sinit === 'ok' && !shaderErr
@@ -231,7 +257,7 @@ try {
             : 'single-pass: ' + String(sinit).slice(0, 140)
         }
       }
-      const init = await evalJS(`window.initThree(${JSON.stringify(lights)}, ${n > 64})`);
+      const init = await evalJS(`window.initThree(${JSON.stringify(lights)}, ${n > 64}, ${shadow}, ${cascades})`);
       if (init !== 'ok' && !threeNote) { threeNote = init.slice(0, 160); }
       // Alternating batches: cherry, three, (single-pass three), ... with one sync per batch.
       const cb = [], tb = [];
@@ -241,22 +267,23 @@ try {
       }
       cherry.push(med(cb)); three.push(med(tb));
       if (singleOk) {
-        await evalJS(`window.initThree(${JSON.stringify(lights)}, false)`)
+        await evalJS(`window.initThree(${JSON.stringify(lights)}, false, ${shadow}, ${cascades})`)
         single.push(med(await Promise.all([0, 1, 2, 3].map(() => evalJS(`window.runThree(20)`)))))
       }
     }
-    const row = { lights: n, cherryMs: +med(cherry).toFixed(4),
+    const row = { case: c.name, lights: n, cherryMs: +med(cherry).toFixed(4),
       cherryAll: cherry.map(x => +x.toFixed(3)),
       threeMs: threeNote ? null : +med(three).toFixed(4),
       threeAll: three.map(x => +x.toFixed(3)),
       threeSingleMs: single.length ? +med(single).toFixed(4) : null,
       threeNote };
     results.push(row);
-    if (!JSON_OUT) console.log(`${String(n).padStart(3)} lights: cherry=${row.cherryMs} ms  three(batched)=${row.threeMs ?? 'N/A'} ms  three(single)=${row.threeSingleMs ?? 'N/A'}  ${threeNote}`);
+    if (!JSON_OUT) console.log(`${c.name.padEnd(13)}: cherry=${row.cherryMs} ms  three(batched)=${row.threeMs ?? 'N/A'} ms  three(single)=${row.threeSingleMs ?? 'N/A'}  ${threeNote}`);
   }
   const loadavgEnd = loadavg();
-  const maxFragUniforms = await evalJS(`document.getElementById('tc').getContext('webgl2').getParameter(0x8B4D)`);
-  const out = { maxFragUniforms, loadavgStart, loadavgEnd, cases: results, errors: errors.slice(0, 5) };
+  const limits = await evalJS(`(() => {const gl=document.getElementById('tc').getContext('webgl2');
+    return {maxFragUniformVectors:gl.getParameter(0x8DFD),maxCombinedTextureUnits:gl.getParameter(0x8B4D)};})()`);
+  const out = { ...limits, loadavgStart, loadavgEnd, cases: results, errors: errors.slice(0, 5) };
   if (JSON_OUT) console.log(JSON.stringify(out));
   if (!JSON_OUT) console.log(`loadavg: ${loadavgStart} -> ${loadavgEnd}`);
   cleanup();
