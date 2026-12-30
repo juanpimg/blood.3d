@@ -4007,13 +4007,17 @@ const	web_runtime	WG_MATERIAL_TEX	pub const WG_MATERIAL_TEX: u32	Command: textur
 const	web_runtime	WG_MATERIAL_TEX_WORDS	pub const WG_MATERIAL_TEX_WORDS: u64	Inline words of `WG_MATERIAL_TEX`: six images, six sRGB flags, six samplers.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_NO_PHYSICAL	pub const WG_NO_PHYSICAL: u32	Fallback reason: a loaded material uses a KHR_materials_* extension.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_NO_POST	pub const WG_NO_POST: u32	Fallback reason: post-processing is enabled.	docs/llms-full/web_runtime.md
-const	web_runtime	WG_NO_PRIMS	pub const WG_NO_PRIMS: u32	Fallback reason: instanced lines, points, sprites or text are active.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_PASS	pub const WG_PASS: u32	Command: open the frame pass, clearing to the float bits `a, b, c`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_PBR_FRAME_WORDS	pub const WG_PBR_FRAME_WORDS: u64	Words of the GLB frame uniform: two matrices plus six vec4.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_PIPELINE	pub const WG_PIPELINE: u32	Command: set pipeline: shader `a`, state `b`, vertex stride `c`, layout `d`. Layout 1 of the mesh shader reads store records as instance attributes.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_PRIM_DRAW	pub const WG_PRIM_DRAW: u32	Command: instanced primitive draw (`a` kind 0 line / 1 point / 2 text, `b` count, `c` `db` byte offset, `d` bytes).	docs/llms-full/web_runtime.md
+const	web_runtime	WG_PRIM_TEX	pub const WG_PRIM_TEX: u32	Command: set the primitive atlas (`a` width, `b` height, `c` format, `d` `db` offset of the NUL-terminated URL, or 0 for a white texel).	docs/llms-full/web_runtime.md
+const	web_runtime	WG_PRIM_UNIFORM	pub const WG_PRIM_UNIFORM: u32	Command: write the primitive uniform; `b` payload words follow inline.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_PRIM_UNIFORM_WORDS	pub const WG_PRIM_UNIFORM_WORDS: u64	Inline words of `WG_PRIM_UNIFORM`: view-projection plus cp, bc and ap.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_RECORDS	pub const WG_RECORDS: u32	Command: upload `b` draw records that start at output word `a`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_SHADER_MESH	pub const WG_SHADER_MESH: u32	Shader id of the flat-colour mesh program.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_SHADER_PBR	pub const WG_SHADER_PBR: u32	Shader id of the GLB PBR module (colour and shadow entry points).	docs/llms-full/web_runtime.md
+const	web_runtime	WG_SHADER_PRIMS	pub const WG_SHADER_PRIMS: u32	Shader id of the primitive module (lines, points and text).	docs/llms-full/web_runtime.md
 const	web_runtime	WG_SHADOW_PASS	pub const WG_SHADOW_PASS: u32	Command: open the depth-only shadow pass of edge `a`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_STATE_BLEND	pub const WG_STATE_BLEND: u32	Pipeline state bit: alpha blending.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_STATE_CULL	pub const WG_STATE_CULL: u32	Pipeline state bit: back-face culling.	docs/llms-full/web_runtime.md
@@ -4094,6 +4098,7 @@ fn	web_runtime	store_mesh_id	pub fn store_mesh_id(store_id: u32) -> u32	Scene id
 fn	web_runtime	store_open	pub fn store_open(mut si: [u32]) -> MeshStore	Takes the store out of its handle, creating an empty one on first use.	docs/llms-full/web_runtime.md
 fn	web_runtime	store_plan	pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8], stage: u64, gltf: bool, frustum: cherry3d.render.Frustum, view: math.Mat4, classic_depths: [f32]) -> StorePlan	Culls the store and writes the visible records into `db` from byte `stage`. Only the meshes of one kind are planned: the GLB instances (`gltf`) or the rest. `classic_depths` are the view depths of the other transparent draws (already...	docs/llms-full/web_runtime.md
 fn	web_runtime	store_program	pub fn store_program(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64	Selects the instanced program `prog`, defining it on first use; `vs`, `fs` are `(offset, length)` ranges of `db`.	docs/llms-full/web_runtime.md
+fn	web_runtime	wgpu_emit_prims	pub fn wgpu_emit_prims(sf: [f32], mut si: [u32], mut out: [u32], from: u64, vp: math.Mat4) -> (u64, u32)	Emits the WebGPU primitive draws after the scene pass; returns the new end of the stream and the number of instanced draws added.	docs/llms-full/web_runtime.md
 fn	web_runtime	wgpu_invalidate	pub fn wgpu_invalidate(mut si: [u32])	Forgets what the previous device already holds.	docs/llms-full/web_runtime.md
 fn	web_runtime	wgpu_request	pub fn wgpu_request(mut si: [u32], backend: u32) -> u32	`wgpu_select` behind the feature check: 0 when `backend` is in effect.	docs/llms-full/web_runtime.md
 fn	web_runtime	wgpu_select	pub fn wgpu_select(mut si: [u32], backend: u32) -> u32	Selects the command backend after `state_init`; anything but WebGPU is WebGL2.	docs/llms-full/web_runtime.md

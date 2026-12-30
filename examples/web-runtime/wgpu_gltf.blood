@@ -202,6 +202,8 @@ fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [
     } else {
         p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of(), 0u64, false)
     }
+    let prims = wgpu_emit_prims(sf, mut si, mut out, p, vp)
+    p = prims.0
     out[CMD_WORDS] = p.to_u32()
     si[I_DRAW_CALLS] = calls.to_u32()
     calls.to_u32()

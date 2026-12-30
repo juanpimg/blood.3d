@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 579 items en 26 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 584 items en 27 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -2445,10 +2445,6 @@ Fallback reason: a loaded material uses a KHR_materials_* extension.
 
 Fallback reason: post-processing is enabled.
 
-### `pub const WG_NO_PRIMS: u32`
-
-Fallback reason: instanced lines, points, sprites or text are active.
-
 ### `pub const WG_PASS: u32`
 
 Command: open the frame pass, clearing to the float bits `a, b, c`.
@@ -2462,6 +2458,20 @@ Words of the GLB frame uniform: two matrices plus six vec4.
 Command: set pipeline: shader `a`, state `b`, vertex stride `c`, layout `d`.
 Layout 1 of the mesh shader reads store records as instance attributes.
 
+### `pub const WG_PRIM_DRAW: u32`
+
+Command: instanced primitive draw (`a` kind 0 line / 1 point / 2 text,
+`b` count, `c` `db` byte offset, `d` bytes).
+
+### `pub const WG_PRIM_TEX: u32`
+
+Command: set the primitive atlas (`a` width, `b` height, `c` format,
+`d` `db` offset of the NUL-terminated URL, or 0 for a white texel).
+
+### `pub const WG_PRIM_UNIFORM: u32`
+
+Command: write the primitive uniform; `b` payload words follow inline.
+
 ### `pub const WG_RECORDS: u32`
 
 Command: upload `b` draw records that start at output word `a`.
@@ -2473,6 +2483,10 @@ Shader id of the flat-colour mesh program.
 ### `pub const WG_SHADER_PBR: u32`
 
 Shader id of the GLB PBR module (colour and shadow entry points).
+
+### `pub const WG_SHADER_PRIMS: u32`
+
+Shader id of the primitive module (lines, points and text).
 
 ### `pub const WG_SHADOW_PASS: u32`
 
@@ -2513,3 +2527,14 @@ Selects the command backend after `state_init`; anything but WebGPU is WebGL2.
 ### `pub fn wgpu_unsupported(si: [u32]) -> u32`
 
 Scene features the WebGPU backend does not draw yet, as `WG_NO_*` bits.
+
+## `examples/web-runtime/wgpu_prims.blood`
+
+### `pub const WG_PRIM_UNIFORM_WORDS: u64`
+
+Inline words of `WG_PRIM_UNIFORM`: view-projection plus cp, bc and ap.
+
+### `pub fn wgpu_emit_prims(sf: [f32], mut si: [u32], mut out: [u32], from: u64, vp: math.Mat4) -> (u64, u32)`
+
+Emits the WebGPU primitive draws after the scene pass; returns the new end
+of the stream and the number of instanced draws added.

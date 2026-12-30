@@ -44,8 +44,10 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
   y de color comparten cámara, animación, picking y material con el modelo solo.
 - Al perder el dispositivo, `wgpu_invalidate` hace que Blood reenvíe geometría,
   texturas y entorno; el puente recompila los shaders.
-- Sin post-proceso ni primitivas instanciadas en WebGPU: `wgpu_declines`
-  devuelve las razones `WG_NO_*` y el frame cae a WebGL2 avisando en consola.
+- Líneas, puntos/sprites y texto SDF se dibujan en WebGPU con `prims.wgsl` y
+  `wgpu_prims.blood` (mismos 64 B/instancia que `prims.blood`). Sin
+  post-proceso ni materiales `KHR_materials_*`: `wgpu_declines` devuelve las
+  razones `WG_NO_*` y el frame cae a WebGL2 avisando en consola.
 
 ## Módulos
 
@@ -71,11 +73,12 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
   último los triángulos (un BVH por geometría, en espacio local). Si el
   movimiento infla las cotas (área > 3× la del último reparto), `store_sync`
   reagrupa, como mucho cada `STORE_REGROUP_FRAMES`.
-- `wgpu.blood`, `wgpu_gltf.blood`: protocolo WebGPU de mallas y de GLB.
+- `wgpu.blood`, `wgpu_gltf.blood`, `wgpu_prims.blood`: protocolo WebGPU de
+  mallas, GLB y primitivas.
 - `store_gltf.blood`, `store_gltf_draw.blood`: instancias de GLB en el almacén
   (creación, sombras, pases de color, normales y picking; `I_CROWD_N` las
   levanta en `crowd_gltf`).
-- `js/web/wgsl/mesh.wgsl`, `pbr.wgsl`: WGSL que `webgpu.js` descarga al montar
+- `js/web/wgsl/mesh.wgsl`, `pbr.wgsl`, `prims.wgsl`: WGSL que `webgpu.js` descarga al montar
   (no pesa en el wasm; si falla la descarga se usa WebGL2). El PBR es un port
   literal de `web_pbr.blood` (las variantes son la constante `FLAGS`), así que
   un cambio en el GLSL se replica allí.
@@ -151,5 +154,6 @@ node js/web/test/wgpu-browser-test.mjs .
 node js/web/test/wgpu-gltf-browser-test.mjs .
 node js/web/test/crowd-browser-test.mjs .
 node js/web/test/store-gltf-browser-test.mjs .
+node js/web/test/wgpu-prims-browser-test.mjs .
 node js/web/test/bench-crowd.mjs --three <three@0.188.0>
 ```
