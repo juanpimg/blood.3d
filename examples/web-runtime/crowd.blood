@@ -40,11 +40,10 @@ fn crowd_shape(i: u32, side: u32) -> u32 { (i % side + i / side) % 2u32 }
 /// Material of crowd mesh `i`, scattered over both geometries.
 fn crowd_color(i: u32) -> u32 { (i * 7u32 + i / 13u32) % 4u32 }
 
-/// Placement of crowd mesh `i` of a grid of `side` at time `t`.
-fn crowd_matrix(i: u32, side: u32, t: f32, flags: u32) -> math.Mat4 {
+/// Placement of crowd mesh `i` of a grid of `side` and spacing `step` at time `t`.
+fn crowd_matrix(i: u32, side: u32, t: f32, flags: u32, step: f32) -> math.Mat4 {
     let moving = (flags & CROWD_MOVE) != 0u32
     let stacked = (flags & CROWD_STACK) != 0u32
-    let step = if stacked { 0.5f32 } else { 1.5f32 }
     let half = (side - 1u32).to_f32() * 0.5f32
     let x = ((i % side).to_f32() - half) * step
     let z = ((i / side).to_f32() - half) * step
@@ -79,6 +78,7 @@ pub fn crowd_tick(mut sf: [f32], mut si: [u32]) {
     let moving = (flags & CROWD_MOVE) != 0u32
     let scene = (flags & CROWD_SCENE) != 0u32
     let t = sf[F_TIME]
+    let step = if (flags & CROWD_STACK) != 0u32 { 0.5f32 } else { 1.5f32 }
     if si[I_CROWD_BUILT] != n {
         crowd_setup(mut sf, mut si, flags)
         let g = si[I_CROWD_GEOM]
@@ -87,7 +87,7 @@ pub fn crowd_tick(mut sf: [f32], mut si: [u32]) {
             let i = 0u32
             while i < n {
                 let id = state_add_mesh(mut sf, mut si, g + crowd_shape(i, side), m + crowd_color(i))
-                state_set_matrix(mut sf, mut si, id, crowd_matrix(i, side, t, flags))
+                state_set_matrix(mut sf, mut si, id, crowd_matrix(i, side, t, flags, step))
                 if (flags & CROWD_HIDE) != 0u32 && i % 7u32 == 0u32 {
                     state_set_visible(mut si, id, false)
                 }
@@ -98,7 +98,7 @@ pub fn crowd_tick(mut sf: [f32], mut si: [u32]) {
             let i = 0u32
             while i < n {
                 let id = store.add(sf, si, g + crowd_shape(i, side), m + crowd_color(i),
-                    crowd_matrix(i, side, t, flags))
+                    crowd_matrix(i, side, t, flags, step))
                 if (flags & CROWD_HIDE) != 0u32 && i % 7u32 == 0u32 { store.set_visible(id, false) }
                 i += 1u32
             }
@@ -111,16 +111,59 @@ pub fn crowd_tick(mut sf: [f32], mut si: [u32]) {
     if scene {
         let i = 0u32
         while i < n {
-            state_set_matrix(mut sf, mut si, i, crowd_matrix(i, side, t, flags))
+            state_set_matrix(mut sf, mut si, i, crowd_matrix(i, side, t, flags, step))
             i += 1u32
         }
     } else {
         let store = store_open(mut si)
         let i = 0u32
         while i < n {
-            store.set_matrix(i, crowd_matrix(i, side, t, flags))
+            store.set_matrix(i, crowd_matrix(i, side, t, flags, step))
             i += 1u32
         }
         store_close(mut si, move store)
     }
+}
+
+/// The crowd of a loaded GLB: `I_CROWD_N` instances of every draw of the model,
+/// spaced by its size. Instance `i` of draw `d` is scene mesh
+/// `MAX_MESHES + i * draws + d`.
+pub fn crowd_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32]) {
+    let n = si[I_CROWD_N]
+    if n == 0u32 { return }
+    let side = crowd_side(n)
+    let flags = si[I_CROWD_FLAGS]
+    let draws = si[I_GLTF_DRAW_COUNT]
+    let built = si[I_CROWD_BUILT] == n
+    if built && (flags & CROWD_MOVE) == 0u32 { return }
+    let step = sf[F_BOUNDS_R] * 1.6f32
+    let t = sf[F_TIME]
+    let i = 0u32
+    if built {
+        let store = store_open(mut si)
+        while i < n {
+            let m = crowd_matrix(i, side, t, flags, step)
+            let d = 0u32
+            while d < draws {
+                store.set_matrix(i * draws + d, m)
+                d += 1u32
+            }
+            i += 1u32
+        }
+        store_close(mut si, move store)
+    } else {
+        while i < n {
+            let m = crowd_matrix(i, side, t, flags, step)
+            let d = 0u32
+            while d < draws {
+                let id = scene_add_gltf(mut sf, mut si, df, du, d, m)
+                if (flags & CROWD_HIDE) != 0u32 && i % 7u32 == 0u32 {
+                    state_set_visible(mut si, id, false)
+                }
+                d += 1u32
+            }
+            i += 1u32
+        }
+    }
+    si[I_CROWD_BUILT] = n
 }

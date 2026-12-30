@@ -159,6 +159,20 @@ fn emit_classic(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64, d: DrawRec
     cur
 }
 
+/// The world ray of the last click, from the near plane.
+fn click_ray(sf: [f32], si: [u32], vp: math.Mat4) -> math.Ray {
+    let cx = std.f32.from_bits(si[I_APP_BASE + 24u64])
+    let cy = std.f32.from_bits(si[I_APP_BASE + 25u64])
+    let ndc_x = cx / (if si[I_APP_BASE + 16u64] == 0u32 { 640u32 } else { si[I_APP_BASE + 16u64] }).to_f32() * 2.0f32 - 1.0f32
+    let ndc_y = 1.0f32 - cy / (if si[I_APP_BASE + 17u64] == 0u32 { 360u32 } else { si[I_APP_BASE + 17u64] }).to_f32() * 2.0f32
+    let inv = math.Mat4.try_inverse(vp) ?? math.Mat4.IDENTITY
+    let n4 = math.Mat4.mul_vec4(inv, math.Vec4.new(ndc_x, ndc_y, 0.0f32, 1.0f32))
+    let f4 = math.Mat4.mul_vec4(inv, math.Vec4.new(ndc_x, ndc_y, 1.0f32, 1.0f32))
+    let near_p = math.Vec3.new(n4.x / n4.w, n4.y / n4.w, n4.z / n4.w)
+    let far_p = math.Vec3.new(f4.x / f4.w, f4.y / f4.w, f4.z / f4.w)
+    math.Ray.new(near_p, far_p.sub(near_p).normalize_or_zero())
+}
+
 /// Builds the frame command stream and packed draw records; returns the draw
 /// count. `db` is where the mesh store stages the instance records.
 pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
@@ -178,17 +192,7 @@ pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32
     // Resolved once the store is up to date; a declined frame leaves it pending.
     let click: Option<math.Ray> = .None
     if si[I_APP_BASE + 23u64] != 0u32 {
-        let cx = std.f32.from_bits(si[I_APP_BASE + 24u64])
-        let cy = std.f32.from_bits(si[I_APP_BASE + 25u64])
-        let ndc_x = cx / (if si[I_APP_BASE + 16u64] == 0u32 { 640u32 } else { si[I_APP_BASE + 16u64] }).to_f32() * 2.0f32 - 1.0f32
-        let ndc_y = 1.0f32 - cy / (if si[I_APP_BASE + 17u64] == 0u32 { 360u32 } else { si[I_APP_BASE + 17u64] }).to_f32() * 2.0f32
-        let inv = math.Mat4.try_inverse(vp) ?? math.Mat4.IDENTITY
-        let n4 = math.Mat4.mul_vec4(inv, math.Vec4.new(ndc_x, ndc_y, 0.0f32, 1.0f32))
-        let f4 = math.Mat4.mul_vec4(inv, math.Vec4.new(ndc_x, ndc_y, 1.0f32, 1.0f32))
-        let near_p = math.Vec3.new(n4.x / n4.w, n4.y / n4.w, n4.z / n4.w)
-        let far_p = math.Vec3.new(f4.x / f4.w, f4.y / f4.w, f4.z / f4.w)
-        let dir = far_p.sub(near_p).normalize_or_zero()
-        click = .Some(math.Ray.new(near_p, dir))
+        click = .Some(click_ray(sf, si, vp))
     }
     let frustum = cherry3d.render.Frustum.from_view_proj(vp)
     let opaques = Vec.new<DrawRec>()
@@ -260,12 +264,10 @@ pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32
             t += 1u64
         }
         let store = store_open(mut si)
-        let made = store_plan(mut store, sf, si, mut db, frustum, view, depths.view_of())
+        let made = store_plan(mut store, sf, si, mut db, store_staging(si), false, frustum,
+            view, depths.view_of())
         if click is .Some(ray) { stored = store.pick(sf, si, ray, std.f32.INFINITY) }
-        if store.full {
-            store.full = false
-            si[I_SCENE_ERROR] = C3D_MESH_CAPACITY
-        }
+        store_report(mut store, mut si)
         store_close(mut si, move store)
         let visible = 0u32
         let b = 0u64

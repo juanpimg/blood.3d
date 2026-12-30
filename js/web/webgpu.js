@@ -228,21 +228,28 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
   // Vertex buffers of the PBR layout `morphs + 1`; absent attributes read a
   // constant zero through a stride-0 buffer in slot 1.
   const pbrBuffers = (stride, layout) => {
+    const inst = !!(layout & 256), morphs = layout & 255;
     const present = [], absent = [];
     const attribute = (shaderLocation, offset, format, has) =>
       (has ? present : absent).push({ shaderLocation, offset: has ? offset : 0, format });
     attribute(0, 0, 'float32x3', true);
     attribute(1, 12, 'float32x3', true);
-    attribute(2, 24, 'float32x2', layout > 0);
-    attribute(13, 64, 'float32x2', layout > 0);
-    attribute(3, 32, 'float32x4', layout > 0);
-    attribute(4, 48, 'float32x4', layout > 0);
-    for (let e = 0; e < 4; e++) {
-      attribute(5 + 2 * e, 72 + 24 * e, 'float32x3', e < layout - 1);
-      attribute(6 + 2 * e, 84 + 24 * e, 'float32x3', e < layout - 1);
+    attribute(2, 24, 'float32x2', morphs > 0);
+    attribute(13, 64, 'float32x2', morphs > 0);
+    attribute(3, 32, 'float32x4', morphs > 0);
+    attribute(4, 48, 'float32x4', morphs > 0);
+    for (let e = 0; e < (inst ? 3 : 4); e++) {
+      attribute(5 + 2 * e, 72 + 24 * e, 'float32x3', e < morphs - 1);
+      attribute(6 + 2 * e, 84 + 24 * e, 'float32x3', e < morphs - 1);
     }
     const buffers = [{ arrayStride: stride, attributes: present }];
     if (absent.length) buffers.push({ arrayStride: 0, attributes: absent });
+    // Store record: 3x4 instance matrix (words 0..11), GLB draw index (word 24).
+    if (inst) buffers.push({ arrayStride: 112, stepMode: 'instance', attributes: [
+      { shaderLocation: 12, offset: 0, format: 'float32x4' },
+      { shaderLocation: 14, offset: 16, format: 'float32x4' },
+      { shaderLocation: 15, offset: 32, format: 'float32x4' },
+      { shaderLocation: 11, offset: 96, format: 'float32x4' }] });
     return buffers;
   };
 
@@ -255,18 +262,21 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     const blend = flags & BLEND ? {
       color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
       alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } : undefined;
-    const instanced = kind === 'mesh' && layout === 1;
+    const instanced = kind === 'mesh' ? layout === 1 : !!(layout & 256);
     const buffers = kind === 'mesh' ? [{ arrayStride: stride, attributes: [
       { shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }] }]
       : pbrBuffers(stride, layout);
     // Mesh store records: seven vec4 per instance.
-    if (instanced) buffers.push({ arrayStride: 112, stepMode: 'instance',
+    if (kind === 'mesh' && instanced) buffers.push({ arrayStride: 112, stepMode: 'instance',
       attributes: [2, 3, 4, 5, 6, 7, 8].map(n => ({ shaderLocation: n, offset: 16 * n - 32, format: 'float32x4' })) });
     const fragment = kind === 'shadow' ? undefined : { module, entryPoint: 'fs', targets: [{ format, blend }],
       constants: kind === 'pbr' ? { FLAGS: flags >>> VARIANT_SHIFT } : undefined };
+    const entryPoint = kind === 'mesh' ? (instanced ? 'vs_inst' : 'vs')
+      : (flags & SHADOW) ? (instanced ? 'vs_inst_shadow' : 'vs_shadow')
+      : (instanced ? 'vs_inst' : 'vs');
     entry = { kind, zero: kind !== 'mesh' && buffers.length > 1, pipeline: gpu.device.createRenderPipeline({
       layout: gpu.layouts[kind],
-      vertex: { module, entryPoint: kind === 'shadow' ? 'vs_shadow' : instanced ? 'vs_inst' : 'vs', buffers },
+      vertex: { module, entryPoint, buffers },
       fragment,
       primitive: { cullMode: flags & CULL ? 'back' : 'none' },
       depthStencil: { format: DEPTH, depthWriteEnabled: !!(flags & DEPTH_WRITE), depthCompare: 'less-equal' } }) };
@@ -360,7 +370,8 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
       } else if (op === WG_BIND) {
         (list || pass).setVertexBuffer(0, buffers[a]);
         (list || pass).setIndexBuffer(buffers[b], 'uint32');
-        if (d) (list || pass).setVertexBuffer(1, buffers[c]);
+        if (d === 2) (list || pass).setVertexBuffer(2, buffers[c]);
+        else if (d) (list || pass).setVertexBuffer(1, buffers[c]);
       } else if (op === WG_DRAW) {
         (list || pass).drawIndexed(a, b, 0, 0, c);
       } else if (op === WG_BUNDLE_END) {

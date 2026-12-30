@@ -110,8 +110,9 @@ pub fn MeshStore.pick(mut s: MeshStore, sf: [f32], si: [u32], ray: math.Ray,
         let chunk = s.chunks[near[k].1]
         let i = 0u64
         while i < chunk.count {
-            if (chunk.shown & (1u64 << i)) != 0u64 {
-                let slot = chunk.start + i
+            let slot = chunk.start + i
+            if (chunk.shown & (1u64 << i)) != 0u64
+                && store_drawable(si, s.geom[s.id_of[slot].to_u64()], si[I_GLTF_LOADED] != 0u32) {
                 best.tested += 1u32
                 if store_box_entry(s, ray, slot) <= best.t {
                     if store_trace(mut s, sf, si, ray, slot, best.t, mut stack) is .Some(t) {

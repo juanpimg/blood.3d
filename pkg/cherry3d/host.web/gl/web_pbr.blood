@@ -17,8 +17,15 @@ layout(location = 7) in vec3 morph1_pos;
 layout(location = 8) in vec3 morph1_nrm;
 layout(location = 9) in vec3 morph2_pos;
 layout(location = 10) in vec3 morph2_nrm;
+#ifdef INSTANCED
+// Columns of the instance matrix (3x4, column-major).
+layout(location = 12) in vec4 inst0;
+layout(location = 14) in vec4 inst1;
+layout(location = 15) in vec4 inst2;
+#else
 layout(location = 11) in vec3 morph3_pos;
 layout(location = 12) in vec3 morph3_nrm;
+#endif
 uniform mat4 vp;
 uniform mat4 um;
 uniform mat3 unm;
@@ -31,9 +38,13 @@ out vec2 v_uv0;
 out vec2 v_uv1;
 void main() {
     vec3 p = position + morph0_pos * mw.x + morph1_pos * mw.y
-           + morph2_pos * mw.z + morph3_pos * mw.w;
+           + morph2_pos * mw.z;
     vec3 n = normal + morph0_nrm * mw.x + morph1_nrm * mw.y
-           + morph2_nrm * mw.z + morph3_nrm * mw.w;
+           + morph2_nrm * mw.z;
+#ifndef INSTANCED
+    p += morph3_pos * mw.w;
+    n += morph3_nrm * mw.w;
+#endif
     mat4 m = um;
     if (sf > 0.5) {
         mat4 sk = bn[int(joints.x)] * weights.x + bn[int(joints.y)] * weights.y
@@ -44,6 +55,14 @@ void main() {
         v_normal = unm * n;
     }
     vec4 world = m * vec4(p, 1.0);
+#ifdef INSTANCED
+    vec3 a = inst0.xyz;
+    vec3 b = vec3(inst0.w, inst1.xy);
+    vec3 c = vec3(inst1.zw, inst2.x);
+    // Cofactor matrix: the inverse transpose up to a positive scale.
+    v_normal = mat3(cross(b, c), cross(c, a), cross(a, b)) * v_normal * sign(dot(a, cross(b, c)));
+    world = vec4(mat3(a, b, c) * world.xyz + inst2.yzw, 1.0);
+#endif
     v_world_pos = world.xyz;
     v_uv0 = uv0;
     v_uv1 = uv1;

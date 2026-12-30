@@ -105,6 +105,82 @@ fn morphed(i: u32, in: In) -> vec3f {
     return frame.lvp * (model_of(i, in.joints, in.weights) * vec4f(morphed(i, in), 1.0));
 }
 
+// Instanced GLB draw: the last vertex buffer carries the 112-byte store record
+// (3x4 instance matrix in words 0..11, GLB draw index in word 24).
+struct InInst {
+    @location(0) position: vec3f,
+    @location(1) normal: vec3f,
+    @location(2) uv0: vec2f,
+    @location(13) uv1: vec2f,
+    @location(3) joints: vec4f,
+    @location(4) weights: vec4f,
+    @location(5) morph0_pos: vec3f,
+    @location(6) morph0_nrm: vec3f,
+    @location(7) morph1_pos: vec3f,
+    @location(8) morph1_nrm: vec3f,
+    @location(9) morph2_pos: vec3f,
+    @location(10) morph2_nrm: vec3f,
+    @location(12) inst0: vec4f,
+    @location(14) inst1: vec4f,
+    @location(15) inst2: vec4f,
+    @location(11) rec: vec4f,
+};
+
+fn inst_axes(in: InInst) -> array<vec3f, 3> {
+    return array<vec3f, 3>(
+        in.inst0.xyz,
+        vec3f(in.inst0.w, in.inst1.x, in.inst1.y),
+        vec3f(in.inst1.z, in.inst1.w, in.inst2.x));
+}
+fn inst_model(in: InInst, p: vec3f) -> vec3f {
+    let a = inst_axes(in);
+    return a[0] * p.x + a[1] * p.y + a[2] * p.z + in.inst2.yzw;
+}
+fn inst_cofactor(in: InInst, n: vec3f) -> vec3f {
+    let a = inst_axes(in);
+    let det = dot(a[0], cross(a[1], a[2]));
+    let cof = mat3x3f(cross(a[1], a[2]), cross(a[2], a[0]), cross(a[0], a[1]));
+    return cof * n * sign(det);
+}
+fn inst_morph(i: u32, in: InInst) -> vec3f {
+    return in.position + in.morph0_pos * draws[i].morph[0] + in.morph1_pos * draws[i].morph[1]
+         + in.morph2_pos * draws[i].morph[2];
+}
+fn inst_morph_nrm(i: u32, in: InInst) -> vec3f {
+    return in.normal + in.morph0_nrm * draws[i].morph[0] + in.morph1_nrm * draws[i].morph[1]
+         + in.morph2_nrm * draws[i].morph[2];
+}
+
+@vertex fn vs_inst(in: InInst) -> V {
+    let i = u32(in.rec.x);
+    let n = inst_morph_nrm(i, in);
+    let m = model_of(i, in.joints, in.weights);
+    var o: V;
+    if draws[i].skin == NONE {
+        o.normal = mat3x3f(
+            draws[i].n[0], draws[i].n[1], draws[i].n[2],
+            draws[i].n[3], draws[i].n[4], draws[i].n[5],
+            draws[i].n[6], draws[i].n[7], draws[i].n[8]) * n;
+    } else {
+        o.normal = mat3x3f(m[0].xyz, m[1].xyz, m[2].xyz) * n;
+    }
+    let world = inst_model(in, (m * vec4f(inst_morph(i, in), 1.0)).xyz);
+    o.world = world;
+    o.normal = inst_cofactor(in, o.normal);
+    o.uv0 = in.uv0;
+    o.uv1 = in.uv1;
+    o.material = draws[i].material;
+    o.flat_normal = draws[i].flat_normal;
+    o.pos = frame.vp * vec4f(world, 1.0);
+    return o;
+}
+
+@vertex fn vs_inst_shadow(in: InInst) -> @builtin(position) vec4f {
+    let i = u32(in.rec.x);
+    let m = model_of(i, in.joints, in.weights);
+    return frame.lvp * vec4f(inst_model(in, (m * vec4f(inst_morph(i, in), 1.0)).xyz), 1.0);
+}
+
 fn srgb(c: vec3f) -> vec3f {
     return select(1.055 * pow(max(c, vec3f(0.0)), vec3f(0.4166666667)) - 0.055,
                   c * 12.92, c <= vec3f(0.0031308));

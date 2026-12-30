@@ -3671,6 +3671,9 @@ const	web_runtime	F_TARGET_X	pub const F_TARGET_X: u64	Orbit target X.	docs/llms
 const	web_runtime	F_TARGET_Y	pub const F_TARGET_Y: u64	Orbit target Y.	docs/llms-full/web_runtime.md
 const	web_runtime	F_TARGET_Z	pub const F_TARGET_Z: u64	Orbit target Z.	docs/llms-full/web_runtime.md
 const	web_runtime	F_TIME	pub const F_TIME: u64	Float state offsets: simulation clock in seconds.	docs/llms-full/web_runtime.md
+const	web_runtime	GLTF_CAST_SLOT	pub const GLTF_CAST_SLOT: u32	Buffer slot of the shadow-casting instances of GLB draw `d` is this plus `d`.	docs/llms-full/web_runtime.md
+const	web_runtime	GLTF_INST_READY_WORDS	pub const GLTF_INST_READY_WORDS: u64	Words of the program mask.	docs/llms-full/web_runtime.md
+const	web_runtime	GLTF_INST_SLOT	pub const GLTF_INST_SLOT: u32	Buffer slot of the opaque instances of GLB draw `d` is this plus `d`.	docs/llms-full/web_runtime.md
 const	web_runtime	I_APP_BASE	pub const I_APP_BASE: u64	App scratch integers.	docs/llms-full/web_runtime.md
 const	web_runtime	I_BACKEND	pub const I_BACKEND: u64	`si` offset of the selected backend.	docs/llms-full/web_runtime.md
 const	web_runtime	I_CANVAS_H	pub const I_CANVAS_H: u64	Drawing buffer height in device pixels.	docs/llms-full/web_runtime.md
@@ -3712,7 +3715,10 @@ const	web_runtime	I_GLTF_HAS_TRANSMISSION	pub const I_GLTF_HAS_TRANSMISSION: u64
 const	web_runtime	I_GLTF_IMAGE_COUNT	pub const I_GLTF_IMAGE_COUNT: u64	GLB image count in `si`.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_IMG_BASE	pub const I_GLTF_IMG_BASE: u64	Per-image metadata table in `si`: kind, db offset, db length, spare.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_IMG_STRIDE	pub const I_GLTF_IMG_STRIDE: u64	u32 words per image metadata entry.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_INST_READY	pub const I_GLTF_INST_READY: u64	`si` words: bit mask of the instanced GLB programs already defined.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_INST_VS	pub const I_GLTF_INST_VS: u64	`si` words: `(offset, length)` of the instanced PBR vertex shader in `db`.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_LOADED	pub const I_GLTF_LOADED: u64	Flag set to 1 when a GLB scene is loaded.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_LOADS	pub const I_GLTF_LOADS: u64	`si` word: how many GLBs this state has loaded.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_MAT_COUNT	pub const I_GLTF_MAT_COUNT: u64	GLB material count in `si`.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_NEED_BYTES	pub const I_GLTF_NEED_BYTES: u64	Requested `db` byte size when a load returns `72` (`CODE_NEED_DB`).	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_NODE_COUNT	pub const I_GLTF_NODE_COUNT: u64	GLB node count in `si`.	docs/llms-full/web_runtime.md
@@ -3804,6 +3810,7 @@ const	web_runtime	MAX_MESHES	pub const MAX_MESHES: u32	Maximum number of meshes 
 const	web_runtime	MAX_STORE_MESHES	pub const MAX_STORE_MESHES: u32	Capacity of the store in meshes.	docs/llms-full/web_runtime.md
 struct	web_runtime	MeshStore	pub struct MeshStore	The large-scene mesh store. Obtain it with `store_open` and give it back with `store_close` before the frame is built.	docs/llms-full/web_runtime.md
 fn	web_runtime	MeshStore.add	pub fn MeshStore.add(mut s: MeshStore, sf: [f32], si: [u32], geometry_id: u32, material_id: u32, m: math.Mat4) -> u32	Appends a mesh of `geometry_id` and `material_id` placed by the affine matrix `m`; returns its id, or `u32.MAX` when the store is full or an id is unknown. A mesh rejected by a full store is reported by the next frame.	docs/llms-full/web_runtime.md
+fn	web_runtime	MeshStore.add_gltf	pub fn MeshStore.add_gltf(mut s: MeshStore, sf: [f32], si: [u32], df: [f32], du: [u32], draw: u32, m: math.Mat4) -> u32	Appends an instance of GLB draw `draw` placed by `m` over the model's own transform; returns its store id, or `u32.MAX` when it is rejected: an unknown draw, a primitive with four morph targets or a full store.	docs/llms-full/web_runtime.md
 fn	web_runtime	MeshStore.len	pub fn MeshStore.len(s: MeshStore) -> u64	Number of meshes in the store.	docs/llms-full/web_runtime.md
 fn	web_runtime	MeshStore.pick	pub fn MeshStore.pick(mut s: MeshStore, sf: [f32], si: [u32], ray: math.Ray, max_t: f32) -> StoreHit	The closest shown mesh the ray meets before `max_t`. Of two at the same distance the later id wins, which is the one drawn on top.	docs/llms-full/web_runtime.md
 fn	web_runtime	MeshStore.set_matrix	pub fn MeshStore.set_matrix(mut s: MeshStore, id: u32, m: math.Mat4)	Places mesh `id` with the affine matrix `m`; unknown ids are ignored.	docs/llms-full/web_runtime.md
@@ -3862,6 +3869,10 @@ const	web_runtime	P_BLOOM_UP	pub const P_BLOOM_UP: u32	Post program id: bloom bi
 const	web_runtime	P_DOF	pub const P_DOF: u32	Post program id: depth of field.	docs/llms-full/web_runtime.md
 const	web_runtime	P_DOF_COMP	pub const P_DOF_COMP: u32	Post program id: DOF full-resolution CoC composite.	docs/llms-full/web_runtime.md
 const	web_runtime	P_FXAA	pub const P_FXAA: u32	Post program id: FXAA.	docs/llms-full/web_runtime.md
+const	web_runtime	P_GLTF_INST	pub const P_GLTF_INST: u32	Instanced PBR program of material `m` is `P_GLTF_INST + m`.	docs/llms-full/web_runtime.md
+const	web_runtime	P_GLTF_INST_LINEAR	pub const P_GLTF_INST_LINEAR: u32	Instanced linear PBR program of material `m` is `P_GLTF_INST_LINEAR + m`.	docs/llms-full/web_runtime.md
+const	web_runtime	P_GLTF_INST_NORMAL	pub const P_GLTF_INST_NORMAL: u32	Program id of the instanced view-normal pass.	docs/llms-full/web_runtime.md
+const	web_runtime	P_GLTF_INST_SHADOW	pub const P_GLTF_INST_SHADOW: u32	Program id of the instanced shadow pass.	docs/llms-full/web_runtime.md
 const	web_runtime	P_INST	pub const P_INST: u32	Program id of the instanced direct shader.	docs/llms-full/web_runtime.md
 const	web_runtime	P_INST_LINEAR	pub const P_INST_LINEAR: u32	Program id of the instanced linear shader (post-processing scene pass).	docs/llms-full/web_runtime.md
 const	web_runtime	P_INST_NORMAL	pub const P_INST_NORMAL: u32	Program id of the instanced view-normal shader (SSAO pass).	docs/llms-full/web_runtime.md
@@ -3907,6 +3918,8 @@ const	web_runtime	SLOT_EMISSIVE	pub const SLOT_EMISSIVE: u64	Material texture sl
 const	web_runtime	SLOT_NORMAL	pub const SLOT_NORMAL: u64	Material texture slot order: normal map.	docs/llms-full/web_runtime.md
 const	web_runtime	SLOT_ORM	pub const SLOT_ORM: u64	Material texture slot order: metallic-roughness map.	docs/llms-full/web_runtime.md
 const	web_runtime	STORE_CHUNK	pub const STORE_CHUNK: u64	Meshes per culling chunk (one visibility bit each).	docs/llms-full/web_runtime.md
+const	web_runtime	STORE_GEOMS	pub const STORE_GEOMS: u32	Store geometries: the classic ones and the GLB draws.	docs/llms-full/web_runtime.md
+const	web_runtime	STORE_GLTF_GEOM	pub const STORE_GLTF_GEOM: u32	Store geometry of GLB draw `d` is `STORE_GLTF_GEOM + d`; its material is `MAX_MATERIALS` + the GLB material.	docs/llms-full/web_runtime.md
 const	web_runtime	STORE_MAX_RUNS	pub const STORE_MAX_RUNS: u64	Ordered transparent runs per pass before they are merged by geometry.	docs/llms-full/web_runtime.md
 const	web_runtime	STORE_RECORD	pub const STORE_RECORD: u64	Bytes of one instance record: model (3 vec4), normal (3 vec4), colour.	docs/llms-full/web_runtime.md
 const	web_runtime	STORE_REGROUP_FRAMES	pub const STORE_REGROUP_FRAMES: u32	Fewest frames between two regroupings forced by inflated chunk bounds.	docs/llms-full/web_runtime.md
@@ -4014,8 +4027,9 @@ fn	web_runtime	align4	pub fn align4(v: u64) -> u64	Aligns `v` up to the next mul
 fn	web_runtime	app_setup	pub fn app_setup(mut sf: [f32], mut si: [u32])	Builds the scene once from runtime primitives.	docs/llms-full/web_runtime.md
 fn	web_runtime	app_tick	pub fn app_tick(mut sf: [f32], mut si: [u32])	Advances the animation with a fixed timestep.	docs/llms-full/web_runtime.md
 fn	web_runtime	build_frame_db	pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut db: [u8]) -> u32	Builds the frame command stream and packed draw records; returns the draw count. `db` is where the mesh store stages the instance records.	docs/llms-full/web_runtime.md
-fn	web_runtime	build_gltf_frame	pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32], mut out: [u32], vp: math.Mat4, proj_post: math.Mat4, vp_plain: math.Mat4, view: math.Mat4, cam: [f32; 3]) -> u32	Builds the GLB frame command stream and returns the number of draws.	docs/llms-full/web_runtime.md
+fn	web_runtime	build_gltf_frame	pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32], mut out: [u32], mut db: [u8], vp: math.Mat4, proj_post: math.Mat4, vp_plain: math.Mat4, view: math.Mat4, cam: [f32; 3]) -> u32	Builds the GLB frame command stream and returns the number of draws.	docs/llms-full/web_runtime.md
 fn	web_runtime	consume_events	pub fn consume_events(mut sf: [f32], mut si: [u32], mut ev: [u32])	Converts raw pointer, wheel, resize and context events into orbit motion.	docs/llms-full/web_runtime.md
+fn	web_runtime	crowd_gltf	pub fn crowd_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32])	The crowd of a loaded GLB: `I_CROWD_N` instances of every draw of the model, spaced by its size. Instance `i` of draw `d` is scene mesh `MAX_MESHES + i * draws + d`.	docs/llms-full/web_runtime.md
 fn	web_runtime	crowd_tick	pub fn crowd_tick(mut sf: [f32], mut si: [u32])	Builds the requested crowd once and animates it when asked to.	docs/llms-full/web_runtime.md
 fn	web_runtime	df_get_mat4	pub fn df_get_mat4(df: [f32], off: u64) -> math.Mat4	Reads a column-major `Mat4` from `df` at float offset `off`.	docs/llms-full/web_runtime.md
 fn	web_runtime	df_set_mat4	pub fn df_set_mat4(mut df: [f32], off: u64, m: math.Mat4)	Writes a column-major `Mat4` into `df` at float offset `off`.	docs/llms-full/web_runtime.md
@@ -4031,7 +4045,7 @@ fn	web_runtime	geometry_plane	pub fn geometry_plane(mut verts: [f32], mut vlen: 
 fn	web_runtime	geometry_sphere	pub fn geometry_sphere(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, radius: f32, width_segments: u32, height_segments: u32) -> u32	Appends a UV sphere as interleaved position + normal and u32 indices; returns index count.	docs/llms-full/web_runtime.md
 fn	web_runtime	geometry_torus	pub fn geometry_torus(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, radius: f32, tube: f32, radial_segments: u32, tubular_segments: u32, arc: f32) -> u32	Appends a torus, returns index count.	docs/llms-full/web_runtime.md
 fn	web_runtime	gltf_animate	pub fn gltf_animate(sf: [f32], si: [u32], mut df: [f32], du: [u32])	Samples the active clip at `sf[F_TIME]`, updates node locals, morph weights, node world matrices and skin palette matrices.	docs/llms-full/web_runtime.md
-fn	web_runtime	gltf_build_frame	pub fn gltf_build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], du: [u32]) -> u32	Builds a GLB frame after consuming browser events and computing the camera.	docs/llms-full/web_runtime.md
+fn	web_runtime	gltf_build_frame	pub fn gltf_build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], du: [u32], mut db: [u8]) -> u32	Builds a GLB frame after consuming browser events and computing the camera.	docs/llms-full/web_runtime.md
 fn	web_runtime	gltf_init_shaders	pub fn gltf_init_shaders(mut si: [u32], mut db: [u8])	Copies the PBR shader sources into `db` and records their ranges in `si`.	docs/llms-full/web_runtime.md
 fn	web_runtime	gltf_load	pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32 needs { Codec }	Loads a GLB into the runtime slices; returns `0` on success, a numeric C3D code (40..45 from the loader, 80 when a fixed table overflows, 81/82 for corrupt compressed data) or an internal retry code: `70`/`71` ask the host to load the...	docs/llms-full/web_runtime.md
 fn	web_runtime	gltf_load_env	pub fn gltf_load_env(mut si: [u32], mut db: [u8], bytes: [u8]) -> u32	Loads and prefilter an HDR environment; returns 0 or a C3D code (60..62, 80).	docs/llms-full/web_runtime.md
@@ -4078,7 +4092,7 @@ fn	web_runtime	store_init_shaders	pub fn store_init_shaders(mut si: [u32], mut d
 fn	web_runtime	store_lights	pub fn store_lights(mut out: [u32], p: u64, sf: [f32], vp: math.Mat4) -> u64	Sets the camera and light uniforms of the selected instanced program.	docs/llms-full/web_runtime.md
 fn	web_runtime	store_mesh_id	pub fn store_mesh_id(store_id: u32) -> u32	Scene id of the mesh `store_id` of the mesh store.	docs/llms-full/web_runtime.md
 fn	web_runtime	store_open	pub fn store_open(mut si: [u32]) -> MeshStore	Takes the store out of its handle, creating an empty one on first use.	docs/llms-full/web_runtime.md
-fn	web_runtime	store_plan	pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8], frustum: cherry3d.render.Frustum, view: math.Mat4, classic_depths: [f32]) -> StorePlan	Culls the store and writes the visible records into the staging area of `db`. `classic_depths` and `classic_ids` describe the classic transparent draws (already back-to-front) that the store runs interleave with.	docs/llms-full/web_runtime.md
+fn	web_runtime	store_plan	pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8], stage: u64, gltf: bool, frustum: cherry3d.render.Frustum, view: math.Mat4, classic_depths: [f32]) -> StorePlan	Culls the store and writes the visible records into `db` from byte `stage`. Only the meshes of one kind are planned: the GLB instances (`gltf`) or the rest. `classic_depths` are the view depths of the other transparent draws (already...	docs/llms-full/web_runtime.md
 fn	web_runtime	store_program	pub fn store_program(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64	Selects the instanced program `prog`, defining it on first use; `vs`, `fs` are `(offset, length)` ranges of `db`.	docs/llms-full/web_runtime.md
 fn	web_runtime	wgpu_invalidate	pub fn wgpu_invalidate(mut si: [u32])	Forgets what the previous device already holds.	docs/llms-full/web_runtime.md
 fn	web_runtime	wgpu_request	pub fn wgpu_request(mut si: [u32], backend: u32) -> u32	`wgpu_select` behind the feature check: 0 when `backend` is in effect.	docs/llms-full/web_runtime.md

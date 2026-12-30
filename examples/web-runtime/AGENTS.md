@@ -31,14 +31,21 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
 - Comparten con GL: eventos, cámara, culling, orden, picking, animación y
   frustum de la luz.
 - Los registros de `OUT_DRAWS` se suben tal cual como storage buffer indexado
-  por `instance_index`. Sin GLB, los tramos de igual geometría y blend se
-  instancian y la lista va en un render bundle que solo se regraba si cambia.
+  por `instance_index`. Sin instancias de almacén, los tramos de igual geometría
+  y blend se instancian y la lista va en un render bundle que solo se regraba si
+  cambia.
 - Capacidad, igual en los dos backends: 128 mallas en el estado clásico y hasta
   65536 en el almacén de mallas. No hay otra vía para escenas grandes. El almacén se dibuja con `vs_inst` (registros de 112 B como atributos por
   instancia) y los tramos comparten un búfer con `first_instance`.
+- Las instancias de un GLB (misma malla PBR repetida) viven en el almacén: una
+  llamada instanciada por primitiva y pase, tanto en WebGL2 (`GLSL_WEB_PBR_VS`
+  con `INSTANCED`) como en WebGPU (`vs_inst` / `vs_inst_shadow` de `pbr.wgsl`,
+  con el índice del draw en la palabra 24 del registro). Los trazos de sombra
+  y de color comparten cámara, animación, picking y material con el modelo solo.
 - Al perder el dispositivo, `wgpu_invalidate` hace que Blood reenvíe geometría,
   texturas y entorno; el puente recompila los shaders.
-- Sin post-proceso ni primitivas instanciadas: se ignora su estado.
+- Sin post-proceso ni primitivas instanciadas en WebGPU: `wgpu_declines`
+  devuelve las razones `WG_NO_*` y el frame cae a WebGL2 avisando en consola.
 
 ## Módulos
 
@@ -65,6 +72,9 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
   movimiento infla las cotas (área > 3× la del último reparto), `store_sync`
   reagrupa, como mucho cada `STORE_REGROUP_FRAMES`.
 - `wgpu.blood`, `wgpu_gltf.blood`: protocolo WebGPU de mallas y de GLB.
+- `store_gltf.blood`, `store_gltf_draw.blood`: instancias de GLB en el almacén
+  (creación, sombras, pases de color, normales y picking; `I_CROWD_N` las
+  levanta en `crowd_gltf`).
 - `js/web/wgsl/mesh.wgsl`, `pbr.wgsl`: WGSL que `webgpu.js` descarga al montar
   (no pesa en el wasm; si falla la descarga se usa WebGL2). El PBR es un port
   literal de `web_pbr.blood` (las variantes son la constante `FLAGS`), así que
@@ -107,7 +117,7 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
   al momento; si se mueven más, la comprobación espera a que paren. Los empates
   en líneas de intersección (sin plano común) no se cubren. `OP_UPLOAD_DB` (12) sube
   los registros desde `db` y `OP_BIND` con `d >= 64` enlaza el búfer de
-  instancias. GLB no incluye el almacén.
+  instancias; `d >= 32768` marca las instancias de GLB (atributos 12, 14, 15).
   SIMD medido y descartado (50000 mallas en movimiento, 6 rondas): el culling
   con `f32x4` da 460 µs frente a 478 µs escalar y las cajas en `f32x4` no bajan
   `set_matrix`, así que el camino es escalar con `Frustum.test_aabb`.
@@ -140,5 +150,6 @@ node js/web/test/post-browser-test.mjs .
 node js/web/test/wgpu-browser-test.mjs .
 node js/web/test/wgpu-gltf-browser-test.mjs .
 node js/web/test/crowd-browser-test.mjs .
+node js/web/test/store-gltf-browser-test.mjs .
 node js/web/test/bench-crowd.mjs --three <three@0.188.0>
 ```

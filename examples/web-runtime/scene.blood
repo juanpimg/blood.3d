@@ -78,6 +78,14 @@ pub fn state_set_visible(mut si: [u32], mesh_id: u32, visible: bool) {
     si[mesh_visible_off(mesh_id)] = if visible { 1u32 } else { 0u32 }
 }
 
+/// Takes over the rejection the store holds.
+fn store_report(mut s: MeshStore, mut si: [u32]) {
+    if s.rejected != 0u32 {
+        si[I_SCENE_ERROR] = s.rejected
+        s.rejected = 0u32
+    }
+}
+
 /// Moves the pending rejection into the frame header.
 fn scene_report(mut si: [u32], mut out: [u32]) {
     out[CMD_SCENE_ERROR] = si[I_SCENE_ERROR]

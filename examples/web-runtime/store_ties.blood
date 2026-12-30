@@ -24,6 +24,9 @@ struct StoreBlock {
 /// different colours and, for some axis, a face plane in common while their
 /// boxes overlap along the other two.
 fn store_can_tie(s: MeshStore, a: u64, b: u64) -> bool {
+    // GLB instances are drawn per draw (one instanced call per primitive), so
+    // their order is fixed by the draw order, not by insertion order.
+    if s.geom[a] >= STORE_GLTF_GEOM || s.geom[b] >= STORE_GLTF_GEOM { return false }
     let p = s.slot_of[a].to_u64() * 6u64
     let q = s.slot_of[b].to_u64() * 6u64
     let plane = 0u64

@@ -44,9 +44,31 @@ fn emit_record_floats(mut out: [u32], at: u64, values: [f32]) -> u64 {
     at + values.len()
 }
 
-/// Draws every primitive once, in order, with the shadow or the colour state.
+/// Pipeline state of material `mat` in the shadow or the colour pass.
+fn wg_gltf_state(df: [f32], du: [u32], mat: u64, shadow: bool) -> u32 {
+    let mf = DF_MAT_BASE + mat * DF_MAT_STRIDE
+    let cull = if df[mf + 15u64] > 0.5f32 { 0u32 } else { WG_STATE_CULL }
+    if shadow { return WG_STATE_SHADOW | WG_STATE_DEPTH_WRITE | cull }
+    let variant = du[DU_MAT_VARIANT_BASE + mat * DU_MAT_VARIANT_STRIDE + 2u64]
+    let blend = if df[mf + 13u64] > 1.5f32 { WG_STATE_BLEND } else { WG_STATE_DEPTH_WRITE }
+    blend | cull | (variant << WG_VARIANT_SHIFT)
+}
+
+/// Uploads the vertices and indices of primitive `prim` if the device lacks them.
+fn wg_gltf_upload_prim(mut si: [u32], du: [u32], mut out: [u32], p: u64, prim: u64) -> u64 {
+    if si[I_GLTF_UPLOADED_BASE + prim] != 0u32 { return p }
+    let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
+    let slot = 1000u32 + prim.to_u32() * 2u32
+    let q = emit_upload_ref(mut out, p, 1u32, slot, du[po + 1u64] * du[po + 5u64], du[po + 3u64])
+    let q = emit_upload_ref(mut out, q, 2u32, slot + 1u32, du[po + 2u64] * 4u32, du[po + 4u64])
+    si[I_GLTF_UPLOADED_BASE + prim] = 1u32
+    q
+}
+
+/// Draws every primitive of `draws` once, in order, with the shadow or the
+/// colour state; their records start at `first`.
 fn wg_gltf_pass(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
-                draws: [GltfDrawSort], shadow: bool) -> u64 {
+                draws: [GltfDrawSort], first: u64, shadow: bool) -> u64 {
     let pipeline = u32.MAX
     let layout_key = u32.MAX
     let material = u32.MAX
@@ -58,15 +80,7 @@ fn wg_gltf_pass(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
         let doff = DU_DRAW_BASE + d * DU_DRAW_STRIDE
         let prim = du[doff + 1u64].to_u64()
         let mat = du[doff + 3u64]
-        let mf = DF_MAT_BASE + mat.to_u64() * DF_MAT_STRIDE
-        let cull = if df[mf + 15u64] > 0.5f32 { 0u32 } else { WG_STATE_CULL }
-        let state = if shadow { WG_STATE_SHADOW | WG_STATE_DEPTH_WRITE | cull }
-            else {
-                let variant = du[DU_MAT_VARIANT_BASE + mat.to_u64() * DU_MAT_VARIANT_STRIDE + 2u64]
-                let blend = if df[mf + 13u64] > 1.5f32 { WG_STATE_BLEND }
-                    else { WG_STATE_DEPTH_WRITE }
-                blend | cull | (variant << WG_VARIANT_SHIFT)
-            }
+        let state = wg_gltf_state(df, du, mat.to_u64(), shadow)
         let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
         let stride = du[po + 5u64]
         let layout = du[po + 7u64]
@@ -84,16 +98,17 @@ fn wg_gltf_pass(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
             bound = slot
             p = emit_cmd(mut out, p, WG_BIND, slot, slot + 1u32, 0u32, 0u32)
         }
-        p = emit_cmd(mut out, p, WG_DRAW, du[po + 2u64], 1u32, k.to_u32(), 0u32)
+        p = emit_cmd(mut out, p, WG_DRAW, du[po + 2u64], 1u32, (first + k).to_u32(), 0u32)
         k += 1u64
     }
     p
 }
 
 /// Emits the WebGPU stream of a GLB frame and returns the number of draws.
+/// `draws` are the solo ones; `plan` and `casters` the instanced ones.
 fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [u32],
-                  draws: Vec<GltfDrawSort>, light: [f32; 3], lvp: math.Mat4,
-                  vp: math.Mat4, cam: [f32; 3]) -> u32 {
+                  draws: Vec<GltfDrawSort>, plan: Option<StorePlan>, casters: Vec<StoreBatch>,
+                  light: [f32; 3], lvp: math.Mat4, vp: math.Mat4, cam: [f32; 3]) -> u32 {
     let total = draws.len()
     let p = CMD_FIRST
     if si[I_ENV_READY] != 0u32 && si[I_ENV_UPLOADED] == 0u32 {
@@ -124,15 +139,20 @@ fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [
     while k < total {
         let d = draws[k].id.to_u64()
         let prim = du[DU_DRAW_BASE + d * DU_DRAW_STRIDE + 1u64].to_u64()
-        if si[I_GLTF_UPLOADED_BASE + prim] == 0u32 {
-            let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
-            let slot = 1000u32 + prim.to_u32() * 2u32
-            p = emit_upload_ref(mut out, p, 1u32, slot, du[po + 1u64] * du[po + 5u64], du[po + 3u64])
-            p = emit_upload_ref(mut out, p, 2u32, slot + 1u32, du[po + 2u64] * 4u32, du[po + 4u64])
-            si[I_GLTF_UPLOADED_BASE + prim] = 1u32
-        }
+        p = wg_gltf_upload_prim(mut si, du, mut out, p, prim)
         wg_record(mut out, k, df, du, d)
         k += 1u64
+    }
+    // Instances read the record of their draw, past the solo ones.
+    let records = total
+    if plan is .Some(made) {
+        let d = 0u64
+        while d < si[I_GLTF_DRAW_COUNT].to_u64() {
+            wg_record(mut out, total + d, df, du, d)
+            d += 1u64
+        }
+        records += si[I_GLTF_DRAW_COUNT].to_u64()
+        p = wg_inst_uploads(mut si, du, mut out, p, made, casters.view_of())
     }
     let s = 0u64
     while s < si[I_GLTF_SKIN_COUNT].to_u64() {
@@ -157,19 +177,32 @@ fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [
         lvp.z_axis.x, lvp.z_axis.y, lvp.z_axis.z, lvp.z_axis.w,
         lvp.w_axis.x, lvp.w_axis.y, lvp.w_axis.z, lvp.w_axis.w,
     ])
-    p = emit_floats(mut out, p, [cam[0u64], cam[1u64], cam[2u64], 0.0f32,
+    p = emit_floats(mut out, p, [cam[0u64], cam[1u64], cam[2u64], total.to_f32(),
         light[0u64], light[1u64], light[2u64], 0.0f32,
         sf[F_LCOL_R], sf[F_LCOL_G], sf[F_LCOL_B], 0.0f32,
         sf[F_AMB_R], sf[F_AMB_G], sf[F_AMB_B], 0.0f32,
         use_ibl, sf[F_ENV_INTENSITY], max_lod, 0.0f32,
         0.0015f32, 1.0f32, 1.0f32, 1.0f32])
-    p = emit_cmd(mut out, p, WG_RECORDS, OUT_DRAWS.to_u32(), total.to_u32(), 0u32, 0u32)
+    p = emit_cmd(mut out, p, WG_RECORDS, OUT_DRAWS.to_u32(), records.to_u32(), 0u32, 0u32)
     p = emit_cmd(mut out, p, WG_SHADOW_PASS, SHADOW_SIZE, 0u32, 0u32, 0u32)
-    p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of(), true)
+    p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of(), 0u64, true)
+    for batch in casters {
+        p = wg_inst_batch(si, df, du, mut out, p, batch,
+            GLTF_CAST_SLOT + gltf_batch_draw(batch).to_u32(), 0u32, true)
+    }
     p = emit_cmd(mut out, p, WG_PASS, std.f32.to_bits(sf[F_CLEAR_R]),
         std.f32.to_bits(sf[F_CLEAR_G]), std.f32.to_bits(sf[F_CLEAR_B]), 0u32)
-    p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of(), false)
+    let calls = total
+    if plan is .Some(made) {
+        let opaque = gltf_solo_opaque(df, du, draws.view_of())
+        p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of()[0u64..opaque], 0u64, false)
+        p = wg_inst_opaque(si, df, du, mut out, p, made)
+        p = wg_inst_glass(si, df, du, mut out, p, made, draws.view_of(), opaque)
+        calls += store_calls(made)
+    } else {
+        p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of(), 0u64, false)
+    }
     out[CMD_WORDS] = p.to_u32()
-    si[I_DRAW_CALLS] = total.to_u32()
-    total.to_u32()
+    si[I_DRAW_CALLS] = calls.to_u32()
+    calls.to_u32()
 }

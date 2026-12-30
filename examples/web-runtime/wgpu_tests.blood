@@ -162,7 +162,7 @@ test "web_runtime: webgpu GLB frame defines materials once and draws shadow then
         gltf_init_shaders(mut si, mut db)
         assert wgpu_select(mut si, BACKEND_WEBGPU) == BACKEND_WEBGPU
         assert gltf_load(mut sf, mut si, mut df, mut du, mut db, bytes.view_of()) == 0u32
-        assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du) == 2u32
+        assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 2u32
         let of = out.view_of()
             assert wg_count(of, WG_MATERIALS) == 1u32
         assert wg_count(of, WG_MATERIAL_TEX) == 2u32
@@ -174,7 +174,7 @@ test "web_runtime: webgpu GLB frame defines materials once and draws shadow then
         // Records carry the material of each draw.
         assert out[OUT_DRAWS + 29u64] == 0u32
         assert out[OUT_DRAWS + DRAW_STRIDE + 29u64] == 1u32
-        let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du)
+        let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db)
         assert wg_count(out.view_of(), WG_MATERIALS) == 0u32
         assert wg_count(out.view_of(), OP_UPLOAD_REF) == 0u32
         }
