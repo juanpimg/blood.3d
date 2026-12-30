@@ -224,6 +224,9 @@ pub const OP_GPU: u32 = 23u32
 /// Words in every fixed command header.
 pub const CMD_HEADER: u64 = 5u64
 
+/// Header word holding the command stream capacity; 0 means `OUT_DRAWS`.
+pub const CMD_CAP: u64 = 4u64
+
 /// Word index of the mesh id inside a draw record.
 pub const D_MESH_ID: u64 = 29u64
 /// Word index of the blend flag inside a draw record.

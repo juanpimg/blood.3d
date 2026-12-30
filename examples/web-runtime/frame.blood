@@ -15,8 +15,14 @@ struct DrawRec {
     index_count: u32
 }
 
+/// End of the command stream: `OUT_DRAWS` while draw records share the buffer.
+fn cmd_cap(out: [u32]) -> u64 {
+    let c = out[CMD_CAP].to_u64()
+    if c == 0u64 { OUT_DRAWS } else { c }
+}
+
 fn emit_cmd(mut out: [u32], p: u64, op: u32, a: u32, b: u32, c: u32, d: u32) -> u64 {
-    if p + CMD_HEADER > OUT_DRAWS { return p }
+    if p + CMD_HEADER > cmd_cap(out) { return p }
     out[p] = op
     out[p + 1u64] = a
     out[p + 2u64] = b
@@ -26,7 +32,7 @@ fn emit_cmd(mut out: [u32], p: u64, op: u32, a: u32, b: u32, c: u32, d: u32) -> 
 }
 
 fn emit_bits(mut out: [u32], p: u64, words: [u32]) -> u64 {
-    if p + words.len() > OUT_DRAWS { return p }
+    if p + words.len() > cmd_cap(out) { return p }
     let i = 0u64
     while i < words.len() {
         out[p + i] = words[i]
@@ -36,7 +42,7 @@ fn emit_bits(mut out: [u32], p: u64, words: [u32]) -> u64 {
 }
 
 fn emit_floats(mut out: [u32], p: u64, values: [f32]) -> u64 {
-    if p + values.len() > OUT_DRAWS { return p }
+    if p + values.len() > cmd_cap(out) { return p }
     let i = 0u64
     while i < values.len() {
         out[p + i] = std.f32.to_bits(values[i])
@@ -215,6 +221,7 @@ pub fn build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) 
     }
     let total = opaques.len() + trans.len()
     out[0u64] = CMD_MAGIC
+    out[CMD_CAP] = OUT_DRAWS.to_u32()
     out[CMD_DRAWS] = total.to_u32()
     out[CMD_OPAQUE] = opaques.len().to_u32()
     let post_on = post_active(si)

@@ -48,7 +48,7 @@ fn emit_program_def(mut out: [u32], p: u64, prog: u32, vs_off: u32, vs_len: u32,
                     fs_off: u32, fs_len: u32) -> u64 {
     let q = emit_cmd(mut out, p, OP_PROGRAM_DEF, prog, vs_off, vs_len, fs_off)
     if q == p { return p }
-    if q >= OUT_DRAWS { return p }
+    if q >= cmd_cap(out) { return p }
     out[q] = fs_len
     q + 1u64
 }
@@ -91,6 +91,8 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u3
     }
     let total = draws.len().to_u32()
     out[0u64] = CMD_MAGIC
+    // The glTF path keeps no draw records, so commands may use the whole buffer.
+    out[CMD_CAP] = out.len().to_u32()
     out[CMD_DRAWS] = total
     out[CMD_OPAQUE] = opaque_count
     let shadow_on = si[I_LIGHT_FLAGS] != 0u32
