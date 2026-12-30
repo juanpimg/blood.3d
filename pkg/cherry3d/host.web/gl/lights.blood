@@ -18,11 +18,13 @@ float shadow_pcf(vec4 sc, vec2 origin, float scale, float bias) {
     if (abs(sc.x) > 1.0 || abs(sc.y) > 1.0 || sc.z < 0.0 || sc.z > 1.0) return 1.0;
     vec2 uv = origin + (sc.xy * 0.5 + 0.5) * scale;
     vec2 texel = scale / vec2(textureSize(smap, 0)) * max(spar[0].y, 1.0);
+    // Light projections are [0,1] in clip z and the depth buffer holds z * 0.5 + 0.5.
+    float ref = sc.z * 0.5 + 0.5 - bias;
     float sum = 0.0;
     for (int y = -1; y <= 1; y++) {
         for (int x = -1; x <= 1; x++) {
             float d = texture(smap, uv + vec2(float(x), float(y)) * texel).r;
-            sum += (sc.z - bias <= d) ? 1.0 : 0.0;
+            sum += (ref <= d) ? 1.0 : 0.0;
         }
     }
     return sum / 9.0;
@@ -252,11 +254,13 @@ float shadow_pcf(vec4 sc, vec2 origin, float scale, float bias) {
     if (abs(sc.x) > 1.0 || abs(sc.y) > 1.0 || sc.z < 0.0 || sc.z > 1.0) return 1.0;
     vec2 uv = origin + (sc.xy * 0.5 + 0.5) * scale;
     vec2 texel = scale / vec2(textureSize(smap, 0)) * max(spar[0].y, 1.0);
+    // Light projections are [0,1] in clip z and the depth buffer holds z * 0.5 + 0.5.
+    float ref = sc.z * 0.5 + 0.5 - bias;
     float sum = 0.0;
     for (int y = -1; y <= 1; y++) {
         for (int x = -1; x <= 1; x++) {
             float d = texture(smap, uv + vec2(float(x), float(y)) * texel).r;
-            sum += (sc.z - bias <= d) ? 1.0 : 0.0;
+            sum += (ref <= d) ? 1.0 : 0.0;
         }
     }
     return sum / 9.0;
