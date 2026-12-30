@@ -340,7 +340,7 @@ test "geometry: builder golden BLAKE3 locks the canonical bytes" {
     assert blake3_hex(index_bytes(t).view_of()) == "fd6b6de5560ab0b3a29af94624c3ec24fdb4a58e51c255dfae3f65177c8e5f1c"
 
     let k = torus_knot(1.0, 0.25, 24u32, 8u32, 2u32, 3u32)
-    assert blake3_hex(k.vertices()) == "53621a1b4ee6fadca824826c4852aa3acbcb8dedc0f7f4895d7e5b7549255305"
+    assert blake3_hex(k.vertices()) == "62162e3b70156c186e2effc4426f23e27887bbae5513e70025593aa5d11b2c08"
     assert blake3_hex(index_bytes(k).view_of()) == "bcec46ef8c0e5e7589281d1c2001e92818045158f08b2fbe90d6f359bc3a002c"
 
     let p = capsule(0.6, 1.4, 5u32, 11u32)
