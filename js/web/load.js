@@ -18,11 +18,14 @@ function compressed(data) {
     return {
         width, height, format, levels,
         up(gl, srgb) {
+            const internal = GL_FORMATS[format][srgb ? 1 : 0];
+            // Allocate once and fill levels with subimage uploads: Mesa's
+            // compressedTexImage2D reallocates storage on every mip level.
+            gl.texStorage2D(gl.TEXTURE_2D, count, internal, width, height);
             levels.forEach((bytes, l) => {
                 const w = Math.max(width >> l, 1), h = Math.max(height >> l, 1);
-                const internal = GL_FORMATS[format][srgb ? 1 : 0];
-                if (format) gl.compressedTexImage2D(gl.TEXTURE_2D, l, internal, w, h, 0, bytes);
-                else gl.texImage2D(gl.TEXTURE_2D, l, internal, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+                if (format) gl.compressedTexSubImage2D(gl.TEXTURE_2D, l, 0, 0, w, h, internal, bytes);
+                else gl.texSubImage2D(gl.TEXTURE_2D, l, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
             });
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, count - 1);
             return !format && count === 1;
@@ -39,7 +42,7 @@ function compressed(data) {
  */
 export async function load(k, wasmUrl, envUrl, glbUrl) {
     const x = k.x, a = k.a;
-    let work = { draco: undefined, images: new Map() };
+    let work = { draco: undefined, images: new Map(), bitmaps: new Map(), bitmap: undefined };
     const bytes = () => new Uint8Array(x.memory.buffer);
     const words = () => new Uint32Array(x.memory.buffer);
     // `si` word where Blood and the codecs report the `db` size they need.
@@ -65,12 +68,15 @@ export async function load(k, wasmUrl, envUrl, glbUrl) {
         output >>>= 0;
         // Output too small: report the whole `db` size the retry needs.
         const short = n => (words()[need()] = output - (a[12] >>> 0) + n, -3);
-        // KTX2: the target format is the low byte of `aux`, the image above it.
-        const ready = op === 1 ? work.draco : work.images.get(aux >>> 8);
+        // KTX2: target in low byte of `aux`, image index above it, and bit 24
+        // says the bridge keeps the transcoded payload in `work.images`.
+        const image = (aux >>> 8) & 0xFFFF;
+        const host = (aux & 0x1000000) !== 0;
+        const ready = op === 1 ? work.draco : work.images.get(image);
         if (ready !== undefined) {
             if (!ready) return -2;
             if (ready.length > capacity) return short(ready.length);
-            bytes().set(ready, output);
+            if (!host) bytes().set(ready, output);
             return ready.length;
         }
         const m = modules[op];
@@ -84,6 +90,8 @@ export async function load(k, wasmUrl, envUrl, glbUrl) {
         const size = new Uint32Array(m.memory.buffer, result, 1)[0];
         let code = size;
         if (size > capacity) code = short(size);
+        else if (host && op === 2) work.images.set(image,
+            new Uint8Array(m.memory.buffer, result + 4, size).slice());
         else bytes().set(new Uint8Array(m.memory.buffer, result + 4, size), output);
         m.c3d_free(result);
         return code;
@@ -112,7 +120,7 @@ export async function load(k, wasmUrl, envUrl, glbUrl) {
     const jlen = data.length >= 20 ? new DataView(data.buffer).getUint32(12, true) : 0;
     if (20 + jlen + 8 <= data.length) {
         const json = new TextDecoder().decode(data.subarray(20, 20 + jlen));
-        if (/KHR_draco_mesh_compression|KHR_texture_basisu|image\/ktx2/.test(json))
+        if (/KHR_draco_mesh_compression|KHR_texture_basisu|image\/ktx2|"images"\s*:\s*\[/.test(json))
             work = await (await import(new URL("workers.js", wasmUrl).href))
                 .prepare(wasmUrl, data, json, k.f);
     }
@@ -129,24 +137,24 @@ export async function load(k, wasmUrl, envUrl, glbUrl) {
         const missing = words()[need()] || code - 69;
         await Promise.all([missing & 1 && codec(1), missing & 2 && codec(2)]);
     }
+    const images = work.bitmaps, transcoded = work.images, wrap = work.bitmap;
     // `k.c` outlives the load: drop the decoded payloads it holds.
-    work = { draco: undefined, images: new Map() };
+    work = { draco: undefined, images: new Map(), bitmaps: new Map(), bitmap: undefined };
     if (code) throw new Error(`cherry3d: invalid GLB (C3D-00${code})`);
     const si = a[2] >>> 2, count = words()[si + 8198];
     for (let i = 0; i < count; i++) {
+        const ready = images.get(i);
+        if (ready) { k.h[i] = ready; continue; }
         const [kind, offset, length] = words().subarray(si + 12288 + 4 * i);
         const from = (a[12] >>> 0) + offset, image = bytes().slice(from, from + length);
         try {
             if (kind === 2) {
-                k.h[i] = compressed(image);
+                // The host kept the payload: no wasm round trip for the texels.
+                k.h[i] = compressed(transcoded.get(i) || image);
                 continue;
             }
             const blob = new Blob([image], { type: kind === 0 ? "image/png" : "image/jpeg" });
-            const bitmap = await createImageBitmap(blob);
-            const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d");
-            context.drawImage(bitmap, 0, 0);
-            k.h[i] = context.getImageData(0, 0, bitmap.width, bitmap.height);
-            bitmap.close();
+            k.h[i] = wrap(await createImageBitmap(blob));
         } catch (_) { k.h[i] = null }
     }
 }

@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 557 items en 23 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 558 items en 23 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -539,6 +539,11 @@ Advances the animation with a fixed timestep.
 ### `pub const CODEC_FAILED: u32`
 
 Bridge return value when the sidecar rejected corrupt/unsupported input.
+
+### `pub const CODEC_FLAG_HOST_PAYLOAD: u32`
+
+Bit of `aux` telling the bridge it keeps the payload itself: the host
+returns only its length, and indexes the transcoded blob by image.
 
 ### `pub const CODEC_MISSING: u32`
 

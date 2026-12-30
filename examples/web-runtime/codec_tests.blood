@@ -124,8 +124,8 @@ layer Codec.ExpectImage3(): Codec {
         let _ = input
         let _ = output
         if op == CODEC_OP_CAPS { return 2u32 }
-        // BC7 target (2) in the low byte, image index 3 above it.
-        if aux == (2u32 | (3u32 << 8u32)) { 24u32 } else { CODEC_FAILED }
+        // BC7 target (2) in the low byte, image index 3 above it, host-payload bit.
+        if aux == (2u32 | (3u32 << 8u32) | CODEC_FLAG_HOST_PAYLOAD) { 24u32 } else { CODEC_FAILED }
     }
 }
 
@@ -134,6 +134,32 @@ test "codec: the KTX2 request names its image, so the bridge can serve it" {
     let db = Vec.filled<u8>(1024u64, 0u8)
     let si = Vec.filled<u32>(SI_LEN, 0u32)
     let r = provide { Codec.ExpectImage3 } {
+        codec_ktx2_transcode(hdr.view_of(), 3u64, mut db, mut si, 4u64)
+    }
+    if r is .Ok(v) {
+        let (next, len) = v
+        assert next == 28u64 && len == 24u32
+    } else { assert false }
+}
+
+layer Codec.ExpectHostPayload(): Codec {
+    fn run(op: u32, input: [u8], output: [u8], aux: u32) -> u32 {
+        let _ = input
+        if op == CODEC_OP_CAPS { return 2u32 }
+        // The host keeps the payload and only reports its size, so `output`
+        // must not be written (24 B reported for the 4x4 mip).
+        assert output.len() >= 24u64
+        assert aux == (2u32 | (3u32 << 8u32) | CODEC_FLAG_HOST_PAYLOAD)
+        for i in output { assert i == 0u8 }
+        24u32
+    }
+}
+
+test "codec: the host may keep a transcoded payload without copying it into db" {
+    let hdr = ct_ktx2_header()
+    let db = Vec.filled<u8>(1024u64, 0u8)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let r = provide { Codec.ExpectHostPayload } {
         codec_ktx2_transcode(hdr.view_of(), 3u64, mut db, mut si, 4u64)
     }
     if r is .Ok(v) {

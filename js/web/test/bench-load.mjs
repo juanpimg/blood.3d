@@ -17,8 +17,9 @@
 // change is compared with what it replaces within the same alternation.
 // --frames writes the RGBA pixels of each engine's last frame.
 // Both engines must upload the same GPU format: three.js r188 skips ASTC and
-// ETC2 on desktop Linux, so ASTC is hidden from both pages and both upload BC7.
-// --native-format leaves each engine its own choice.
+// ETC2 on desktop Linux, so ASTC, ETC2 and ETC1 are hidden from both pages and
+// every KTX2 image transcodes to BC7 (including sRGB). --native-format leaves
+// each engine its own choice.
 // --memory samples the PSS of the whole Chrome process tree during each load;
 // it perturbs timings, so use it in a separate run.
 import http from 'node:http';
@@ -63,7 +64,11 @@ const wrap = (obj, name, kind, info) => {
 const G = WebGL2RenderingContext.prototype;
 if (MATCH_FORMAT) {
   const extension = G.getExtension;
-  G.getExtension = function (n) { return n === 'WEBGL_compressed_texture_astc' ? null : extension.call(this, n); };
+  G.getExtension = function (n) {
+    return n === 'WEBGL_compressed_texture_astc' || n === 'WEBGL_compressed_texture_etc'
+      || n === 'WEBGL_compressed_texture_etc1'
+      ? null : extension.call(this, n);
+  };
 }
 for (const n of ['compileShader', 'linkProgram', 'getProgramParameter', 'getShaderParameter',
   'generateMipmap', 'readPixels', 'bufferData', 'texImage2D', 'texSubImage2D', 'texStorage2D',
