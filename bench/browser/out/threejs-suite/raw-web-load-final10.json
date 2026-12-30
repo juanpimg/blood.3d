@@ -1,0 +1,1259 @@
+{
+ "date": "2026-12-30T14:23:45.879Z",
+ "runs": 10,
+ "matchFormat": true,
+ "cores": 20,
+ "base": "/home/jp/.cache/c3d-wt/tmp/base-head",
+ "repo": "/home/jp/.cache/c3d-wt/load",
+ "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+ "results": {
+  "Avocado-Draco.glb": {
+   "cold": {
+    "cherry": {
+     "median": 308.05,
+     "runs": [
+      259.2,
+      360.7,
+      287.1,
+      362.9,
+      297.6,
+      312,
+      400.5,
+      304.1,
+      303.9,
+      343.2
+     ],
+     "loadavg": [
+      8.16,
+      8.71,
+      8.71,
+      8.57,
+      8.57,
+      8.36,
+      8.36,
+      8.01,
+      8.01,
+      8.01
+     ],
+     "hash": [
+      "9d67c51344ae0c4f"
+     ],
+     "workers": 1,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "mem": 86441984,
+     "uploadFormats": [],
+     "uploadLevels": []
+    },
+    "base": {
+     "median": 510.85,
+     "runs": [
+      452.6,
+      461.5,
+      566.4,
+      517.7,
+      504,
+      525.5,
+      588.3,
+      495.8,
+      430,
+      557.1
+     ],
+     "loadavg": [
+      8.71,
+      8.71,
+      8.71,
+      8.57,
+      8.57,
+      8.36,
+      8.36,
+      8.36,
+      8.01,
+      8.01
+     ],
+     "hash": [
+      "9d67c51344ae0c4f"
+     ],
+     "workers": 1,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "mem": 86441984,
+     "uploadFormats": [],
+     "uploadLevels": []
+    },
+    "three": {
+     "median": 304.15,
+     "runs": [
+      284.3,
+      290,
+      324.7,
+      294.4,
+      295.9,
+      313.7,
+      389.1,
+      333.2,
+      278.5,
+      312.4
+     ],
+     "loadavg": [
+      8.71,
+      8.71,
+      8.71,
+      8.57,
+      8.57,
+      8.57,
+      8.36,
+      8.36,
+      8.01,
+      8.01
+     ],
+     "hash": [
+      "529db071411e6feb"
+     ],
+     "workers": 1,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "uploadFormats": [],
+     "uploadLevels": []
+    }
+   },
+   "warm": {
+    "cherry": {
+     "median": 143.1,
+     "runs": [
+      158.5,
+      134.7,
+      129.1,
+      149.1,
+      153.2,
+      137.1,
+      135.3,
+      128.9,
+      161.6,
+      158.9
+     ],
+     "loadavg": [
+      8.57,
+      8.57,
+      8.57,
+      8.57,
+      8.57,
+      8.21,
+      8.21,
+      8.21,
+      8.21,
+      8.21
+     ],
+     "hash": [
+      "9d67c51344ae0c4f"
+     ],
+     "workers": 1,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "mem": 86441984,
+     "uploadFormats": [],
+     "uploadLevels": []
+    },
+    "base": {
+     "median": 265.55,
+     "runs": [
+      266.6,
+      294.5,
+      254.9,
+      264.5,
+      278.8,
+      260.7,
+      261.8,
+      255,
+      267.6,
+      303.7
+     ],
+     "loadavg": [
+      8.57,
+      8.57,
+      8.57,
+      8.57,
+      8.57,
+      8.21,
+      8.21,
+      8.21,
+      8.21,
+      8.21
+     ],
+     "hash": [
+      "9d67c51344ae0c4f"
+     ],
+     "workers": 1,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "mem": 86441984,
+     "uploadFormats": [],
+     "uploadLevels": []
+    },
+    "three": {
+     "median": 162.95,
+     "runs": [
+      159.4,
+      165.1,
+      165.5,
+      174.8,
+      160.8,
+      154.3,
+      159,
+      155.7,
+      173.2,
+      175.5
+     ],
+     "loadavg": [
+      8.57,
+      8.57,
+      8.57,
+      8.57,
+      8.57,
+      8.21,
+      8.21,
+      8.21,
+      8.21,
+      8.21
+     ],
+     "hash": [
+      "529db071411e6feb"
+     ],
+     "workers": 1,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "uploadFormats": [],
+     "uploadLevels": []
+    }
+   },
+   "page": {
+    "cherry": {
+     "median": 115.75,
+     "runs": [
+      125.8,
+      111.5,
+      130.2,
+      113.3,
+      138.2,
+      125.8,
+      112.4,
+      107,
+      109.7,
+      118.2
+     ],
+     "loadavg": [
+      7.87,
+      7.87,
+      7.87,
+      7.87,
+      7.87,
+      7.87,
+      7.87,
+      7.87,
+      7.56,
+      7.56
+     ],
+     "hash": [
+      "9d67c51344ae0c4f"
+     ],
+     "workers": 2,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "mem": 86441984,
+     "uploadFormats": [],
+     "uploadLevels": []
+    },
+    "base": {
+     "median": 239.3,
+     "runs": [
+      252,
+      241.5,
+      236.7,
+      255.5,
+      254.9,
+      244.6,
+      228.5,
+      237.1,
+      233.8,
+      226.1
+     ],
+     "loadavg": [
+      7.87,
+      7.87,
+      7.87,
+      7.87,
+      7.87,
+      7.87,
+      7.87,
+      7.87,
+      7.56,
+      7.56
+     ],
+     "hash": [
+      "9d67c51344ae0c4f"
+     ],
+     "workers": 2,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "mem": 86441984,
+     "uploadFormats": [],
+     "uploadLevels": []
+    },
+    "three": {
+     "median": 150.05,
+     "runs": [
+      160,
+      151.3,
+      146.7,
+      134.1,
+      148.8,
+      175.3,
+      138.8,
+      138.1,
+      154.1,
+      152.9
+     ],
+     "loadavg": [
+      7.87,
+      7.87,
+      7.87,
+      7.87,
+      7.87,
+      7.87,
+      7.87,
+      7.87,
+      7.56,
+      7.56
+     ],
+     "hash": [
+      "529db071411e6feb"
+     ],
+     "workers": 2,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "uploadFormats": [],
+     "uploadLevels": []
+    }
+   }
+  },
+  "CarConcept-Draco-KTX2.glb": {
+   "cold": {
+    "cherry": {
+     "median": 1631.15,
+     "runs": [
+      1495.9,
+      1640.6,
+      1737.1,
+      1583.2,
+      1667.8,
+      1621.7,
+      1845.7,
+      1521.9,
+      1408.8,
+      1838.9
+     ],
+     "loadavg": [
+      7.56,
+      7.02,
+      7.02,
+      7.01,
+      6.77,
+      7.96,
+      7.96,
+      7.44,
+      7.44,
+      7.71
+     ],
+     "hash": [
+      "0b24086ac15f7d51"
+     ],
+     "workers": 8,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "mem": 91291648,
+     "uploadFormats": [
+      36492,
+      36493
+     ],
+     "uploadLevels": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048
+     ]
+    },
+    "base": {
+     "median": 1643.7,
+     "runs": [
+      1456,
+      1781.4,
+      1490.8,
+      1516.4,
+      1698.4,
+      1714.2,
+      1589,
+      1547.5,
+      1874.7,
+      2113.4
+     ],
+     "loadavg": [
+      7.19,
+      7.02,
+      7.1,
+      7.01,
+      6.77,
+      8.31,
+      7.96,
+      7.44,
+      7.16,
+      7.71
+     ],
+     "hash": [
+      "0b24086ac15f7d51"
+     ],
+     "workers": 4,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "mem": 91291648,
+     "uploadFormats": [
+      36492,
+      36493
+     ],
+     "uploadLevels": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048
+     ]
+    },
+    "three": {
+     "median": 1589.3,
+     "runs": [
+      1584.6,
+      1594,
+      1473.7,
+      1743,
+      1711.2,
+      1550.6,
+      1562.3,
+      1413.3,
+      1792.4,
+      1789.4
+     ],
+     "loadavg": [
+      7.19,
+      7.19,
+      7.1,
+      7.01,
+      6.77,
+      8.31,
+      7.57,
+      7.57,
+      7.16,
+      7.16
+     ],
+     "hash": [
+      "dbe00acf59dfaa87"
+     ],
+     "workers": 8,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "uploadFormats": [
+      36492,
+      36493
+     ],
+     "uploadLevels": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048
+     ]
+    }
+   },
+   "warm": {
+    "cherry": {
+     "median": 387.55,
+     "runs": [
+      388.4,
+      384,
+      402.9,
+      448.9,
+      414.7,
+      386.7,
+      369.7,
+      392.7,
+      353,
+      341.4
+     ],
+     "loadavg": [
+      7.51,
+      7.51,
+      7.51,
+      7.47,
+      7.47,
+      7.47,
+      7.47,
+      7.11,
+      7.11,
+      7.11
+     ],
+     "hash": [
+      "0b24086ac15f7d51"
+     ],
+     "workers": 8,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "mem": 91291648,
+     "uploadFormats": [
+      36492,
+      36493
+     ],
+     "uploadLevels": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048
+     ]
+    },
+    "base": {
+     "median": 472.6,
+     "runs": [
+      491.9,
+      437.4,
+      464.2,
+      481.9,
+      493.5,
+      506.6,
+      455.3,
+      481,
+      458.4,
+      442.2
+     ],
+     "loadavg": [
+      7.51,
+      7.51,
+      7.51,
+      7.51,
+      7.47,
+      7.47,
+      7.47,
+      7.11,
+      7.11,
+      7.11
+     ],
+     "hash": [
+      "0b24086ac15f7d51"
+     ],
+     "workers": 4,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "mem": 91291648,
+     "uploadFormats": [
+      36492,
+      36493
+     ],
+     "uploadLevels": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048
+     ]
+    },
+    "three": {
+     "median": 310.8,
+     "runs": [
+      325.1,
+      339.6,
+      292.6,
+      286.7,
+      283.5,
+      327,
+      296.5,
+      329.2,
+      283.9,
+      330
+     ],
+     "loadavg": [
+      7.51,
+      7.51,
+      7.51,
+      7.51,
+      7.47,
+      7.47,
+      7.47,
+      7.11,
+      7.11,
+      7.11
+     ],
+     "hash": [
+      "dbe00acf59dfaa87"
+     ],
+     "workers": 8,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "uploadFormats": [
+      36492,
+      36493
+     ],
+     "uploadLevels": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048
+     ]
+    }
+   },
+   "page": {
+    "cherry": {
+     "median": 203.65,
+     "runs": [
+      208.9,
+      194.1,
+      232,
+      189.7,
+      211.8,
+      178.1,
+      198.4,
+      243.7,
+      249.6,
+      197.6
+     ],
+     "loadavg": [
+      7.02,
+      6.7,
+      6.7,
+      6.7,
+      6.7,
+      6.7,
+      6.7,
+      6.4,
+      6.4,
+      6.4
+     ],
+     "hash": [
+      "0b24086ac15f7d51"
+     ],
+     "workers": 16,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "mem": 91291648,
+     "uploadFormats": [
+      36492,
+      36493
+     ],
+     "uploadLevels": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048
+     ]
+    },
+    "base": {
+     "median": 319.35,
+     "runs": [
+      306.1,
+      325.1,
+      290.1,
+      272.2,
+      329.4,
+      274.8,
+      326.1,
+      448.2,
+      329,
+      313.6
+     ],
+     "loadavg": [
+      7.02,
+      6.7,
+      6.7,
+      6.7,
+      6.7,
+      6.7,
+      6.7,
+      6.4,
+      6.4,
+      6.4
+     ],
+     "hash": [
+      "0b24086ac15f7d51"
+     ],
+     "workers": 8,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "mem": 91291648,
+     "uploadFormats": [
+      36492,
+      36493
+     ],
+     "uploadLevels": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048
+     ]
+    },
+    "three": {
+     "median": 254.65,
+     "runs": [
+      252.8,
+      256.5,
+      231.6,
+      259.8,
+      232.1,
+      229.1,
+      266.4,
+      265.5,
+      224.5,
+      258.6
+     ],
+     "loadavg": [
+      7.02,
+      6.7,
+      6.7,
+      6.7,
+      6.7,
+      6.7,
+      6.7,
+      6.7,
+      6.4,
+      6.4
+     ],
+     "hash": [
+      "dbe00acf59dfaa87"
+     ],
+     "workers": 8,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "uploadFormats": [
+      36492,
+      36493
+     ],
+     "uploadLevels": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048
+     ]
+    }
+   }
+  },
+  "FlightHelmet-KTX2.glb": {
+   "cold": {
+    "cherry": {
+     "median": 1234.45,
+     "runs": [
+      1177.7,
+      1186,
+      1208.8,
+      1317.8,
+      1217,
+      1394.2,
+      1251.9,
+      1207.5,
+      1259,
+      1263.4
+     ],
+     "loadavg": [
+      6.4,
+      6.78,
+      6.78,
+      7.39,
+      7.39,
+      7.5,
+      7.5,
+      7.3,
+      7.12,
+      7.11
+     ],
+     "hash": [
+      "ed5827c0c8c4e6c9"
+     ],
+     "workers": 8,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "mem": 205848576,
+     "uploadFormats": [
+      36492,
+      36493
+     ],
+     "uploadLevels": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048
+     ]
+    },
+    "base": {
+     "median": 1215.35,
+     "runs": [
+      1167.7,
+      1205.4,
+      1158.5,
+      1257.8,
+      1225.3,
+      1094.1,
+      1344.8,
+      1126.7,
+      1554,
+      1281.2
+     ],
+     "loadavg": [
+      6.93,
+      6.78,
+      7.52,
+      7.52,
+      7.39,
+      7.28,
+      7.5,
+      7.3,
+      7.12,
+      7.11
+     ],
+     "hash": [
+      "ed5827c0c8c4e6c9"
+     ],
+     "workers": 4,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "mem": 205848576,
+     "uploadFormats": [
+      36492,
+      36493
+     ],
+     "uploadLevels": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048
+     ]
+    },
+    "three": {
+     "median": 1201.4,
+     "runs": [
+      1299.5,
+      1141.3,
+      1208.9,
+      1157.7,
+      1224.4,
+      1193.9,
+      1139.6,
+      1138.2,
+      1625.7,
+      1550
+     ],
+     "loadavg": [
+      6.93,
+      6.93,
+      7.52,
+      7.52,
+      7.28,
+      7.28,
+      7.5,
+      7.3,
+      7.12,
+      7.11
+     ],
+     "hash": [
+      "71aa73d8f9543ee5"
+     ],
+     "workers": 4,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "uploadFormats": [
+      36492,
+      36493
+     ],
+     "uploadLevels": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048
+     ]
+    }
+   },
+   "warm": {
+    "cherry": {
+     "median": 696.85,
+     "runs": [
+      720.1,
+      648.1,
+      693.8,
+      654.5,
+      723.3,
+      592.5,
+      587.9,
+      1599.4,
+      699.9,
+      1333
+     ],
+     "loadavg": [
+      7.46,
+      7.46,
+      7.35,
+      7.35,
+      7.35,
+      8.28,
+      8.28,
+      8.74,
+      8.74,
+      9.61
+     ],
+     "hash": [
+      "ed5827c0c8c4e6c9"
+     ],
+     "workers": 8,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "mem": 205848576,
+     "uploadFormats": [
+      36492,
+      36493
+     ],
+     "uploadLevels": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048
+     ]
+    },
+    "base": {
+     "median": 808.85,
+     "runs": [
+      847.3,
+      819.9,
+      787.2,
+      658.9,
+      835.1,
+      759.6,
+      712.3,
+      958,
+      807.7,
+      810
+     ],
+     "loadavg": [
+      7.46,
+      7.46,
+      7.35,
+      7.35,
+      8.28,
+      8.28,
+      8.28,
+      8.74,
+      9.4,
+      9.4
+     ],
+     "hash": [
+      "ed5827c0c8c4e6c9"
+     ],
+     "workers": 4,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "mem": 205848576,
+     "uploadFormats": [
+      36492,
+      36493
+     ],
+     "uploadLevels": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048
+     ]
+    },
+    "three": {
+     "median": 740.85,
+     "runs": [
+      766,
+      721.8,
+      668.1,
+      659.3,
+      605.8,
+      759.9,
+      621,
+      789.9,
+      1515.4,
+      904.4
+     ],
+     "loadavg": [
+      7.46,
+      7.46,
+      7.35,
+      7.35,
+      8.28,
+      8.28,
+      8.74,
+      8.74,
+      9.4,
+      9.4
+     ],
+     "hash": [
+      "71aa73d8f9543ee5"
+     ],
+     "workers": 4,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "uploadFormats": [
+      36492,
+      36493
+     ],
+     "uploadLevels": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048
+     ]
+    }
+   },
+   "page": {
+    "cherry": {
+     "median": 460.35,
+     "runs": [
+      455.1,
+      497.6,
+      540.3,
+      461,
+      474.8,
+      459.7,
+      453.6,
+      456.3,
+      456.9,
+      515.2
+     ],
+     "loadavg": [
+      13.56,
+      13.04,
+      13.04,
+      13.04,
+      12.31,
+      12.31,
+      12.31,
+      11.73,
+      11.73,
+      11.73
+     ],
+     "hash": [
+      "ed5827c0c8c4e6c9"
+     ],
+     "workers": 16,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "mem": 205848576,
+     "uploadFormats": [
+      36492,
+      36493
+     ],
+     "uploadLevels": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048
+     ]
+    },
+    "base": {
+     "median": 557.3,
+     "runs": [
+      547.6,
+      567,
+      576.7,
+      589.4,
+      585.8,
+      511.7,
+      521.5,
+      509.9,
+      537.5,
+      575.3
+     ],
+     "loadavg": [
+      13.56,
+      13.04,
+      13.04,
+      13.04,
+      12.31,
+      12.31,
+      12.31,
+      11.73,
+      11.73,
+      11.73
+     ],
+     "hash": [
+      "ed5827c0c8c4e6c9"
+     ],
+     "workers": 8,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "mem": 205848576,
+     "uploadFormats": [
+      36492,
+      36493
+     ],
+     "uploadLevels": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048
+     ]
+    },
+    "three": {
+     "median": 518.8,
+     "runs": [
+      574.8,
+      541.6,
+      565.5,
+      548.6,
+      529.6,
+      456.7,
+      474.2,
+      478.9,
+      508,
+      498.8
+     ],
+     "loadavg": [
+      13.56,
+      13.04,
+      13.04,
+      13.04,
+      12.31,
+      12.31,
+      12.31,
+      12.31,
+      11.73,
+      11.73
+     ],
+     "hash": [
+      "71aa73d8f9543ee5"
+     ],
+     "workers": 4,
+     "gpu": "ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",
+     "uploadFormats": [
+      36492,
+      36493
+     ],
+     "uploadLevels": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32,
+      64,
+      128,
+      256,
+      512,
+      1024,
+      2048
+     ]
+    }
+   }
+  }
+ }
+}

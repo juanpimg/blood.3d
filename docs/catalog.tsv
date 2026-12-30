@@ -3534,6 +3534,7 @@ const	web_runtime	CMD_OPAQUE	pub const CMD_OPAQUE: u64	Opaque draw count in the 
 const	web_runtime	CMD_SCENE_ERROR	pub const CMD_SCENE_ERROR: u64	Header word with the `C3D_MESH_*` number of meshes rejected since the last frame (0: none).	docs/llms-full/web_runtime.md
 const	web_runtime	CMD_WORDS	pub const CMD_WORDS: u64	Word count in the command buffer header.	docs/llms-full/web_runtime.md
 const	web_runtime	CODEC_FAILED	pub const CODEC_FAILED: u32	Bridge return value when the sidecar rejected corrupt/unsupported input.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_FLAG_HOST_PAYLOAD	pub const CODEC_FLAG_HOST_PAYLOAD: u32	Bit of `aux` telling the bridge it keeps the payload itself: the host returns only its length, and indexes the transcoded blob by image.	docs/llms-full/web_runtime.md
 const	web_runtime	CODEC_MISSING	pub const CODEC_MISSING: u32	Bridge return value when the requested sidecar wasm is not loaded yet.	docs/llms-full/web_runtime.md
 const	web_runtime	CODEC_OP_CAPS	pub const CODEC_OP_CAPS: u32	Codec operations understood by `sdk_codec` in the JS bridge.	docs/llms-full/web_runtime.md
 const	web_runtime	CODEC_OP_DRACO	pub const CODEC_OP_DRACO: u32	Decode KHR_draco_mesh_compression primitives from a GLB.	docs/llms-full/web_runtime.md
