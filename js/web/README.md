@@ -40,9 +40,12 @@ solicita anisotropía (por defecto 1, como three.js).
 - IBL HDR real preparado en Blood (RGBE → cubo equirectangular → mips GGX
   compatibles con PMREM de three.js + BRDF LUT) con fallback hemisférico;
   sombras direccionales PCF 3×3 (también en skinning y morph).
-- El navegador solo decodifica PNG/JPEG con `createImageBitmap` y ejecuta el
-  búfer de comandos GL; el reloj entra como parámetro del frame
-  (`frame(segundos)`).
+- El navegador solo decodifica PNG/JPEG con `createImageBitmap` en paralelo y
+  los sube directo como `ImageBitmap`; ejecuta el búfer de comandos GL y el
+  reloj entra como parámetro del frame (`frame(segundos)`). El staging `db`
+  arranca en 64 MiB y crece bajo demanda (`72` → `I_GLTF_NEED_BYTES`), así
+  los modelos KTX2 grandes no tienen techo fijo y las escenas pequeñas no
+  pagan más memoria.
 - Órbita con ratón o un dedo, zoom con rueda o pellizco, paneo con botón derecho.
 - Picking por clic (resultado en `si[I_LAST_PICK]` dentro de wasm).
 - Culling por frustum, opacos antes que transparentes y transparentes de atrás
@@ -52,7 +55,7 @@ solicita anisotropía (por defecto 1, como three.js).
 
 ## Puente
 
-`index.js` está minificado y cabe en ≤ 5120 B brotli (hoy 4836 B). Carga el
+`index.js` está minificado y cabe en ≤ 5120 B brotli (hoy 4931 B). Carga el
 wasm, ejecuta el búfer lineal de comandos GL en una pasada (una sola llamada
 JS→wasm por frame), reenvía eventos crudos a memoria wasm y gestiona
 `requestAnimationFrame`. No tiene clases ni dependencias. Para medir el camino

@@ -46,6 +46,8 @@ pub struct RawNode {
     pub rotation: Option<Vec<f32>> = .None
     /// Local scale.
     pub scale: Option<Vec<f32>> = .None
+    /// Local 4x4 column-major matrix (mutually exclusive with TRS).
+    pub matrix: Option<Vec<f32>> = .None
     /// Per-node morph target weights override.
     pub weights: Option<Vec<f32>> = .None
     /// Node extensions (`KHR_lights_punctual`).

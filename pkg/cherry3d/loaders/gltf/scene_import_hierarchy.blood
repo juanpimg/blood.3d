@@ -84,6 +84,10 @@ fn node_order(raw: RawDoc) -> Vec<u64> {
 }
 
 fn node_trs(n: RawNode) -> cherry3d.scene.Trs {
+    if n.matrix is .Some(ms) && ms.len() >= 16u64 {
+        let (t, r, s) = node_matrix_trs(ms)
+        return cherry3d.scene.Trs { translation: t, rotation: r, scale: s }
+    }
     let t = math.Vec3.ZERO
     let r = math.Quat.IDENTITY
     let s = math.Vec3.ONE

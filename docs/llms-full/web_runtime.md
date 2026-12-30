@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 278 items en 15 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 283 items en 15 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -531,6 +531,18 @@ Decode KHR_draco_mesh_compression primitives from a GLB.
 
 Transcode one KTX2 image (ETC1S or UASTC) to a GPU format.
 
+### `pub const CODEC_READY_DRACO: u32`
+
+Ready bit of `CODEC_OP_CAPS`: `cherry3d-draco.wasm` is loaded.
+
+### `pub const CODEC_READY_KTX2: u32`
+
+Ready bit of `CODEC_OP_CAPS`: `cherry3d-ktx2.wasm` is loaded.
+
+### `pub const CODEC_TOO_SMALL: u32`
+
+Bridge return value when the caller-provided output buffer is too small.
+
 ### `pub const CODE_DRACO_CORRUPT: u32`
 
 `C3D-0081`: corrupt or unsupported Draco bitstream.
@@ -538,6 +550,10 @@ Transcode one KTX2 image (ETC1S or UASTC) to a GPU format.
 ### `pub const CODE_KTX2_INVALID: u32`
 
 `C3D-0082`: corrupt or unsupported KTX2/Basis Universal image.
+
+### `pub const CODE_NEED_DB: u32`
+
+Internal return code: JS must grow `db` and retry the load.
 
 ### `pub const CODE_NEED_DRACO: u32`
 
@@ -602,7 +618,8 @@ regenerated deterministically whenever the GL cache needs an upload.
 
 ### `pub const DB_LEN: u64`
 
-Length in bytes of the staging slice (shaders, encoded images, geometry).
+Initial length in bytes of the staging slice (shaders, encoded images,
+geometry). The JS bridge grows it on demand when a load returns `72`.
 
 ### `pub const DF_ANIM_BASE: u64`
 
@@ -835,6 +852,10 @@ Flag set to 1 when a GLB scene is loaded.
 ### `pub const I_GLTF_MAT_COUNT: u64`
 
 GLB material count in `si`.
+
+### `pub const I_GLTF_NEED_BYTES: u64`
+
+Requested `db` byte size when a load returns `72` (`CODE_NEED_DB`).
 
 ### `pub const I_GLTF_NODE_COUNT: u64`
 
@@ -1119,7 +1140,7 @@ Builds a GLB frame after consuming browser events and computing the camera.
 
 ## `examples/web-runtime/gltf_geometry.blood`
 
-### `pub fn gltf_write_primitive(mut db: [u8], mut cursor: u64, p: cherry3d.loaders.gltf.Primitive, prim_index: u32, material_id: u32, mut du: [u32]) -> u32`
+### `pub fn gltf_write_primitive(mut db: [u8], mut cursor: u64, mut si: [u32], p: cherry3d.loaders.gltf.Primitive, prim_index: u32, material_id: u32, mut du: [u32]) -> u32`
 
 Appends one glTF primitive to `db` and records its table entry in `du`.
 
@@ -1133,8 +1154,11 @@ Copies the PBR shader sources into `db` and records their ranges in `si`.
 
 ### `pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32 needs { Codec }`
 
-Loads a GLB into the runtime slices; returns `0` on success or a numeric
-C3D code (40..45 from the loader, 80 when a fixed table overflows).
+Loads a GLB into the runtime slices; returns `0` on success, a numeric C3D
+code (40..45 from the loader, 80 when a fixed table overflows, 81/82 for
+corrupt compressed data) or an internal retry code: `70`/`71` ask the host
+to load the Draco/KTX2 sidecar and `72` asks it to grow `db` to
+`si[I_GLTF_NEED_BYTES]` bytes and retry.
 
 ## `examples/web-runtime/imports.blood`
 

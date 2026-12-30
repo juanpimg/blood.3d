@@ -13,7 +13,8 @@ y las pasa en cada export; `abi.blood` fija los offset y `CMD_*` el protocolo.
 - `cherry3d_sdk_load_glb(...)`: decodifica un GLB a `df`/`du`/`db` (geometría,
   materiales, imágenes codificadas, jerarquía, skins y clips); devuelve `0` o
   un código C3D (`40..45`, `80`, `81`, `82`). `70`/`71` son códigos internos
-  que piden al puente descargar el sidecar Draco o KTX2 y reintentar.
+  que piden al puente descargar el sidecar Draco o KTX2 y reintentar; `72`
+  pide crecer `db` al tamaño de `si[I_GLTF_NEED_BYTES]` y reintentar.
 - `cherry3d_sdk_frame(...)`: **una sola llamada JS→wasm por frame**; recibe el
   reloj en segundos, consume eventos, anima, ordena y emite el búfer GL.
 - `cherry3d_sdk_set_imports(...)`: activa el camino alternativo de imports para
@@ -38,8 +39,9 @@ y las pasa en cada export; `abi.blood` fija los offset y `CMD_*` el protocolo.
 - `codec.blood`: puente `Codec` (capa `Codec.Host` sobre `sdk_codec`) hacia los
   sidecars wasm on-demand; `KHR_draco_mesh_compression` y KTX2 (`C3D-0081` /
   `C3D-0082`). El wasm base no enlaza Draco ni Basis Universal.
-- `db` es de 64 MiB y el búfer de comandos de 65536 palabras (`CMD_LEN`); los
-  records de la app corta siguen en `OUT_DRAWS = 8192`.
+- `db` arranca en 64 MiB (`DB_LEN`) y el puente lo duplica o crece bajo
+  demanda; el búfer de comandos es de 65536 palabras (`CMD_LEN`); los records
+  de la app corta siguen en `OUT_DRAWS = 8192`.
 - `pkg/cherry3d/host.web/gl/web_pbr.blood`: shaders GLSL del PBR web.
 
 ## Pruebas

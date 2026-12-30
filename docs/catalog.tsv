@@ -1142,6 +1142,7 @@ fn	cherry3d.loaders.gltf	import_gltf_with_draco	pub fn import_gltf_with_draco(by
 fn	cherry3d.loaders.gltf	j_decode_raw_doc	pub fn j_decode_raw_doc(bytes: [u8]) -> Option<RawDoc>	Decodes one strictly validated RFC 8259 JSON document into `RawDoc`.	docs/llms-full/cherry3d.loaders.gltf.md
 fn	cherry3d.loaders.gltf	mat4s_of	pub fn mat4s_of(vals: Vec<f32>) -> Vec<math.Mat4>	Packs flat column-major `MAT4` floats into `math.Mat4` values.	docs/llms-full/cherry3d.loaders.gltf.md
 fn	cherry3d.loaders.gltf	meshopt_decode_deltas	pub fn meshopt_decode_deltas(encoded: [u8], count: u64) -> Vec<i32> fails { GltfCompError }	Reconstructs `u32` deltas encoded via ZigZag-varint (`EXT_meshopt_compression` filter).	docs/llms-full/cherry3d.loaders.gltf.md
+fn	cherry3d.loaders.gltf	node_matrix_trs	pub fn node_matrix_trs(ms: [f32]) -> (math.Vec3, math.Quat, math.Vec3)	Decomposes a column-major 4x4 node matrix into translation, rotation and scale (negative X scale when the matrix flips handedness).	docs/llms-full/cherry3d.loaders.gltf.md
 fn	cherry3d.loaders.gltf	parse_draco_bitstream_header	pub fn parse_draco_bitstream_header(bytes: [u8]) -> DracoBitstreamHeader fails { GltfCompError }	Parses the wire header of a real Google Draco bitstream.	docs/llms-full/cherry3d.loaders.gltf.md
 fn	cherry3d.loaders.gltf	parse_draco_header	pub fn parse_draco_header(bytes: [u8]) -> DracoHeader fails { GltfCompError }	Parses the `DRACO` prefix of a compressed buffer view.	docs/llms-full/cherry3d.loaders.gltf.md
 fn	cherry3d.loaders.gltf	parse_glb	pub fn parse_glb(bytes: [u8]) -> GlbChunks fails { GltfError }	Splits a GLB container into its chunks, verifying the magic and version.	docs/llms-full/cherry3d.loaders.gltf.md
@@ -3505,11 +3506,15 @@ const	web_runtime	CODEC_MISSING	pub const CODEC_MISSING: u32	Bridge return value
 const	web_runtime	CODEC_OP_CAPS	pub const CODEC_OP_CAPS: u32	Codec operations understood by `sdk_codec` in the JS bridge.	docs/llms-full/web_runtime.md
 const	web_runtime	CODEC_OP_DRACO	pub const CODEC_OP_DRACO: u32	Decode KHR_draco_mesh_compression primitives from a GLB.	docs/llms-full/web_runtime.md
 const	web_runtime	CODEC_OP_KTX2	pub const CODEC_OP_KTX2: u32	Transcode one KTX2 image (ETC1S or UASTC) to a GPU format.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_READY_DRACO	pub const CODEC_READY_DRACO: u32	Ready bit of `CODEC_OP_CAPS`: `cherry3d-draco.wasm` is loaded.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_READY_KTX2	pub const CODEC_READY_KTX2: u32	Ready bit of `CODEC_OP_CAPS`: `cherry3d-ktx2.wasm` is loaded.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_TOO_SMALL	pub const CODEC_TOO_SMALL: u32	Bridge return value when the caller-provided output buffer is too small.	docs/llms-full/web_runtime.md
 const	web_runtime	CODE_DRACO_CORRUPT	pub const CODE_DRACO_CORRUPT: u32	`C3D-0081`: corrupt or unsupported Draco bitstream.	docs/llms-full/web_runtime.md
 const	web_runtime	CODE_KTX2_INVALID	pub const CODE_KTX2_INVALID: u32	`C3D-0082`: corrupt or unsupported KTX2/Basis Universal image.	docs/llms-full/web_runtime.md
+const	web_runtime	CODE_NEED_DB	pub const CODE_NEED_DB: u32	Internal return code: JS must grow `db` and retry the load.	docs/llms-full/web_runtime.md
 const	web_runtime	CODE_NEED_DRACO	pub const CODE_NEED_DRACO: u32	Internal return code: JS must download `cherry3d-draco.wasm` and retry.	docs/llms-full/web_runtime.md
 const	web_runtime	CODE_NEED_KTX2	pub const CODE_NEED_KTX2: u32	Internal return code: JS must download `cherry3d-ktx2.wasm` and retry.	docs/llms-full/web_runtime.md
-const	web_runtime	DB_LEN	pub const DB_LEN: u64	Length in bytes of the staging slice (shaders, encoded images, geometry).	docs/llms-full/web_runtime.md
+const	web_runtime	DB_LEN	pub const DB_LEN: u64	Initial length in bytes of the staging slice (shaders, encoded images, geometry). The JS bridge grows it on demand when a load returns `72`.	docs/llms-full/web_runtime.md
 const	web_runtime	DF_ANIM_BASE	pub const DF_ANIM_BASE: u64	Base of the animation times and values in `df`.	docs/llms-full/web_runtime.md
 const	web_runtime	DF_LEN	pub const DF_LEN: u64	Length in f32 words of the persistent GLB data slice.	docs/llms-full/web_runtime.md
 const	web_runtime	DF_MAT_BASE	pub const DF_MAT_BASE: u64	Base of the material parameter table in `df`.	docs/llms-full/web_runtime.md
@@ -3632,6 +3637,7 @@ const	web_runtime	I_GLTF_IMG_BASE	pub const I_GLTF_IMG_BASE: u64	Per-image metad
 const	web_runtime	I_GLTF_IMG_STRIDE	pub const I_GLTF_IMG_STRIDE: u64	u32 words per image metadata entry.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_LOADED	pub const I_GLTF_LOADED: u64	Flag set to 1 when a GLB scene is loaded.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_MAT_COUNT	pub const I_GLTF_MAT_COUNT: u64	GLB material count in `si`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_NEED_BYTES	pub const I_GLTF_NEED_BYTES: u64	Requested `db` byte size when a load returns `72` (`CODE_NEED_DB`).	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_NODE_COUNT	pub const I_GLTF_NODE_COUNT: u64	GLB node count in `si`.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_PBR_READY	pub const I_GLTF_PBR_READY: u64	Flag set once the PBR program definition was emitted for this GL context.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_PRIM_COUNT	pub const I_GLTF_PRIM_COUNT: u64	GLB primitive count in `si`.	docs/llms-full/web_runtime.md
@@ -3750,9 +3756,9 @@ fn	web_runtime	geometry_sphere	pub fn geometry_sphere(mut verts: [f32], mut vlen
 fn	web_runtime	gltf_animate	pub fn gltf_animate(sf: [f32], si: [u32], mut df: [f32], du: [u32])	Samples the active clip at `sf[F_TIME]`, updates node locals, morph weights, node world matrices and skin palette matrices.	docs/llms-full/web_runtime.md
 fn	web_runtime	gltf_build_frame	pub fn gltf_build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], du: [u32]) -> u32	Builds a GLB frame after consuming browser events and computing the camera.	docs/llms-full/web_runtime.md
 fn	web_runtime	gltf_init_shaders	pub fn gltf_init_shaders(mut si: [u32], mut db: [u8])	Copies the PBR shader sources into `db` and records their ranges in `si`.	docs/llms-full/web_runtime.md
-fn	web_runtime	gltf_load	pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32 needs { Codec }	Loads a GLB into the runtime slices; returns `0` on success or a numeric C3D code (40..45 from the loader, 80 when a fixed table overflows).	docs/llms-full/web_runtime.md
+fn	web_runtime	gltf_load	pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32 needs { Codec }	Loads a GLB into the runtime slices; returns `0` on success, a numeric C3D code (40..45 from the loader, 80 when a fixed table overflows, 81/82 for corrupt compressed data) or an internal retry code: `70`/`71` ask the host to load the...	docs/llms-full/web_runtime.md
 fn	web_runtime	gltf_load_env	pub fn gltf_load_env(mut si: [u32], mut db: [u8], bytes: [u8]) -> u32	Loads and prefilter an HDR environment; returns 0 or a C3D code (60..62, 80).	docs/llms-full/web_runtime.md
-fn	web_runtime	gltf_write_primitive	pub fn gltf_write_primitive(mut db: [u8], mut cursor: u64, p: cherry3d.loaders.gltf.Primitive, prim_index: u32, material_id: u32, mut du: [u32]) -> u32	Appends one glTF primitive to `db` and records its table entry in `du`.	docs/llms-full/web_runtime.md
+fn	web_runtime	gltf_write_primitive	pub fn gltf_write_primitive(mut db: [u8], mut cursor: u64, mut si: [u32], p: cherry3d.loaders.gltf.Primitive, prim_index: u32, material_id: u32, mut du: [u32]) -> u32	Appends one glTF primitive to `db` and records its table entry in `du`.	docs/llms-full/web_runtime.md
 fn	web_runtime	invalidate_gl_cache	pub fn invalidate_gl_cache(mut si: [u32])	Invalidates the GL upload and state caches after a context change or resize.	docs/llms-full/web_runtime.md
 fn	web_runtime	main	pub fn main() -> u8	Entry point required by the package.	docs/llms-full/web_runtime.md
 fn	web_runtime	pick_scene	pub fn pick_scene(sf: [f32], si: [u32], origin: [f32], dir: [f32]) -> u32	Returns the closest mesh hit by `ray`, or `u32.MAX` on a miss.	docs/llms-full/web_runtime.md

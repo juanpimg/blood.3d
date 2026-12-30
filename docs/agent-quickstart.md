@@ -9,7 +9,7 @@ está verificado contra el estado **M28 · Release 1.0**.
    paridad funcional con three.js r188 (330/330 familias cubiertas, 43 huecos).
 2. Corre nativa en Linux/macOS y compilada a `wasm32-unknown-unknown` para
    navegador; sin GC ni asignaciones en el camino caliente.
-3. 54 paquetes (incluido `films/showcase-pt`), 1583 tests,
+3. 54 paquetes (incluido `films/showcase-pt`), 1587 tests,
    51 presupuestos `B-*`, 78 códigos `C3D`, 34 layouts, determinismo bit-exacto
    (timestep fijo, semilla fija, sin reloj real ni azar del sistema); estado
    vigente (Ola 15) y deudas en [`state.md`](state.md).

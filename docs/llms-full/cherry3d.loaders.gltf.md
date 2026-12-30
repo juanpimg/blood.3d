@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/cherry3d/loaders/gltf/AGENTS.md](../../pkg/cherry3d/loaders/gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 149 items en 13 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 150 items en 13 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/cherry3d/loaders/gltf/accessor.blood`
 
@@ -211,6 +211,11 @@ returning the vertex count. Shared by the in-memory and streaming decoders.
 
 Decodes an embedded `data:` URI image into `ImageBytes`; returns `.None`
 for a plain external URI, which the pure in-memory loader refuses.
+
+### `pub fn node_matrix_trs(ms: [f32]) -> (math.Vec3, math.Quat, math.Vec3)`
+
+Decomposes a column-major 4x4 node matrix into translation, rotation and
+scale (negative X scale when the matrix flips handedness).
 
 ### `pub fn sequential(count: u64) -> Vec<u32>`
 
@@ -667,6 +672,7 @@ Un nodo: o dibuja una malla, o agrupa.
 - `translation`: Local translation.
 - `rotation`: Local rotation (quaternion).
 - `scale`: Local scale.
+- `matrix`: Local 4x4 column-major matrix (mutually exclusive with TRS).
 - `weights`: Per-node morph target weights override.
 - `extensions`: Node extensions (`KHR_lights_punctual`).
 

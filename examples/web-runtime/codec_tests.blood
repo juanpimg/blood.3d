@@ -127,37 +127,38 @@ test "codec: C3D-0081/0082 are stable and corrupt KTX2/Draco fail without traps"
 
     let hdr = ct_ktx2_header()
     let db = Vec.filled<u8>(DB_LEN, 0u8)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
     let r1 = provide { Codec.Missing } {
-        codec_ktx2_transcode(hdr.view_of(), mut db, 0u64)
+        codec_ktx2_transcode(hdr.view_of(), mut db, mut si, 0u64)
     }
     if r1 is .Err(c) { assert c == CODE_NEED_KTX2 } else { assert false }
     let r2 = provide { Codec.Corrupt } {
-        codec_ktx2_transcode(hdr.view_of(), mut db, 0u64)
+        codec_ktx2_transcode(hdr.view_of(), mut db, mut si, 0u64)
     }
     if r2 is .Err(c) { assert c == CODE_KTX2_INVALID } else { assert false }
     let trunc = hdr[0u64..40u64]
     let r3 = provide { Codec.Missing } {
-        codec_ktx2_transcode(trunc, mut db, 0u64)
+        codec_ktx2_transcode(trunc, mut db, mut si, 0u64)
     }
     if r3 is .Err(c) { assert c == CODE_KTX2_INVALID } else { assert false }
     let rnd = Vec.filled<u8>(120u64, 0xA5u8)
     let r4 = provide { Codec.Missing } {
-        codec_ktx2_transcode(rnd.view_of(), mut db, 0u64)
+        codec_ktx2_transcode(rnd.view_of(), mut db, mut si, 0u64)
     }
     if r4 is .Err(c) { assert c == CODE_KTX2_INVALID } else { assert false }
 
     let dglb = ct_draco_glb([1u8, 2u8, 3u8])?
     let d1 = provide { Codec.Missing } {
-        codec_draco_decode(dglb.view_of(), mut db, 0u64)
+        codec_draco_decode(dglb.view_of(), mut db, mut si, 0u64, 1u32)
     }
     if d1 is .Err(c) { assert c == CODE_NEED_DRACO } else { assert false }
     let d2 = provide { Codec.Corrupt } {
-        codec_draco_decode(dglb.view_of(), mut db, 0u64)
+        codec_draco_decode(dglb.view_of(), mut db, mut si, 0u64, 1u32)
     }
     if d2 is .Err(c) { assert c == CODE_DRACO_CORRUPT } else { assert false }
     let bad = Vec.filled<u8>(64u64, 0x11u8)
     let d3 = provide { Codec.Missing } {
-        codec_draco_decode(bad.view_of(), mut db, 0u64)
+        codec_draco_decode(bad.view_of(), mut db, mut si, 0u64, 0u32)
     }
     if d3 is .Ok(v) { assert v.len() == 0u64 } else { assert false }
 }
@@ -177,4 +178,74 @@ test "codec: gltf_load reports codec missing and corrupt KTX2 with clear codes" 
     assert l4.code == CODE_NEED_DRACO
     let l5 = provide { Codec.Corrupt } { ct_load(dglb.view_of()) }
     assert l5.code == CODE_DRACO_CORRUPT
+}
+
+fn ct_plain_triangle_glb(nodes_json: str) -> Vec<u8> fails { std.Malformed } {
+    let empty: Vec<u8> = Vec.new()
+    let bin = ct_triangle_bin(empty.view_of())
+    let json = std.bytes.Bytes.new()
+    json.push_str("{\"asset\":{\"version\":\"2.0\"},\"nodes\":")
+    json.push_str(nodes_json)
+    json.push_str(",\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2},\"indices\":3}]}],")
+    json.push_str("\"buffers\":[{\"byteLength\":")
+    json.push_u64(bin.len())
+    json.push_str("}],\"bufferViews\":[")
+    json.push_str("{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},")
+    json.push_str("{\"buffer\":0,\"byteOffset\":36,\"byteLength\":36},")
+    json.push_str("{\"buffer\":0,\"byteOffset\":72,\"byteLength\":24},")
+    json.push_str("{\"buffer\":0,\"byteOffset\":96,\"byteLength\":6}],\"accessors\":[")
+    json.push_str("{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[0,0,0]},")
+    json.push_str("{\"bufferView\":1,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},")
+    json.push_str("{\"bufferView\":2,\"componentType\":5126,\"count\":3,\"type\":\"VEC2\"},")
+    json.push_str("{\"bufferView\":3,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"}]}")
+    ct_build_glb(json.to_str()?, bin.view_of())
+}
+
+test "gltf: node matrix feeds base TRS and composes with child nodes" {
+    let glb = ct_plain_triangle_glb("[{\"matrix\":[2,0,0,0,0,2,0,0,0,0,2,0,10,0,0,1],\"children\":[1]},{\"translation\":[1,2,3],\"mesh\":0}]")?
+    let l = provide { Codec.Missing } { ct_load(glb.view_of()) }
+    assert l.code == 0u32
+    assert l.si[I_GLTF_DRAW_COUNT] == 1u32
+    let b0 = DF_NODE_BASE
+    assert std.f32.abs(l.df[b0] - 10.0f32) < 0.0001f32
+    assert std.f32.abs(l.df[b0 + 7u64] - 2.0f32) < 0.0001f32
+    let b1 = DF_NODE_BASE + DF_NODE_STRIDE
+    assert std.f32.abs(l.df[b1] - 1.0f32) < 0.0001f32
+    let w1 = DF_NODE_WORLD + 16u64
+    assert std.f32.abs(l.df[w1] - 2.0f32) < 0.0001f32
+    assert std.f32.abs(l.df[w1 + 12u64] - 12.0f32) < 0.0001f32
+    assert std.f32.abs(l.df[w1 + 13u64] - 4.0f32) < 0.0001f32
+    assert std.f32.abs(l.df[w1 + 14u64] - 6.0f32) < 0.0001f32
+}
+
+test "gltf: staging buffer growth returns 72 with requested bytes and retries" {
+    let glb = ct_plain_triangle_glb("[{\"mesh\":0}]")?
+    let probe_db = Vec.filled<u8>(DB_LEN, 0u8)
+    let probe_si = Vec.filled<u32>(SI_LEN, 0u32)
+    gltf_init_shaders(mut probe_si, mut probe_db)
+    let used = probe_si[I_GLTF_DB_USED].to_u64()
+    let small = Vec.filled<u8>(used + 64u64, 0u8)
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    let du = Vec.filled<u32>(DU_LEN, 0u32)
+    state_init(mut sf, mut si, 512u32, 512u32)
+    gltf_init_shaders(mut si, mut small)
+    let code1 = provide { Codec.Missing } {
+        gltf_load(mut sf, mut si, mut df, mut du, mut small, glb.view_of())
+    }
+    assert code1 == CODE_NEED_DB
+    let need = si[I_GLTF_NEED_BYTES].to_u64()
+    assert need > small.len()
+    let big = Vec.filled<u8>(need, 0u8)
+    let i = 0u64
+    while i < small.len() {
+        big[i] = small[i]
+        i += 1u64
+    }
+    let code2 = provide { Codec.Missing } {
+        gltf_load(mut sf, mut si, mut df, mut du, mut big, glb.view_of())
+    }
+    assert code2 == 0u32
+    assert si[I_GLTF_LOADED] == 1u32
 }
