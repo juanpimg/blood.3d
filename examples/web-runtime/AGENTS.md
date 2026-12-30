@@ -33,9 +33,8 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
 - Los registros de `OUT_DRAWS` se suben tal cual como storage buffer indexado
   por `instance_index`. Sin GLB, los tramos de igual geometría y blend se
   instancian y la lista va en un render bundle que solo se regraba si cambia.
-- Capacidad, igual en los dos backends: `MAX_MESHES = 128` en el estado clásico
-  y hasta 65536 en el almacén de mallas. No hay otra vía para escenas grandes.
-  El almacén se dibuja con `vs_inst` (registros de 112 B como atributos por
+- Capacidad, igual en los dos backends: 128 mallas en el estado clásico y hasta
+  65536 en el almacén de mallas. No hay otra vía para escenas grandes. El almacén se dibuja con `vs_inst` (registros de 112 B como atributos por
   instancia) y los tramos comparten un búfer con `first_instance`.
 - Al perder el dispositivo, `wgpu_invalidate` hace que Blood reenvíe geometría,
   texturas y entorno; el puente recompila los shaders.
@@ -44,6 +43,14 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
 ## Módulos
 
 - `abi.blood`: constantes de layout, estado y helpers de escena.
+- `scene.blood`: API de escena. `state_add_mesh` llena las 128 mallas
+  clásicas y sigue solo en el almacén, con un único espacio de ids (`id >= 128`
+  es la malla `id - 128` del almacén); `state_set_matrix` y
+  `state_set_visible` sirven para los dos. Nada se pierde en silencio: una malla
+  rechazada devuelve `u32.MAX` y el frame siguiente avisa en consola con
+  `C3D-0083` (escena llena) o `C3D-0084` (geometría o material inexistentes).
+  Para mover miles de mallas por frame, `store_open` una vez y
+  `MeshStore.set_matrix`.
 - `geometry.blood`: box/sphere/plane/custom (posición + normal, 24 B/vert).
 - `controls.blood`: eventos crudos → `cherry3d.controls.Orbit` (puntero,
   rueda, pellizco, paneo, clic).
@@ -100,7 +107,7 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
   con `f32x4` da 460 µs frente a 478 µs escalar y las cajas en `f32x4` no bajan
   `set_matrix`, así que el camino es escalar con `Frustum.test_aabb`.
 - `crowd.blood`: escena de estrés dirigida con `si[I_CROWD_N]` (opciones:
-  mover, camino clásico por malla, transparentes, solapadas); la usan
+  mover, añadir por la API de escena, transparentes, solapadas); la usan
   `js/web/test/crowd-browser-test.mjs` y `bench-crowd.mjs`.
 - `post.blood`: pipeline de post-proceso dirigido desde Blood (`si[I_POST_FLAGS]`:
   HDR/tonemap, bloom 5 niveles con downsample gaussiano/upsample progresivo,

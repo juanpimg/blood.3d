@@ -14,7 +14,7 @@
 const SF = 12288, SI = 16384, EV = 2048, OUT = 262144, DF = 131072, DU = 65536, DB = 67108864;
 // `out` header word with the `WG_NO_*` reasons of a frame Blood declined, and
 // their names in bit order.
-const CMD_FALLBACK = 4, CMD_DROPPED = 5;
+const CMD_FALLBACK = 4, CMD_DROPPED = 5, CMD_SCENE_ERROR = 6;
 // Largest backing store edge of a canvas.
 const MAX_EDGE = 8192;
 const REASONS = ['post-processing', 'instanced primitives', 'KHR_materials_* materials', 'canvas free of other contexts'];
@@ -400,7 +400,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     u32[o] = kind; u32[o + 1] = a >>> 0; u32[o + 2] = b >>> 0; u32[o + 3] = x; u32[o + 4] = y;
     u32[base] = n + 1;
   };
-  let warned = false, lost = false, disposed = false, next = null, switching = null, bridge = null;
+  let warned = false, reported = false, lost = false, disposed = false, next = null, switching = null, bridge = null;
   // The canvas follows its CSS size, never its own backing store, up to MAX_EDGE.
   const resize = () => {
     const cw = canvas.clientWidth, ch = canvas.clientHeight;
@@ -427,6 +427,11 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     if (u32[(state.out >>> 2) + CMD_DROPPED] && !warned) {
       warned = true;
       console.warn('cherry3d webgpu: frame too large, commands dropped');
+    }
+    const rejected = u32[(state.out >>> 2) + CMD_SCENE_ERROR];
+    if (rejected && !reported) {
+      reported = true;
+      console.warn(`cherry3d: mesh rejected, C3D-00${rejected}`);
     }
     if (!context) {
       context = canvas.getContext('webgpu');

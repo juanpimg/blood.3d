@@ -1,0 +1,85 @@
+namespace web_runtime
+
+// The scene API. Mesh ids are one space: ids below `MAX_MESHES` live in the
+// classic per-mesh state and later ones in the mesh store, where a scene that
+// grows ends up without the application choosing. A mesh is never dropped
+// silently: a rejected one returns `u32.MAX` and the next frame reports why.
+
+/// `si` word: `C3D_MESH_*` number of the last rejected mesh, until reported.
+pub const I_SCENE_ERROR: u64 = 8600u64
+
+/// C3D-0083: the scene already holds `MAX_MESHES + MAX_STORE_MESHES` meshes.
+pub const C3D_MESH_CAPACITY: u32 = 83u32
+/// C3D-0084: a mesh names a geometry or a material that does not exist.
+pub const C3D_MESH_UNKNOWN: u32 = 84u32
+
+/// Scene id of the mesh `store_id` of the mesh store.
+pub fn store_mesh_id(store_id: u32) -> u32 { MAX_MESHES + store_id }
+
+/// Appends a mesh referencing `geometry_id` and `material_id`, with identity
+/// transform; returns its id, or `u32.MAX` when it is rejected.
+pub fn state_add_mesh(mut sf: [f32], mut si: [u32], geometry_id: u32, material_id: u32) -> u32 {
+    if geometry_id >= si[I_GEOM_COUNT] || material_id >= si[I_MAT_COUNT] {
+        si[I_SCENE_ERROR] = C3D_MESH_UNKNOWN
+        return u32.MAX
+    }
+    let n = si[I_MESH_COUNT]
+    if n >= MAX_MESHES {
+        let store = store_open(mut si)
+        let id = store.add(sf, si, geometry_id, material_id, math.Mat4.IDENTITY)
+        store_close(mut si, move store)
+        return if id == u32.MAX { u32.MAX } else { store_mesh_id(id) }
+    }
+    let o = mesh_ref_off(n)
+    si[o] = geometry_id
+    si[o + 1u64] = material_id
+    si[mesh_visible_off(n)] = 1u32
+    let f = mesh_matrix_off(n)
+    sf[f] = 1.0f32; sf[f + 5u64] = 1.0f32
+    sf[f + 10u64] = 1.0f32; sf[f + 15u64] = 1.0f32
+    si[I_MESH_COUNT] = n + 1u32
+    n
+}
+
+/// Replaces the column-major model matrix of `mesh_id`; unknown ids are
+/// ignored. A caller that moves many meshes past `MAX_MESHES` every frame
+/// saves the handle round trip with `store_open` and `MeshStore.set_matrix`.
+pub fn state_set_matrix(mut sf: [f32], mut si: [u32], mesh_id: u32, m: math.Mat4) {
+    if mesh_id >= MAX_MESHES {
+        if store_exists(si) {
+            let store = store_open(mut si)
+            store.set_matrix(mesh_id - MAX_MESHES, m)
+            store_close(mut si, move store)
+        }
+        return
+    }
+    let o = mesh_matrix_off(mesh_id)
+    sf[o] = m.x_axis.x; sf[o + 1u64] = m.x_axis.y
+    sf[o + 2u64] = m.x_axis.z; sf[o + 3u64] = m.x_axis.w
+    sf[o + 4u64] = m.y_axis.x; sf[o + 5u64] = m.y_axis.y
+    sf[o + 6u64] = m.y_axis.z; sf[o + 7u64] = m.y_axis.w
+    sf[o + 8u64] = m.z_axis.x; sf[o + 9u64] = m.z_axis.y
+    sf[o + 10u64] = m.z_axis.z; sf[o + 11u64] = m.z_axis.w
+    sf[o + 12u64] = m.w_axis.x; sf[o + 13u64] = m.w_axis.y
+    sf[o + 14u64] = m.w_axis.z; sf[o + 15u64] = m.w_axis.w
+}
+
+/// Sets the visibility of `mesh_id`; unknown ids are ignored.
+pub fn state_set_visible(mut si: [u32], mesh_id: u32, visible: bool) {
+    if mesh_id >= MAX_MESHES {
+        if store_exists(si) {
+            let store = store_open(mut si)
+            store.set_visible(mesh_id - MAX_MESHES, visible)
+            store_close(mut si, move store)
+        }
+        return
+    }
+    if mesh_id >= si[I_MESH_COUNT] { return }
+    si[mesh_visible_off(mesh_id)] = if visible { 1u32 } else { 0u32 }
+}
+
+/// Moves the pending rejection into the frame header.
+fn scene_report(mut si: [u32], mut out: [u32]) {
+    out[CMD_SCENE_ERROR] = si[I_SCENE_ERROR]
+    si[I_SCENE_ERROR] = 0u32
+}

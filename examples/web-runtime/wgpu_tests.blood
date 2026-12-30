@@ -90,7 +90,7 @@ fn wg_row(mut sf: [f32], mut si: [u32], n: u32) {
         assert id == i
         let x = (i % 100u32).to_f32() * 0.3f32 - 15.0f32
         let y = (i / 100u32).to_f32() * 0.1f32 - 5.0f32
-        state_set_matrix(mut sf, id, math.Mat4.from_translation(math.Vec3.new(x, y, 0.0f32)))
+        state_set_matrix(mut sf, mut si, id, math.Mat4.from_translation(math.Vec3.new(x, y, 0.0f32)))
         i += 1u32
     }
 }

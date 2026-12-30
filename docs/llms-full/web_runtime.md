@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 557 items en 23 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 562 items en 24 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -50,6 +50,11 @@ Command magic written to the head of the output buffer.
 ### `pub const CMD_OPAQUE: u64`
 
 Opaque draw count in the command buffer header.
+
+### `pub const CMD_SCENE_ERROR: u64`
+
+Header word with the `C3D_MESH_*` number of meshes rejected since the last
+frame (0: none).
 
 ### `pub const CMD_WORDS: u64`
 
@@ -381,8 +386,8 @@ Maximum number of materials in one scene.
 
 ### `pub const MAX_MESHES: u32`
 
-Maximum number of meshes of the classic per-mesh state. Larger scenes go to
-the mesh store (`store.blood`).
+Maximum number of meshes of the classic per-mesh state. Meshes added past it
+move on to the mesh store (`scene.blood`).
 
 ### `pub const OP_BIND: u32`
 
@@ -496,10 +501,6 @@ Format version of the state and command protocol.
 
 Appends a material and returns its id, or `u32.MAX` when full.
 
-### `pub fn state_add_mesh(mut sf: [f32], mut si: [u32], geometry_id: u32, material_id: u32) -> u32`
-
-Appends a mesh referencing `geometry_id` and `material_id`, with identity transform.
-
 ### `pub fn state_init(mut sf: [f32], mut si: [u32], width: u32, height: u32)`
 
 Initializes the state block with default camera, lights and clear colour.
@@ -512,14 +513,6 @@ Sets the clear colour.
 
 Sets ambient, directional direction and directional colour.
 
-### `pub fn state_set_matrix(mut sf: [f32], mesh_id: u32, m: math.Mat4)`
-
-Replaces the column-major model matrix of `mesh_id`.
-
-### `pub fn state_set_visible(mut si: [u32], mesh_id: u32, visible: bool)`
-
-Sets the visibility of `mesh_id`.
-
 ### `pub fn state_valid(sf: [f32], si: [u32]) -> bool`
 
 True when `si` holds an initialized state block.
@@ -530,7 +523,7 @@ True when `si` holds an initialized state block.
 
 Builds the scene once from runtime primitives.
 
-### `pub fn app_tick(mut sf: [f32], si: [u32])`
+### `pub fn app_tick(mut sf: [f32], mut si: [u32])`
 
 Advances the animation with a fixed timestep.
 
@@ -600,10 +593,6 @@ Invalidates the GL upload and state caches after a context change or resize.
 
 ## `examples/web-runtime/crowd.blood`
 
-### `pub const CROWD_CLASSIC: u32`
-
-Use the classic per-mesh state (at most `MAX_MESHES`), for comparisons.
-
 ### `pub const CROWD_GLASS: u32`
 
 Two of the four materials are half transparent.
@@ -615,6 +604,11 @@ Every seventh mesh is hidden.
 ### `pub const CROWD_MOVE: u32`
 
 Every mesh moves each frame.
+
+### `pub const CROWD_SCENE: u32`
+
+Add the meshes through the scene API (classic state, then the store)
+instead of straight into the store.
 
 ### `pub const CROWD_STACK: u32`
 
@@ -2001,6 +1995,39 @@ alignment, multi-line spacing and word wrapping.
 
 Sorts all active primitive batches back-to-front before they are uploaded.
 
+## `examples/web-runtime/scene.blood`
+
+### `pub const C3D_MESH_CAPACITY: u32`
+
+C3D-0083: the scene already holds `MAX_MESHES + MAX_STORE_MESHES` meshes.
+
+### `pub const C3D_MESH_UNKNOWN: u32`
+
+C3D-0084: a mesh names a geometry or a material that does not exist.
+
+### `pub const I_SCENE_ERROR: u64`
+
+`si` word: `C3D_MESH_*` number of the last rejected mesh, until reported.
+
+### `pub fn state_add_mesh(mut sf: [f32], mut si: [u32], geometry_id: u32, material_id: u32) -> u32`
+
+Appends a mesh referencing `geometry_id` and `material_id`, with identity
+transform; returns its id, or `u32.MAX` when it is rejected.
+
+### `pub fn state_set_matrix(mut sf: [f32], mut si: [u32], mesh_id: u32, m: math.Mat4)`
+
+Replaces the column-major model matrix of `mesh_id`; unknown ids are
+ignored. A caller that moves many meshes past `MAX_MESHES` every frame
+saves the handle round trip with `store_open` and `MeshStore.set_matrix`.
+
+### `pub fn state_set_visible(mut si: [u32], mesh_id: u32, visible: bool)`
+
+Sets the visibility of `mesh_id`; unknown ids are ignored.
+
+### `pub fn store_mesh_id(store_id: u32) -> u32`
+
+Scene id of the mesh `store_id` of the mesh store.
+
 ## `examples/web-runtime/store.blood`
 
 ### `pub const I_STORE_HI: u64`
@@ -2050,6 +2077,7 @@ with `store_close` before the frame is built.
 - `moved`: Ids moved since the last frame, up to `STORE_TIE_MOVES`.
 - `retie`: The order check has to look at every mesh again.
 - `touched`: A mesh moved since the last frame.
+- `full`: A mesh was rejected since the last frame.
 - `glass`: 
 - `masks`: 
 
@@ -2057,7 +2085,7 @@ with `store_close` before the frame is built.
 
 Appends a mesh of `geometry_id` and `material_id` placed by the affine
 matrix `m`; returns its id, or `u32.MAX` when the store is full or an id is
-unknown.
+unknown. A mesh rejected by a full store is reported by the next frame.
 
 ### `pub fn MeshStore.len(s: MeshStore) -> u64`
 

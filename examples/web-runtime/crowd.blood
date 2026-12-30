@@ -18,8 +18,9 @@ pub const I_CROWD_MAT: u64 = 8299u64
 
 /// Every mesh moves each frame.
 pub const CROWD_MOVE: u32 = 1u32
-/// Use the classic per-mesh state (at most `MAX_MESHES`), for comparisons.
-pub const CROWD_CLASSIC: u32 = 2u32
+/// Add the meshes through the scene API (classic state, then the store)
+/// instead of straight into the store.
+pub const CROWD_SCENE: u32 = 2u32
 /// Two of the four materials are half transparent.
 pub const CROWD_GLASS: u32 = 4u32
 /// Every seventh mesh is hidden.
@@ -76,17 +77,17 @@ pub fn crowd_tick(mut sf: [f32], mut si: [u32]) {
     let side = crowd_side(n)
     let flags = si[I_CROWD_FLAGS]
     let moving = (flags & CROWD_MOVE) != 0u32
-    let classic = (flags & CROWD_CLASSIC) != 0u32
+    let scene = (flags & CROWD_SCENE) != 0u32
     let t = sf[F_TIME]
     if si[I_CROWD_BUILT] != n {
         crowd_setup(mut sf, mut si, flags)
         let g = si[I_CROWD_GEOM]
         let m = si[I_CROWD_MAT]
-        if classic {
+        if scene {
             let i = 0u32
             while i < n {
                 let id = state_add_mesh(mut sf, mut si, g + crowd_shape(i, side), m + crowd_color(i))
-                state_set_matrix(mut sf, id, crowd_matrix(i, side, t, flags))
+                state_set_matrix(mut sf, mut si, id, crowd_matrix(i, side, t, flags))
                 if (flags & CROWD_HIDE) != 0u32 && i % 7u32 == 0u32 {
                     state_set_visible(mut si, id, false)
                 }
@@ -107,10 +108,10 @@ pub fn crowd_tick(mut sf: [f32], mut si: [u32]) {
         return
     }
     if !moving { return }
-    if classic {
+    if scene {
         let i = 0u32
         while i < n {
-            state_set_matrix(mut sf, i, crowd_matrix(i, side, t, flags))
+            state_set_matrix(mut sf, mut si, i, crowd_matrix(i, side, t, flags))
             i += 1u32
         }
     } else {

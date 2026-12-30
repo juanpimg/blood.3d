@@ -260,6 +260,10 @@ pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32
         }
         let store = store_open(mut si)
         let made = store_plan(mut store, sf, si, mut db, frustum, view, depths.view_of())
+        if store.full {
+            store.full = false
+            si[I_SCENE_ERROR] = C3D_MESH_CAPACITY
+        }
         store_close(mut si, move store)
         let visible = 0u32
         let b = 0u64
@@ -276,6 +280,7 @@ pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32
         si[I_STORE_VISIBLE] = visible
         plan = .Some(move made)
     }
+    scene_report(mut si, mut out)
     if webgpu { return wgpu_emit_meshes(mut sf, mut si, mut out, opaques, trans, vp, plan) }
     let p = CMD_FIRST
     out[0u64] = CMD_MAGIC

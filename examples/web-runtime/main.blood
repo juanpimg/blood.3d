@@ -34,7 +34,7 @@ pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
     let n = if si[I_GLTF_LOADED] != 0u32 {
         gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du)
     } else {
-        app_tick(mut sf, si)
+        app_tick(mut sf, mut si)
         crowd_tick(mut sf, mut si)
         build_frame_db(mut sf, mut si, mut ev, mut out, mut db)
     }

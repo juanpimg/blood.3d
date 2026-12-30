@@ -91,6 +91,8 @@ pub struct MeshStore {
     retie: bool
     /// A mesh moved since the last frame.
     touched: bool
+    /// A mesh was rejected since the last frame.
+    full: bool
     glass: Vec<StoreGlass>
     masks: Vec<u64>
 }
@@ -117,6 +119,7 @@ fn store_new() -> MeshStore {
         moved: Vec.new<u32>(),
         retie: false,
         touched: false,
+        full: false,
         glass: Vec.new<StoreGlass>(),
         masks: Vec.new<u64>(),
     }
@@ -150,12 +153,15 @@ pub fn MeshStore.len(s: MeshStore) -> u64 { s.geom.len() }
 
 /// Appends a mesh of `geometry_id` and `material_id` placed by the affine
 /// matrix `m`; returns its id, or `u32.MAX` when the store is full or an id is
-/// unknown.
+/// unknown. A mesh rejected by a full store is reported by the next frame.
 pub fn MeshStore.add(mut s: MeshStore, sf: [f32], si: [u32], geometry_id: u32,
                      material_id: u32, m: math.Mat4) -> u32 {
     let n = s.geom.len()
-    if n >= MAX_STORE_MESHES.to_u64() || geometry_id >= si[I_GEOM_COUNT]
-        || material_id >= si[I_MAT_COUNT] { return u32.MAX }
+    if geometry_id >= si[I_GEOM_COUNT] || material_id >= si[I_MAT_COUNT] { return u32.MAX }
+    if n >= MAX_STORE_MESHES.to_u64() {
+        s.full = true
+        return u32.MAX
+    }
     let box = geometry_local_box(sf, geometry_id)
     let at = geometry_id.to_u64() * 6u64
     s.local[at] = (box.min.x + box.max.x) * 0.5f32

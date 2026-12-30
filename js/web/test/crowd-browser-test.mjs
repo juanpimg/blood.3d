@@ -88,8 +88,8 @@ try {
   for (let i = 0; i < 100; i++) { if (await evalJS(`typeof window.mount === 'function'`)) break; await sleep(100); }
 
   await evalJS(`(() => {
-    const MOVE = 1, CLASSIC = 2, GLASS = 4;
-    window.F = { MOVE, CLASSIC, GLASS };
+    const MOVE = 1, SCENE = 2, GLASS = 4;
+    window.F = { MOVE, SCENE, GLASS };
     window.open = async ({ n, flags, post = 0, lines = 0, dist = 9 }) => {
       if (window.bridge) window.bridge.dispose();
       const old = document.getElementById('c'), c = old.cloneNode();
@@ -128,7 +128,7 @@ try {
       return { count, fg };
     };
     window.both = async (opts, times) => {
-      await window.open({ ...opts, flags: opts.flags | CLASSIC });
+      await window.open({ ...opts, flags: opts.flags | SCENE });
       const classic = window.shot(times);
       await window.open(opts);
       const store = window.shot(times);
@@ -188,6 +188,30 @@ try {
     await fail(`${name}: stale frame after a camera move: ${JSON.stringify(cached)}`);
   console.log(`ok: ${name} frames follow the camera with transparents`, JSON.stringify(cached));
   }
+
+  // Past 128 meshes the scene API moves on to the store by itself: same image
+  // as filling the store directly, nothing lost.
+  for (const [name, opts] of [['grown scene', { n: 400, flags: 0 }],
+    ['grown scene with transparents', { n: 200, flags: 4 }],
+    ['grown scene moving', { n: 300, flags: 1 }]]) {
+    const r = await evalJS(`window.both(${JSON.stringify({ ...opts, dist: 16 })}, [0, 0.7])`);
+    if (r.err !== 0 || r.count !== 0 || r.fg < 1500 || r.classicDraws <= r.storeDraws || r.visible <= 128)
+      await fail(`${name}: ${JSON.stringify(r)}`);
+    console.log(`ok: ${name} bit exact`, JSON.stringify(r));
+  }
+
+  const full = await evalJS(`(async () => {
+    const seen = [], warn = console.warn;
+    console.warn = (...m) => seen.push(m.join(' '));
+    await window.open({ n: 70000, flags: 2, dist: 700 });
+    window.arrays().sf[11] = 2000;
+    window.shot([0]); window.shot([0]);
+    console.warn = warn;
+    return { seen, visible: window.arrays().si[8295] };
+  })()`);
+  if (full.seen.length !== 1 || !full.seen[0].includes('C3D-0083') || full.visible !== 65536)
+    await fail(`full scene: ${JSON.stringify(full)}`);
+  console.log('ok: a full scene reports C3D-0083 once and keeps what fits', JSON.stringify(full));
 
   const lost = await evalJS(`(async () => {
     await window.open({ n: 400, flags: 4, dist: 10 });
