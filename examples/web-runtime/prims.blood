@@ -240,9 +240,8 @@ fn prim_transparent(mut si: [u32], db: [u8], base: u64, count: u32, last: u64, b
     (si[I_PRIM_ALPHA] & bit) != 0u32
 }
 
-/// Sorts 64 B instance records back-to-front by camera distance, in place;
-/// true when any record moved. All scratch lives in `db`, so no allocator is
-/// touched in the frame path.
+/// Sorts 64 B instance records back-to-front in place; true if any moved.
+/// All scratch lives in `db` (no allocator in the frame path).
 fn prim_sort_db(mut db: [u8], base: u64, count: u32, cam: math.Vec3, forward: math.Vec3) -> bool {
     if count < 2u32 || PRIM_TEXT_DB + count.to_u64() * 9u64 + 64u64 > PRIM_SORT_TMP_DB {
         return false
@@ -330,8 +329,7 @@ fn prim_kerning(a: u64, b: u64) -> f32 {
     res
 }
 
-/// Lays out the UTF-8 text in `db` into glyph instances with kerning,
-/// alignment, multi-line spacing and word wrapping.
+/// Lays out UTF-8 text in `db` into glyph instances with kerning and wrapping.
 pub fn prim_layout_text(mut si: [u32], mut db: [u8], sf: [f32]) {
     let len = si[I_PRIM_TEXT_LEN].to_u64()
     si[I_PRIM_LAST_GLYPHS] = 0u32

@@ -57,7 +57,7 @@ fn gltf_moves(si: [u32], du: [u32], draw: u64) -> bool {
 }
 
 /// Appends GLB draw `draw` at `m` over the model transform; returns its id
-/// or `u32.MAX` on unknown draw, four morph targets, or a full store.
+/// or `u32.MAX` on invalid draw or full store.
 pub fn MeshStore.add_gltf(mut s: MeshStore, sf: [f32], si: [u32], df: [f32], du: [u32],
                           draw: u32, m: math.Mat4) -> u32 {
     if si[I_GLTF_LOADED] == 0u32 || draw >= si[I_GLTF_DRAW_COUNT] {
@@ -180,8 +180,8 @@ fn gltf_view_depth(sf: [f32], du: [u32], df: [f32], view: math.Mat4, draw: u32) 
     -v.z
 }
 
-/// Splits the sorted `draws` of a frame: instanced ones leave the list and the
-/// store plans their instances. `.None` when the store holds no GLB instance.
+/// Splits sorted frame `draws`: instanced ones move to the store.
+/// `.None` when the store holds no GLB instance.
 fn gltf_instances(mut s: MeshStore, sf: [f32], mut si: [u32], df: [f32], du: [u32],
                   mut db: [u8], vp: math.Mat4, view: math.Mat4,
                   draws: [GltfDrawSort]) -> Option<GltfInstances> {
@@ -322,9 +322,8 @@ fn store_gltf_shape(mut s: MeshStore, si: [u32], df: [f32], du: [u32], db: [u8],
     at
 }
 
-/// The closest GLB instance on `ray`, as a store id, or `u32.MAX` on a miss.
-/// Parts of the model that are not instanced have no id but hide what is
-/// behind them.
+/// Closest GLB instance on `ray` as a store id, or `u32.MAX` on a miss.
+/// Non-instanced parts still occlude but have no id.
 fn store_pick_gltf(mut s: MeshStore, sf: [f32], si: [u32], df: [f32], du: [u32], db: [u8],
                    ray: math.Ray) -> u32 {
     if s.shapes_load != si[I_GLTF_LOADS] {

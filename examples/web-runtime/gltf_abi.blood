@@ -7,8 +7,7 @@ namespace web_runtime
 pub const DF_LEN: u64 = 131072u64
 /// Length in u32 words of the persistent GLB metadata slice.
 pub const DU_LEN: u64 = 65536u64
-/// Initial staging slice length (shaders, encoded images, geometry);
-/// the JS bridge grows it on demand when a load returns `72`.
+/// Initial staging length; the JS bridge grows `db` when a load returns `72`.
 pub const DB_LEN: u64 = 67108864u64
 /// Max glTF nodes supported.
 pub const MAX_GLTF_NODES: u32 = 256u32

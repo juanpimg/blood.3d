@@ -239,7 +239,7 @@ fn post_put_shader(mut si: [u32], mut db: [u8], slot: u64, src: str, cursor: u64
     align4(off + len)
 }
 
-/// Copies the post-processing GLSL sources into `db` and records their ranges.
+/// Copies post GLSL sources into `db` and records their ranges.
 pub fn post_init_shaders(mut si: [u32], mut db: [u8]) {
     if si[I_POST_SH_READY] != 0u32 { return }
     let cursor = align4(si[I_GLTF_DB_USED].to_u64())
@@ -426,7 +426,7 @@ pub fn post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u6
     mut_p
 }
 
-/// Scene target id to bind before drawing (MSAA target or resolved HDR).
+/// Scene target id (MSAA target or resolved HDR).
 pub fn post_scene_target(si: [u32]) -> u32 {
     if (si[I_POST_FLAGS] & POST_FLAG_MSAA) != 0u32 { T_MSAA } else { T_SCENE }
 }
@@ -489,7 +489,7 @@ fn taa_jitter_table(frame_index: u64) -> [f32; 2] {
     [TAA_JITTER_X[i], TAA_JITTER_Y[i]]
 }
 
-/// Applies the deterministic Halton (2, 3) subpixel jitter to a projection.
+/// Applies deterministic Halton (2, 3) subpixel jitter to `proj`.
 pub fn post_jitter_projection(proj: math.Mat4, si: [u32]) -> math.Mat4 {
     if !post_active(si) || (si[I_POST_FLAGS] & POST_FLAG_TAA) == 0u32 { return proj }
     let w = if si[I_CANVAS_W] == 0u32 { 1u32 } else { si[I_CANVAS_W] }
@@ -501,7 +501,7 @@ pub fn post_jitter_projection(proj: math.Mat4, si: [u32]) -> math.Mat4 {
     p
 }
 
-/// Emits the post-processing chain after the scene was drawn and resolves MSAA.
+/// Emits the post chain and resolves MSAA.
 pub fn post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32], vp: math.Mat4, proj: math.Mat4, vp_plain: math.Mat4, w: u32, h: u32) -> u64 {
     if !post_active(si) { return p }
     let flags = si[I_POST_FLAGS]

@@ -194,7 +194,7 @@ fn wg_inst_batch(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
     let state = if normal {
         WG_STATE_NORMAL | WG_STATE_DEPTH_WRITE | cull
             | (variant & (1u32 << 9u32)) << WG_VARIANT_SHIFT
-    } else { wg_gltf_state(df, du, mat, shadow, linear) }
+    } else { wg_gltf_state(si, df, du, mat, shadow, linear) }
     let p = emit_cmd(mut out, from, WG_PIPELINE, WG_SHADER_PBR, state, du[po + 5u64],
         du[po + 7u64] + GLTF_BIND_INSTANCED)
     if !shadow && !normal { p = emit_cmd(mut out, p, WG_MATERIAL, mat.to_u32(), 0u32, 0u32, 0u32) }

@@ -6,9 +6,9 @@
 // `mount` resolves to `null` when WebGPU cannot be used, so the caller falls
 // back to WebGL2 before the canvas is bound to any context.
 //
-// Post-processing and KHR_materials_* materials run natively with the same
-// flags, targets and shaders as WebGL2. Punctual lights and cascades are still
-// declined in the frame header and move to WebGL2 with a warning.
+// Post-processing, KHR_materials_* materials and punctual/cascade lights with
+// shadow atlas run natively with the same flags, targets and shaders as WebGL2.
+// LOD, particles, SSR and probe GI decline with `WG_NO_EFFECTS` and move to WebGL2.
 
 // Slice lengths in words (bytes for `db`), as in abi.blood and gltf_abi.blood.
 const SF = 12288, SI = 16384, EV = 2048, OUT = 262144, DF = 131072, DU = 65536, DB = 67108864;
@@ -18,19 +18,26 @@ const FRAME_BYTES = 512, POST_SLOT = 256, POST_UNIFORM_FLOATS = 48;
 const CMD_FALLBACK = 4, CMD_DROPPED = 5, CMD_SCENE_ERROR = 6;
 // Largest backing store edge of a canvas.
 const MAX_EDGE = 8192;
-const REASONS = ['post-processing', 'KHR_materials_* materials', 'canvas free of other contexts', 'punctual lights'];
+const REASONS = ['post-processing', 'KHR_materials_* materials', 'canvas free of other contexts',
+  'punctual lights', 'LOD/particles/SSR/GI'];
 const NO_CANVAS = 4;
 const OP_UPLOAD = 4, OP_UPLOAD_REF = 12, WG_FRAME = 41, WG_RECORDS = 42, WG_PASS = 43,
   WG_PIPELINE = 44, WG_BIND = 45, WG_DRAW = 46, WG_BUNDLE_BEGIN = 47, WG_BUNDLE_END = 48, WG_EXECUTE = 49,
   WG_ENV_CUBE = 50, WG_ENV_LUT = 51, WG_MATERIALS = 52, WG_MATERIAL_TEX = 53, WG_BONES = 54,
   WG_SHADOW_PASS = 55, WG_MATERIAL = 56, WG_PRIM_UNIFORM = 57, WG_PRIM_TEX = 58, WG_PRIM_DRAW = 59,
   WG_POST_TARGET = 60, WG_POST_PASS = 61, WG_POST_PIPELINE = 62, WG_POST_UNIFORM = 63,
-  WG_POST_DRAW = 64, WG_POST_RESOLVE = 65, WG_MATERIAL_PHYS = 66, WG_TRANS_BIND = 67;
+  WG_POST_DRAW = 64, WG_POST_RESOLVE = 65, WG_MATERIAL_PHYS = 66, WG_TRANS_BIND = 67,
+  WG_LIGHTS = 68, WG_LIGHT_SHADOWS = 69, WG_SHADOW_ATLAS = 70, WG_SHADOW_VIEWPORT = 71,
+  WG_GPU_UPLOAD = 72, WG_GPU_SETUP = 73, WG_GPU_CULL = 74, WG_GPU_DRAW = 75, WG_HIZ_BUILD = 77;
 const RECORD_BYTES = 128, MATERIAL_BYTES = 256, BONE_BYTES = 8 * 64 * 64;
-const BLEND = 1, DEPTH_WRITE = 2, CULL = 4, SHADOW = 8, LINEAR = 16, NORMAL = 32, VARIANT_SHIFT = 8;
-const SHADER_MESH = 0, SHADER_PBR = 1, SHADER_POST = 3, DEPTH = 'depth24plus', HDR = 'rgba16float';
+const BLEND = 1, DEPTH_WRITE = 2, CULL = 4, SHADOW = 8, LINEAR = 16, NORMAL = 32,
+  LIT = 64, TILED = 128, INDIRECT = 256, VARIANT_SHIFT = 8;
+const SHADOW_ATLAS = 1024, SHADOW_SLOTS = 9, SHADOW_STRIDE = 512;
+const INDIRECT_STRIDE = 32, STORE_RECORD = 112, ZERO_VP = new Uint32Array(16);
+const SHADER_MESH = 0, SHADER_PBR = 1, SHADER_POST = 3, SHADER_CULL = 4, SHADER_HIZ = 5;
+const DEPTH = 'depth24plus', HDR = 'rgba16float';
 // WGSL of each shader id (`WG_SHADER_*` in wgpu.blood), fetched once per bridge.
-const WGSL = ['mesh.wgsl', 'pbr.wgsl', 'prims.wgsl', 'post.wgsl'];
+const WGSL = ['mesh.wgsl', 'pbr.wgsl', 'prims.wgsl', 'post.wgsl', 'cull.wgsl', 'hiz.wgsl'];
 const loadShaders = () => Promise.all(WGSL.map(async name => {
   const url = new URL(`./wgsl/${name}`, import.meta.url);
   const response = await fetch(url);
@@ -63,12 +70,15 @@ async function openDevice(sources) {
   const layoutOf = entries => device.createBindGroupLayout({ entries: entries.map(([visibility, kind], binding) =>
     ({ binding, visibility, ...kind })) });
   const uniform = { buffer: { type: 'uniform' } }, storage = { buffer: { type: 'read-only-storage' } };
-  const meshLayout = layoutOf([[V | F, uniform], [V, storage]]);
+  const meshLayout = layoutOf([[V | F, uniform], [V, storage], [F, storage],
+    [F, storage], [F, storage], [F, { texture: { sampleType: 'depth' } }], [V, storage]]);
   const shadowLayout = layoutOf([[V, uniform], [V, storage], [V, storage]]);
+  const litShadowLayout = layoutOf([[V, { buffer: { type: 'uniform', hasDynamicOffset: true,
+    minBindingSize: 320 } }], [V, storage], [V, storage]]);
   const pbrLayout = layoutOf([[V | F, uniform], [V, storage], [V, storage], [F, storage],
     [F, { texture: { viewDimension: 'cube' } }], [F, { texture: {} }],
     [F, { texture: { sampleType: 'depth' } }], [F, { sampler: {} }],
-    [F, storage], [F, { texture: {} }]]);
+    [F, storage], [F, { texture: {} }], [F, storage], [F, storage], [F, storage]]);
   const materialLayout = layoutOf([0, 1, 2, 3, 4, 5].map(() => [F, { texture: {} }])
     .concat([0, 1, 2, 3, 4, 5].map(() => [F, { sampler: {} }])));
   const primLayout = layoutOf([[V | F, uniform], [F, { texture: {} }], [F, { sampler: {} }]]);
@@ -77,13 +87,38 @@ async function openDevice(sources) {
     [F, { texture: { sampleType: 'depth' } }], [F, { sampler: {} }],
     [F, { sampler: { type: 'non-filtering' } }]]);
   const depthResolveLayout = layoutOf([[F, { texture: { multisampled: true, sampleType: 'depth' } }]]);
+  const cullLayout = layoutOf([
+    [GPUShaderStage.COMPUTE, uniform],
+    [GPUShaderStage.COMPUTE, storage],
+    [GPUShaderStage.COMPUTE, storage],
+    [GPUShaderStage.COMPUTE, { buffer: { type: 'storage' } }],
+    [GPUShaderStage.COMPUTE, { buffer: { type: 'storage' } }],
+    [GPUShaderStage.COMPUTE, storage],
+    [GPUShaderStage.COMPUTE, { texture: { sampleType: 'unfilterable-float' } }],
+    [GPUShaderStage.COMPUTE, uniform],
+    [GPUShaderStage.COMPUTE, { texture: { sampleType: 'unfilterable-float' } }],
+    [GPUShaderStage.COMPUTE, storage],
+  ]);
+  const hizLayout0 = layoutOf([
+    [GPUShaderStage.COMPUTE, { texture: { sampleType: 'depth' } }],
+    [GPUShaderStage.COMPUTE, { texture: { sampleType: 'unfilterable-float' } }],
+    [GPUShaderStage.COMPUTE, { storageTexture: { access: 'write-only', format: 'r32float' } }],
+  ]);
+  const hizLayoutN = layoutOf([
+    [GPUShaderStage.COMPUTE, { texture: { sampleType: 'unfilterable-float' } }],
+    [GPUShaderStage.COMPUTE, { texture: { sampleType: 'unfilterable-float' } }],
+    [GPUShaderStage.COMPUTE, { storageTexture: { access: 'write-only', format: 'r32float' } }],
+  ]);
   const pipelineLayout = (...bindGroupLayouts) => device.createPipelineLayout({ bindGroupLayouts });
   const gpu = {
-    adapter, device, meshLayout, shadowLayout, pbrLayout, materialLayout, primLayout,
-    postLayout, depthResolveLayout,
+    adapter, device, meshLayout, shadowLayout, litShadowLayout, pbrLayout, materialLayout, primLayout,
+    postLayout, depthResolveLayout, cullLayout, hizLayout0, hizLayoutN,
     layouts: { mesh: pipelineLayout(meshLayout), shadow: pipelineLayout(shadowLayout),
+      litShadow: pipelineLayout(litShadowLayout),
       pbr: pipelineLayout(pbrLayout, materialLayout), prims: pipelineLayout(primLayout),
-      post: pipelineLayout(postLayout), depthResolve: pipelineLayout(depthResolveLayout) },
+      post: pipelineLayout(postLayout), depthResolve: pipelineLayout(depthResolveLayout),
+      cull: pipelineLayout(cullLayout), hiz0: pipelineLayout(hizLayout0),
+      hizN: pipelineLayout(hizLayoutN) },
     owned: new Set(), buffers: [], pipelines: new Map(), textures: new Map(),
     samplers: new Map(), materialGroups: [], records: null, depth: null, bundle: null,
     cube: null, lut: null, shadow: null, materials: null, mipmaps: null,
@@ -93,6 +128,16 @@ async function openDevice(sources) {
   };
   gpu.shaders = sources.map(code => device.createShaderModule({ code }));
   const own = object => (gpu.owned.add(object), object);
+  gpu.cullPipeline = device.createComputePipeline({
+    layout: gpu.layouts.cull,
+    compute: { module: gpu.shaders[SHADER_CULL], entryPoint: 'main' },
+  });
+  gpu.hizPipelines = [
+    device.createComputePipeline({ layout: gpu.layouts.hiz0,
+      compute: { module: gpu.shaders[SHADER_HIZ], entryPoint: 'main0' } }),
+    device.createComputePipeline({ layout: gpu.layouts.hizN,
+      compute: { module: gpu.shaders[SHADER_HIZ], entryPoint: 'mainN' } }),
+  ];
   gpu.buffer = (size, usage) => own(device.createBuffer({ size, usage }));
   gpu.texture = descriptor => own(device.createTexture(descriptor));
   gpu.release = object => { if (object) { gpu.owned.delete(object); object.destroy(); } };
@@ -111,9 +156,42 @@ async function openDevice(sources) {
     { binding: 2, resource: gpu.primSampler }] });
   gpu.primGroup = primGroup(gpu.primWhite);
   gpu.setPrimTexture = tex => { gpu.release(gpu.primAtlas); gpu.primAtlas = tex; gpu.primGroup = primGroup(tex); };
+  gpu.records = gpu.buffer(128 * RECORD_BYTES, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
   gpu.phys = gpu.buffer(32 * 96, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+  gpu.lights = gpu.buffer(256 * 4 * 4 * 4, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+  gpu.shadowVp = gpu.buffer(SHADOW_SLOTS * 64, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+  gpu.shadowPar = gpu.buffer(8 * 16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+  gpu.shadowMatrices = gpu.buffer(SHADOW_SLOTS * SHADOW_STRIDE,
+    GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+  gpu.shadowMatScratch = new Float32Array(SHADOW_SLOTS * (SHADOW_STRIDE >>> 2));
+  gpu.shadowMatWords = new Uint32Array(gpu.shadowMatScratch.buffer);
+  gpu.shadow = gpu.texture({ size: [1, 1], format: DEPTH,
+    usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
   gpu.trans = gpu.texture({ size: [1, 1], format: HDR,
     usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT });
+  gpu.cullUniform = gpu.buffer(112, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+    | GPUBufferUsage.COPY_SRC);
+  gpu.geoms = gpu.buffer(48, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
+    | GPUBufferUsage.COPY_SRC);
+  gpu.chunkGeom = gpu.buffer(32, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
+    | GPUBufferUsage.COPY_SRC);
+  gpu.chunkBounds = gpu.buffer(32, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+  gpu.visible = gpu.buffer(256, GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_SRC);
+  gpu.indirect = gpu.buffer(160 * INDIRECT_STRIDE, GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT
+    | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC);
+  gpu.storeRecords = gpu.buffer(STORE_RECORD, GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX
+    | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC);
+  const makeHizTex = () => gpu.texture({ size: [1, 1], format: 'r32float', mipLevelCount: 1,
+    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING });
+  gpu.hizA = makeHizTex();
+  gpu.hizB = makeHizTex();
+  gpu.hizUniform = gpu.buffer(80, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+  gpu.hizWords = new Uint32Array(20);
+  gpu.prevVp = new Uint32Array(16);
+  gpu.vpWords = new Uint32Array(16);
+  gpu.indirectScratch = new Uint32Array(160 * (INDIRECT_STRIDE >>> 2));
+  gpu.geomScratch = new Uint32Array(160 * 12);
+  gpu.cullWords = new Uint32Array(28);
   gpu.postUniform = gpu.buffer(48 * POST_SLOT, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
   gpu.postWhite = gpu.texture({ size: [1, 1], format: HDR, usage: GPUTextureUsage.TEXTURE_BINDING });
   gpu.postDepth = gpu.texture({ size: [1, 1], format: DEPTH, usage: GPUTextureUsage.TEXTURE_BINDING });
@@ -197,16 +275,107 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     gpu.records = storageBuffer(Math.max(size, 128 * RECORD_BYTES));
     gpu.groups = {};
   };
+  // Light rows are 256 RGBA32F texels (4096 B): four rows of light parameters
+  // followed by up to 48 rows of tile bit masks.
+  const growLights = rows => {
+    const size = Math.max(256 * 4 * 16, rows * 4096);
+    if (gpu.lights.size >= size) return;
+    gpu.release(gpu.lights);
+    gpu.lights = storageBuffer(size);
+    gpu.groups = {};
+  };
+  const ensureShadowAtlas = () => {
+    if (gpu.shadow.width === SHADOW_ATLAS) return;
+    gpu.release(gpu.shadow);
+    gpu.shadow = gpu.texture({ size: [SHADOW_ATLAS, SHADOW_ATLAS], format: DEPTH,
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+    gpu.groups = {};
+  };
+  // GPU-driven culling resources; buffers grow on demand and the bind group is
+  // rebuilt only when one of them is replaced.
+  const growCull = (slots, chunks, groups) => {
+    let grown = false;
+    const ensure = (obj, size, usage) => {
+      if (obj.size >= size) return obj;
+      gpu.release(obj);
+      grown = true;
+      return gpu.buffer(size, usage);
+    };
+    gpu.storeRecords = ensure(gpu.storeRecords, Math.max(STORE_RECORD, slots * STORE_RECORD),
+      GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST
+      | GPUBufferUsage.COPY_SRC);
+    gpu.geoms = ensure(gpu.geoms, 160 * 48,
+      GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC);
+    gpu.chunkGeom = ensure(gpu.chunkGeom, Math.max(32, chunks * 32),
+      GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC);
+    gpu.chunkBounds = ensure(gpu.chunkBounds, Math.max(32, chunks * 32),
+      GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+    gpu.visible = ensure(gpu.visible, Math.max(256, slots * 4),
+      GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_SRC);
+    gpu.indirect = ensure(gpu.indirect, 160 * INDIRECT_STRIDE,
+      GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_DST
+      | GPUBufferUsage.COPY_SRC);
+    if (grown) gpu.cullGroup = null;
+    return gpu.cullGroup ||= gpu.device.createBindGroup({ layout: gpu.cullLayout, entries: [
+      { binding: 0, resource: { buffer: gpu.cullUniform } },
+      { binding: 1, resource: { buffer: gpu.storeRecords } },
+      { binding: 2, resource: { buffer: gpu.geoms } },
+      { binding: 3, resource: { buffer: gpu.visible } },
+      { binding: 4, resource: { buffer: gpu.indirect } },
+      { binding: 5, resource: { buffer: gpu.chunkGeom } },
+      { binding: 6, resource: gpu.hizA.createView() },
+      { binding: 7, resource: { buffer: gpu.hizUniform } },
+      { binding: 8, resource: gpu.hizB.createView() },
+      { binding: 9, resource: { buffer: gpu.chunkBounds } },
+    ] });
+  };
+  // Temporal max-depth pyramid: two ping-pong textures so read and write mips
+  // never live on the same GPUTexture inside one compute pass.
+  const ensureHiz = (w, h) => {
+    if (gpu.hizA.width === w && gpu.hizA.height === h) return;
+    gpu.release(gpu.hizA);
+    gpu.release(gpu.hizB);
+    const levels = Math.floor(Math.log2(Math.max(w, h)));
+    const usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING;
+    gpu.hizA = gpu.texture({ size: [w, h], format: 'r32float', mipLevelCount: levels, usage });
+    gpu.hizB = gpu.texture({ size: [w, h], format: 'r32float', mipLevelCount: levels, usage });
+    gpu.hizLevels = levels;
+    gpu.hizGroups = null;
+    gpu.cullGroup = null;
+  };
+  const hizGroups = () => {
+    if (gpu.hizGroups && gpu.hizDepth === gpu.depth) return gpu.hizGroups;
+    const view = (level, tex = level & 1 ? gpu.hizB : gpu.hizA) =>
+      tex.createView({ baseMipLevel: level, mipLevelCount: 1 });
+    gpu.hizDepth = gpu.depth;
+    return gpu.hizGroups = Array.from({ length: gpu.hizLevels }, (_, level) => level === 0
+      ? gpu.device.createBindGroup({ layout: gpu.hizLayout0, entries: [
+        { binding: 0, resource: gpu.depth.createView() },
+        { binding: 1, resource: view(0, gpu.hizB) },
+        { binding: 2, resource: view(0, gpu.hizA) },
+      ] })
+      : gpu.device.createBindGroup({ layout: gpu.hizLayoutN, entries: [
+        { binding: 0, resource: view(level - 1) },
+        { binding: 1, resource: view(level - 1) },
+        { binding: 2, resource: view(level) },
+      ] }));
+  };
 
   // Bind group 0 of a pipeline family, rebuilt when one of its resources is replaced.
   const frameGroup = kind => gpu.groups[kind] ||= (() => {
     const b = buffer => ({ buffer });
-    const resources = kind === 'mesh' ? [b(gpu.frameUniform), b(gpu.records)]
-      : kind === 'shadow' ? [b(gpu.frameUniform), b(gpu.records), b(gpu.bones)]
-      : [b(gpu.frameUniform), b(gpu.records), b(gpu.bones), b(gpu.materials),
-        gpu.cube.createView({ dimension: 'cube' }), gpu.lut.createView(), gpu.shadow.createView(),
-        sampler('env', { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }),
-        b(gpu.phys), gpu.trans.createView()];
+    const lightResources = [b(gpu.lights), b(gpu.shadowVp), b(gpu.shadowPar)];
+    const resources = kind === 'mesh'
+      ? [b(gpu.frameUniform), b(gpu.records), ...lightResources, gpu.shadow.createView(),
+        b(gpu.storeRecords)]
+      : kind === 'shadow' || kind === 'litShadow'
+        ? [kind === 'litShadow'
+            ? { buffer: gpu.shadowMatrices, size: 320 } : b(gpu.frameUniform),
+          b(gpu.records), b(gpu.bones)]
+        : [b(gpu.frameUniform), b(gpu.records), b(gpu.bones), b(gpu.materials),
+          gpu.cube.createView({ dimension: 'cube' }), gpu.lut.createView(), gpu.shadow.createView(),
+          sampler('env', { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }),
+          b(gpu.phys), gpu.trans.createView(), ...lightResources];
     return gpu.device.createBindGroup({ layout: gpu[`${kind}Layout`],
       entries: resources.map((resource, binding) => ({ binding, resource })) });
   })();
@@ -314,10 +483,13 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
 
   const pipeline = (shader, flags, stride, layout, samples = 1, targetFormat = format,
                     withDepth = true) => {
+    const indirect = (flags & INDIRECT) !== 0;
     const key = `${shader},${flags},${stride},${layout},${samples},${targetFormat},${withDepth}`;
     let entry = gpu.pipelines.get(key);
     if (entry) return entry;
-    const kind = shader === SHADER_MESH ? 'mesh' : flags & SHADOW ? 'shadow' : 'pbr';
+    const lit = (flags & LIT) !== 0;
+    const kind = shader === SHADER_MESH ? 'mesh'
+      : (flags & SHADOW) ? (lit ? 'litShadow' : 'shadow') : 'pbr';
     const module = gpu.shaders[shader];
     const blend = flags & BLEND ? {
       color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
@@ -326,22 +498,29 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     const buffers = kind === 'mesh' ? [{ arrayStride: stride, attributes: [
       { shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }] }]
       : pbrBuffers(stride, layout);
-    // Mesh store records: seven vec4 per instance.
-    if (kind === 'mesh' && instanced) buffers.push({ arrayStride: 112, stepMode: 'instance',
+    // Mesh store records: classic and instanced paths read them as vertex
+    // attributes; the indirect path indexes `store_records` by visible slot.
+    if (kind === 'mesh' && instanced && !indirect) buffers.push({ arrayStride: STORE_RECORD,
+      stepMode: 'instance',
       attributes: [2, 3, 4, 5, 6, 7, 8].map(n => ({ shaderLocation: n, offset: 16 * n - 32, format: 'float32x4' })) });
+    if (kind === 'mesh' && indirect) buffers.push({ arrayStride: 4, stepMode: 'instance',
+      attributes: [{ shaderLocation: 9, offset: 0, format: 'uint32' }] });
     const target = flags & (LINEAR | NORMAL) ? HDR : targetFormat;
-    const fragment = kind === 'shadow' ? undefined : {
+    const constants = kind === 'pbr' ? { FLAGS: flags >>> VARIANT_SHIFT, LIT: lit ? 1 : 0 }
+      : (kind === 'mesh' || kind === 'litShadow') ? { LIT: lit ? 1 : 0 } : undefined;
+    const fragment = kind === 'shadow' || kind === 'litShadow' ? undefined : {
       module,
       entryPoint: flags & NORMAL ? 'fs_normal' : (flags & LINEAR ? 'fs_linear' : 'fs'),
       targets: [{ format: target, blend }],
-      constants: kind === 'pbr' ? { FLAGS: flags >>> VARIANT_SHIFT } : undefined,
+      constants,
     };
-    const entryPoint = kind === 'mesh' ? (instanced ? 'vs_inst' : 'vs')
+    const entryPoint = kind === 'mesh' ? (indirect ? 'vs_indirect' : instanced ? 'vs_inst' : 'vs')
+      : kind === 'litShadow' ? (instanced ? 'vs_inst_shadow_lit' : 'vs_shadow_lit')
       : (flags & SHADOW) ? (instanced ? 'vs_inst_shadow' : 'vs_shadow')
       : (instanced ? 'vs_inst' : 'vs');
     entry = { kind, zero: kind !== 'mesh' && buffers.length > 1, pipeline: gpu.device.createRenderPipeline({
       layout: gpu.layouts[kind],
-      vertex: { module, entryPoint, buffers },
+      vertex: { module, entryPoint, buffers, constants },
       fragment,
       primitive: { cullMode: flags & CULL ? 'back' : 'none' },
       multisample: { count: samples },
@@ -440,6 +619,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
         if (op === OP_UPLOAD) i += size >>> 2;
       } else if (op === WG_FRAME) {
         device.queue.writeBuffer(gpu.frameUniform, 0, memory, 4 * (base + a), 4 * b);
+        gpu.vpWords.set(u32.subarray(base + a, base + a + 16));
         i += b;
       } else if (op === WG_RECORDS) {
         growRecords(b * RECORD_BYTES);
@@ -477,12 +657,26 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
         i += 18;
       } else if (op === WG_BONES) {
         if (c) device.queue.writeBuffer(gpu.bones, b * 64, memory, state.df + 4 * a, c * 64);
-      } else if (op === WG_SHADOW_PASS) {
-        if (!gpu.shadow) {
-          gpu.shadow = gpu.texture({ size: [a, a], format: DEPTH,
-            usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
-          gpu.groups = {};
+      } else if (op === WG_LIGHTS) {
+        growLights(b);
+        device.queue.writeBuffer(gpu.lights, 0, memory, state.df + 4 * a, b * 4096);
+      } else if (op === WG_LIGHT_SHADOWS) {
+        device.queue.writeBuffer(gpu.shadowVp, 0, memory, state.df + 4 * a, SHADOW_SLOTS * 64);
+        device.queue.writeBuffer(gpu.shadowPar, 0, memory, state.df + 4 * b, 8 * 16);
+        const words = gpu.shadowMatWords, from = (state.df >>> 2) + a;
+        words.fill(0);
+        for (let s = 0; s < SHADOW_SLOTS; s++) {
+          words.set(u32.subarray(from + s * 16, from + s * 16 + 16), s * (SHADOW_STRIDE >>> 2) + 16);
         }
+        device.queue.writeBuffer(gpu.shadowMatrices, 0, words);
+      } else if (op === WG_SHADOW_ATLAS) {
+        ensureShadowAtlas();
+        open({ colorAttachments: [], depthStencilAttachment: depthAttachment(gpu.shadow, 'store') });
+      } else if (op === WG_SHADOW_VIEWPORT) {
+        pass.setViewport(b, SHADOW_ATLAS - c - d, d, d, 0, 1);
+        pass.setBindGroup(0, frameGroup('litShadow'), [a * SHADOW_STRIDE]);
+      } else if (op === WG_SHADOW_PASS) {
+        ensureShadowAtlas();
         open({ colorAttachments: [], depthStencilAttachment: depthAttachment(gpu.shadow, 'store') });
       } else if (op === WG_PASS) {
         const target = d ? gpu.postTargets.get(d) : null;
@@ -492,7 +686,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
           if (!gpu.depth || gpu.depth.width !== canvas.width || gpu.depth.height !== canvas.height) {
             gpu.release(gpu.depth);
             gpu.depth = gpu.texture({ size: [canvas.width, canvas.height], format: DEPTH,
-              usage: GPUTextureUsage.RENDER_ATTACHMENT });
+              usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
           }
           return gpu.depth;
         })();
@@ -502,7 +696,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
         passDepth = true;
         open({ colorAttachments: [{ view: color, loadOp: 'clear', storeOp: 'store',
           clearValue: [fromBits(a), fromBits(b), fromBits(c), 1] }],
-        depthStencilAttachment: depthAttachment(depthTex, 'discard') });
+        depthStencilAttachment: depthAttachment(depthTex, 'store') });
       } else if (op === WG_POST_TARGET) {
         if (a === 0) { postActive = false; postSamples = 1; }
         else {
@@ -558,6 +752,83 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
           pass.end();
           pass = null;
         }
+      } else if (op === WG_GPU_UPLOAD) {
+        if (gpu.storeRecords.size < b) {
+          gpu.release(gpu.storeRecords);
+          gpu.storeRecords = gpu.buffer(b, GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX
+            | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC);
+          gpu.cullGroup = null;
+        }
+        device.queue.writeBuffer(gpu.storeRecords, 0, memory, state.db + 4 * a, b);
+      } else if (op === WG_GPU_SETUP) {
+        const gcount = b, slots = c, chunks = d;
+        growCull(slots, chunks, gcount);
+        gpu.geomScratch.fill(0);
+        for (let g = 0; g < gcount; g++) {
+          const geom = u32[base + i + g * 12];
+          gpu.geomScratch.set(u32.subarray(base + i + g * 12, base + i + g * 12 + 12), geom * 12);
+        }
+        device.queue.writeBuffer(gpu.geoms, 0, gpu.geomScratch);
+        i += gcount * 12;
+        device.queue.writeBuffer(gpu.chunkGeom, 0, memory, 4 * (base + i), chunks * 32);
+        i += chunks * 8;
+        device.queue.writeBuffer(gpu.chunkBounds, 0, memory, 4 * (base + i), chunks * 32);
+        i += chunks * 8;
+        gpu.cullDims = [slots, chunks, gcount];
+      } else if (op === WG_GPU_CULL) {
+        const gcount = b, chunks = c, dims = gpu.cullDims || [0, chunks, gcount];
+        ensureHiz(canvas.width, canvas.height);
+        growCull(dims[0], chunks, gcount);
+        const descriptors = base + i;
+        gpu.indirectScratch.fill(0);
+        for (let g = 0; g < gcount; g++) {
+          const geom = u32[descriptors + 4 * g];
+          gpu.indirectScratch[geom * (INDIRECT_STRIDE >>> 2)] = u32[descriptors + 4 * g + 3];
+        }
+        device.queue.writeBuffer(gpu.indirect, 0, gpu.indirectScratch);
+        const planes = descriptors + gcount * 4;
+        gpu.cullWords.set(u32.subarray(planes, planes + 24), 0);
+        gpu.cullWords[24] = dims[0];
+        gpu.cullWords[25] = chunks;
+        device.queue.writeBuffer(gpu.cullUniform, 0, gpu.cullWords);
+        gpu.hizWords.set(d ? gpu.prevVp : ZERO_VP, 0);
+        new Float32Array(gpu.hizWords.buffer)[17] = 0.0025;
+        gpu.hizWords[18] = gpu.hizLevels || 1;
+        device.queue.writeBuffer(gpu.hizUniform, 0, gpu.hizWords);
+        i += gcount * 4 + 24;
+        pass?.end();
+        encoder ||= device.createCommandEncoder();
+        const compute = encoder.beginComputePass();
+        compute.setPipeline(gpu.cullPipeline);
+        compute.setBindGroup(0, gpu.cullGroup);
+        compute.dispatchWorkgroups(chunks);
+        compute.end();
+        pass = null;
+      } else if (op === WG_GPU_DRAW) {
+        const entry = pipeline(SHADER_MESH, d, 24, 1, passSamples, curFmt, passDepth);
+        const target = list || pass;
+        target.setPipeline(entry.pipeline);
+        target.setBindGroup(0, frameGroup(entry.kind));
+        const si = state.si >>> 2;
+        target.setVertexBuffer(0, buffers[u32[si + 224 + a]]);
+        target.setIndexBuffer(buffers[u32[si + 256 + a]], 'uint32');
+        target.setVertexBuffer(1, gpu.visible, b * 4, (c - b) * 4);
+        target.drawIndexedIndirect(gpu.indirect, a * INDIRECT_STRIDE);
+      } else if (op === WG_HIZ_BUILD) {
+        pass?.end();
+        pass = null;
+        ensureHiz(canvas.width, canvas.height);
+        encoder ||= device.createCommandEncoder();
+        for (let l = 0; l < gpu.hizLevels; l++) {
+          const dw = Math.ceil(gpu.hizA.width / (2 << l));
+          const dh = Math.ceil(gpu.hizA.height / (2 << l));
+          const cp = encoder.beginComputePass();
+          cp.setPipeline(gpu.hizPipelines[l === 0 ? 0 : 1]);
+          cp.setBindGroup(0, hizGroups()[l]);
+          cp.dispatchWorkgroups(Math.ceil(dw / 8), Math.ceil(dh / 8));
+          cp.end();
+        }
+        gpu.prevVp.set(gpu.vpWords);
       } else if (op === WG_BUNDLE_BEGIN) {
         list = device.createRenderBundleEncoder({ colorFormats: [postActive ? HDR : format],
           depthStencilFormat: DEPTH, sampleCount: postActive ? postSamples : 1 });
@@ -566,7 +837,8 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
           list ? (postActive ? HDR : format) : curFmt, list ? true : passDepth),
           target = list || pass;
         target.setPipeline(entry.pipeline);
-        target.setBindGroup(0, frameGroup(entry.kind));
+        // litShadow bind group 0 carries a dynamic offset set by WG_SHADOW_VIEWPORT.
+        if (entry.kind !== 'litShadow') target.setBindGroup(0, frameGroup(entry.kind));
         if (entry.zero) target.setVertexBuffer(1, gpu.zero);
       } else if (op === WG_MATERIAL) {
         (list || pass).setBindGroup(1, gpu.materialGroups[a]);
@@ -630,7 +902,8 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
         pass.executeBundles([gpu.bundle]);
       }
     }
-    if (pass) { pass.end(); device.queue.submit([encoder.finish()]); }
+    if (pass) pass.end();
+    if (encoder) device.queue.submit([encoder.finish()]);
     return end;
   };
 
@@ -799,6 +1072,52 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     setImports() {},
     frame,
     readPixels,
+    // Test helper: read back the compute culling result (visible slot indices
+    // and per-geometry indirect instance counts).
+    readGpuCull: async () => {
+      const { device } = gpu, dims = gpu.cullDims || [0, 0, 0];
+      if (!dims[0] || !gpu.cullGroup) return { counts: [], visible: [], slots: 0 };
+      const ibytes = 160 * INDIRECT_STRIDE;
+      const vbytes = Math.max(4, dims[0] * 4);
+      const copy = device.createBuffer({ size: ibytes + vbytes,
+        usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+      const encoder = device.createCommandEncoder();
+      encoder.copyBufferToBuffer(gpu.indirect, 0, copy, 0, ibytes);
+      encoder.copyBufferToBuffer(gpu.visible, 0, copy, ibytes, vbytes);
+      device.queue.submit([encoder.finish()]);
+      await copy.mapAsync(GPUMapMode.READ);
+      const all = new Uint32Array(copy.getMappedRange());
+      const counts = Array.from(all.subarray(0, 160 * (INDIRECT_STRIDE >>> 2))
+        .filter((_, i) => i % (INDIRECT_STRIDE >>> 2) === 1));
+      const visible = [];
+      for (let g = 0; g < 160; g++) {
+        if (!counts[g]) continue;
+        // Geom descriptor `g` starts at word g*12: first is word 1.
+        const gwords = new Uint32Array(gpu.geomScratch.buffer, 0, 160 * 12);
+        const first = gwords[g * 12 + 1];
+        for (let k = 0; k < counts[g]; k++) visible.push(all[ibytes / 4 + first + k]);
+      }
+      const indirect3 = Array.from(all.subarray(3 * 8, 3 * 8 + 8));
+      const indirect4 = Array.from(all.subarray(4 * 8, 4 * 8 + 8));
+      copy.destroy();
+      const diag = async (buf, size, asInt = false) => {
+        const d = device.createBuffer({ size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+        const e = device.createCommandEncoder();
+        e.copyBufferToBuffer(buf, 0, d, 0, size);
+        device.queue.submit([e.finish()]);
+        await d.mapAsync(GPUMapMode.READ);
+        const out = Array.from(asInt ? new Uint32Array(d.getMappedRange())
+          : new Float32Array(d.getMappedRange()));
+        d.destroy();
+        return out;
+      };
+      return { counts, visible: visible.slice(0, counts.reduce((a, b) => a + b, 0)), slots: dims[0],
+        indirect3, indirect4,
+        planes: await diag(gpu.cullUniform, 112),
+        geoms: await diag(gpu.geoms, 160 * 48, true),
+        chunks: await diag(gpu.chunkGeom, (dims[1] || 1) * 32, true),
+        rec0: await diag(gpu.storeRecords, 112) };
+    },
     isLost: () => lost,
     whenReady: () => Promise.all([switching, primLoad]),
     pause() { cancelAnimationFrame(raf); raf = 0; },

@@ -48,8 +48,10 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
   `wgpu_prims.blood` (mismos 64 B/instancia que `prims.blood`). La cadena
   completa de post-proceso (`post.wgsl`, comandos `WG_POST_*`) y los materiales
   `KHR_materials_*` (`pbr.wgsl`, `WG_MATERIAL_PHYS`, `WG_TRANS_BIND`) son
-  nativos; `wgpu_unsupported` devuelve 0 y la vuelta a WebGL2 queda solo para
-  un canvas con otro contexto o ficheros WGSL ausentes.
+  nativos, al igual que las luces puntuales y cascadas con sombras
+  (`wgpu_lights.blood`); LOD, partículas, SSR y sondas GI siguen avisando con
+  `WG_NO_EFFECTS` y vuelven a WebGL2, al igual que un canvas con otro contexto
+  o ficheros WGSL ausentes.
 
 ## Módulos
 

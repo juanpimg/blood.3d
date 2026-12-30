@@ -81,8 +81,7 @@ fn store_trace(mut s: MeshStore, sf: [f32], si: [u32], ray: math.Ray, slot: u64,
     .Some(t)
 }
 
-/// The closest shown mesh the ray meets before `max_t`. Of two at the same
-/// distance the later id wins, which is the one drawn on top.
+/// Closest shown mesh before `max_t`; on equal distance the later id wins.
 pub fn MeshStore.pick(mut s: MeshStore, sf: [f32], si: [u32], ray: math.Ray,
                       max_t: f32) -> StoreHit {
     if s.stale { store_sync(mut s, sf, si) }

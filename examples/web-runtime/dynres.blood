@@ -41,8 +41,8 @@ pub fn sdk_dynres(mut si: [u32], enabled: u32) -> u32 {
     si[I_DYNRES_ENABLE]
 }
 
-/// Advances the controller by `frame_ms` and returns the scale percentage.
-/// Hysteresis (14.5..24 ms), EMA and 30-frame cooldown prevent oscillation.
+/// Advances the controller by `frame_ms` and returns the scale percent
+/// (hysteresis 14.5..24 ms, EMA, 30-frame cooldown).
 pub fn dynres_step(mut sf: [f32], mut si: [u32], frame_ms: f32) -> u32 {
     if si[I_DYNRES_ENABLE] == 0u32 { return DYNRES_MAX }
     let ms = if frame_ms == frame_ms && frame_ms > 0.0f32 {

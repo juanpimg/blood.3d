@@ -25,8 +25,7 @@ fn cmd_cap(out: [u32]) -> u64 {
 /// uniform of WebGPU): reserved with the header so the two never split.
 const CMD_INLINE_MAX: u64 = 64u64
 
-/// Emits one command header. A command that does not fit sets `CMD_DROPPED` and
-/// nothing else follows it in the frame, so the stream stays well formed.
+/// Emits one command header; if it does not fit, sets `CMD_DROPPED` and stops.
 fn emit_cmd_n(mut out: [u32], p: u64, limit: u64, op: u32, a: u32, b: u32, c: u32, d: u32) -> u64 {
     if out[CMD_DROPPED] != 0u32 || p + CMD_HEADER + CMD_INLINE_MAX > limit {
         out[CMD_DROPPED] = 1u32
@@ -135,8 +134,7 @@ fn emit_state_n(mut si: [u32], mut out: [u32], p: u64, limit: u64, blend: u32, d
     emit_state_full_n(mut si, mut out, p, limit, blend, depth_write, 1u32, 1u32)
 }
 
-/// Writes the word count of a GL frame. One that dropped commands cannot know
-/// what reached the GPU, so every cached upload and state is sent again.
+/// Writes the GL frame word count; on dropped commands, clears cached state.
 fn emit_end(mut si: [u32], mut out: [u32], p: u64) {
     out[CMD_WORDS] = p.to_u32()
     if out[CMD_DROPPED] != 0u32 { invalidate_gl_cache(mut si) }
@@ -179,8 +177,8 @@ fn click_ray(sf: [f32], si: [u32], vp: math.Mat4) -> math.Ray {
     math.Ray.new(near_p, far_p.sub(near_p).normalize_or_zero())
 }
 
-/// Builds the frame command stream and packed draw records; returns the draw
-/// count. `db` is where the mesh store stages the instance records.
+/// Builds the frame command stream and draw records; returns the draw count.
+/// `db` stages the mesh store instance records.
 pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
                       mut db: [u8]) -> u32 {
     consume_events(mut sf, mut si, mut ev)
@@ -317,8 +315,8 @@ pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32
         si[I_APP_BASE + 23u64] = 0u32
     }
     if webgpu {
-        return wgpu_emit_meshes(mut sf, mut si, mut out, opaques, trans, vp_post, proj_post,
-            vp, view, plan)
+        return wgpu_emit_meshes(mut sf, mut si, mut out, mut db, opaques, trans, vp_post,
+            proj_post, vp, view, plan)
     }
     out[0u64] = CMD_MAGIC
     out[CMD_DRAWS] = total.to_u32()

@@ -21,8 +21,7 @@ pub fn sdk_init(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
     1u32
 }
 
-/// The single JS→wasm call per frame: clock parameter, animation, events,
-/// culling and GL commands.
+/// The single JS→wasm call per frame: clock, animation, events and commands.
 @export("cherry3d_sdk_frame")
 pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
                  mut df: [f32], du: [u32], mut db: [u8], time_s: f32) -> u32 needs { ProbeGl } {
@@ -73,8 +72,8 @@ pub fn sdk_load_env(mut si: [u32], mut db: [u8], bytes: [u8]) -> u32 {
     gltf_load_env(mut si, mut db, bytes)
 }
 
-/// Selects backend (0 WebGL2, 1 WebGPU) after init/load; returns 0 or the
-/// `WG_NO_*` reasons WebGPU was declined, leaving WebGL2 selected.
+/// Selects backend (0 WebGL2, 1 WebGPU); returns 0 or `WG_NO_*`, leaving
+/// WebGL2 selected on decline.
 @export("cherry3d_sdk_set_backend")
 pub fn sdk_set_backend(mut si: [u32], backend: u32) -> u32 {
     wgpu_request(mut si, backend)

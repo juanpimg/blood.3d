@@ -18,8 +18,7 @@ pub const I_CROWD_MAT: u64 = 8299u64
 
 /// Every mesh moves each frame.
 pub const CROWD_MOVE: u32 = 1u32
-/// Add the meshes through the scene API (classic state, then the store)
-/// instead of straight into the store.
+/// Add meshes via the scene API (classic state, then store).
 pub const CROWD_SCENE: u32 = 2u32
 /// Two of the four materials are half transparent.
 pub const CROWD_GLASS: u32 = 4u32
@@ -126,7 +125,7 @@ pub fn crowd_tick(mut sf: [f32], mut si: [u32]) {
 }
 
 /// `I_CROWD_N` instances of each GLB draw, spaced by model size; instance
-/// `i` of draw `d` is scene mesh `MAX_MESHES + i * draws + d`.
+/// `i` of `d` is scene mesh `MAX_MESHES + i * draws + d`.
 pub fn crowd_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32]) {
     let n = si[I_CROWD_N]
     if n == 0u32 { return }

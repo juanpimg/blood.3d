@@ -15,7 +15,7 @@ namespace web_runtime
 // mesh lives only in its 112-byte instance record and is recomputed when it
 // changes; its normal matrix is computed when a changed mesh is drawn.
 
-/// Store geometry of GLB draw `d` is `STORE_GLTF_GEOM + d`; material is
+/// GLB draw `d` uses geometry `STORE_GLTF_GEOM + d` and material
 /// `MAX_MATERIALS` + the GLB material.
 pub const STORE_GLTF_GEOM: u32 = MAX_GEOMETRIES
 /// Store geometries: the classic ones and the GLB draws.
@@ -52,15 +52,15 @@ pub struct StoreChunk {
     count: u64
     min: [f32; 3]
     max: [f32; 3]
-    /// Shown meshes of the chunk, one bit per slot.
+    /// Shown mask, one bit per slot.
     shown: u64
-    /// Visible bits present in the GPU instance buffer.
+    /// Bits present in the GPU instance buffer.
     drawn: u64
     /// Half surface area of the bounds.
     area: f32
-    /// A mesh moved: the bounds are stale.
+    /// A mesh moved: bounds stale.
     moved: bool
-    /// A record changed since the last upload.
+    /// A record changed since last upload.
     changed: bool
 }
 
@@ -73,8 +73,7 @@ pub struct StoreGlass {
     geom: u32
 }
 
-/// The large-scene mesh store. Obtain it with `store_open` and give it back
-/// with `store_close` before the frame is built.
+/// Large-scene mesh store: open with `store_open`, close with `store_close`.
 pub struct MeshStore {
     geom: Vec<u32>
     mat: Vec<u32>
@@ -89,39 +88,41 @@ pub struct MeshStore {
     groups: Vec<StoreGroup>
     chunks: Vec<StoreChunk>
     chunk_of: Vec<u32>
-    /// First chunk of order sensitive opaque meshes.
+    /// First order-sensitive opaque chunk.
     tied_chunks: u64
     glass_chunks: u64
     stale: bool
-    /// 1 per id when the mesh must keep drawing order.
+    /// Per-id draw-order lock flag.
     tied: Vec<u8>
-    /// Ids moved this frame, up to `STORE_TIE_MOVES`.
+    /// Ids moved this frame (<= `STORE_TIE_MOVES`).
     moved: Vec<u32>
-    /// The order check must scan every mesh again.
+    /// Force a full order scan.
     retie: bool
     /// A mesh moved since the last frame.
     touched: bool
-    /// `C3D-00xx` of the last mesh rejected this frame, or 0.
+    /// Last mesh rejection `C3D-00xx` (0 = none).
     rejected: u32
     /// Meshes held per geometry.
     held: Vec<u32>
-    /// A GLB instance changed: shadow set and bounds are stale.
+    /// GLB instance changed: casters and bounds stale.
     cast_stale: bool
-    /// Shadow-casting instances per GLB draw on the GPU.
+    /// GPU shadow casters per GLB draw.
     casters: Vec<StoreBatch>
-    /// Bounds of the shown GLB instances.
+    /// Bounds of shown GLB instances.
     cast_min: [f32; 3]
     cast_max: [f32; 3]
-    /// GLB load the cached pick shapes belong to.
+    /// GLB load of cached pick shapes.
     shapes_load: u32
     glass: Vec<StoreGlass>
     masks: Vec<u64>
-    /// Chunk area sum and its value right after the last layout.
+    /// Chunk area sum and post-layout value.
     area: f64
+    /// Bumped when slot layout and records are rebuilt.
+    layout_ver: u32
     laid_area: f64
     /// Frames since the last layout.
     laid_for: u32
-    /// Triangles of the geometries picked so far.
+    /// Triangles of picked geometries.
     shapes: Vec<PickShape>
 }
 
@@ -157,6 +158,7 @@ fn store_new() -> MeshStore {
         glass: Vec.new<StoreGlass>(),
         masks: Vec.new<u64>(),
         area: 0.0f64,
+        layout_ver: 0u32,
         laid_area: 0.0f64,
         laid_for: 0u32,
         shapes: Vec.new<PickShape>(),
@@ -189,8 +191,8 @@ pub fn store_close(mut si: [u32], move store: MeshStore) {
 /// Number of meshes in the store.
 pub fn MeshStore.len(s: MeshStore) -> u64 { s.geom.len() }
 
-/// Appends a mesh of `geometry_id` and `material_id` at `m`; returns its id
-/// or `u32.MAX` on full store or unknown id (reported on the next frame).
+/// Appends a mesh of `geometry_id`/`material_id` at `m`; returns its id or
+/// `u32.MAX` on full store or unknown id.
 pub fn MeshStore.add(mut s: MeshStore, sf: [f32], si: [u32], geometry_id: u32,
                      material_id: u32, m: math.Mat4) -> u32 {
     if geometry_id >= si[I_GEOM_COUNT] || material_id >= si[I_MAT_COUNT] { return u32.MAX }
@@ -487,6 +489,7 @@ fn store_layout(mut s: MeshStore) {
     s.records = records
     s.boxes = boxes
     s.unlit = unlit
+    s.layout_ver += 1u32
     // Cut every group of equal key into chunks.
     s.groups.clear()
     s.chunks.clear()

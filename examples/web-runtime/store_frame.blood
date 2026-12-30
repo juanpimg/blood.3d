@@ -198,8 +198,8 @@ fn store_gather(mut s: MeshStore, mut db: [u8], at: u64, c: u64, mask: u64) -> u
     end
 }
 
-/// Culls the store into `db` from `stage`, planning GLB instances (`gltf`)
-/// or the rest. `classic_depths` are depths of interleaved transparent draws.
+/// Culls the store into `db` from `stage`; `gltf` plans GLB instances.
+/// `classic_depths` are depths of interleaved transparent draws.
 pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8], stage: u64,
                   gltf: bool, frustum: cherry3d.render.Frustum, view: math.Mat4,
                   classic_depths: [f32]) -> StorePlan {
@@ -379,8 +379,7 @@ fn store_interleave(s: MeshStore, mut plan: StorePlan, mut db: [u8], start: u64,
     }
 }
 
-/// Uploads geometry and instances of `batch` into `slot` when `upload`, then
-/// draws it with the current program and state.
+/// Uploads `batch` into `slot` when `upload`, then draws it.
 pub fn store_emit_batch(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64,
                         batch: StoreBatch, slot: u32, upload: bool) -> u64 {
     let g = batch.geom.to_u64()
@@ -401,8 +400,8 @@ fn store_vec3(mut out: [u32], p: u64, loc: u32, v: [f32; 4]) -> u64 {
     emit_floats(mut out, q, v)
 }
 
-/// Selects the instanced program `prog`, defining it on first use; `vs`, `fs`
-/// are `(offset, length)` ranges of `db`.
+/// Selects instanced program `prog` (defines it on first use); `vs`, `fs`
+/// are `(offset, length)` in `db`.
 pub fn store_program(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64 {
     let cur = p
     let bit = 1u32 << (prog - P_INST)

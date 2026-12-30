@@ -16,8 +16,7 @@ pub const SI_LEN: u64 = 16384u64
 pub const EV_LEN: u64 = 2048u64
 /// Length in u32 words of the GL command output slice.
 pub const CMD_LEN: u64 = 262144u64
-/// Max meshes of the classic per-mesh state. Meshes added past it
-/// move on to the mesh store (`scene.blood`).
+/// Classic per-mesh capacity; extra meshes go to the store.
 pub const MAX_MESHES: u32 = 128u32
 /// Max materials in one scene.
 pub const MAX_MATERIALS: u32 = 32u32
@@ -101,11 +100,11 @@ pub const F_LAST_PINCH: u64 = 28u64
 pub const F_MAT_BASE: u64 = 64u64
 /// Base of the mesh model matrices (16 f32 per mesh).
 pub const F_MESH_BASE: u64 = 192u64
-/// Base of the geometry parameter table (12 f32 per geometry).
+/// Base of geometry params (12 f32 per geometry).
 pub const F_GEOM_BASE: u64 = 2240u64
-/// f32 words per geometry entry: 4 params + 3 min + 3 max + 2 spare.
+/// f32 words per geometry: 4 params + 3 min + 3 max + 2 spare.
 pub const F_GEOM_STRIDE: u64 = 12u64
-/// Base of the custom vertex scratch area (interleaved pos+normal).
+/// Base of custom vertex scratch (interleaved pos+normal).
 pub const F_CUSTOM_BASE: u64 = 2688u64
 /// Capacity in f32 words of the custom vertex scratch area.
 pub const F_CUSTOM_CAP: u64 = 8192u64
@@ -181,12 +180,11 @@ pub const CMD_WORDS: u64 = 1u64
 pub const CMD_DRAWS: u64 = 2u64
 /// Opaque draw count in the command buffer header.
 pub const CMD_OPAQUE: u64 = 3u64
-/// Header word with the reasons the WebGPU backend declined the frame (0: drawn).
+/// Header word: `WG_NO_*` decline reasons (0 = drawn).
 pub const CMD_FALLBACK: u64 = 4u64
-/// Header word set when a command of the frame did not fit the output buffer.
+/// Header word: a command did not fit the output buffer.
 pub const CMD_DROPPED: u64 = 5u64
-/// Header word with the `C3D_MESH_*` number of meshes rejected since the last
-/// frame (0: none).
+/// Header word: meshes rejected since last frame (`C3D_MESH_*`, 0 = none).
 pub const CMD_SCENE_ERROR: u64 = 6u64
 /// First command word offset.
 pub const CMD_FIRST: u64 = 8u64
@@ -211,7 +209,7 @@ pub const OP_CLEAR: u32 = 1u32
 pub const OP_STATE: u32 = 2u32
 /// Select the program.
 pub const OP_PROGRAM: u32 = 3u32
-/// Upload a vertex or index buffer (payload bytes follow).
+/// Upload a vertex or index buffer (inline payload).
 pub const OP_UPLOAD: u32 = 4u32
 /// Bind an array + index buffer pair.
 pub const OP_BIND: u32 = 5u32
@@ -223,7 +221,7 @@ pub const OP_UNIFORM_VEC4: u32 = 7u32
 pub const OP_UNIFORM_VEC3: u32 = 8u32
 /// Set a float uniform, bits in `a`.
 pub const OP_UNIFORM_1F: u32 = 9u32
-/// Set a mat3 uniform (9 f32 payload words, padded to 12).
+/// Set a mat3 uniform (9 f32, padded to 12).
 pub const OP_UNIFORM_MAT3: u32 = 11u32
 /// Issue one indexed triangle draw.
 pub const OP_DRAW: u32 = 10u32
@@ -232,7 +230,7 @@ pub const OP_GPU: u32 = 23u32
 /// Words in every fixed command header.
 pub const CMD_HEADER: u64 = 5u64
 
-/// Header word holding the command stream capacity; 0 means `OUT_DRAWS`.
+/// Header word: command capacity (0 = `OUT_DRAWS`).
 pub const CMD_CAP: u64 = 7u64
 
 /// Word index of the mesh id inside a draw record.
@@ -251,7 +249,7 @@ pub const DRAW_STRIDE: u64 = 32u64
 /// `sf` offset of the 16-word model matrix of `mesh_id`.
 pub fn mesh_matrix_off(mesh_id: u32) -> u64 { F_MESH_BASE + mesh_id.to_u64() * 16u64 }
 
-/// `si` offset of the `(geometry, material)` pair of `mesh_id`.
+/// `si` offset of `(geometry, material)` of `mesh_id`.
 pub fn mesh_ref_off(mesh_id: u32) -> u64 { I_MESH_BASE + mesh_id.to_u64() * 2u64 }
 
 /// `si` offset of the visibility flag of `mesh_id`.
@@ -263,7 +261,7 @@ pub fn state_valid(sf: [f32], si: [u32]) -> bool {
         && si[I_MAGIC] == MAGIC && si[I_VERSION] == VERSION
 }
 
-/// Initializes the state block with default camera, lights and clear colour.
+/// Initializes state with default camera, lights and clear colour.
 pub fn state_init(mut sf: [f32], mut si: [u32], width: u32, height: u32) {
     let i = 0u64
     while i < SF_LEN {

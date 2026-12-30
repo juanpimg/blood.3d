@@ -34,8 +34,8 @@ pub fn geometry_box(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u
         cherry3d.geometry.box(math.Vec3.new(size[0u64], size[1u64], size[2u64]), 1u32, 1u32, 1u32))
 }
 
-/// Appends an extruded 2D polygon along `+Z` as interleaved position + normal
-/// and u32 indices; returns the index count, or 0 on invalid input.
+/// Extrudes a 2D polygon along `+Z` (pos+normal, u32 indices); returns the
+/// index count, or 0 on invalid input.
 pub fn geometry_extrude(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64,
                         points: [[f32; 2]], depth: f32) -> u32 {
     let res: Result<cherry3d.geometry.Geometry, cherry3d.geometry.GeometryError> =
@@ -120,8 +120,8 @@ pub fn geometry_custom(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen
     indices.len().to_u32()
 }
 
-/// Registers geometry `kind` (0 box, 1 sphere, 2 plane, 3 custom) and its AABB.
-/// Custom buffers are copied; builtins regenerate on GL upload.
+/// Registers geometry `kind` (box/sphere/plane/custom) and its AABB; custom
+/// buffers are copied, builtins regenerate on upload.
 pub fn state_add_geometry(mut sf: [f32], mut si: [u32], kind: u32,
                           p0: f32, p1: f32, p2: f32, p3: f32,
                           verts: [f32], vlen: u64, idx: [u32], ilen: u64) -> u32 {

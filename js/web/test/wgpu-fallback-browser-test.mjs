@@ -120,21 +120,29 @@ try {
     const opened = await open2();
     let event = null;
     document.addEventListener('cherry3d:fallback', e => { event = e.detail.reasons; }, { once: true });
-    const setup = v => { v.si[9000] = 1; };
-    setup(views(b));
-    const skipped = b.frame(0.5);
+    const setup = v => {
+      v.si[9000] = 1;
+      const light = [0.6, 0.4, 1.4, 4.0, 0.8, 0.6, 0.5, 0, 0, 0, 1, 2, 0, 0, 0, 1];
+      for (const br of [a, b]) {
+        new Float32Array(br.exports.memory.buffer, br.state.df, 131072).set(light, 70000);
+      }
+    };
+    setup(views(b)); b.frame(0.5); const skipped = views(b).out[4];
     await b.whenReady();
     const after = document.getElementById('gpu');
     setup(views(a)); a.frame(0.5); const x = grab('gl');
-    setup(views(b)); b.frame(0.5); const y = grab('gpu');
+    setup(views(b)); b.frame(0.5);
+    const yp = views(b).out[4] === 0 ? b.readPixels() : null;
+    await b.whenReady();
+    const y = yp ? await yp : grab('gpu');
     return { first: opened.b, skipped, event, backend: b.backend, sameCanvas: after === before && b.canvas === before,
       ...compare(x, y) };
   })()`);
   const onLights = drain();
-  check('punctual lights fall back to WebGL2 with a warning',
-    lights.first === 'webgpu' && lights.skipped === 0 && lights.backend === 'webgl2' && lights.sameCanvas
-      && lights.max === 0 && `${lights.event}` === 'punctual lights'
-      && onLights.length === 1 && onLights[0].includes('punctual lights'), { ...lights, warnings: onLights });
+  check('punctual lights are drawn natively by WebGPU and match WebGL2',
+    lights.first === 'webgpu' && lights.skipped === 0 && lights.backend === 'webgpu' && lights.sameCanvas
+      && lights.mae < 0.6 && lights.fg > 500 && lights.event === null && onLights.length === 0,
+    { ...lights, warnings: onLights });
 
   const taken = await evalJS(`(async () => {
     window.a.dispose(); window.b?.dispose(); window.a = window.b = null; fresh();
