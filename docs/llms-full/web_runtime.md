@@ -1882,6 +1882,7 @@ with `store_close` before the frame is built.
 - `id_of`: 
 - `records`: 
 - `boxes`: 
+- `unlit`: 
 - `local`: 
 - `colors`: 
 - `groups`: 

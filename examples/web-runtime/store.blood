@@ -10,7 +10,7 @@ namespace web_runtime
 // slots form chunks with their own bounds: the frustum test accepts or rejects
 // whole chunks and only looks at meshes of chunks it cuts. The transform of a
 // mesh lives only in its 112-byte instance record and is recomputed when it
-// changes.
+// changes; its normal matrix is computed when a changed mesh is drawn.
 
 /// Capacity of the store in meshes.
 pub const MAX_STORE_MESHES: u32 = 65536u32
@@ -71,6 +71,7 @@ pub struct MeshStore {
     id_of: Vec<u32>
     records: Vec<u8>
     boxes: Vec<f32>
+    unlit: Vec<u8>
     local: Vec<f32>
     colors: Vec<f32>
     groups: Vec<StoreGroup>
@@ -91,6 +92,7 @@ fn store_new() -> MeshStore {
         id_of: Vec.new<u32>(),
         records: Vec.new<u8>(),
         boxes: Vec.new<f32>(),
+        unlit: Vec.new<u8>(),
         local: Vec.filled<f32>(MAX_GEOMETRIES.to_u64() * 6u64, 0.0f32),
         colors: Vec.filled<f32>(MAX_MATERIALS.to_u64() * 4u64, -1.0f32),
         groups: Vec.new<StoreGroup>(),
@@ -157,6 +159,7 @@ pub fn MeshStore.add(mut s: MeshStore, sf: [f32], si: [u32], geometry_id: u32,
         s.boxes.push(0.0f32)
         k += 1u64
     }
+    s.unlit.push(1u8)
     s.stale = true
     s.set_matrix(id, m)
     let c = F_MAT_BASE + material_id.to_u64() * 4u64
@@ -173,8 +176,6 @@ pub fn MeshStore.set_matrix(mut s: MeshStore, id: u32, m: math.Mat4) {
     if id.to_u64() >= s.geom.len() { return }
     let slot = s.slot_of[id.to_u64()].to_u64()
     let at = slot * STORE_RECORD
-    let normal = math.Mat3.transpose(
-        math.Mat3.try_inverse(math.Mat3.from_mat4(m)) ?? math.Mat3.IDENTITY)
     let x = m.x_axis
     let y = m.y_axis
     let z = m.z_axis
@@ -182,9 +183,7 @@ pub fn MeshStore.set_matrix(mut s: MeshStore, id: u32, m: math.Mat4) {
     store_put4(mut s.records, at, x.x, x.y, x.z, y.x)
     store_put4(mut s.records, at + 16u64, y.y, y.z, z.x, z.y)
     store_put4(mut s.records, at + 32u64, z.z, w.x, w.y, w.z)
-    store_put4(mut s.records, at + 48u64, normal.x_axis.x, normal.x_axis.y, normal.x_axis.z, 0.0f32)
-    store_put4(mut s.records, at + 64u64, normal.y_axis.x, normal.y_axis.y, normal.y_axis.z, 0.0f32)
-    store_put4(mut s.records, at + 80u64, normal.z_axis.x, normal.z_axis.y, normal.z_axis.z, 0.0f32)
+    s.unlit[slot] = 1u8
     let g = s.geom[id.to_u64()].to_u64() * 6u64
     let cx = s.local[g]
     let cy = s.local[g + 1u64]
@@ -205,6 +204,23 @@ pub fn MeshStore.set_matrix(mut s: MeshStore, id: u32, m: math.Mat4) {
         s.chunks[c].moved = true
         s.chunks[c].changed = true
     }
+}
+
+/// Writes the normal matrix (inverse transpose) of the record at `slot` if its
+/// transform changed since the last time.
+fn store_normal(mut s: MeshStore, slot: u64) {
+    if s.unlit[slot] == 0u8 { return }
+    s.unlit[slot] = 0u8
+    let at = slot * STORE_RECORD
+    let a = std.simd.f32x4.to_array(std.simd.f32x4.load(s.records, at))
+    let b = std.simd.f32x4.to_array(std.simd.f32x4.load(s.records, at + 16u64))
+    let c = std.simd.f32x4.to_array(std.simd.f32x4.load(s.records, at + 32u64))
+    let m = math.Mat3.from_cols(math.Vec3.new(a[0], a[1], a[2]),
+        math.Vec3.new(a[3], b[0], b[1]), math.Vec3.new(b[2], b[3], c[0]))
+    let normal = math.Mat3.transpose(math.Mat3.try_inverse(m) ?? math.Mat3.IDENTITY)
+    store_put4(mut s.records, at + 48u64, normal.x_axis.x, normal.x_axis.y, normal.x_axis.z, 0.0f32)
+    store_put4(mut s.records, at + 64u64, normal.y_axis.x, normal.y_axis.y, normal.y_axis.z, 0.0f32)
+    store_put4(mut s.records, at + 80u64, normal.z_axis.x, normal.z_axis.y, normal.z_axis.z, 0.0f32)
 }
 
 /// Shows or hides mesh `id`; unknown ids are ignored.
@@ -292,6 +308,7 @@ fn store_layout(mut s: MeshStore) {
     let order = store_order(s)
     let records = Vec.filled<u8>(n * STORE_RECORD, 0u8)
     let boxes = Vec.filled<f32>(n * 6u64, 0.0f32)
+    let unlit = Vec.filled<u8>(n, 0u8)
     let slot = 0u64
     while slot < n {
         let id = order[slot] & 0xFFFFu64
@@ -303,6 +320,7 @@ fn store_layout(mut s: MeshStore) {
             boxes[slot * 6u64 + b] = s.boxes[from * 6u64 + b]
             b += 1u64
         }
+        unlit[slot] = s.unlit[from]
         let c = s.mat[id].to_u64() * 4u64
         store_put4(mut records, slot * STORE_RECORD + 96u64,
             s.colors[c], s.colors[c + 1u64], s.colors[c + 2u64], s.colors[c + 3u64])
@@ -317,6 +335,7 @@ fn store_layout(mut s: MeshStore) {
     }
     s.records = records
     s.boxes = boxes
+    s.unlit = unlit
     // Cut every group of equal key into chunks.
     s.groups.clear()
     s.chunks.clear()
