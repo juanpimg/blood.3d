@@ -94,104 +94,10 @@ fn view_pos(uv_gl: vec2f, d: f32) -> vec3f {
     let p = u.m0 * ndc;
     return p.xyz / p.w;
 }
-const KERNEL = array<vec3f, 96>(
-    vec3f(0.00000000, -0.10149916, 0.06089950),
-    vec3f(-0.12015108, 0.08010072, 0.09612086),
-    vec3f(0.12034836, -0.18720856, 0.14441803),
-    vec3f(-0.26801675, -0.03970619, 0.28588453),
-    vec3f(0.22897620, 0.50883600, 0.03663619),
-    vec3f(-0.29063958, -0.64586573, 0.27901400),
-    vec3f(0.08587753, 0.01272260, 0.05038149),
-    vec3f(-0.08131390, 0.07227903, 0.05947531),
-    vec3f(0.01833995, -0.13585149, 0.12324448),
-    vec3f(-0.22800395, -0.15763236, 0.04864084),
-    vec3f(0.32568231, 0.21229662, 0.14590568),
-    vec3f(-0.34653885, -0.39017708, 0.26614184),
-    vec3f(0.38255212, -0.03778293, 0.69369451),
-    vec3f(-0.01164789, 0.05867083, 0.08200112),
-    vec3f(0.11339719, -0.06239845, 0.01555161),
-    vec3f(-0.18229613, 0.03600911, 0.06222374),
-    vec3f(0.01864367, 0.25410627, 0.15511531),
-    vec3f(-0.15970604, -0.31096202, 0.26283051),
-    vec3f(0.31523324, -0.10378049, 0.51558147),
-    vec3f(-0.66436740, 0.46528087, 0.15461641),
-    vec3f(0.04090490, -0.08241580, 0.04712245),
-    vec3f(-0.04356535, 0.00860550, 0.13011518),
-    vec3f(0.12858231, 0.11136474, 0.12027392),
-    vec3f(-0.19415508, -0.09735411, 0.22940169),
-    vec3f(0.26961615, 0.37280258, 0.01150362),
-    vec3f(-0.20057294, 0.59429019, 0.13350135),
-    vec3f(0.46832742, -0.66438367, 0.27793103),
-    vec3f(-0.06745294, -0.03701121, 0.07290913),
-    vec3f(0.06448775, 0.05277305, 0.11909967),
-    vec3f(-0.01827868, -0.22024681, 0.01403803),
-    vec3f(0.32188587, -0.02967178, 0.08514954),
-    vec3f(-0.38582461, 0.23109527, 0.17842521),
-    vec3f(0.02498215, -0.42438806, 0.51802978),
-    vec3f(-0.42791479, 0.12397202, 0.77412638),
-    vec3f(0.06012360, 0.09081851, 0.00995930),
-    vec3f(-0.09314366, -0.11679205, 0.03732226),
-    vec3f(0.10847288, -0.09046846, 0.18821250),
-    vec3f(-0.09187985, 0.18149107, 0.28897526),
-    vec3f(0.29112390, -0.25302621, 0.33090308),
-    vec3f(-0.69176206, -0.01012180, 0.10494287),
-    vec3f(0.19374748, 0.81134747, 0.40671471),
-    vec3f(-0.05013283, -0.06661871, 0.07700403),
-    vec3f(0.10694669, 0.03420282, 0.11863953),
-    vec3f(-0.10540899, 0.15561354, 0.16474871),
-    vec3f(0.16187996, -0.32960175, 0.06694359),
-    vec3f(-0.12127488, -0.20761461, 0.47604434),
-    vec3f(0.55918373, 0.31232399, 0.35047322),
-    vec3f(-0.65510581, -0.43729498, 0.55516829),
-    vec3f(0.00962119, 0.00633494, 0.09934199),
-    vec3f(-0.05801442, 0.10401825, 0.00228488),
-    vec3f(0.14064342, -0.09065515, 0.05116460),
-    vec3f(-0.21225435, 0.09183962, 0.13454904),
-    vec3f(0.11525021, 0.31871663, 0.20652838),
-    vec3f(-0.06966995, -0.42386855, 0.36384436),
-    vec3f(0.72430406, -0.24375299, 0.04807233),
-    vec3f(-0.08657258, 0.04240988, 0.02836810),
-    vec3f(0.03079959, -0.10255666, 0.06420395),
-    vec3f(-0.07300194, -0.01602237, 0.17027297),
-    vec3f(0.16048973, 0.13507670, 0.19113629),
-    vec3f(-0.30032619, -0.28614957, 0.05427071),
-    vec3f(0.47891193, 0.16397314, 0.30241692),
-    vec3f(-0.02583275, 0.68377059, 0.41001742),
-    vec3f(0.06657026, -0.06023402, 0.04782751),
-    vec3f(-0.09593926, -0.02045501, 0.08732605),
-    vec3f(0.00647728, 0.18936053, 0.05637826),
-    vec3f(-0.16541441, -0.22345109, 0.11474424),
-    vec3f(0.30540177, 0.00731228, 0.31746977),
-    vec3f(-0.36495968, 0.33744630, 0.36576725),
-    vec3f(0.20719591, -0.33705071, 0.73010962),
-    vec3f(-0.06474397, 0.06479726, 0.04861841),
-    vec3f(0.08549366, 0.10063652, 0.04198611),
-    vec3f(-0.13794022, -0.12880613, 0.09245506),
-    vec3f(0.05596702, -0.05404771, 0.30883843),
-    vec3f(-0.14266336, 0.21074050, 0.38744886),
-    vec3f(0.47813170, -0.43306840, 0.01791245),
-    vec3f(-0.80375058, 0.11398552, 0.29545047),
-    vec3f(0.04383664, 0.08451271, 0.04758204),
-    vec3f(-0.02202613, -0.07209965, 0.12566224),
-    vec3f(0.15891023, 0.05506960, 0.14702263),
-    vec3f(-0.23120316, 0.24460414, 0.01605099),
-    vec3f(0.03698561, -0.46951934, 0.12498176),
-    vec3f(-0.40273133, -0.31035050, 0.44294480),
-    vec3f(0.54981533, 0.32483806, 0.63148520),
-    vec3f(-0.05519528, -0.06321917, 0.07097856),
-    vec3f(0.14181467, -0.04446472, 0.04494850),
-    vec3f(-0.06151612, 0.20178576, 0.10880524),
-    vec3f(0.26495535, -0.17511452, 0.16125283),
-    vec3f(-0.38112514, 0.05707805, 0.33670538),
-    vec3f(0.11770006, 0.45544969, 0.52381960),
-    vec3f(-0.28404688, -0.87804137, 0.13777768),
-    vec3f(0.09763362, -0.03485703, 0.04776670),
-    vec3f(-0.10282436, 0.07814893, 0.10228380),
-    vec3f(0.10247391, -0.15728080, 0.16825509),
-    vec3f(-0.01864687, -0.01145926, 0.37552318),
-    vec3f(0.44062130, 0.29487710, 0.08506158),
-    vec3f(-0.61882143, -0.30726073, 0.24931402),
-);
+fn ao_lin(d: f32) -> f32 {
+    let den = u.pp.y - (d * 2.0 - 1.0) * (u.pp.y - u.pp.x);
+    return select(0.0, u.pp.x * u.pp.y / den, u.pp.y > u.pp.x + 1e-5 && den > 1e-6);
+}
 @fragment fn fs_ssao(v: V) -> @location(0) vec4f {
     let fc = gl_fc(v.pos);
     let uv = (vec2f(fc) + 0.5) / u.ap.zw;
@@ -199,14 +105,11 @@ const KERNEL = array<vec3f, 96>(
     if (d >= 0.99999) { return vec4f(1.0); }
     let p = view_pos(uv, d);
     let n = normalize(load_gl(t0, fc).rgb * 2.0 - 1.0);
-    let cell = vec2i(i32(fc.x) & 3, i32(fc.y) & 3);
-    let h0 = u32(cell.x) * 374761393u + u32(cell.y) * 668265263u;
-    let h1 = (h0 ^ (h0 >> 13u)) * 1274126177u;
-    let h2 = h1 ^ (h1 >> 16u);
-    let rnd = f32(h2 & 0xFFFFFFu) / 16777216.0 * 2.0 - 1.0;
-    let random = vec3f(rnd);
-    let t = normalize(random - n * dot(random, n));
-    let b = cross(n, t);
+    let ign = fract(52.9829189 * fract(0.06711056 * f32(fc.x) + 0.00583715 * f32(fc.y)));
+    let baseAngle = 6.2831853 * ign;
+    let up = select(vec3f(0.0, 0.0, 1.0), vec3f(1.0, 0.0, 0.0), abs(n.z) < 0.99);
+    let tanX = normalize(cross(up, n));
+    let tanY = cross(n, tanX);
     let radius = u.pp.z;
     let m00 = u.m1[0][0];
     let m11 = u.m1[1][1];
@@ -216,20 +119,40 @@ const KERNEL = array<vec3f, 96>(
     let kB = 2.0 * (far - near);
     let kNF = near * far;
     var occ = 0.0;
-    for (var i = 0; i < 96; i++) {
-        let d0 = KERNEL[i];
-        let dir = t * d0.x + b * d0.y + n * d0.z;
-        let sp = p + dir * radius;
-        let invw = -1.0 / sp.z;
-        let suv = vec2f(m00 * sp.x, m11 * sp.y) * invw * 0.5 + 0.5;
-        if (suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) { continue; }
-        let sd = sample_depth(suv);
-        if (sd >= 0.99999) { continue; }
-        let sceneDist = kNF / (kA - kB * sd);
-        let diff = (-sp.z) - sceneDist;
-        if (diff > u.ap.x && diff < u.ap.y) { occ += 1.0; }
+    for (var s = 0; s < 8; s++) {
+        let ang = baseAngle + f32(s) * (6.2831853 / 8.0);
+        let dir = tanX * cos(ang) + tanY * sin(ang);
+        var horizon = 0.0;
+        for (var i = 0; i < 6; i++) {
+            let uu = (f32(i) + 0.25 + fract(ign + f32(s) * 0.61803399)) / 6.0;
+            let dist = radius * uu * uu;
+            let sp = p + dir * dist;
+            let invw = -1.0 / sp.z;
+            let suv = vec2f(m00 * sp.x, m11 * sp.y) * invw * 0.5 + 0.5;
+            if (suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) { continue; }
+            let sd = sample_depth(suv);
+            if (sd >= 0.99999) { continue; }
+            let sceneDist = kNF / (kA - kB * sd);
+            let delta = (-sp.z) - sceneDist;
+            if (delta > u.ap.x) {
+                let rayLen = sqrt(dist * dist + delta * delta);
+                let range = clamp((radius * 1.4 - rayLen) / (radius * 0.4), 0.0, 1.0);
+                let elev = floor(16.0 * 3.0 * (delta / max(dist, 1e-4)) * range + 0.5) / 16.0;
+                horizon += elev;
+            }
+        }
+        // smooth slice visibility
+        occ += horizon * horizon / (1.0 + horizon * horizon);
     }
-    let ao = clamp(1.0 - (occ / 96.0) * u.pp.w, 0.0, 1.0);
+    let facing = 0.35 + 0.65 * clamp(n.z, 0.0, 1.0);
+    var farOcc = 0.0;
+    for (var s = 0; s < 4; s++) {
+        let ang = baseAngle + f32(s) * 1.5707963;
+        let suv = clamp(uv + vec2f(cos(ang), sin(ang)) * (4.0 / u.ap.zw), vec2f(0.0), vec2f(1.0));
+        let sd = sample_depth(suv);
+        if (sd < 0.99999 && ((-p.z) - kNF / (kA - kB * sd)) > 0.2) { farOcc += 1.0; }
+    }
+    let ao = clamp(1.0 - ((occ / 8.0) * facing + 0.12 * farOcc) * u.pp.w, 0.0, 1.0);
     return vec4f(ao, ao, ao, 1.0);
 }
 
@@ -238,14 +161,21 @@ const KERNEL = array<vec3f, 96>(
     let res = vec2f(textureDimensions(t1));
     let uv = (vec2f(o) + 0.5) / res;
     let delta = 1.5 / res;
+    let zc = ao_lin(load_depth(o));
     var sum = 0.0;
+    var wsum = 0.0;
     for (var j = -1; j <= 1; j++) {
         for (var i = -1; i <= 1; i++) {
-            sum += sample_gl(t1, uv + vec2f(f32(i), f32(j)) * delta).r
-                 * f32(select(1, 2, i != 0) * select(1, 2, j != 0));
+            let q = uv + vec2f(f32(i), f32(j)) * delta;
+            let dz = abs(zc - ao_lin(sample_depth(q))) / max(u.pp.z, 0.01);
+            let wd = exp(-dz * dz * 3.0);
+            let ws = f32(select(1, 2, i == 0) * select(1, 2, j == 0));
+            let w = ws * (0.35 + 0.65 * wd);
+            sum += sample_gl(t1, q).r * w;
+            wsum += w;
         }
     }
-    let ao = sum / 25.0;
+    let ao = select(sample_gl(t1, uv).r, sum / wsum, wsum > 0.0);
     return vec4f(load_gl(t0, o).rgb * ao, 1.0);
 }
 
@@ -296,34 +226,83 @@ fn dof_lin(z: f32) -> f32 {
 // ---------------------------------------------------------------------------
 // Temporal antialiasing (GLSL_WEB_POST_TAA)
 
+fn to_ycocg(c: vec3f) -> vec3f {
+    return vec3f(0.25 * c.r + 0.5 * c.g + 0.25 * c.b,
+                 0.5 * c.r - 0.5 * c.b,
+                 -0.25 * c.r + 0.5 * c.g - 0.25 * c.b);
+}
+fn from_ycocg(y: vec3f) -> vec3f {
+    return vec3f(y.x + y.y - y.z, y.x + y.z, y.x - y.y - y.z);
+}
+fn taa_lin(d: f32) -> f32 {
+    return u.pp.z * u.pp.w / (u.pp.w - (d * 2.0 - 1.0) * (u.pp.w - u.pp.z));
+}
+fn catmull_rom(uv: vec2f, res: vec2f) -> vec3f {
+    let pos = uv * res - 0.5;
+    let f = fract(pos);
+    let f2 = f * f;
+    let f3 = f2 * f;
+    let w0 = -0.5 * f3 + f2 - 0.5 * f;
+    let w1 =  1.5 * f3 - 2.5 * f2 + 1.0;
+    let w2 = -1.5 * f3 + 2.0 * f2 + 0.5 * f;
+    let w3 =  0.5 * f3 - 0.5 * f2;
+    let g0 = w0 + w1;
+    let g1 = w2 + w3;
+    let t0 = w1 / max(g0, vec2f(1e-5));
+    let t1 = w3 / max(g1, vec2f(1e-5));
+    let base = floor(pos);
+    let q0 = base - 0.5 + t0;
+    let q1 = base + 0.5 + t1;
+    let a = sample_gl(t2, q0 / res).rgb;
+    let b = sample_gl(t2, vec2f(q1.x, q0.y) / res).rgb;
+    let c = sample_gl(t2, vec2f(q0.x, q1.y) / res).rgb;
+    let d = sample_gl(t2, q1 / res).rgb;
+    return a * g0.x * g0.y + b * g1.x * g0.y
+         + c * g0.x * g1.y + d * g1.x * g1.y;
+}
 @fragment fn fs_taa(v: V) -> @location(0) vec4f {
     let o = gl_fc(v.pos);
     let size = vec2i(textureDimensions(t0));
     let hi = size - vec2i(1);
-    let uv = (vec2f(o) + 0.5) / vec2f(size);
+    let res = vec2f(size);
+    let uv = (vec2f(o) + 0.5) / res;
     let cur = load_gl(t0, o).rgb;
     let z = load_depth(o);
-    let ndc = vec4f(uv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
-    var wp = u.m0 * ndc;
-    wp /= wp.w;
-    let pc = u.m1 * wp;
-    let puv = pc.xy / pc.w * 0.5 + 0.5;
-    if (puv.x < 0.0 || puv.x > 1.0 || puv.y < 0.0 || puv.y > 1.0 || pc.w <= 0.0) {
-        return vec4f(cur, 1.0);
+    var hist: vec3f;
+    var reject = false;
+    if (u.pp.y > 0.5) {
+        hist = load_gl(t2, o).rgb;
+    } else {
+        let ndc = vec4f(uv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
+        var wp = u.m0 * ndc;
+        wp /= wp.w;
+        let pc = u.m1 * wp;
+        let puv = pc.xy / pc.w * 0.5 + 0.5;
+        if (puv.x < 0.0 || puv.x > 1.0 || puv.y < 0.0 || puv.y > 1.0 || pc.w <= 0.0) {
+            return vec4f(cur, z);
+        }
+        hist = catmull_rom(puv, res);
+        let prevZ = clamp(pc.z / pc.w * 0.5 + 0.5, 0.0, 1.0);
+        let histZ = clamp(sample_gl(t2, puv).a, 0.0, 1.0);
+        let dz = abs(taa_lin(histZ) - taa_lin(prevZ));
+        reject = dz > max(0.05, 0.02 * taa_lin(prevZ));
     }
-    var hist = select(sample_gl(t2, puv).rgb, load_gl(t2, o).rgb, u.pp.y > 0.5);
-    var lo = cur;
-    var hiC = cur;
+    var m1 = vec3f(0.0);
+    var m2 = vec3f(0.0);
     for (var dy = -1; dy <= 1; dy++) {
         for (var dx = -1; dx <= 1; dx++) {
-            let s = load2(t0, clamp(o + vec2i(dx, dy), vec2i(0), hi), size).rgb;
-            lo = min(lo, s);
-            hiC = max(hiC, s);
+            let s = to_ycocg(load_gl(t0, clamp(o + vec2i(dx, dy), vec2i(0), hi)).rgb);
+            m1 += s;
+            m2 += s * s;
         }
     }
-    hist = clamp(hist, lo, hiC);
-    let a = clamp(u.pp.x, 0.0, 1.0);
-    return vec4f(cur * a + hist * (1.0 - a), 1.0);
+    let mu = m1 / 9.0;
+    let sigma = sqrt(max(m2 / 9.0 - mu * mu, vec3f(0.0)));
+    let gamma = select(1.25, 3.0, u.pp.y > 0.5);
+    let hy = clamp(to_ycocg(hist), mu - gamma * sigma, mu + gamma * sigma);
+    hist = from_ycocg(hy);
+    let a = select(clamp(u.pp.x, 0.0, 1.0), 1.0, reject);
+    return vec4f(mix(hist, cur, a), z);
 }
 
 // ---------------------------------------------------------------------------

@@ -469,15 +469,19 @@ Linear HDR vertex shader of the simple (non-glTF) web scene.
 
 ### `pub const GLSL_WEB_POST_SSAO: str`
 
-Screen-space ambient occlusion: 96-tap 4D-Halton hemisphere with view normals.
+Screen-space ambient occlusion: GTAO-style horizon integration with 8
+azimuth slices x 6 geometric radial steps, interleaved-gradient-noise
+rotation and smooth range falloff.
 
 ### `pub const GLSL_WEB_POST_SSAO_APPLY: str`
 
-SSAO exact 5x5 box blur in 9 bilinear taps and multiply onto linear HDR colour.
+SSAO depth-guided bilateral blur in 9 bilinear taps and multiply onto
+linear HDR colour (depth-derived normal weighting in both backends).
 
 ### `pub const GLSL_WEB_POST_TAA: str`
 
-Temporal antialiasing: 32-point jitter reprojection with 3x3 history clamp.
+Temporal antialiasing: Halton jitter reprojection, YCoCg variance clipping,
+Catmull-Rom history filter, depth rejection and convergent static blending.
 
 ### `pub const GLSL_WEB_POST_VS: str`
 

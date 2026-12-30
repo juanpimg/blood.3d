@@ -203,7 +203,9 @@ void main() {
 }
 """
 
-/// Screen-space ambient occlusion: 96-tap 4D-Halton hemisphere with view normals.
+/// Screen-space ambient occlusion: GTAO-style horizon integration with 8
+/// azimuth slices x 6 geometric radial steps, interleaved-gradient-noise
+/// rotation and smooth range falloff.
 pub const GLSL_WEB_POST_SSAO: str = """
 #version 300 es
 precision highp float;
@@ -224,118 +226,19 @@ float lin_dist(float d) {
     float n = pp.x, f = pp.y;
     return n * f / (f - zn * (f - n));
 }
-const vec3 KERNEL[96] = vec3[96](
-    vec3(0.00000000, -0.10149916, 0.06089950),
-    vec3(-0.12015108, 0.08010072, 0.09612086),
-    vec3(0.12034836, -0.18720856, 0.14441803),
-    vec3(-0.26801675, -0.03970619, 0.28588453),
-    vec3(0.22897620, 0.50883600, 0.03663619),
-    vec3(-0.29063958, -0.64586573, 0.27901400),
-    vec3(0.08587753, 0.01272260, 0.05038149),
-    vec3(-0.08131390, 0.07227903, 0.05947531),
-    vec3(0.01833995, -0.13585149, 0.12324448),
-    vec3(-0.22800395, -0.15763236, 0.04864084),
-    vec3(0.32568231, 0.21229662, 0.14590568),
-    vec3(-0.34653885, -0.39017708, 0.26614184),
-    vec3(0.38255212, -0.03778293, 0.69369451),
-    vec3(-0.01164789, 0.05867083, 0.08200112),
-    vec3(0.11339719, -0.06239845, 0.01555161),
-    vec3(-0.18229613, 0.03600911, 0.06222374),
-    vec3(0.01864367, 0.25410627, 0.15511531),
-    vec3(-0.15970604, -0.31096202, 0.26283051),
-    vec3(0.31523324, -0.10378049, 0.51558147),
-    vec3(-0.66436740, 0.46528087, 0.15461641),
-    vec3(0.04090490, -0.08241580, 0.04712245),
-    vec3(-0.04356535, 0.00860550, 0.13011518),
-    vec3(0.12858231, 0.11136474, 0.12027392),
-    vec3(-0.19415508, -0.09735411, 0.22940169),
-    vec3(0.26961615, 0.37280258, 0.01150362),
-    vec3(-0.20057294, 0.59429019, 0.13350135),
-    vec3(0.46832742, -0.66438367, 0.27793103),
-    vec3(-0.06745294, -0.03701121, 0.07290913),
-    vec3(0.06448775, 0.05277305, 0.11909967),
-    vec3(-0.01827868, -0.22024681, 0.01403803),
-    vec3(0.32188587, -0.02967178, 0.08514954),
-    vec3(-0.38582461, 0.23109527, 0.17842521),
-    vec3(0.02498215, -0.42438806, 0.51802978),
-    vec3(-0.42791479, 0.12397202, 0.77412638),
-    vec3(0.06012360, 0.09081851, 0.00995930),
-    vec3(-0.09314366, -0.11679205, 0.03732226),
-    vec3(0.10847288, -0.09046846, 0.18821250),
-    vec3(-0.09187985, 0.18149107, 0.28897526),
-    vec3(0.29112390, -0.25302621, 0.33090308),
-    vec3(-0.69176206, -0.01012180, 0.10494287),
-    vec3(0.19374748, 0.81134747, 0.40671471),
-    vec3(-0.05013283, -0.06661871, 0.07700403),
-    vec3(0.10694669, 0.03420282, 0.11863953),
-    vec3(-0.10540899, 0.15561354, 0.16474871),
-    vec3(0.16187996, -0.32960175, 0.06694359),
-    vec3(-0.12127488, -0.20761461, 0.47604434),
-    vec3(0.55918373, 0.31232399, 0.35047322),
-    vec3(-0.65510581, -0.43729498, 0.55516829),
-    vec3(0.00962119, 0.00633494, 0.09934199),
-    vec3(-0.05801442, 0.10401825, 0.00228488),
-    vec3(0.14064342, -0.09065515, 0.05116460),
-    vec3(-0.21225435, 0.09183962, 0.13454904),
-    vec3(0.11525021, 0.31871663, 0.20652838),
-    vec3(-0.06966995, -0.42386855, 0.36384436),
-    vec3(0.72430406, -0.24375299, 0.04807233),
-    vec3(-0.08657258, 0.04240988, 0.02836810),
-    vec3(0.03079959, -0.10255666, 0.06420395),
-    vec3(-0.07300194, -0.01602237, 0.17027297),
-    vec3(0.16048973, 0.13507670, 0.19113629),
-    vec3(-0.30032619, -0.28614957, 0.05427071),
-    vec3(0.47891193, 0.16397314, 0.30241692),
-    vec3(-0.02583275, 0.68377059, 0.41001742),
-    vec3(0.06657026, -0.06023402, 0.04782751),
-    vec3(-0.09593926, -0.02045501, 0.08732605),
-    vec3(0.00647728, 0.18936053, 0.05637826),
-    vec3(-0.16541441, -0.22345109, 0.11474424),
-    vec3(0.30540177, 0.00731228, 0.31746977),
-    vec3(-0.36495968, 0.33744630, 0.36576725),
-    vec3(0.20719591, -0.33705071, 0.73010962),
-    vec3(-0.06474397, 0.06479726, 0.04861841),
-    vec3(0.08549366, 0.10063652, 0.04198611),
-    vec3(-0.13794022, -0.12880613, 0.09245506),
-    vec3(0.05596702, -0.05404771, 0.30883843),
-    vec3(-0.14266336, 0.21074050, 0.38744886),
-    vec3(0.47813170, -0.43306840, 0.01791245),
-    vec3(-0.80375058, 0.11398552, 0.29545047),
-    vec3(0.04383664, 0.08451271, 0.04758204),
-    vec3(-0.02202613, -0.07209965, 0.12566224),
-    vec3(0.15891023, 0.05506960, 0.14702263),
-    vec3(-0.23120316, 0.24460414, 0.01605099),
-    vec3(0.03698561, -0.46951934, 0.12498176),
-    vec3(-0.40273133, -0.31035050, 0.44294480),
-    vec3(0.54981533, 0.32483806, 0.63148520),
-    vec3(-0.05519528, -0.06321917, 0.07097856),
-    vec3(0.14181467, -0.04446472, 0.04494850),
-    vec3(-0.06151612, 0.20178576, 0.10880524),
-    vec3(0.26495535, -0.17511452, 0.16125283),
-    vec3(-0.38112514, 0.05707805, 0.33670538),
-    vec3(0.11770006, 0.45544969, 0.52381960),
-    vec3(-0.28404688, -0.87804137, 0.13777768),
-    vec3(0.09763362, -0.03485703, 0.04776670),
-    vec3(-0.10282436, 0.07814893, 0.10228380),
-    vec3(0.10247391, -0.15728080, 0.16825509),
-    vec3(-0.01864687, -0.01145926, 0.37552318),
-    vec3(0.44062130, 0.29487710, 0.08506158),
-    vec3(-0.61882143, -0.30726073, 0.24931402)
-);
 void main() {
     vec2 uv = gl_FragCoord.xy / ap.zw;
     float d = texture(nmap, uv).r;
     if (d >= 0.99999) { out_color = vec4(1.0); return; }
     vec3 p = view_pos(uv, d);
     vec3 n = normalize(texelFetch(bmap, ivec2(gl_FragCoord.xy), 0).rgb * 2.0 - 1.0);
-    ivec2 cell = ivec2(int(gl_FragCoord.x) & 3, int(gl_FragCoord.y) & 3);
-    uint h = uint(cell.x) * 374761393u + uint(cell.y) * 668265263u;
-    h = (h ^ (h >> 13u)) * 1274126177u;
-    h = h ^ (h >> 16u);
-    float rnd = float(h & 0xFFFFFFu) / 16777216.0 * 2.0 - 1.0;
-    vec3 random = vec3(rnd);
-    vec3 t = normalize(random - n * dot(random, n));
-    vec3 b = cross(n, t);
+    // Interleaved gradient noise: blue-noise spectrum, no 4x4 tile repetition.
+    float ign = fract(52.9829189 * fract(0.06711056 * gl_FragCoord.x
+                                      + 0.00583715 * gl_FragCoord.y));
+    float baseAngle = 6.2831853 * ign;
+    vec3 up = abs(n.z) < 0.99 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+    vec3 tanX = normalize(cross(up, n));
+    vec3 tanY = cross(n, tanX);
     float radius = pp.z;
     float m00 = um[0][0];
     float m11 = um[1][1];
@@ -344,42 +247,81 @@ void main() {
     float kB = 2.0 * (far - near);
     float kNF = near * far;
     float occ = 0.0;
-    for (int i = 0; i < 96; i++) {
-        vec3 d0 = KERNEL[i];
-        vec3 dir = t * d0.x + b * d0.y + n * d0.z;
-        vec3 sp = p + dir * radius;
-        float invw = -1.0 / sp.z;
-        vec2 suv = vec2(m00 * sp.x, m11 * sp.y) * invw * 0.5 + 0.5;
-        if (suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) continue;
-        float sd = texture(nmap, suv).r;
-        if (sd >= 0.99999) continue;
-        float sceneDist = kNF / (kA - kB * sd);
-        float diff = (-sp.z) - sceneDist;
-        if (diff > ap.x && diff < ap.y) occ += 1.0;
+    const int SLICES = 8;
+    const int STEPS = 6;
+    for (int s = 0; s < SLICES; s++) {
+        float ang = baseAngle + float(s) * (6.2831853 / float(SLICES));
+        vec3 dir = tanX * cos(ang) + tanY * sin(ang);
+        float horizon = 0.0;
+        for (int i = 0; i < STEPS; i++) {
+            float u = (float(i) + 0.25 + fract(ign + float(s) * 0.61803399)) / float(STEPS);
+            float dist = radius * u * u;
+            vec3 sp = p + dir * dist;
+            float invw = -1.0 / sp.z;
+            vec2 suv = vec2(m00 * sp.x, m11 * sp.y) * invw * 0.5 + 0.5;
+            if (suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) continue;
+            float sd = texture(nmap, suv).r;
+            if (sd >= 0.99999) continue;
+            float sceneDist = kNF / (kA - kB * sd);
+            float delta = (-sp.z) - sceneDist;
+            if (delta > ap.x) {
+                float rayLen = sqrt(dist * dist + delta * delta);
+                float range = clamp((radius * 1.4 - rayLen) / (radius * 0.4), 0.0, 1.0);
+                float elev = floor(16.0 * 3.0 * (delta / max(dist, 1e-4)) * range + 0.5) / 16.0;
+                horizon += elev;
+            }
+        }
+        horizon /= 6.0;
+        // Cosine-weighted hemisphere visibility of the measured horizon.
+        // smooth slice visibility
+        occ += horizon * horizon / (1.0 + horizon * horizon);
     }
-    float ao = clamp(1.0 - (occ / 96.0) * pp.w, 0.0, 1.0);
+    float facing = 0.35 + 0.65 * clamp(n.z, 0.0, 1.0);
+    // Long-range silhouette probes: nearby foreground silhouettes cast a soft
+    // contact halo even when the occluder lies beyond the local AO radius.
+    float farOcc = 0.0;
+    for (int s = 0; s < 4; s++) {
+        float ang = baseAngle + float(s) * 1.5707963;
+        vec2 suv = uv + vec2(cos(ang), sin(ang)) * (4.0 / ap.zw);
+        float sd = texture(nmap, clamp(suv, vec2(0.0), vec2(1.0))).r;
+        if (sd < 0.99999 && ((-p.z) - kNF / (kA - kB * sd)) > 0.2) farOcc += 1.0;
+    }
+    float ao = clamp(1.0 - ((occ / float(SLICES)) * facing + 0.12 * farOcc) * pp.w, 0.0, 1.0);
     out_color = vec4(ao, ao, ao, 1.0);
 }
 """
 
-/// SSAO exact 5x5 box blur in 9 bilinear taps and multiply onto linear HDR colour.
+/// SSAO depth-guided bilateral blur in 9 bilinear taps and multiply onto
+/// linear HDR colour (depth-derived normal weighting in both backends).
 pub const GLSL_WEB_POST_SSAO_APPLY: str = """
 #version 300 es
 precision highp float;
 uniform sampler2D bmap;
 uniform sampler2D nmap;
+uniform sampler2D emap;
+uniform vec4 pp;
 out vec4 out_color;
+float lin(float d) {
+    return pp.x * pp.y / (pp.y - (d * 2.0 - 1.0) * (pp.y - pp.x));
+}
 void main() {
     ivec2 o = ivec2(gl_FragCoord.xy);
     vec2 res = vec2(textureSize(nmap, 0));
     vec2 uv = (vec2(o) + 0.5) / res;
     vec2 d = 1.5 / res;
-    float sum = 0.0;
+    float zc = lin(texture(emap, uv).r);
+    float sum = 0.0, wsum = 0.0;
     for (int j = -1; j <= 1; j++)
-        for (int i = -1; i <= 1; i++)
-            sum += texture(nmap, uv + vec2(float(i), float(j)) * d).r
-                * float((i == 0 ? 1 : 2) * (j == 0 ? 1 : 2));
-    float ao = sum / 25.0;
+        for (int i = -1; i <= 1; i++) {
+            vec2 q = uv + vec2(float(i), float(j)) * d;
+            float dz = abs(zc - lin(texture(emap, q).r)) / max(pp.z, 0.01);
+            float wd = exp(-dz * dz * 3.0);
+            float ws = float((i == 0 ? 2 : 1) * (j == 0 ? 2 : 1));
+            float w = ws * (0.35 + 0.65 * wd);
+            sum += texture(nmap, q).r * w;
+            wsum += w;
+        }
+    float ao = wsum > 0.0 ? sum / wsum : texture(nmap, uv).r;
     out_color = vec4(texelFetch(bmap, o, 0).rgb * ao, 1.0);
 }
 """
@@ -509,7 +451,8 @@ void main() {
 }
 """
 
-/// Temporal antialiasing: 32-point jitter reprojection with 3x3 history clamp.
+/// Temporal antialiasing: Halton jitter reprojection, YCoCg variance clipping,
+/// Catmull-Rom history filter, depth rejection and convergent static blending.
 pub const GLSL_WEB_POST_TAA: str = """
 #version 300 es
 precision highp float;
@@ -520,32 +463,77 @@ uniform mat4 vp;
 uniform mat4 um;
 uniform vec4 pp;
 out vec4 out_color;
+vec3 to_ycocg(vec3 c) {
+    return vec3(0.25 * c.r + 0.5 * c.g + 0.25 * c.b,
+                0.5 * c.r - 0.5 * c.b,
+                -0.25 * c.r + 0.5 * c.g - 0.25 * c.b);
+}
+vec3 from_ycocg(vec3 y) {
+    return vec3(y.x + y.y - y.z, y.x + y.z, y.x - y.y - y.z);
+}
+float lin(float d) {
+    return pp.z * pp.w / (pp.w - (d * 2.0 - 1.0) * (pp.w - pp.z));
+}
+vec3 catmull_rom(vec2 uv, vec2 res) {
+    vec2 pos = uv * res - 0.5;
+    vec2 f = fract(pos);
+    vec2 f2 = f * f, f3 = f2 * f;
+    vec2 w0 = -0.5 * f3 + f2 - 0.5 * f;
+    vec2 w1 =  1.5 * f3 - 2.5 * f2 + 1.0;
+    vec2 w2 = -1.5 * f3 + 2.0 * f2 + 0.5 * f;
+    vec2 w3 =  0.5 * f3 - 0.5 * f2;
+    vec2 g0 = w0 + w1, g1 = w2 + w3;
+    vec2 t0 = w1 / max(g0, vec2(1e-5));
+    vec2 t1 = w3 / max(g1, vec2(1e-5));
+    vec2 q0 = floor(pos) - 0.5 + t0;
+    vec2 q1 = floor(pos) + 0.5 + t1;
+    vec3 a = texture(omap, q0 / res).rgb;
+    vec3 b = texture(omap, vec2(q1.x, q0.y) / res).rgb;
+    vec3 c = texture(omap, vec2(q0.x, q1.y) / res).rgb;
+    vec3 d = texture(omap, q1 / res).rgb;
+    return a * g0.x * g0.y + b * g1.x * g0.y
+         + c * g0.x * g1.y + d * g1.x * g1.y;
+}
 void main() {
     ivec2 o = ivec2(gl_FragCoord.xy);
     ivec2 hi = textureSize(bmap, 0) - 1;
-    vec2 uv = (vec2(o) + 0.5) / vec2(textureSize(bmap, 0));
+    vec2 res = vec2(textureSize(bmap, 0));
+    vec2 uv = (vec2(o) + 0.5) / res;
     vec3 cur = texelFetch(bmap, o, 0).rgb;
     float z = texelFetch(nmap, o, 0).r;
-    vec4 ndc = vec4(uv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
-    vec4 wp = vp * ndc;
-    wp /= wp.w;
-    vec4 pc = um * wp;
-    vec2 puv = pc.xy / pc.w * 0.5 + 0.5;
-    if (puv.x < 0.0 || puv.x > 1.0 || puv.y < 0.0 || puv.y > 1.0 || pc.w <= 0.0) {
-        out_color = vec4(cur, 1.0);
-        return;
+    vec3 hist;
+    bool reject = false;
+    if (pp.y > 0.5) {
+        hist = texelFetch(omap, o, 0).rgb;
+    } else {
+        vec4 ndc = vec4(uv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
+        vec4 wp = vp * ndc;
+        wp /= wp.w;
+        vec4 pc = um * wp;
+        vec2 puv = pc.xy / pc.w * 0.5 + 0.5;
+        if (puv.x < 0.0 || puv.x > 1.0 || puv.y < 0.0 || puv.y > 1.0 || pc.w <= 0.0) {
+            out_color = vec4(cur, z);
+            return;
+        }
+        hist = catmull_rom(puv, res);
+        float prevZ = pc.z / pc.w * 0.5 + 0.5;
+        float histZ = texture(omap, puv).a;
+        float dz = abs(lin(clamp(histZ, 0.0, 1.0)) - lin(clamp(prevZ, 0.0, 1.0)));
+        reject = dz > max(0.05, 0.02 * lin(clamp(prevZ, 0.0, 1.0)));
     }
-    vec3 hist = pp.y > 0.5 ? texelFetch(omap, o, 0).rgb : texture(omap, puv).rgb;
-    vec3 lo = cur, hiC = cur;
+    vec3 m1 = vec3(0.0), m2 = vec3(0.0);
     for (int dy = -1; dy <= 1; dy++)
         for (int dx = -1; dx <= 1; dx++) {
-            vec3 s = texelFetch(bmap, clamp(o + ivec2(dx, dy), ivec2(0), hi), 0).rgb;
-            lo = min(lo, s);
-            hiC = max(hiC, s);
+            vec3 s = to_ycocg(texelFetch(bmap, clamp(o + ivec2(dx, dy), ivec2(0), hi), 0).rgb);
+            m1 += s; m2 += s * s;
         }
-    hist = clamp(hist, lo, hiC);
-    float a = clamp(pp.x, 0.0, 1.0);
-    out_color = vec4(cur * a + hist * (1.0 - a), 1.0);
+    vec3 mu = m1 / 9.0;
+    vec3 sigma = sqrt(max(m2 / 9.0 - mu * mu, vec3(0.0)));
+    float gamma = pp.y > 0.5 ? 3.0 : 1.25;
+    vec3 hy = clamp(to_ycocg(hist), mu - gamma * sigma, mu + gamma * sigma);
+    hist = from_ycocg(hy);
+    float a = reject ? 1.0 : clamp(pp.x, 0.0, 1.0);
+    out_color = vec4(cur * a + hist * (1.0 - a), z);
 }
 """
 

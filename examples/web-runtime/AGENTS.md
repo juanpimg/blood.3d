@@ -131,8 +131,11 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
   `js/web/test/crowd-browser-test.mjs` y `bench-crowd.mjs`.
 - `post.blood`: pipeline de post-proceso dirigido desde Blood (`si[I_POST_FLAGS]`:
   HDR/tonemap, bloom 5 niveles con downsample gaussiano/upsample progresivo,
-  SSAO 96 taps hemisferio con pase de normales + blur 5x5, FXAA 3.11, TAA con
-  jitter de 32 puntos, acumulación estática y reproyección, DOF a media
+  SSAO estilo GTAO de 8 sectores × 6 pasos con ruido IGN, integración de
+  horizonte, sondas de silueta y blur bilateral 5x5 guiado por profundidad y
+  normal derivada de profundidad, FXAA 3.11, TAA con jitter de 32 puntos,
+  recorte de varianza YCoCg, filtro Catmull-Rom, rechazo por profundidad,
+  acumulación convergente estática y mezcla reforzada en movimiento, DOF a media
   resolución con composición CoC y MSAA 4x; todos
   apagados = camino directo actual, sin comandos extra). Los destinos se
   recrean en resize y pérdida de contexto; `js/web/index.js` solo interpreta
