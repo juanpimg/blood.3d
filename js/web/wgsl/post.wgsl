@@ -250,6 +250,50 @@ const KERNEL = array<vec3f, 96>(
 }
 
 // ---------------------------------------------------------------------------
+// Depth of field (GLSL_WEB_POST_DOF and DOF_COMP)
+
+fn dof_lin(z: f32) -> f32 {
+    let n = u.pp.x;
+    let f = u.pp.y;
+    let zn = z * 2.0 - 1.0;
+    let v = n * f / (f - zn * (f - n));
+    return clamp((v - n) / (f - n), 0.0, 1.0);
+}
+@fragment fn fs_dof(v: V) -> @location(0) vec4f {
+    let fullRes = u.ap.yz;
+    let centerUv = (vec2f(gl_fc(v.pos)) + 0.5) * 2.0 / fullRes;
+    let center = sample_gl(t0, centerUv).rgb;
+    let d = dof_lin(sample_depth(centerUv));
+    let coc = clamp(abs(d - u.pp.z) * u.pp.w, 0.0, u.ap.x);
+    let r = i32(coc + 0.5) / 2;
+    if (r <= 0) { return vec4f(center, 1.0); }
+    let stepUv = 2.0 / fullRes;
+    var acc = vec3f(0.0);
+    var cnt = 0.0;
+    for (var gy = -4; gy <= 4; gy++) {
+        for (var gx = -4; gx <= 4; gx++) {
+            let r2 = f32(gx * gx + gy * gy);
+            if (r2 <= f32(r * r) + 0.25) {
+                acc += sample_gl(t0, clamp(centerUv + vec2f(f32(gx), f32(gy)) * stepUv,
+                    vec2f(0.0), vec2f(1.0))).rgb;
+                cnt += 1.0;
+            }
+        }
+    }
+    return vec4f(acc / max(cnt, 1.0), 1.0);
+}
+@fragment fn fs_dof_comp(v: V) -> @location(0) vec4f {
+    let o = gl_fc(v.pos);
+    let fullRes = u.ap.yz;
+    let sharp = load_gl(t0, o).rgb;
+    let d = dof_lin(load_depth(o));
+    let coc = clamp(abs(d - u.pp.z) * u.pp.w, 0.0, u.ap.x);
+    let r = i32(coc);
+    let blurred = sample_gl(t1, (vec2f(o) + 1.0) / fullRes).rgb;
+    return vec4f(select(sharp, blurred, r > 0), 1.0);
+}
+
+// ---------------------------------------------------------------------------
 // Temporal antialiasing (GLSL_WEB_POST_TAA)
 
 @fragment fn fs_taa(v: V) -> @location(0) vec4f {

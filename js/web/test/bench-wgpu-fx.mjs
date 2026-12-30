@@ -86,7 +86,8 @@ const CASES = [
   { name: 'fxaa_msaa', kind: 'post', tol: 'edge', setup: `${MSAA_BASE} si[8230]=73;` },
   { name: 'taa', kind: 'post', setup: `${MSAA_BASE} si[8230]=17;`, frames: 8 },
   { name: 'taa_msaa', kind: 'post', tol: 'edge', setup: `${MSAA_BASE} si[8230]=81;`, frames: 8 },
-  { name: 'dof', kind: 'post', setup: `${MSAA_BASE} si[8230]=97;` },
+  { name: 'dof', kind: 'post', setup: `${MSAA_BASE} si[8230]=33;` },
+  { name: 'dof_msaa', kind: 'post', tol: 'edge', setup: `${MSAA_BASE} si[8230]=97;` },
   ...Object.keys(MATERIALS).map(name => ({ name: `khr_${name}`, kind: 'mat', gltf: `/fx/${name}.glb`, setup: MAT_SETUP })),
 ];
 

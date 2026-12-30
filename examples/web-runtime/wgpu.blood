@@ -137,7 +137,7 @@ pub fn wgpu_request(mut si: [u32], backend: u32) -> u32 {
 
 /// Post effects the WebGPU backend draws natively.
 pub const WG_POST_SUPPORTED: u32 = POST_FLAG_HDR | POST_FLAG_MSAA | POST_FLAG_BLOOM
-    | POST_FLAG_SSAO | POST_FLAG_FXAA | POST_FLAG_TAA
+    | POST_FLAG_SSAO | POST_FLAG_FXAA | POST_FLAG_TAA | POST_FLAG_DOF
 
 /// Scene features the WebGPU backend does not draw yet, as `WG_NO_*` bits.
 pub fn wgpu_unsupported(si: [u32]) -> u32 {
@@ -334,9 +334,7 @@ fn wgpu_emit_meshes(mut sf: [f32], mut si: [u32], mut out: [u32],
         let geom = u32.MAX
         let slot = u32.MAX
         for r in runs {
-            let wg_state_bits = if post_on && (r.state & WG_STATE_BLEND) == 0u32 {
-                r.state | WG_STATE_LINEAR
-            } else { r.state }
+            let wg_state_bits = if post_on { r.state | WG_STATE_LINEAR } else { r.state }
             if wg_state_bits != state || r.layout != layout {
                 state = wg_state_bits
                 layout = r.layout

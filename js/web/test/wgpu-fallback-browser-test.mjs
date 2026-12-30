@@ -69,22 +69,19 @@ try {
     const drew = views(b).out[1] > 8;
     let event = null;
     document.addEventListener('cherry3d:fallback', e => { event = e.detail.reasons; }, { once: true });
-    // DOF (not yet native) after WebGPU has drawn.
-    const dof = v => { v.si[8230] = 32; };
-    dof(views(b));
-    const skipped = b.frame(0.5);
-    await b.whenReady();
+    // The complete post chain enabled after WebGPU has drawn stays on WebGPU.
+    const post = v => { v.si[8230] = 127; v.si[8231] = 2; v.sf[56] = 1; v.sf[58] = 0.8; v.sf[60] = 0.75; };
+    for (let i = 0; i < 4; i++) { post(views(a)); a.frame(0.5); post(views(b)); b.frame(0.5); }
     const after = document.getElementById('gpu');
-    dof(views(a)); a.frame(0.5); dof(views(b)); b.frame(0.5);
-    dof(views(a)); a.frame(0.5); const x = grab('gl'); dof(views(b)); b.frame(0.5); const y = grab('gpu');
-    return { first: opened.b, drew, skipped, event, backend: b.backend, replaced: after !== before && b.canvas === after,
-      sameState: b.exports === exports && b.state.si === state.si, context: !!after.getContext('webgl2'), ...compare(x, y) };
+    post(views(a)); a.frame(0.5); const x = grab('gl'); post(views(b)); b.frame(0.5); const y = await b.readPixels();
+    return { first: opened.b, drew, event, backend: b.backend, sameCanvas: after === before && b.canvas === before,
+      sameState: b.exports === exports && b.state.si === state.si, words: views(b).out[1], ...compare(x, y) };
   })()`);
   const onEffect = drain();
-  check('post-processing enabled later moves the same state to a new WebGL2 canvas',
-    late.first === 'webgpu' && late.drew && late.skipped === 0 && late.backend === 'webgl2' && late.replaced && late.sameState
-      && late.context && late.mae < 0.5 && late.fg > 500 && `${late.event}` === 'post-processing'
-      && onEffect.length === 1 && onEffect[0].includes('post-processing'), { ...late, warnings: onEffect });
+  check('the whole post chain enabled later stays on WebGPU without falling back',
+    late.first === 'webgpu' && late.drew && late.backend === 'webgpu' && late.sameCanvas && late.sameState
+      && late.words > 500 && late.mae < 2 && late.fg > 500 && late.event === null
+      && onEffect.length === 0, { ...late, warnings: onEffect });
 
   const prims = await evalJS(`(async () => {
     window.a.dispose(); window.b.dispose(); window.a = window.b = null; fresh();
