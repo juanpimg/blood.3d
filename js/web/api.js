@@ -18,7 +18,8 @@ const I_GEOM_INDEX_COUNT_BASE = 160, I_GEOM_KIND_BASE = 192;
 const I_GEOM_ARRAY_SLOT_BASE = 224, I_GEOM_INDEX_SLOT_BASE = 256;
 const I_MESH_BASE = 320, I_MESH_VISIBLE_BASE = 576, I_APP_BASE = 768;
 const I_CUSTOM_IDX_BASE = 1024, I_CUSTOM_IDX_CAP = 6144;
-const I_GLTF_CLIP = 8200, I_POST_FLAGS = 8230, I_POST_TONEMAP = 8231;
+const I_GLTF_CLIP_COUNT = 8197, I_GLTF_CLIP = 8200;
+const I_POST_FLAGS = 8230, I_POST_TONEMAP = 8231;
 const I_CROWD_N = 8293, I_CROWD_FLAGS = 8294;
 const I_LIGHT_COUNT = 9000, I_LIGHT_CASCADES = 9006;
 const DF_LIGHT_STATE = 70000, LIGHT_STRIDE = 16;
@@ -274,7 +275,7 @@ export async function createScene(canvas, options = {}) {
     crowd(count, flags = 0) { si()[I_CROWD_N] = count; si()[I_CROWD_FLAGS] = flags; },
     set clip(index) { si()[I_GLTF_CLIP] = index; },
     get clip() { return si()[I_GLTF_CLIP]; },
-    get clipCount() { return si()[8197]; },
+    get clipCount() { return si()[I_GLTF_CLIP_COUNT]; },
     get frames() { return si()[I_FRAME]; },
     get backend() { return bridge.backend; },
     set animate(fn) { animate = fn; },
