@@ -199,7 +199,14 @@ fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [
     p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of(), 0u64, true, false, false)
     for batch in casters {
         p = wg_inst_batch(si, df, du, mut out, p, batch,
-            GLTF_CAST_SLOT + gltf_batch_draw(batch).to_u32(), 0u32, true, false)
+            GLTF_CAST_SLOT + gltf_batch_draw(batch).to_u32(), 0u32, true, false, false)
+    }
+    if post_on && (si[I_POST_FLAGS] & POST_FLAG_SSAO) != 0u32 {
+        p = wg_post_pass(mut out, p, T_NORMAL, 0.5f32, 0.5f32, 1.0f32)
+        p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of(), 0u64, false, true, false)
+        if plan is .Some(made) {
+            p = wg_inst_opaque(si, df, du, mut out, p, made, false, true)
+        }
     }
     p = emit_cmd(mut out, p, WG_PASS, std.f32.to_bits(sf[F_CLEAR_R]),
         std.f32.to_bits(sf[F_CLEAR_G]), std.f32.to_bits(sf[F_CLEAR_B]),
@@ -209,7 +216,7 @@ fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [
         let opaque = gltf_solo_opaque(df, du, draws.view_of())
         p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of()[0u64..opaque], 0u64,
             false, false, post_on)
-        p = wg_inst_opaque(si, df, du, mut out, p, made, post_on)
+        p = wg_inst_opaque(si, df, du, mut out, p, made, post_on, false)
         p = wg_inst_glass(si, df, du, mut out, p, made, draws.view_of(), opaque, post_on)
         calls += store_calls(made)
     } else {

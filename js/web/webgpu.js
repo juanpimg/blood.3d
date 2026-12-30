@@ -72,7 +72,8 @@ async function openDevice(sources) {
   const primLayout = layoutOf([[V | F, uniform], [F, { texture: {} }], [F, { sampler: {} }]]);
   const postLayout = layoutOf([[F, { buffer: { type: 'uniform', hasDynamicOffset: true } }],
     [F, { texture: {} }], [F, { texture: {} }], [F, { texture: {} }],
-    [F, { texture: { sampleType: 'depth' } }], [F, { sampler: {} }]]);
+    [F, { texture: { sampleType: 'depth' } }], [F, { sampler: {} }],
+    [F, { sampler: { type: 'non-filtering' } }]]);
   const depthResolveLayout = layoutOf([[F, { texture: { multisampled: true, sampleType: 'depth' } }]]);
   const pipelineLayout = (...bindGroupLayouts) => device.createPipelineLayout({ bindGroupLayouts });
   const gpu = {
@@ -115,6 +116,8 @@ async function openDevice(sources) {
     usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
   const postSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear',
     addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
+  const depthSampler = device.createSampler({ magFilter: 'nearest', minFilter: 'nearest',
+    addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
   let nextTexKey = 0;
   gpu.texKey = tex => (tex._k ||= ++nextTexKey);
   gpu.postGroup = (t0, t1, t2, td) => {
@@ -129,6 +132,7 @@ async function openDevice(sources) {
         { binding: 3, resource: (t2 || gpu.postWhite).createView() },
         { binding: 4, resource: (td || gpu.postDepth).createView() },
         { binding: 5, resource: postSampler },
+        { binding: 6, resource: depthSampler },
       ],
     })).get(key);
   };
@@ -360,7 +364,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
 
   // WGSL fragment entry point of each `P_WG_*` program, in post.blood order.
   const POST_FS = ['fs_output', 'fs_resolve_depth', 'fs_bloom_bright', 'fs_bloom_down',
-    'fs_bloom_down_wide', 'fs_bloom_up', 'fs_bloom_comp'];
+    'fs_bloom_down_wide', 'fs_bloom_up', 'fs_bloom_comp', 'fs_ssao', 'fs_ssao_apply'];
   const postPipeline = (prog, targetFormat) => {
     const key = `${prog},${targetFormat}`;
     return gpu.postPipelines.get(key) || gpu.postPipelines.set(key, prog === 1
@@ -483,7 +487,11 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
         depthStencilAttachment: depthAttachment(depthTex, 'discard') });
       } else if (op === WG_POST_TARGET) {
         if (a === 0) { postActive = false; postSamples = 1; }
-        else { postActive = true; postSamples = d & 1 ? 4 : 1; postTarget(a, b, c, d); }
+        else {
+          postActive = true;
+          if (a === 2) postSamples = d & 1 ? 4 : 1;
+          postTarget(a, b, c, d);
+        }
       } else if (op === WG_POST_PASS) {
         const target = a ? gpu.postTargets.get(a) : null;
         curFmt = target ? HDR : format;
@@ -506,7 +514,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
           else t[unit] = target?.color;
         }
         pass.setPipeline(postPipeline(curProg, curFmt));
-        pass.setBindGroup(0, gpu.postGroup(t[0], t[1], t[2], depthTex[0]), [a * POST_SLOT]);
+        pass.setBindGroup(0, gpu.postGroup(t[0], t[1], t[2], depthTex.find(Boolean)), [a * POST_SLOT]);
         pass.draw(3);
         i += 3 * b;
       } else if (op === WG_POST_RESOLVE) {

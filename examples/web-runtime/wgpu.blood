@@ -136,7 +136,7 @@ pub fn wgpu_request(mut si: [u32], backend: u32) -> u32 {
 }
 
 /// Post effects the WebGPU backend draws natively.
-pub const WG_POST_SUPPORTED: u32 = POST_FLAG_HDR | POST_FLAG_MSAA | POST_FLAG_BLOOM
+pub const WG_POST_SUPPORTED: u32 = POST_FLAG_HDR | POST_FLAG_MSAA | POST_FLAG_BLOOM | POST_FLAG_SSAO
 
 /// Scene features the WebGPU backend does not draw yet, as `WG_NO_*` bits.
 pub fn wgpu_unsupported(si: [u32]) -> u32 {
@@ -353,6 +353,17 @@ fn wgpu_emit_meshes(mut sf: [f32], mut si: [u32], mut out: [u32],
         }
         p = emit_cmd(mut out, p, WG_BUNDLE_END, 0u32, 0u32, 0u32, 0u32)
         si[I_WG_BUNDLE] = signature
+    }
+    if post_on && (si[I_POST_FLAGS] & POST_FLAG_SSAO) != 0u32 {
+        p = wg_post_pass(mut out, p, T_NORMAL, 0.5f32, 0.5f32, 1.0f32)
+        let nstate = WG_STATE_NORMAL | WG_STATE_DEPTH_WRITE | WG_STATE_CULL
+        for r in runs {
+            p = emit_cmd(mut out, p, WG_PIPELINE, WG_SHADER_MESH, nstate, 24u32, r.layout)
+            p = emit_cmd(mut out, p, WG_BIND, si[I_GEOM_ARRAY_SLOT_BASE + r.geom.to_u64()],
+                si[I_GEOM_INDEX_SLOT_BASE + r.geom.to_u64()], r.slot, r.layout)
+            p = emit_cmd(mut out, p, WG_DRAW, si[I_GEOM_INDEX_COUNT_BASE + r.geom.to_u64()],
+                r.count, r.first, 0u32)
+        }
     }
     p = emit_cmd(mut out, p, WG_PASS, std.f32.to_bits(sf[F_CLEAR_R]),
         std.f32.to_bits(sf[F_CLEAR_G]), std.f32.to_bits(sf[F_CLEAR_B]),

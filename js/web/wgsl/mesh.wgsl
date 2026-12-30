@@ -54,8 +54,9 @@ fn lit_rgb(v: V) -> vec3f {
     return vec4f(max(lit_rgb(v), vec3f(0.0)), v.color.a);
 }
 /// View-space normal pre-pass for SSAO (RGB = n * 0.5 + 0.5).
-@fragment fn fs_normal(v: V) -> @location(0) vec4f {
-    let n = normalize(mat3x3f(frame.view[0].xyz, frame.view[1].xyz, frame.view[2].xyz)
+@fragment fn fs_normal(v: V, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+    var n = normalize(mat3x3f(frame.view[0].xyz, frame.view[1].xyz, frame.view[2].xyz)
                     * normalize(v.normal));
+    if !front { n = -n; }
     return vec4f(n * 0.5 + 0.5, 1.0);
 }
