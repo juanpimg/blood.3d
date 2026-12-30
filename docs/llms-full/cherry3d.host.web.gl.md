@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/cherry3d/host.web/gl/AGENTS.md](../../pkg/cherry3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 119 items en 11 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 124 items en 12 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/cherry3d/host.web/gl/batch.blood`
 
@@ -188,6 +188,29 @@ El par de shaders de la pasada de sombra: solo posición, sin color.
 
 Renders the shadow pass and then the lit pass, returning the stats of the
 main one (draw calls counted across both are reported by the host).
+
+## `pkg/cherry3d/host.web/gl/particles.blood`
+
+### `pub const GLSL_WEB_PARTICLE_DRAW_FS: str`
+
+Point-sprite fragment shader: soft round additive particle.
+
+### `pub const GLSL_WEB_PARTICLE_DRAW_VS: str`
+
+Point-sprite vertex shader for the simulated GPU particles.
+
+### `pub const GLSL_WEB_TF_FS: str`
+
+Fragment shader used by the transform feedback passes (rasterizer discard).
+
+### `pub const GLSL_WEB_TF_INIT_VS: str`
+
+Transform feedback vertex shader: generates the initial state from seed and
+vertex id, writing two interleaved vec4 varyings (32 B per particle).
+
+### `pub const GLSL_WEB_TF_STEP_VS: str`
+
+Transform feedback vertex shader: one fixed deterministic integration step.
 
 ## `pkg/cherry3d/host.web/gl/pbr.blood`
 

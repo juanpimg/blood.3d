@@ -1,0 +1,137 @@
+namespace cherry3d.host.web.gl
+
+// GLSL ES 3.00 sources for GPU particle simulation with WebGL2 transform
+// feedback. All particle state (position, life, velocity, seed) stays in GPU
+// ping-pong buffers; the deterministic hash uses only the fixed seed, the
+// integer step counter and gl_VertexID, never wall-clock time or host RNG.
+
+/// Transform feedback vertex shader: generates the initial state from seed and
+/// vertex id, writing two interleaved vec4 varyings (32 B per particle).
+pub const GLSL_WEB_TF_INIT_VS: str = "#version 300 es
+precision highp float;
+precision highp int;
+uniform uint u_seed;
+out vec4 v_pos_life;
+out vec4 v_vel_seed;
+
+uint c3d_hash(uint x) {
+    x ^= x >> 16u;
+    x *= 0x7feb352du;
+    x ^= x >> 15u;
+    x *= 0x846ca68bu;
+    x ^= x >> 16u;
+    return x;
+}
+float c3d_rnd(uint seed, uint id, uint step, uint salt) {
+    uint h = c3d_hash(seed ^ (id * 747796405u + step * 2891336453u + salt * 277803737u));
+    return float(h) * (1.0 / 4294967295.0);
+}
+void main() {
+    uint id = uint(gl_VertexID);
+    float a = c3d_rnd(u_seed, id, 0u, 1u) * 6.28318530718;
+    float b = c3d_rnd(u_seed, id, 0u, 2u) * 2.0 - 1.0;
+    float r = 0.25 + 0.75 * c3d_rnd(u_seed, id, 0u, 3u);
+    float s = sqrt(max(0.0, 1.0 - b * b));
+    vec3 p = vec3(s * cos(a), b, s * sin(a)) * r;
+    vec3 v = vec3(c3d_rnd(u_seed, id, 0u, 4u) - 0.5,
+                  c3d_rnd(u_seed, id, 0u, 5u) - 0.5,
+                  c3d_rnd(u_seed, id, 0u, 6u) - 0.5) * 0.4;
+    v_pos_life = vec4(p, 0.2 + 0.8 * c3d_rnd(u_seed, id, 0u, 7u));
+    v_vel_seed = vec4(v, c3d_rnd(u_seed, id, 0u, 8u));
+    gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
+}
+"
+
+/// Transform feedback vertex shader: one fixed deterministic integration step.
+pub const GLSL_WEB_TF_STEP_VS: str = "#version 300 es
+precision highp float;
+precision highp int;
+layout(location = 0) in vec4 a_pos_life;
+layout(location = 1) in vec4 a_vel_seed;
+uniform uint u_seed;
+uniform uint u_step;
+uniform float u_dt;
+out vec4 v_pos_life;
+out vec4 v_vel_seed;
+
+uint c3d_hash(uint x) {
+    x ^= x >> 16u;
+    x *= 0x7feb352du;
+    x ^= x >> 15u;
+    x *= 0x846ca68bu;
+    x ^= x >> 16u;
+    return x;
+}
+float c3d_rnd(uint seed, uint id, uint step, uint salt) {
+    uint h = c3d_hash(seed ^ (id * 747796405u + step * 2891336453u + salt * 277803737u));
+    return float(h) * (1.0 / 4294967295.0);
+}
+void main() {
+    uint id = uint(gl_VertexID);
+    vec3 p = a_pos_life.xyz;
+    float life = a_pos_life.w;
+    vec3 v = a_vel_seed.xyz;
+    float k = a_vel_seed.w;
+    float t = float(u_step) * u_dt;
+    vec3 swirl = vec3(-p.z, 0.15 * sin(t * 0.7 + k * 6.28318530718), p.x);
+    vec3 jitter = vec3(c3d_rnd(u_seed, id, u_step, 11u) - 0.5,
+                       c3d_rnd(u_seed, id, u_step, 12u) - 0.5,
+                       c3d_rnd(u_seed, id, u_step, 13u) - 0.5) * 0.25;
+    v = (v + (swirl * 0.8 + jitter) * u_dt) * 0.999;
+    p += v * u_dt;
+    life -= u_dt * (0.25 + 0.5 * k);
+    if (life <= 0.0) {
+        float a = c3d_rnd(u_seed, id, u_step, 21u) * 6.28318530718;
+        float b = c3d_rnd(u_seed, id, u_step, 22u) * 2.0 - 1.0;
+        float r = 0.25 + 0.75 * c3d_rnd(u_seed, id, u_step, 23u);
+        float s = sqrt(max(0.0, 1.0 - b * b));
+        p = vec3(s * cos(a), b, s * sin(a)) * r;
+        v = vec3(c3d_rnd(u_seed, id, u_step, 24u) - 0.5,
+                 c3d_rnd(u_seed, id, u_step, 25u) - 0.5,
+                 c3d_rnd(u_seed, id, u_step, 26u) - 0.5) * 0.4;
+        life = 0.5 + 0.5 * c3d_rnd(u_seed, id, u_step, 27u);
+    }
+    v_pos_life = vec4(p, life);
+    v_vel_seed = vec4(v, k);
+    gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
+}
+"
+
+/// Fragment shader used by the transform feedback passes (rasterizer discard).
+pub const GLSL_WEB_TF_FS: str = "#version 300 es
+precision highp float;
+out vec4 out_color;
+void main() { out_color = vec4(0.0); }
+"
+
+/// Point-sprite vertex shader for the simulated GPU particles.
+pub const GLSL_WEB_PARTICLE_DRAW_VS: str = "#version 300 es
+precision highp float;
+layout(location = 0) in vec4 a_pos_life;
+layout(location = 1) in vec4 a_vel_seed;
+uniform mat4 vp;
+uniform float point_size;
+out vec4 v_color;
+void main() {
+    vec4 clip = vp * vec4(a_pos_life.xyz, 1.0);
+    gl_Position = clip;
+    gl_PointSize = clamp(point_size / max(clip.w, 0.001), 1.0, 32.0);
+    float k = a_vel_seed.w;
+    vec3 col = mix(vec3(0.15, 0.55, 1.0), vec3(1.0, 0.45, 0.12), k);
+    v_color = vec4(col, clamp(a_pos_life.w, 0.0, 1.0));
+}
+"
+
+/// Point-sprite fragment shader: soft round additive particle.
+pub const GLSL_WEB_PARTICLE_DRAW_FS: str = "#version 300 es
+precision highp float;
+in vec4 v_color;
+out vec4 out_color;
+void main() {
+    vec2 d = gl_PointCoord * 2.0 - 1.0;
+    float r2 = dot(d, d);
+    if (r2 > 1.0) { discard; }
+    float a = (1.0 - r2) * v_color.a;
+    out_color = vec4(v_color.rgb * a, a);
+}
+"

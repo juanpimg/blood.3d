@@ -199,7 +199,8 @@ pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32
     sf[F_CAM_Z] = pose.position.z
     // Resolved once the store is up to date; a declined frame leaves it pending.
     let click: Option<math.Ray> = .None
-    let p0 = lights_emit_frame(si, mut out, CMD_FIRST)
+    let p0 = particles_emit_begin(mut sf, mut si, mut out, CMD_FIRST)
+    let p0 = lights_emit_frame(si, mut out, p0)
     let p0 = if si[I_LIGHT_FLAGS] != 0u32 && si[I_SHADOW_UPLOADED] == 0u32 {
         si[I_SHADOW_UPLOADED] = 1u32
         emit_cmd(mut out, p0, OP_SHADOW_INIT, SHADOW_SIZE, 0u32, 0u32, 0u32)
@@ -461,6 +462,7 @@ pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32
         }
     }
     cur = prim_emit(mut si, mut out, cur, vp_post, si[I_CANVAS_W], si[I_CANVAS_H], sf[F_FOV])
+    cur = particles_emit_draw(si, mut out, cur)
     if post_on {
         cur = post_after_scene(mut si, mut out, cur, mut sf, vp_post, proj_post, vp, si[I_CANVAS_W], si[I_CANVAS_H])
     }

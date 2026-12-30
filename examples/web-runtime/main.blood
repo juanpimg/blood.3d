@@ -14,6 +14,7 @@ pub fn sdk_init(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
     store_init_shaders(mut si, mut db)
     light_state_init(mut si)
     light_init_shaders(mut si, mut db)
+    particles_init_shaders(mut si, mut db)
     si[I_APP_BASE + 16u64] = width
     si[I_APP_BASE + 17u64] = height
     app_setup(mut sf, mut si)

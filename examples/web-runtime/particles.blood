@@ -1,0 +1,135 @@
+namespace web_runtime
+
+// GPU particles with WebGL2 transform feedback, driven entirely from Blood.
+// The frame stream carries one sentinel uniform per phase (a finite positive
+// f32 whose bit pattern encodes the op and particle count); the lazy bridge in
+// js/web/effects.js intercepts the no-op uniform1f call in order and performs
+// the matching transform feedback pass or point draw. With particles disabled
+// no sentinel is emitted and the image stays bit-for-bit identical.
+
+/// Uniform slot of the sentinel (unused by every shader in the runtime).
+const U_EFFECT_MARK: u32 = 13u32
+/// Sentinel bit prefix: exponent 0x4A, finite positive float (no NaN payload).
+const PARTICLE_MARK: u32 = 0x4A000000u32
+/// Transform feedback op: allocate buffers and generate the initial state.
+const PARTICLE_OP_INIT: u32 = 1u32
+/// Transform feedback op: one fixed deterministic integration step.
+const PARTICLE_OP_STEP: u32 = 2u32
+/// Transform feedback op: draw the current particle state as point sprites.
+const PARTICLE_OP_DRAW: u32 = 3u32
+
+/// `si` offset: 1 when GPU particles are enabled.
+pub const I_PARTICLE_ENABLED: u64 = 11000u64
+/// `si` offset: 1 once the GPU buffers were initialized for the current count.
+const I_PARTICLE_READY: u64 = 11001u64
+/// `si` offset: number of GPU particles (1..1048575).
+pub const I_PARTICLE_COUNT: u64 = 11002u64
+/// `si` offset: number of fixed integration steps executed.
+pub const I_PARTICLE_STEP: u64 = 11003u64
+/// `si` offset: 1 once the particle GLSL sources were copied into `db`.
+const I_PARTICLE_SH_READY: u64 = 11004u64
+/// `si` base of the 5 particle shader `(byte offset, byte length)` pairs.
+const I_PARTICLE_SH_BASE: u64 = 11010u64
+/// Shader slot: transform feedback init vertex shader.
+const PARTICLE_SH_INIT_VS: u64 = 0u64
+/// Shader slot: transform feedback step vertex shader.
+const PARTICLE_SH_STEP_VS: u64 = 1u64
+/// Shader slot: transform feedback fragment shader.
+const PARTICLE_SH_TF_FS: u64 = 2u64
+/// Shader slot: particle point draw vertex shader.
+const PARTICLE_SH_DRAW_VS: u64 = 3u64
+/// Shader slot: particle point draw fragment shader.
+const PARTICLE_SH_DRAW_FS: u64 = 4u64
+
+/// `sf` offset: deterministic u32 seed as f32 bits.
+const F_PARTICLE_SEED: u64 = 12010u64
+/// `sf` offset: fixed integration timestep in seconds (default 1/60).
+const F_PARTICLE_DT: u64 = 12011u64
+/// `sf` offset: point size in pixels at one unit depth (default 3.0).
+const F_PARTICLE_SIZE: u64 = 12012u64
+/// `sf` offset: current step counter as f32.
+const F_PARTICLE_STEP: u64 = 12013u64
+
+fn particle_put_shader(mut si: [u32], mut db: [u8], slot: u64, src: str, cursor: u64) -> u64 {
+    let off = align4(cursor)
+    let len = src.len()
+    let i = 0u64
+    while i < len {
+        db[off + i] = src.byte(i)
+        i += 1u64
+    }
+    let at = I_PARTICLE_SH_BASE + slot * 2u64
+    si[at] = off.to_u32()
+    si[at + 1u64] = len.to_u32()
+    align4(off + len)
+}
+
+/// Copies the five particle GLSL sources into `db` and records their ranges.
+pub fn particles_init_shaders(mut si: [u32], mut db: [u8]) {
+    if si[I_PARTICLE_SH_READY] != 0u32 { return }
+    let cursor = align4(si[I_GLTF_DB_USED].to_u64())
+    let c0 = particle_put_shader(mut si, mut db, PARTICLE_SH_INIT_VS,
+        cherry3d.host.web.gl.GLSL_WEB_TF_INIT_VS, cursor)
+    let c1 = particle_put_shader(mut si, mut db, PARTICLE_SH_STEP_VS,
+        cherry3d.host.web.gl.GLSL_WEB_TF_STEP_VS, c0)
+    let c2 = particle_put_shader(mut si, mut db, PARTICLE_SH_TF_FS,
+        cherry3d.host.web.gl.GLSL_WEB_TF_FS, c1)
+    let c3 = particle_put_shader(mut si, mut db, PARTICLE_SH_DRAW_VS,
+        cherry3d.host.web.gl.GLSL_WEB_PARTICLE_DRAW_VS, c2)
+    let c4 = particle_put_shader(mut si, mut db, PARTICLE_SH_DRAW_FS,
+        cherry3d.host.web.gl.GLSL_WEB_PARTICLE_DRAW_FS, c3)
+    si[I_GLTF_DB_USED] = c4.to_u32()
+    si[I_PARTICLE_SH_READY] = 1u32
+}
+
+/// Sets the particle count (0 disables) and resets the deterministic state.
+pub fn particles_set_enabled(mut si: [u32], count: u32) {
+    si[I_PARTICLE_COUNT] = if count > 1048575u32 { 1048575u32 } else { count }
+    si[I_PARTICLE_ENABLED] = if count == 0u32 { 0u32 } else { 1u32 }
+    si[I_PARTICLE_READY] = 0u32
+    si[I_PARTICLE_STEP] = 0u32
+}
+
+/// Initializes particle defaults (disabled, fixed step 1/60 s, seed 0x1a2b3c4d).
+pub fn particles_state_defaults(mut sf: [f32], mut si: [u32]) {
+    sf[F_PARTICLE_SEED] = std.f32.from_bits(0x1a2b3c4du32)
+    sf[F_PARTICLE_DT] = 1.0f32 / 60.0f32
+    sf[F_PARTICLE_SIZE] = 3.0f32
+    sf[F_PARTICLE_STEP] = 0.0f32
+    particles_set_enabled(mut si, 0u32)
+}
+
+/// Encodes a finite positive f32 that carries `op` and `param` in its bits.
+pub fn particles_sentinel(op: u32, param: u32) -> f32 {
+    std.f32.from_bits(PARTICLE_MARK | (op << 20u32) | (param & 0xFFFFFu32))
+}
+
+fn particles_emit_mark(mut out: [u32], p: u64, op: u32, param: u32) -> u64 {
+    let val = particles_sentinel(op, param)
+    let q = emit_cmd(mut out, p, OP_UNIFORM_1F, U_EFFECT_MARK,
+        std.f32.to_bits(val), 0u32, 0u32)
+    emit_floats(mut out, q, [val, 0.0f32, 0.0f32, 0.0f32])
+}
+
+/// Emits the init and fixed-step sentinels at the start of a frame.
+pub fn particles_emit_begin(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64) -> u64 {
+    if si[I_PARTICLE_ENABLED] == 0u32 { return p }
+    let count = si[I_PARTICLE_COUNT]
+    let cur = p
+    if si[I_PARTICLE_READY] == 0u32 {
+        si[I_PARTICLE_READY] = 1u32
+        si[I_PARTICLE_STEP] = 0u32
+        sf[F_PARTICLE_STEP] = 0.0f32
+        cur = particles_emit_mark(mut out, cur, PARTICLE_OP_INIT, count)
+    }
+    let step = si[I_PARTICLE_STEP] + 1u32
+    si[I_PARTICLE_STEP] = step
+    sf[F_PARTICLE_STEP] = step.to_f32()
+    particles_emit_mark(mut out, cur, PARTICLE_OP_STEP, count)
+}
+
+/// Emits the particle point-draw sentinel into the scene pass.
+pub fn particles_emit_draw(si: [u32], mut out: [u32], p: u64) -> u64 {
+    if si[I_PARTICLE_ENABLED] == 0u32 { return p }
+    particles_emit_mark(mut out, p, PARTICLE_OP_DRAW, si[I_PARTICLE_COUNT])
+}

@@ -8,21 +8,21 @@ namespace web_runtime
 // stream stays bit-for-bit identical to the legacy path.
 
 /// Number of LOD levels per geometry (level 0 is the original mesh).
-pub const LOD_LEVELS: u64 = 4u64
+const LOD_LEVELS: u64 = 4u64
 /// `si` offset: 1 when automatic LOD is enabled.
 pub const I_LOD_ENABLED: u64 = 9500u64
 /// `si` offset: 1 once the LOD error table was computed for the current geometries.
-pub const I_LOD_BUILT: u64 = 9501u64
+const I_LOD_BUILT: u64 = 9501u64
 /// `si` offset: currently selected LOD level per geometry (`MAX_GEOMETRIES`).
-pub const I_LOD_LEVEL_BASE: u64 = 9520u64
+const I_LOD_LEVEL_BASE: u64 = 9520u64
 /// `si` base: cumulative quadric error in f32 bits, `LOD_LEVELS` per geometry.
-pub const I_LOD_ERR_BASE: u64 = 9600u64
+const I_LOD_ERR_BASE: u64 = 9600u64
 /// `si` base: index count of each level, `LOD_LEVELS` per geometry.
-pub const I_LOD_COUNT_BASE: u64 = 9760u64
+const I_LOD_COUNT_BASE: u64 = 9760u64
 /// `sf` offset: screen-space error threshold in pixels (default 2.0).
-pub const F_LOD_ERR_PX: u64 = 12000u64
+const F_LOD_ERR_PX: u64 = 12000u64
 /// `sf` offset: hysteresis band as a fraction of the threshold (default 0.2).
-pub const F_LOD_HYSTERESIS: u64 = 12001u64
+const F_LOD_HYSTERESIS: u64 = 12001u64
 
 /// Enables or disables automatic LOD (0 or 1). The error table recomputes on
 /// the next frame and all geometries return to level 0.
@@ -37,7 +37,7 @@ fn lod_set_enabled(mut si: [u32], enabled: u32) {
 }
 
 /// Sets the target screen-space error in pixels and hysteresis fraction.
-pub fn lod_set_params(mut sf: [f32], err_px: f32, hysteresis: f32) {
+fn lod_set_params(mut sf: [f32], err_px: f32, hysteresis: f32) {
     sf[F_LOD_ERR_PX] = if err_px > 0.05f32 { err_px } else { 0.05f32 }
     sf[F_LOD_HYSTERESIS] = if hysteresis < 0.0f32 { 0.0f32 }
         else if hysteresis > 0.9f32 { 0.9f32 } else { hysteresis }
@@ -52,19 +52,19 @@ fn lod_err(si: [u32], g: u32, level: u64) -> f32 {
 }
 
 /// True when automatic LOD is active and has built its error table.
-pub fn lod_active(si: [u32]) -> bool {
+fn lod_active(si: [u32]) -> bool {
     si[I_LOD_ENABLED] != 0u32 && si[I_LOD_BUILT] != 0u32
 }
 
 /// Selected LOD level of geometry `g` (0 before the first selection).
-pub fn lod_level(si: [u32], g: u32) -> u32 {
+fn lod_level(si: [u32], g: u32) -> u32 {
     if !lod_active(si) { return 0u32 }
     let lv = si[I_LOD_LEVEL_BASE + g.to_u64()]
     if lv < LOD_LEVELS { lv } else { 0u32 }
 }
 
 /// Index count of the currently selected LOD of geometry `g`.
-pub fn lod_index_count(si: [u32], g: u32) -> u32 {
+fn lod_index_count(si: [u32], g: u32) -> u32 {
     if !lod_active(si) { return si[I_GEOM_INDEX_COUNT_BASE + g.to_u64()] }
     let lv = lod_level(si, g)
     let n = si[lod_cell(I_LOD_COUNT_BASE, g, lv.to_u64())]
@@ -153,7 +153,7 @@ fn lod_root(parent: [u32], x0: u32) -> u32 {
 
 /// Collapses edges of `verts`/`idx` until at most `target_tris` triangles remain.
 /// Returns `(vertices, indices, max_collapse_error)`.
-pub fn lod_simplify(verts: [f32], idx: [u32], target_tris: u32)
+fn lod_simplify(verts: [f32], idx: [u32], target_tris: u32)
     -> (Vec<f32>, Vec<u32>, f32) {
     let nv = verts.len() / 6u64
     let nt = idx.len() / 3u64
@@ -361,7 +361,7 @@ fn lod_target(tris: u64, lv: u64) -> u64 {
 /// Precomputes the cumulative quadric error and index count of every LOD level
 /// of every classic geometry into `si` (once after enabling LOD or adding a
 /// geometry). Returns the number of geometries processed.
-pub fn lod_ensure(mut sf: [f32], mut si: [u32]) -> u32 {
+fn lod_ensure(mut sf: [f32], mut si: [u32]) -> u32 {
     if si[I_LOD_ENABLED] == 0u32 || si[I_LOD_BUILT] != 0u32 { return 0u32 }
     si[I_LOD_BUILT] = 1u32
     sf[F_LOD_ERR_PX] = if sf[F_LOD_ERR_PX] > 0.05f32 { sf[F_LOD_ERR_PX] } else { 2.0f32 }
@@ -397,7 +397,7 @@ pub fn lod_ensure(mut sf: [f32], mut si: [u32]) -> u32 {
 
 /// Materializes the selected LOD of geometry `id` into caller-owned slices.
 /// Deterministically regenerates the reduction on upload (only on level change).
-pub fn lod_geometry_data(sf: [f32], si: [u32], id: u32) -> (Vec<f32>, Vec<u32>, u32) {
+fn lod_geometry_data(sf: [f32], si: [u32], id: u32) -> (Vec<f32>, Vec<u32>, u32) {
     let (verts, idx, _) = geometry_data(sf, si, id)
     if !lod_active(si) { return (verts, idx, idx.len().to_u32()) }
     let lv = lod_level(si, id)
@@ -415,7 +415,7 @@ pub fn lod_geometry_data(sf: [f32], si: [u32], id: u32) -> (Vec<f32>, Vec<u32>, 
 
 /// Projected error in pixels of level `lv` at distance `dist` for viewport
 /// height `h` and vertical field of view `fov`.
-pub fn lod_pixel_error(err_world: f32, dist: f32, h: u32, fov: f32) -> f32 {
+fn lod_pixel_error(err_world: f32, dist: f32, h: u32, fov: f32) -> f32 {
     if err_world <= 0.0f32 { return 0.0f32 }
     let d = if dist > 0.001f32 { dist } else { 0.001f32 }
     let focal = h.to_f32() / (2.0f32 * std.f32.tan(fov * 0.5f32))
@@ -424,7 +424,7 @@ pub fn lod_pixel_error(err_world: f32, dist: f32, h: u32, fov: f32) -> f32 {
 
 /// Selects a LOD level per geometry from projected error with hysteresis and
 /// invalidates the GL upload of any geometry whose level changed.
-pub fn lod_select(mut sf: [f32], mut si: [u32], cam_pos: math.Vec3) {
+fn lod_select(mut sf: [f32], mut si: [u32], cam_pos: math.Vec3) {
     if !lod_active(si) { return }
     let limit = sf[F_LOD_ERR_PX]
     let hyst = sf[F_LOD_HYSTERESIS]

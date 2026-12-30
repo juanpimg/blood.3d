@@ -304,6 +304,7 @@ pub fn state_init(mut sf: [f32], mut si: [u32], width: u32, height: u32) {
     post_state_defaults(mut sf, mut si)
     lod_set_params(mut sf, 2.0f32, 0.2f32)
     lod_set_enabled(mut si, 0u32)
+    particles_state_defaults(mut sf, mut si)
 }
 
 /// Writes the orbit camera pose.

@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 606 items en 28 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 599 items en 29 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -1351,79 +1351,9 @@ Replays `draw_calls` commands from `out` through the `ProbeGl` imports.
 
 ## `examples/web-runtime/lod.blood`
 
-### `pub const F_LOD_ERR_PX: u64`
-
-`sf` offset: screen-space error threshold in pixels (default 2.0).
-
-### `pub const F_LOD_HYSTERESIS: u64`
-
-`sf` offset: hysteresis band as a fraction of the threshold (default 0.2).
-
-### `pub const I_LOD_BUILT: u64`
-
-`si` offset: 1 once the LOD error table was computed for the current geometries.
-
-### `pub const I_LOD_COUNT_BASE: u64`
-
-`si` base: index count of each level, `LOD_LEVELS` per geometry.
-
 ### `pub const I_LOD_ENABLED: u64`
 
 `si` offset: 1 when automatic LOD is enabled.
-
-### `pub const I_LOD_ERR_BASE: u64`
-
-`si` base: cumulative quadric error in f32 bits, `LOD_LEVELS` per geometry.
-
-### `pub const I_LOD_LEVEL_BASE: u64`
-
-`si` offset: currently selected LOD level per geometry (`MAX_GEOMETRIES`).
-
-### `pub const LOD_LEVELS: u64`
-
-Number of LOD levels per geometry (level 0 is the original mesh).
-
-### `pub fn lod_active(si: [u32]) -> bool`
-
-True when automatic LOD is active and has built its error table.
-
-### `pub fn lod_ensure(mut sf: [f32], mut si: [u32]) -> u32`
-
-Precomputes the cumulative quadric error and index count of every LOD level
-of every classic geometry into `si` (once after enabling LOD or adding a
-geometry). Returns the number of geometries processed.
-
-### `pub fn lod_geometry_data(sf: [f32], si: [u32], id: u32) -> (Vec<f32>, Vec<u32>, u32)`
-
-Materializes the selected LOD of geometry `id` into caller-owned slices.
-Deterministically regenerates the reduction on upload (only on level change).
-
-### `pub fn lod_index_count(si: [u32], g: u32) -> u32`
-
-Index count of the currently selected LOD of geometry `g`.
-
-### `pub fn lod_level(si: [u32], g: u32) -> u32`
-
-Selected LOD level of geometry `g` (0 before the first selection).
-
-### `pub fn lod_pixel_error(err_world: f32, dist: f32, h: u32, fov: f32) -> f32`
-
-Projected error in pixels of level `lv` at distance `dist` for viewport
-height `h` and vertical field of view `fov`.
-
-### `pub fn lod_select(mut sf: [f32], mut si: [u32], cam_pos: math.Vec3)`
-
-Selects a LOD level per geometry from projected error with hysteresis and
-invalidates the GL upload of any geometry whose level changed.
-
-### `pub fn lod_set_params(mut sf: [f32], err_px: f32, hysteresis: f32)`
-
-Sets the target screen-space error in pixels and hysteresis fraction.
-
-### `pub fn lod_simplify(verts: [f32], idx: [u32], target_tris: u32) -> (Vec<f32>, Vec<u32>, f32)`
-
-Collapses edges of `verts`/`idx` until at most `target_tris` triangles remain.
-Returns `(vertices, indices, max_collapse_error)`.
 
 ## `examples/web-runtime/main.blood`
 
@@ -1457,6 +1387,44 @@ cannot draw the scene, leaving WebGL2 selected.
 ### `pub fn sdk_set_imports(mut si: [u32], enabled: u32) -> u32`
 
 Selects the imports command path for the buffer-vs-imports benchmark.
+
+## `examples/web-runtime/particles.blood`
+
+### `pub const I_PARTICLE_COUNT: u64`
+
+`si` offset: number of GPU particles (1..1048575).
+
+### `pub const I_PARTICLE_ENABLED: u64`
+
+`si` offset: 1 when GPU particles are enabled.
+
+### `pub const I_PARTICLE_STEP: u64`
+
+`si` offset: number of fixed integration steps executed.
+
+### `pub fn particles_emit_begin(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64) -> u64`
+
+Emits the init and fixed-step sentinels at the start of a frame.
+
+### `pub fn particles_emit_draw(si: [u32], mut out: [u32], p: u64) -> u64`
+
+Emits the particle point-draw sentinel into the scene pass.
+
+### `pub fn particles_init_shaders(mut si: [u32], mut db: [u8])`
+
+Copies the five particle GLSL sources into `db` and records their ranges.
+
+### `pub fn particles_sentinel(op: u32, param: u32) -> f32`
+
+Encodes a finite positive f32 that carries `op` and `param` in its bits.
+
+### `pub fn particles_set_enabled(mut si: [u32], count: u32)`
+
+Sets the particle count (0 disables) and resets the deterministic state.
+
+### `pub fn particles_state_defaults(mut sf: [f32], mut si: [u32])`
+
+Initializes particle defaults (disabled, fixed step 1/60 s, seed 0x1a2b3c4d).
 
 ## `examples/web-runtime/pick.blood`
 
