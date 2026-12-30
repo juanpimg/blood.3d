@@ -201,6 +201,83 @@ try {
   if (msaa.diff < 100 || msaa.err !== 0) fail(`MSAA did not alter edges: ${JSON.stringify(msaa)}`);
   console.log('ok: MSAA 4x changes silhouette pixels', JSON.stringify(msaa));
 
+  // ---- 3b. Bloom spreads HDR energy, preserves dim/zero-strength images ----
+  const bloom = await evalJS(`(async () => {
+    const c = document.getElementById('c'), gl = c.getContext('webgl2');
+    const scene = (linear, bright) => {
+      const m = window.bridge.exports.memory.buffer, s = window.bridge.state;
+      const sf = new Float32Array(m, s.sf, 12288), si = new Uint32Array(m, s.si, 16384);
+      sf[0] = 0; sf[1] = 0; sf[3] = 0; sf[4] = 0; sf[5] = 3.5; sf[6] = 0; sf[7] = 0; sf[8] = 0;
+      sf[9] = 0.9; sf[10] = 0.1; sf[11] = 100; sf[12] = c.width / c.height;
+      sf[13] = 0.25; sf[14] = 0.25; sf[15] = 0.25; sf[16] = 0; sf[17] = 0; sf[18] = 1;
+      sf[19] = 0; sf[20] = 0; sf[21] = 0;
+      sf[22] = 0.05; sf[23] = 0.05; sf[24] = 0.05;
+      if (bright) {
+        si[6] = 1; si[320] = 2; si[321] = 0; si[576] = 1;
+        const o = 192; for (let i = 0; i < 16; i++) sf[o + i] = 0;
+        const sc = 0.18; sf[o] = sc; sf[o + 5] = sc; sf[o + 10] = sc; sf[o + 15] = 1;
+        sf[64] = linear * 4; sf[65] = linear * 4; sf[66] = linear * 4; sf[67] = 1;
+      } else {
+        si[6] = 1; si[320] = 2; si[321] = 0; si[576] = 1;
+        const o = 192; for (let i = 0; i < 16; i++) sf[o + i] = 0;
+        sf[o] = 1; sf[o + 5] = 1; sf[o + 10] = 1; sf[o + 15] = 1;
+        sf[64] = linear * 4; sf[65] = linear * 4; sf[66] = linear * 4; sf[67] = 1;
+      }
+      si[8230] = 1; si[8231] = 1; sf[56] = 1; si[8233] = 0; si[8234] = 0; si[8235] = 0; si[8238] = 0;
+      si[8240] = 3; sf[57] = 1; sf[58] = 0.8; sf[59] = 0.01; sf[60] = 0.75;
+      sf[61] = 0.1; sf[62] = 0.4; sf[63] = 12;
+    };
+    const render = (linear, bright, flags, strength) => {
+      scene(linear, bright);
+      const m = window.bridge.exports.memory.buffer, s = window.bridge.state;
+      const si = new Uint32Array(m, s.si, 16384), sf = new Float32Array(m, s.sf, 12288);
+      si[8230] = flags; sf[58] = strength;
+      window.bridge.frame(0); window.bridge.frame(0);
+      return window.px(gl, c);
+    };
+    const noBloom = render(1.6, true, 1, 0.8);
+    const withBloom = render(1.6, true, 3, 0.8);
+    const zeroStrength = render(1.6, true, 3, 0.0);
+    const dimNo = render(0.5, false, 1, 0.8);
+    const dimBloom = render(0.5, false, 3, 0.8);
+    const w = c.width, h = c.height;
+    const bg = [Math.round(255 * (0.05 <= 0.0031308 ? 12.92 * 0.05 : 1.055 * Math.pow(0.05, 0.4166666667) - 0.055)), 0, 0];
+    let obj = 0, halo = 0, haloSum = 0, farChanged = 0, zeroDiff = 0, dimDiff = 0;
+    const lum = (b, x, y) => { const i = ((h - 1 - y) * w + x) * 4; return b[i] + b[i + 1] + b[i + 2]; };
+    const isObj = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = ((h - 1 - y) * w + x) * 4;
+      if (noBloom[i] > 80 || noBloom[i + 1] > 80) { isObj[y * w + x] = 1; obj++; }
+    }
+    for (let y = 3; y < h - 3; y++) for (let x = 3; x < w - 3; x++) {
+      const i = ((h - 1 - y) * w + x) * 4;
+      zeroDiff += Math.abs(noBloom[i] - zeroStrength[i]) + Math.abs(noBloom[i + 1] - zeroStrength[i + 1]) + Math.abs(noBloom[i + 2] - zeroStrength[i + 2]);
+      dimDiff += Math.abs(dimNo[i] - dimBloom[i]) + Math.abs(dimNo[i + 1] - dimBloom[i + 1]) + Math.abs(dimNo[i + 2] - dimBloom[i + 2]);
+      if (isObj[y * w + x]) continue;
+      let near = false;
+      for (let dy = -6; dy <= 6 && !near; dy++) for (let dx = -6; dx <= 6; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if (nx >= 0 && ny >= 0 && nx < w && ny < h && isObj[ny * w + nx]) { near = true; break; }
+      }
+      if (near) {
+        const d = (withBloom[i] - noBloom[i]) + (withBloom[i + 1] - noBloom[i + 1]) + (withBloom[i + 2] - noBloom[i + 2]);
+        if (d > 6) halo++;
+        haloSum += d;
+      } else {
+        let far = true;
+        for (let dy = -24; dy <= 24 && far; dy++) for (let dx = -24; dx <= 24; dx++) {
+          const nx = x + dx, ny = y + dy;
+          if (nx >= 0 && ny >= 0 && nx < w && ny < h && isObj[ny * w + nx]) { far = false; break; }
+        }
+        if (far) farChanged += Math.abs(withBloom[i] - noBloom[i]) + Math.abs(withBloom[i + 1] - noBloom[i + 1]) + Math.abs(withBloom[i + 2] - noBloom[i + 2]);
+      }
+    }
+    return { obj, halo, haloSum, farChanged, zeroDiff, dimDiff, err: gl.getError() };
+  })()`);
+  if (bloom.obj < 1000 || bloom.halo < 150 || bloom.farChanged !== 0 || bloom.zeroDiff !== 0 || bloom.dimDiff !== 0 || bloom.err !== 0)
+    fail(`bloom behavior wrong: ${JSON.stringify(bloom)}`);
+  console.log('ok: bloom halo, far field unchanged, dim/strength=0 bit-exact', JSON.stringify(bloom));
+
   // ---- 4. RGBA8 fallback when EXT_color_buffer_float is missing ----
   const fallback = await evalJS(`(async () => {
     const c = document.getElementById('c');

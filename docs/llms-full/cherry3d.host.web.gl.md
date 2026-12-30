@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/cherry3d/host.web/gl/AGENTS.md](../../pkg/cherry3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 92 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 96 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/cherry3d/host.web/gl/batch.blood`
 
@@ -339,6 +339,22 @@ First texture unit of `shadow_maps[4]`.
 Byte stride of the interleaved PBR vertex (position, normal, uv, tangent).
 
 ## `pkg/cherry3d/host.web/gl/post.blood`
+
+### `pub const GLSL_WEB_POST_BLOOM_BRIGHT: str`
+
+Bloom bright-pass extraction combined with the first 2x2 downsample.
+
+### `pub const GLSL_WEB_POST_BLOOM_COMP: str`
+
+Final full-resolution additive bloom composite.
+
+### `pub const GLSL_WEB_POST_BLOOM_DOWN: str`
+
+Bloom 2x2 box downsample.
+
+### `pub const GLSL_WEB_POST_BLOOM_UP: str`
+
+Bloom bilinear upsample added onto the finer level.
 
 ### `pub const GLSL_WEB_POST_OUTPUT: str`
 
