@@ -249,10 +249,48 @@ fn shadow_slot_begin(sf: [f32], mut out: [u32], p: u64,
     emit_floats(mut out, q, vals)
 }
 
+fn shadow_hash(h: u64, word: u32) -> u64 {
+    std.u64.mul_wide(h ^ word.to_u64(), 0x100000001b3u64).lo
+}
+
+/// FNV-1a over everything the glTF shadow pass reads: active slots, their
+/// matrices and each draw's primitive and world transform. Buffer contents only
+/// change with an asset load or a lost context, which clear the cache.
+fn shadow_signature(sf: [f32], si: [u32], df: [f32], du: [u32], mask: u32) -> u64 {
+    let h = shadow_hash(0xcbf29ce484222325u64, mask)
+    let m = 0u64
+    while m < 9u64 {
+        let slot = if m < 3u64 { m.to_u32() } else { 3u32 }
+        if (mask & (1u32 << slot)) != 0u32 {
+            let k = 0u64
+            while k < 16u64 {
+                h = shadow_hash(h, std.f32.to_bits(sf[F_SHADOW_VP + m * 16u64 + k]))
+                k += 1u64
+            }
+        }
+        m += 1u64
+    }
+    let d = 0u64
+    while d < si[I_GLTF_DRAW_COUNT].to_u64() {
+        let doff = DU_DRAW_BASE + d * DU_DRAW_STRIDE
+        let node = du[doff].to_u64()
+        h = shadow_hash(h, du[doff + 1u64])
+        let k = 0u64
+        while k < 16u64 {
+            h = shadow_hash(h, std.f32.to_bits(df[DF_NODE_WORLD + node * 16u64 + k]))
+            k += 1u64
+        }
+        d += 1u64
+    }
+    h
+}
+
 /// Emits the depth pre-pass for the simple app scene into all active slots.
 pub fn lights_shadow_simple(mut sf: [f32], mut si: [u32],
                             mut out: [u32], p: u64, mask: u32) -> u64 {
     if mask == 0u32 { return p }
+    // The simple scene shares the atlas with the glTF path.
+    si[I_SHADOW_SIG + 2u64] = 0u32
     let q = shadow_begin(mut si, mut out, p)
     let slot = 0u32
     while slot < 4u32 {
@@ -302,6 +340,20 @@ pub fn lights_shadow_simple(mut sf: [f32], mut si: [u32],
 pub fn lights_shadow_gltf(sf: [f32], mut si: [u32], df: [f32], du: [u32],
                           mut out: [u32], p: u64, mask: u32) -> u64 {
     if mask == 0u32 { return p }
+    // The atlas keeps its contents: an unchanged scene and lights need no pass.
+    let sig = shadow_signature(sf, si, df, du, mask)
+    let lo = (sig & 0xFFFFFFFFu64).to_u32()
+    let hi = (sig >> 32u64).to_u32()
+    if si[I_SHADOW_SIG + 2u64] == 1u32 && si[I_SHADOW_SIG] == lo
+        && si[I_SHADOW_SIG + 1u64] == hi {
+        // Leave the same GL cache state a redraw would have invalidated.
+        si[I_GL_VAO] = u32.MAX
+        si[I_GL_PROGRAM] = u32.MAX
+        return p
+    }
+    si[I_SHADOW_SIG] = lo
+    si[I_SHADOW_SIG + 1u64] = hi
+    si[I_SHADOW_SIG + 2u64] = 1u32
     let q = shadow_begin(mut si, mut out, p)
     let total = si[I_GLTF_DRAW_COUNT].to_u64()
     let slot = 0u32

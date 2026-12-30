@@ -278,3 +278,30 @@ test "gltf: unlit frames keep the default shadow pass and draw order" {
     assert plain[0u64] == 3u32
     assert plain[2u64] == 3u32
 }
+
+test "gltf: a punctual shadow map is redrawn only when its inputs change" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    let du = Vec.filled<u32>(DU_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 256u32, 256u32)
+    light_state_init(mut si)
+    light_set(mut df, mut si, [0.0f32, 0.0f32, 2.0f32], [0.0f32, 0.0f32, 1.0f32],
+        [1.0f32, 1.0f32, 1.0f32], 8.0f32, 1.0f32, 0.62f32, 0.81f32)
+    df[DF_LIGHT_STATE + 14u64] = 1.0f32
+    si[I_GLTF_DRAW_COUNT] = 1u32
+    du[DU_PRIM_BASE + 2u64] = 3u32
+    df_set_mat4(mut df, DF_NODE_WORLD, math.Mat4.IDENTITY)
+    let mask = lights_shadow_prepare(mut sf, mut si, mut df, math.Mat4.IDENTITY, 1.0f32)
+    let first = lights_shadow_gltf(sf, mut si, df, du, mut out, CMD_FIRST, mask)
+    assert first > CMD_FIRST
+    // Same matrices and poses: nothing to draw.
+    assert lights_shadow_gltf(sf, mut si, df, du, mut out, CMD_FIRST, mask) == CMD_FIRST
+    // A moved node redraws.
+    df[DF_NODE_WORLD + 12u64] = 0.5f32
+    assert lights_shadow_gltf(sf, mut si, df, du, mut out, CMD_FIRST, mask) > CMD_FIRST
+    // So does a lost context, which also recreates the atlas.
+    invalidate_gl_cache(mut si)
+    assert lights_shadow_gltf(sf, mut si, df, du, mut out, CMD_FIRST, mask) > CMD_FIRST
+}

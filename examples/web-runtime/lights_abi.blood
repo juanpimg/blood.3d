@@ -84,6 +84,10 @@ pub const I_LIGHT_TILED: u64 = 8269u64
 /// Integer state base of the 8-word set of compiled lit variants.
 pub const I_PUNCT_BUILT: u64 = 8270u64
 
+/// Integer state base of the 3-word cache of the glTF shadow atlas: a 64-bit
+/// signature of the pass inputs and a valid flag.
+pub const I_SHADOW_SIG: u64 = 8278u64
+
 /// Program id of a lit PBR variant: feature mask, HDR flag and material.
 pub fn lit_program(mask: u32, post_on: bool, mat: u32) -> u32 {
     P_PBR_PUNCT_BASE + mask * 128u32 + (if post_on { MAX_GLTF_MATERIALS } else { 0u32 }) + mat
