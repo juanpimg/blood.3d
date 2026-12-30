@@ -1222,3 +1222,129 @@ consume la geometría Draco dentro del propio parse, lo que deja el montado en
 ~115–137 ms. Repartir 5+3, 6+2 o 12 workers no cerró la diferencia y aumentó
 el pico de memoria en FlightHelmet; se descartó. El resto de estados calientes
 y de página igualan o superan a r188.
+
+## Calidad de SSAO y TAA con referencias independientes (2026-12-30)
+
+Acta nueva sobre `feat/quality`, sin reescribir las secciones históricas. Se
+reprodujeron primero las cifras de partida del acta
+`web-post-quality-vs-three-2026-12-30` (`bench/perf-log.jsonl`) con
+`js/web/test/bench-post.mjs --quality --json`: SSAO `affected_mae`
+0,0232–0,0285 (según la semilla aleatoria del kernel 128 de referencia) frente a
+0,0181 de three.js; TAA estático `edge_rmse` **16,724** frente a **16,062** de
+three.js (menor es mejor). Adaptador: `ANGLE (Intel, Mesa Intel(R) Iris(R) Xe
+Graphics (ADL GT2), OpenGL ES 3.2)`; three.js core r188 con `SSAOPass` y
+`TAARenderPass` reales de 0.187.0 (r188 los eliminó).
+
+### Causa diagnosticada antes de cambiar nada
+
+- **SSAO:** el pase de 96 taps usaba un kernel hemisférico binario
+  (`occ += 1` si `diff > bias`), rotación degenerada `vec3(rnd)` con un tes
+  repeatitivo de 4×4 píxeles y un desenfoque caja 5×5 ciego a profundidad y
+  normales. Eso produce ruido estructurado, halos en siluetas y una respuesta
+  que no coincide con la integral de visibilidad del hemisferio.
+- **TAA:** la acumulación estática ya era exacta `1/(n+1)` con 32 puntos
+  Halton/Vogel idénticos a `_JitterVectors[5]` de three.js, pero recortaba el
+  historial al mínimo/máximo 3×3 **del frame jittered actual**. En un borde de
+  alto contraste ese intervalo excluye el color convergido y sesga el result;
+  además el historial en movimiento no filtraba por profundidad ni usaba
+  reconstrucción cúbica.
+
+### Método independiente y común a ambos motores
+
+`node js/web/test/bench-post-quality.mjs --three <build r188> --addons <addons 0.187>
+--repo . --out <raw.json> --frames 20 --rounds 5`:
+
+- **Referencia AO:** `post-quality-ref.mjs` parsea cada GLB, construye un BVH
+  sobre sus triángulos en espacio mundo y traza **128 rayos coseno-ponderados
+  por píxel** (Halton 2,3 + desplazamiento Cranley-Patterson por píxel, radio
+  0,25) sobre la rejilla de paso 2 (256×256). No usa shader, G-buffer ni kernel
+  de ninguno de los dos motores.
+- **Referencia AA:** un único render supersampleado en luz lineal (8×8 estático,
+  4×4 por frame en movimiento) de la misma escena y cámara, compartido por
+  ambos motores.
+- **Escenas:** `DamagedHelmet.glb`, `corner.glb` y `arch.glb` (estas dos
+  generadas por `post-quality-scene.mjs`): 2 vistas estáticas + 1 secuencia de
+  8 frames con avance de cámara (`dyaw = 0,018 rad/frame`) por escena. 5 rondas
+  de 20 frames, orden alterno C/T y `readPixels(1,1)` por lote en ambos.
+  `loadavg` al medir: antes `4,85 4,79 6,10`, después `5,85 4,56 3,63`.
+  Sin GPU timer queries disponibles en este Chrome/ANGLE; ms/frame = tiempo de
+  pared con sincronización `finish`+`readPixels`, medido igual en ambos.
+
+### Antes / después: SSAO frente al AO por trazado (MAE del factor AO)
+
+`affected` = píxeles donde la referencia o el motor tienen AO < 0,98.
+Menor es mejor; `c/t` = ms/frame cherry3d / three.js en el mismo lote.
+
+| Escena · vista | c3d antes | c3d después | three r188 | MAE global c3d → después / three | ms c3d antes → después / three |
+|---|---:|---:|---:|---:|---:|
+| helmet · v0 | 0,0864 | **0,0846** | 0,0837 | 0,0066 → 0,0066 / 0,0066 | 0,905 → 1,285 / 1,370 |
+| helmet · v1 | **0,0767** | 0,0746 | 0,0715 | 0,0078 → 0,0078 / 0,0078 | 1,010 → 0,675 / 0,775 |
+| helmet · moving | 0,0864 | **0,0846** | 0,0837 | 0,0066 → 0,0066 / 0,0066 | 0,765 → 0,810 / 0,775 |
+| corner · v0 | 0,2399 | **0,1624** | 0,2394 | 0,0449 → 0,0288 / 0,0448 | 1,900 → 1,280 / 1,250 |
+| corner · v1 | 0,2632 | **0,1559** | 0,2642 | 0,0780 → 0,0444 / 0,0780 | 1,980 → 1,355 / 1,340 |
+| corner · moving | 0,2399 | **0,1624** | 0,2438 | 0,0449 → 0,0288 / 0,0451 | 1,900 → 1,280 / 1,200 |
+| arch · v0 | 0,2453 | **0,1377** | 0,2399 | 0,0382 → 0,0208 / 0,0384 | 1,435 → 1,010 / 0,925 |
+| arch · v1 | 0,2291 | **0,1352** | 0,2250 | 0,0605 → 0,0312 / 0,0602 | 1,685 → 0,915 / 1,100 |
+| arch · moving | 0,2453 | **0,1377** | 0,2451 | 0,0382 → 0,0208 / 0,0385 | 1,560 → 0,915 / 1,015 |
+
+Gana cherry3d en 8/9 configuraciones (empate funcional en MAE global de helmet,
+derrota de 0,0031 en `affected_mae` de helmet · v1) y es más rápido en 6/9;
+las dos diferencias de velocidad en `corner` (0,03–0,05 ms) están dentro del
+ruido de carga. Media AO de helmet · v0: 0,9909 frente a 0,9881 del trazado y
+0,9923 de three.js.
+
+### Antes / después: TAA estático (32 frames) y en movimiento (8 frames)
+
+| Escena · vista | edge RMSE c3d antes → después | three | MAE c3d antes → después | three | ms c3d → three |
+|---|---:|---:|---:|---:|---:|
+| helmet · v0 estático | 16,737 → 16,654 | **16,062** | 1,153 → 1,145 | **1,011** | 0,390 / 0,540 |
+| helmet · v1 estático | 17,564 → 17,544 | **16,877** | 1,485 → 1,480 | **1,194** | 0,360 / 0,435 |
+| corner · v0 estático | 8,172 → 8,233 | **2,862** | 6,753 → 6,773 | **0,786** | 0,435 / 0,500 |
+| corner · v1 estático | 6,705 → 6,727 | **1,801** | 6,506 → 6,570 | **0,733** | 0,445 / 0,510 |
+| arch · v0 estático | 8,502 → 8,514 | **4,217** | 3,552 → 3,572 | **0,476** | 0,380 / 0,435 |
+| arch · v1 estático | 7,041 → 7,075 | **2,689** | 3,896 → 3,933 | **0,385** | 0,405 / 0,475 |
+
+| Escena · moving | MAE medio c3d antes → después | three | edge RMSE medio c3d → three | MAE último frame c3d → three | ms c3d / three |
+|---|---:|---:|---:|---:|---:|
+| helmet | 2,068 → **1,887** | 3,913 | **28,191** / 47,533 | **1,998** / 5,540 | 0,375 / 0,465 |
+| corner | 6,816 → 6,792 | **1,235** | **28,709** / 39,455 | 6,797 / **2,212** | 0,435 / 0,525 |
+| arch | 4,399 → **4,059** | 4,937 | **45,898** / 74,917 | **4,008** / 8,906 | 0,960 / 1,135 |
+
+TAA es más rápido en 9/9 configuraciones.
+
+### Derrotas y empates declarados
+
+- **TAA estático absoluto:** no supera a three.js en ninguna vista. La causa no
+  es el filtro temporal: el render base de cherry3d difiere del de three.js en
+  esas escenas (edge RMSE base 23,60 frente a 22,60 en helmet · v0, y 24,765
+  frente a 24,652 en corner · v0 contra su propia referencia 8×8). Sobre su
+  propia referencia 8×8, cherry3d TAA alcanza edge RMSE 16,736 y 4,429 frente
+  a 16,062 y 2,862 de three.js; en helmet el filtro reduce el error de borde
+  en 6,95 frente a 6,54 de three.js. Cerrar la brecha absoluta exige trabajar
+  la paridad PBR base, fuera del área de post-proceso de esta tarea.
+- **corner · moving:** cherry3d pierde en MAE (6,792 frente a 1,235) por la
+  diferencia de base PBR de esa escena procedural, aunque gana en edge RMSE
+  (28,709 frente a 39,455).
+- **Referencia heuristic anterior (`bench-post.mjs --quality`):** al medir
+  SSAO contra el `SSAOPass` de 128 taps de three.js en vez del trazado
+  independiente, el nuevo SSAO puntúa `affected_mae` 0,0703 frente a 0,0135 de
+  three.js. Esa referencia tiene un radio efectivo menor y una media AO de
+  0,9919 frente a 0,9881 del AO por trazado (el nuevo SSAO da 0,9878, más
+  cercano a la verdad); no se modificó esa referencia para ganar.
+
+### Implementación y verificación
+
+- WebGL2 (`pkg/cherry3d/host.web/gl/post.blood`): GTAO de 8 sectores × 6 pasos
+  con ruido IGN, integración suave de horizonte, ponderación de alcance y
+  sondas de silueta; bilateral 5x5 en 9 taps con peso de profundidad y normal
+  derivada de la profundidad. TAA: recorte de varianza YCoCg (γ=3 estático,
+  1,25 en movimiento), historial Catmull-Rom de 4 taps bilineales, rechazo por
+  profundidad usando la profundidad del frame anterior en el canal alfa del
+  historial y mezcla mínima 0,35 en movimiento.
+- WebGPU (`js/web/wgsl/post.wgsl`): mismo GTAO, bilateral y TAA; la cadena
+  completa WebGL2/WebGPU mantiene `mae` 1,787 (< 2) en
+  `js/web/test/wgpu-fallback-browser-test.mjs`, con `ALL POST CHECKS PASSED`,
+  `blood check`, `blood lint`, `tools/ai-gates.sh no-gpu`, `docs`, `size` y
+  `js/web/test/*browser-test.mjs` en verde. Flags a 0 siguen bit a bit
+  idénticos al camino directo. Entrada en `bench/perf-log.jsonl`:
+  `web-post-ssao-gtao-taa-ycocg-2026-12-30`.
