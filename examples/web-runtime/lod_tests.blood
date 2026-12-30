@@ -1,0 +1,148 @@
+namespace web_runtime
+
+test "lod: quadric simplification reduces triangles deterministically" {
+    let verts = Vec.filled<f32>(4096u64, 0.0f32)
+    let vlen = 0u64
+    let idx = Vec.filled<u32>(4096u64, 0u32)
+    let ilen = 0u64
+    let n = geometry_sphere(mut verts, mut vlen, mut idx, mut ilen, 1.0f32, 16u32, 12u32)
+    assert n > 300u32
+    let (av, ai, ae) = lod_simplify(verts.slice(0u64, vlen), idx.slice(0u64, n.to_u64()), n / 6u32)
+    let (bv, bi, be) = lod_simplify(verts.slice(0u64, vlen), idx.slice(0u64, n.to_u64()), n / 6u32)
+    assert ai.len() <= n.to_u64() && ai.len() > 0u64
+    assert ai.len() == bi.len()
+    assert ae > 0.0f32
+    let i = 0u64
+    while i < ai.len() {
+        assert ai[i] < av.len() / 6u64
+        i += 1u64
+    }
+    let j = 0u64
+    while j < av.len() {
+        let v = av[j]
+        assert v == v
+        j += 1u64
+    }
+    let (_, ci, _) = lod_simplify(av.view_of(), ai.view_of(), (ai.len() / 6u64).to_u32())
+    assert ci.len() < ai.len()
+}
+
+test "lod: projected pixel error scales inversely with distance" {
+    let near = lod_pixel_error(0.1f32, 2.0f32, 360u32, 1.0f32)
+    let far = lod_pixel_error(0.1f32, 8.0f32, 360u32, 1.0f32)
+    assert near > far * 3.9f32 && near < far * 4.1f32
+    assert lod_pixel_error(0.0f32, 1.0f32, 360u32, 1.0f32) == 0.0f32
+}
+
+test "lod: off keeps the legacy command stream bit-exact" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 640u32, 360u32)
+    let vbuf = Vec.filled<f32>(4096u64, 0.0f32)
+    let ibuf = Vec.filled<u32>(4096u64, 0u32)
+    let vl = 0u64
+    let il = 0u64
+    let ic = geometry_sphere(mut vbuf, mut vl, mut ibuf, mut il, 1.0f32, 16u32, 12u32)
+    let g = state_add_geometry(mut sf, mut si, 3u32, 0.0f32, 0.0f32, 0.0f32, 0.0f32,
+        vbuf.view_of(), vl, ibuf.view_of(), ic.to_u64())
+    let m = state_add_material(mut sf, mut si, [1.0f32, 0.8f32, 0.4f32, 1.0f32])
+    let mesh = state_add_mesh(mut sf, mut si, g, m)
+    state_set_matrix(mut sf, mut si, mesh, math.Mat4.IDENTITY)
+    state_camera(mut sf, 0.0f32, 0.0f32, 6.0f32, 0.0f32, 0.0f32, 0.0f32)
+    let stage = Vec.new<u8>()
+    let n = build_frame_db(mut sf, mut si, mut ev, mut out, mut stage)
+    let last = out[CMD_WORDS].to_u64()
+    assert n == 1u32 && si[I_LOD_ENABLED] == 0u32 && si[I_LOD_BUILT] == 0u32
+    assert last > 0u64
+    // A second, untouched state with the same scene must emit identical words.
+    let sf2 = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si2 = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev2 = Vec.filled<u32>(EV_LEN, 0u32)
+    let out2 = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf2, mut si2, 640u32, 360u32)
+    let vbuf2 = Vec.filled<f32>(4096u64, 0.0f32)
+    let ibuf2 = Vec.filled<u32>(4096u64, 0u32)
+    let vl2 = 0u64
+    let il2 = 0u64
+    let ic2 = geometry_sphere(mut vbuf2, mut vl2, mut ibuf2, mut il2, 1.0f32, 16u32, 12u32)
+    let g2 = state_add_geometry(mut sf2, mut si2, 3u32, 0.0f32, 0.0f32, 0.0f32, 0.0f32,
+        vbuf2.view_of(), vl2, ibuf2.view_of(), ic2.to_u64())
+    let m2 = state_add_material(mut sf2, mut si2, [1.0f32, 0.8f32, 0.4f32, 1.0f32])
+    let mesh2 = state_add_mesh(mut sf2, mut si2, g2, m2)
+    state_set_matrix(mut sf2, mut si2, mesh2, math.Mat4.IDENTITY)
+    state_camera(mut sf2, 0.0f32, 0.0f32, 6.0f32, 0.0f32, 0.0f32, 0.0f32)
+    let _ = lod_ensure(mut sf2, mut si2)
+    let _ = lod_select(mut sf2, mut si2, math.Vec3.new(0.0f32, 0.0f32, 6.0f32))
+    assert si2[I_LOD_ENABLED] == 0u32 && si2[I_LOD_BUILT] == 0u32
+    let stage2 = Vec.new<u8>()
+    let draws = build_frame_db(mut sf2, mut si2, mut ev2, mut out2, mut stage2)
+    assert draws == n && out2[CMD_WORDS].to_u64() == last
+    let i = 0u64
+    while i < last {
+        assert out2[i] == out[i]
+        i += 1u64
+    }
+}
+
+test "lod: selection uses pixel error with hysteresis and no oscillation" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 640u32, 360u32)
+    let vbuf = Vec.filled<f32>(4096u64, 0.0f32)
+    let ibuf = Vec.filled<u32>(4096u64, 0u32)
+    let vl = 0u64
+    let il = 0u64
+    let ic = geometry_sphere(mut vbuf, mut vl, mut ibuf, mut il, 1.0f32, 16u32, 12u32)
+    let g = state_add_geometry(mut sf, mut si, 3u32, 0.0f32, 0.0f32, 0.0f32, 0.0f32,
+        vbuf.view_of(), vl, ibuf.view_of(), ic.to_u64())
+    let m = state_add_material(mut sf, mut si, [1.0f32, 0.8f32, 0.4f32, 1.0f32])
+    let mesh = state_add_mesh(mut sf, mut si, g, m)
+    state_set_matrix(mut sf, mut si, mesh, math.Mat4.IDENTITY)
+    state_camera(mut sf, 0.0f32, 0.0f32, 6.0f32, 0.0f32, 0.0f32, 0.0f32)
+    lod_set_enabled(mut si, 1u32)
+    lod_set_params(mut sf, 6.0f32, 0.25f32)
+    assert lod_ensure(mut sf, mut si) == 1u32
+    assert lod_err(si, g, 0u64) == 0.0f32
+    assert lod_err(si, g, 1u64) > 0.0f32
+    assert lod_err(si, g, 3u64) >= lod_err(si, g, 1u64)
+    assert lod_index_count(si, g) == il.to_u32()
+
+    // Far away: coarsest level selected, fewer indices.
+    lod_select(mut sf, mut si, math.Vec3.new(0.0f32, 0.0f32, 80.0f32))
+    let coarse = lod_level(si, g)
+    assert lod_pixel_error(lod_err(si, g, 3u64), 80.0f32, si[I_CANVAS_H], sf[F_FOV]) < 4.5f32
+    assert coarse > 0u32
+    assert lod_index_count(si, g) < il.to_u32()
+    let (cv, ci, cn) = lod_geometry_data(sf.view_of(), si.view_of(), g)
+    assert cn == lod_index_count(si, g) && ci.len() == cn.to_u64() && cv.len() > 0u64
+    // Near: returns to level 0.
+    lod_select(mut sf, mut si, math.Vec3.new(0.0f32, 0.0f32, 2.0f32))
+    assert lod_level(si, g) == 0u32
+    // Inside the hysteresis band the level does not oscillate.
+    let focal = si[I_CANVAS_H].to_f32() / (2.0f32 * std.f32.tan(sf[F_FOV] * 0.5f32))
+    let d = lod_err(si, g, 1u64) * focal / (6.0f32 * 1.25f32)
+    lod_select(mut sf, mut si, math.Vec3.new(0.0f32, 0.0f32, d * 0.9f32))
+    let lv1 = lod_level(si, g)
+    lod_select(mut sf, mut si, math.Vec3.new(0.0f32, 0.0f32, d * 1.1f32))
+    assert lv1 == 0u32 && lod_level(si, g) == lv1
+    lod_select(mut sf, mut si, math.Vec3.new(0.0f32, 0.0f32, d * 3.0f32))
+    assert lod_level(si, g) >= 1u32
+    let stage = Vec.new<u8>()
+    assert build_frame_db(mut sf, mut si, mut ev, mut out, mut stage) == 1u32
+}
+
+test "lod: WebGPU declines with a warning instead of drawing reduced LODs" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    state_init(mut sf, mut si, 640u32, 360u32)
+    assert wgpu_request(mut si, BACKEND_WEBGPU) == 0u32
+    assert si[I_BACKEND] == BACKEND_WEBGPU
+    lod_set_enabled(mut si, 1u32)
+    assert wgpu_unsupported(si.view_of()) == WG_NO_EFFECTS
+    assert wgpu_request(mut si, BACKEND_WEBGPU) == WG_NO_EFFECTS
+    assert si[I_BACKEND] == BACKEND_WEBGL2
+}

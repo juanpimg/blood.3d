@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>three.js r188 LOD comparison</title>
+<style>html,body{margin:0;height:100%;background:#0d0f17}canvas{width:640px;height:360px;display:block}</style>
+</head><body><canvas id="c" width="640" height="360"></canvas>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { SimplifyModifier } from 'three/addons/modifiers/SimplifyModifier.js';
+window.px = (gl, c) => { const b = new Uint8Array(c.width * c.height * 4);
+  gl.readPixels(0, 0, c.width, c.height, gl.RGBA, gl.UNSIGNED_BYTE, b); return b; };
+window.hash = async b => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))]
+  .map(x => x.toString(16).padStart(2, '0')).join('');
+window.runThree = async (dist, n) => {
+  const c = document.getElementById('c');
+  const renderer = new THREE.WebGLRenderer({ canvas: c, antialias: false,
+    preserveDrawingBuffer: true });
+  renderer.setPixelRatio(1); renderer.setSize(640, 360, false);
+  renderer.setClearColor(0x0d0f17, 1);
+  const scene = new THREE.Scene();
+  scene.add(new THREE.AmbientLight(0x24262e, 1.0));
+  const dir = new THREE.DirectionalLight(0xffffff, 1.0);
+  dir.position.set(0.25, 0.45, 0.85); scene.add(dir);
+  const camera = new THREE.PerspectiveCamera(0.9 * 180 / Math.PI, 640 / 360, 0.1, 100);
+  camera.position.set(0, 0.3, dist); camera.lookAt(0, 0.3, 0);
+  const mat = new THREE.MeshLambertMaterial({ color: 0x20bfe8 });
+  const lod = new THREE.LOD();
+  const mod = new SimplifyModifier();
+  const base = new THREE.SphereGeometry(0.75, 16, 12);
+  const g1 = await mod.modify(base.clone(), Math.floor(base.attributes.position.count * 0.3));
+  const g2 = await mod.modify(g1.clone(), Math.floor(g1.attributes.position.count * 0.3));
+  const g3 = await mod.modify(g2.clone(), Math.floor(g2.attributes.position.count * 0.3));
+  lod.addLevel(new THREE.Mesh(base, mat), 0);
+  lod.addLevel(new THREE.Mesh(g1, mat), 5);
+  lod.addLevel(new THREE.Mesh(g2, mat), 12);
+  lod.addLevel(new THREE.Mesh(g3, mat), 45);
+  scene.add(lod);
+  const gl = renderer.getContext();
+  renderer.render(scene, camera);
+  for (let i = 0; i < 3; i++) { renderer.render(scene, camera);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }
+  const a = performance.now();
+  for (let i = 0; i < n; i++) { renderer.render(scene, camera);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }
+  const median_ms = (performance.now() - a) / n;
+  return { median_ms,
+    triangles: lod.levels[lod.getCurrentLevel()].object.geometry.index.count / 3,
+    level: lod.getCurrentLevel(),
+    renderer: gl.getParameter(gl.RENDERER) };
+};
+</script></body></html>

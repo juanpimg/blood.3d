@@ -76,7 +76,7 @@ fn write_draw_record(mut out: [u32], index: u64, d: DrawRec) {
 /// Uploads a geometry once: interleaved pos+normal and u32 indices.
 fn emit_upload(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64, g: u32) -> u64 {
     if si[I_GEOM_UPLOADED_BASE + g.to_u64()] != 0u32 { return p }
-    let (verts, idx, _) = geometry_data(sf, si, g)
+    let (verts, idx, _) = lod_geometry_data(sf, si, g)
     // One extra vertex/index of padding keeps ANGLE's stride-based range check
     // happy when an attribute sits at a nonzero offset in a tightly packed VBO.
     let vbytes = (verts.len() * 4u64 + 32u64).to_u32()
@@ -187,6 +187,8 @@ pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32
     sf[F_TIME] = sf[F_TIME] + sf[F_DT]
     si[I_FRAME] = si[I_FRAME] + 1u32
     let pose = cherry3d.controls.Orbit.pose(orbit_from_state(sf))
+    lod_ensure(mut sf, mut si)
+    lod_select(mut sf, mut si, pose.position)
     let view = math.Mat4.look_at_rh(pose.position, pose.target, math.Vec3.new(0.0f32, 1.0f32, 0.0f32))
     let proj = math.Mat4.perspective_rh_zo(sf[F_FOV], sf[F_ASPECT], sf[F_NEAR], sf[F_FAR])
     let vp = math.Mat4.mul(proj, view)
@@ -257,7 +259,7 @@ pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32
                     mesh_id: i,
                     blend,
                     depth: -vp_pos.z,
-                    index_count: si[I_GEOM_INDEX_COUNT_BASE + geom.to_u64()],
+                    index_count: lod_index_count(si, geom),
                 }
                 if blend == 0u32 { opaques.push(rec) } else { trans.push(rec) }
             }

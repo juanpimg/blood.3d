@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 588 items en 27 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 606 items en 28 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -1349,6 +1349,82 @@ Returns `0` on success or `80` (`C3D-0080`) when a fixed table overflows.
 
 Replays `draw_calls` commands from `out` through the `ProbeGl` imports.
 
+## `examples/web-runtime/lod.blood`
+
+### `pub const F_LOD_ERR_PX: u64`
+
+`sf` offset: screen-space error threshold in pixels (default 2.0).
+
+### `pub const F_LOD_HYSTERESIS: u64`
+
+`sf` offset: hysteresis band as a fraction of the threshold (default 0.2).
+
+### `pub const I_LOD_BUILT: u64`
+
+`si` offset: 1 once the LOD error table was computed for the current geometries.
+
+### `pub const I_LOD_COUNT_BASE: u64`
+
+`si` base: index count of each level, `LOD_LEVELS` per geometry.
+
+### `pub const I_LOD_ENABLED: u64`
+
+`si` offset: 1 when automatic LOD is enabled.
+
+### `pub const I_LOD_ERR_BASE: u64`
+
+`si` base: cumulative quadric error in f32 bits, `LOD_LEVELS` per geometry.
+
+### `pub const I_LOD_LEVEL_BASE: u64`
+
+`si` offset: currently selected LOD level per geometry (`MAX_GEOMETRIES`).
+
+### `pub const LOD_LEVELS: u64`
+
+Number of LOD levels per geometry (level 0 is the original mesh).
+
+### `pub fn lod_active(si: [u32]) -> bool`
+
+True when automatic LOD is active and has built its error table.
+
+### `pub fn lod_ensure(mut sf: [f32], mut si: [u32]) -> u32`
+
+Precomputes the cumulative quadric error and index count of every LOD level
+of every classic geometry into `si` (once after enabling LOD or adding a
+geometry). Returns the number of geometries processed.
+
+### `pub fn lod_geometry_data(sf: [f32], si: [u32], id: u32) -> (Vec<f32>, Vec<u32>, u32)`
+
+Materializes the selected LOD of geometry `id` into caller-owned slices.
+Deterministically regenerates the reduction on upload (only on level change).
+
+### `pub fn lod_index_count(si: [u32], g: u32) -> u32`
+
+Index count of the currently selected LOD of geometry `g`.
+
+### `pub fn lod_level(si: [u32], g: u32) -> u32`
+
+Selected LOD level of geometry `g` (0 before the first selection).
+
+### `pub fn lod_pixel_error(err_world: f32, dist: f32, h: u32, fov: f32) -> f32`
+
+Projected error in pixels of level `lv` at distance `dist` for viewport
+height `h` and vertical field of view `fov`.
+
+### `pub fn lod_select(mut sf: [f32], mut si: [u32], cam_pos: math.Vec3)`
+
+Selects a LOD level per geometry from projected error with hysteresis and
+invalidates the GL upload of any geometry whose level changed.
+
+### `pub fn lod_set_params(mut sf: [f32], err_px: f32, hysteresis: f32)`
+
+Sets the target screen-space error in pixels and hysteresis fraction.
+
+### `pub fn lod_simplify(verts: [f32], idx: [u32], target_tris: u32) -> (Vec<f32>, Vec<u32>, f32)`
+
+Collapses edges of `verts`/`idx` until at most `target_tris` triangles remain.
+Returns `(vertices, indices, max_collapse_error)`.
+
 ## `examples/web-runtime/main.blood`
 
 ### `pub fn main() -> u8`
@@ -2450,6 +2526,10 @@ Command: textures of material `a`; image, sRGB flag and sampler per slot follow.
 ### `pub const WG_MATERIAL_TEX_WORDS: u64`
 
 Inline words of `WG_MATERIAL_TEX`: six images, six sRGB flags, six samplers.
+
+### `pub const WG_NO_EFFECTS: u32`
+
+Fallback reason: a GL-only effect (LOD, GPU particles, SSR, probe GI) is on.
 
 ### `pub const WG_NO_LIGHTS: u32`
 

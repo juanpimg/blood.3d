@@ -3651,6 +3651,8 @@ const	web_runtime	F_LCOL_R	pub const F_LCOL_R: u64	Directional light colour red.
 const	web_runtime	F_LDIR_X	pub const F_LDIR_X: u64	Directional light direction X.	docs/llms-full/web_runtime.md
 const	web_runtime	F_LDIR_Y	pub const F_LDIR_Y: u64	Directional light direction Y.	docs/llms-full/web_runtime.md
 const	web_runtime	F_LDIR_Z	pub const F_LDIR_Z: u64	Directional light direction Z.	docs/llms-full/web_runtime.md
+const	web_runtime	F_LOD_ERR_PX	pub const F_LOD_ERR_PX: u64	`sf` offset: screen-space error threshold in pixels (default 2.0).	docs/llms-full/web_runtime.md
+const	web_runtime	F_LOD_HYSTERESIS	pub const F_LOD_HYSTERESIS: u64	`sf` offset: hysteresis band as a fraction of the threshold (default 0.2).	docs/llms-full/web_runtime.md
 const	web_runtime	F_MAT_BASE	pub const F_MAT_BASE: u64	Base of the material table (4 f32 per material).	docs/llms-full/web_runtime.md
 const	web_runtime	F_MESH_BASE	pub const F_MESH_BASE: u64	Base of the mesh model matrices (16 f32 per mesh).	docs/llms-full/web_runtime.md
 const	web_runtime	F_NEAR	pub const F_NEAR: u64	Near plane.	docs/llms-full/web_runtime.md
@@ -3745,6 +3747,11 @@ const	web_runtime	I_GL_PROGRAM	pub const I_GL_PROGRAM: u64	Cached GL program sta
 const	web_runtime	I_GL_SHADOW_PROG	pub const I_GL_SHADOW_PROG: u64	Integer state offset: shadow program definition emitted flag.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GL_VAO	pub const I_GL_VAO: u64	Cached bound VAO key.	docs/llms-full/web_runtime.md
 const	web_runtime	I_LAST_PICK	pub const I_LAST_PICK: u64	Result of the last click pick, or u32.MAX on a miss.	docs/llms-full/web_runtime.md
+const	web_runtime	I_LOD_BUILT	pub const I_LOD_BUILT: u64	`si` offset: 1 once the LOD error table was computed for the current geometries.	docs/llms-full/web_runtime.md
+const	web_runtime	I_LOD_COUNT_BASE	pub const I_LOD_COUNT_BASE: u64	`si` base: index count of each level, `LOD_LEVELS` per geometry.	docs/llms-full/web_runtime.md
+const	web_runtime	I_LOD_ENABLED	pub const I_LOD_ENABLED: u64	`si` offset: 1 when automatic LOD is enabled.	docs/llms-full/web_runtime.md
+const	web_runtime	I_LOD_ERR_BASE	pub const I_LOD_ERR_BASE: u64	`si` base: cumulative quadric error in f32 bits, `LOD_LEVELS` per geometry.	docs/llms-full/web_runtime.md
+const	web_runtime	I_LOD_LEVEL_BASE	pub const I_LOD_LEVEL_BASE: u64	`si` offset: currently selected LOD level per geometry (`MAX_GEOMETRIES`).	docs/llms-full/web_runtime.md
 const	web_runtime	I_LUT_UPLOADED	pub const I_LUT_UPLOADED: u64	Flag set once the BRDF LUT was uploaded for this GL context.	docs/llms-full/web_runtime.md
 const	web_runtime	I_MAGIC	pub const I_MAGIC: u64	Integer state offset: state magic.	docs/llms-full/web_runtime.md
 const	web_runtime	I_MAT_COUNT	pub const I_MAT_COUNT: u64	Number of materials in the scene.	docs/llms-full/web_runtime.md
@@ -3802,6 +3809,7 @@ const	web_runtime	I_USE_IMPORTS	pub const I_USE_IMPORTS: u64	Flag selecting the 
 const	web_runtime	I_VERSION	pub const I_VERSION: u64	State format version.	docs/llms-full/web_runtime.md
 const	web_runtime	I_WG_BUNDLE	pub const I_WG_BUNDLE: u64	`si` offset of the draw-list signature of the recorded render bundle (0 = none).	docs/llms-full/web_runtime.md
 const	web_runtime	I_WG_MATS_SENT	pub const I_WG_MATS_SENT: u64	`si` flag set once materials and their textures were sent.	docs/llms-full/web_runtime.md
+const	web_runtime	LOD_LEVELS	pub const LOD_LEVELS: u64	Number of LOD levels per geometry (level 0 is the original mesh).	docs/llms-full/web_runtime.md
 const	web_runtime	MAGIC	pub const MAGIC: u32	Magic that marks an initialized state block.	docs/llms-full/web_runtime.md
 const	web_runtime	MAX_GEOMETRIES	pub const MAX_GEOMETRIES: u32	Maximum number of geometries in one scene.	docs/llms-full/web_runtime.md
 const	web_runtime	MAX_GLTF_BONES	pub const MAX_GLTF_BONES: u32	Maximum number of bones per skin supported by the shader.	docs/llms-full/web_runtime.md
@@ -4015,6 +4023,7 @@ const	web_runtime	WG_MATERIAL	pub const WG_MATERIAL: u32	Command: bind the textu
 const	web_runtime	WG_MATERIALS	pub const WG_MATERIALS: u32	Command: upload `b` materials of 64 floats from `df` word `a`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_MATERIAL_TEX	pub const WG_MATERIAL_TEX: u32	Command: textures of material `a`; image, sRGB flag and sampler per slot follow.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_MATERIAL_TEX_WORDS	pub const WG_MATERIAL_TEX_WORDS: u64	Inline words of `WG_MATERIAL_TEX`: six images, six sRGB flags, six samplers.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_NO_EFFECTS	pub const WG_NO_EFFECTS: u32	Fallback reason: a GL-only effect (LOD, GPU particles, SSR, probe GI) is on.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_NO_LIGHTS	pub const WG_NO_LIGHTS: u32	Fallback reason: punctual lights or cascades are active (GL-only shader).	docs/llms-full/web_runtime.md
 const	web_runtime	WG_NO_PHYSICAL	pub const WG_NO_PHYSICAL: u32	Fallback reason: a loaded material uses a KHR_materials_* extension.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_NO_POST	pub const WG_NO_POST: u32	Fallback reason: post-processing is enabled.	docs/llms-full/web_runtime.md
@@ -4065,6 +4074,15 @@ fn	web_runtime	gltf_build_frame	pub fn gltf_build_frame(mut sf: [f32], mut si: [
 fn	web_runtime	gltf_load_env	pub fn gltf_load_env(mut si: [u32], mut db: [u8], bytes: [u8]) -> u32	Loads and prefilter an HDR environment; returns 0 or a C3D code (60..62, 80).	docs/llms-full/web_runtime.md
 fn	web_runtime	gltf_write_primitive	pub fn gltf_write_primitive(mut db: [u8], mut cursor: u64, mut si: [u32], p: cherry3d.loaders.gltf.Primitive, prim_index: u32, material_id: u32, mut du: [u32]) -> u32	Appends one glTF primitive to `db` and records its table entry in `du`.	docs/llms-full/web_runtime.md
 fn	web_runtime	invalidate_gl_cache	pub fn invalidate_gl_cache(mut si: [u32])	Invalidates the GL upload and state caches after a context change or resize.	docs/llms-full/web_runtime.md
+fn	web_runtime	lod_active	pub fn lod_active(si: [u32]) -> bool	True when automatic LOD is active and has built its error table.	docs/llms-full/web_runtime.md
+fn	web_runtime	lod_ensure	pub fn lod_ensure(mut sf: [f32], mut si: [u32]) -> u32	Precomputes the cumulative quadric error and index count of every LOD level of every classic geometry into `si` (once after enabling LOD or adding a geometry). Returns the number of geometries processed.	docs/llms-full/web_runtime.md
+fn	web_runtime	lod_geometry_data	pub fn lod_geometry_data(sf: [f32], si: [u32], id: u32) -> (Vec<f32>, Vec<u32>, u32)	Materializes the selected LOD of geometry `id` into caller-owned slices. Deterministically regenerates the reduction on upload (only on level change).	docs/llms-full/web_runtime.md
+fn	web_runtime	lod_index_count	pub fn lod_index_count(si: [u32], g: u32) -> u32	Index count of the currently selected LOD of geometry `g`.	docs/llms-full/web_runtime.md
+fn	web_runtime	lod_level	pub fn lod_level(si: [u32], g: u32) -> u32	Selected LOD level of geometry `g` (0 before the first selection).	docs/llms-full/web_runtime.md
+fn	web_runtime	lod_pixel_error	pub fn lod_pixel_error(err_world: f32, dist: f32, h: u32, fov: f32) -> f32	Projected error in pixels of level `lv` at distance `dist` for viewport height `h` and vertical field of view `fov`.	docs/llms-full/web_runtime.md
+fn	web_runtime	lod_select	pub fn lod_select(mut sf: [f32], mut si: [u32], cam_pos: math.Vec3)	Selects a LOD level per geometry from projected error with hysteresis and invalidates the GL upload of any geometry whose level changed.	docs/llms-full/web_runtime.md
+fn	web_runtime	lod_set_params	pub fn lod_set_params(mut sf: [f32], err_px: f32, hysteresis: f32)	Sets the target screen-space error in pixels and hysteresis fraction.	docs/llms-full/web_runtime.md
+fn	web_runtime	lod_simplify	pub fn lod_simplify(verts: [f32], idx: [u32], target_tris: u32) -> (Vec<f32>, Vec<u32>, f32)	Collapses edges of `verts`/`idx` until at most `target_tris` triangles remain. Returns `(vertices, indices, max_collapse_error)`.	docs/llms-full/web_runtime.md
 fn	web_runtime	main	pub fn main() -> u8	Entry point required by the package.	docs/llms-full/web_runtime.md
 fn	web_runtime	mesh_matrix_off	pub fn mesh_matrix_off(mesh_id: u32) -> u64	`sf` offset of the 16-word model matrix of `mesh_id`.	docs/llms-full/web_runtime.md
 fn	web_runtime	mesh_ref_off	pub fn mesh_ref_off(mesh_id: u32) -> u64	`si` offset of the `(geometry, material)` pair of `mesh_id`.	docs/llms-full/web_runtime.md
