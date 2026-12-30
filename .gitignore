@@ -1,4 +1,4 @@
-# Blood
+# Blood y cachés locales
 .blood/
 .cherry3d/
 *.o
@@ -10,11 +10,19 @@ films/*/out/
 /build/
 /dist/
 /target/
+*.wasm
 
-# CI bench output (bench/baselines/m0.json is the committed baseline)
+# Salidas de bench (bench/baselines/m0.json es la baseline versionada)
 /bench/out/
 /bench/baselines/ci.json
-/bench/baselines/*.lock
+
+# Salidas del arnés de navegador: se versiona solo la evidencia citada en
+# bench/comparison-threejs.md (raw-*.json bajo out/threejs-suite/)
+/bench/browser/out/*
+!/bench/browser/out/threejs-suite/
+/bench/browser/out/threejs-suite/*
+!/bench/browser/out/threejs-suite/raw-*.json
+/bench/browser/result.json
 
 # Scratch de planificación y SDD
 .superpowers/
@@ -26,8 +34,3 @@ films/*/out/
 /js/web/dist/
 node_modules/
 *.tgz
-
-# Browser benchmark outputs (build artifacts)
-/bench/browser/*.wasm
-/bench/browser/result.json
-
