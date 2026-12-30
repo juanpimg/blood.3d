@@ -151,11 +151,16 @@ test "web_runtime: webgpu rejects only post effects it has not implemented yet" 
     assert wg_count(out.view_of(), WG_POST_TARGET) == 15u32
     assert wg_count(out.view_of(), WG_POST_DRAW) == 13u32
     // SSAO adds its normal pre-pass target and two effect passes.
-    si[I_POST_FLAGS] = WG_POST_SUPPORTED
+    si[I_POST_FLAGS] = POST_FLAG_HDR | POST_FLAG_MSAA | POST_FLAG_BLOOM | POST_FLAG_SSAO
     assert build_frame(mut sf, mut si, mut ev, mut out) == 3u32
     assert out[CMD_FALLBACK] == 0u32
     assert wg_count(out.view_of(), WG_POST_TARGET) == 16u32
     assert wg_count(out.view_of(), WG_POST_DRAW) == 15u32
+    // FXAA adds one full-resolution pass.
+    si[I_POST_FLAGS] = WG_POST_SUPPORTED
+    assert build_frame(mut sf, mut si, mut ev, mut out) == 3u32
+    assert out[CMD_FALLBACK] == 0u32
+    assert wg_count(out.view_of(), WG_POST_DRAW) == 16u32
     assert wg_count(out.view_of(), OP_GPU) == 0u32
     // Effects still missing decline with their reason.
     si[I_POST_FLAGS] = POST_FLAG_ALL

@@ -872,6 +872,15 @@ pub fn wg_post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32],
         mut_src = mut_dst
         mut_dst = if mut_src == T_A { T_B } else { T_A }
     }
+    if (flags & POST_FLAG_FXAA) != 0u32 {
+        mut_p = wg_post_pass_draw(mut out, mut_p, mut_slot, P_WG_FXAA, mut_dst, w, h,
+            [1.0f32 / w.to_f32(), 1.0f32 / h.to_f32(), 0.0f32, 0.0f32],
+            [0.0f32, 0.0f32, 0.0f32, 0.0f32], math.Mat4.IDENTITY, math.Mat4.IDENTITY,
+            [0u32, mut_src, 0u32])
+        mut_slot += 1u32
+        mut_src = mut_dst
+        mut_dst = if mut_src == T_A { T_B } else { T_A }
+    }
     let exposure = sf[F_POST_EXPOSURE]
     let tonemap = si[I_POST_TONEMAP]
     wg_post_pass_draw(mut out, mut_p, mut_slot, P_WG_OUTPUT, 0u32, w, h,

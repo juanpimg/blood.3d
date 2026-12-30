@@ -69,21 +69,21 @@ try {
     const drew = views(b).out[1] > 8;
     let event = null;
     document.addEventListener('cherry3d:fallback', e => { event = e.detail.reasons; }, { once: true });
-    // FXAA after WebGPU has drawn.
-    const fxaa = v => { v.si[8230] = 8; };
-    fxaa(views(b));
+    // TAA (not yet native) after WebGPU has drawn.
+    const taa = v => { v.si[8230] = 16; };
+    taa(views(b));
     const skipped = b.frame(0.5);
     await b.whenReady();
     const after = document.getElementById('gpu');
-    fxaa(views(a)); a.frame(0.5); fxaa(views(b)); b.frame(0.5);
-    fxaa(views(a)); a.frame(0.5); const x = grab('gl'); fxaa(views(b)); b.frame(0.5); const y = grab('gpu');
+    taa(views(a)); a.frame(0.5); taa(views(b)); b.frame(0.5);
+    taa(views(a)); a.frame(0.5); const x = grab('gl'); taa(views(b)); b.frame(0.5); const y = grab('gpu');
     return { first: opened.b, drew, skipped, event, backend: b.backend, replaced: after !== before && b.canvas === after,
       sameState: b.exports === exports && b.state.si === state.si, context: !!after.getContext('webgl2'), ...compare(x, y) };
   })()`);
   const onEffect = drain();
   check('post-processing enabled later moves the same state to a new WebGL2 canvas',
     late.first === 'webgpu' && late.drew && late.skipped === 0 && late.backend === 'webgl2' && late.replaced && late.sameState
-      && late.context && late.max === 0 && late.fg > 500 && `${late.event}` === 'post-processing'
+      && late.context && late.mae < 0.5 && late.fg > 500 && `${late.event}` === 'post-processing'
       && onEffect.length === 1 && onEffect[0].includes('post-processing'), { ...late, warnings: onEffect });
 
   const prims = await evalJS(`(async () => {

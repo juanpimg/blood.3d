@@ -136,7 +136,8 @@ pub fn wgpu_request(mut si: [u32], backend: u32) -> u32 {
 }
 
 /// Post effects the WebGPU backend draws natively.
-pub const WG_POST_SUPPORTED: u32 = POST_FLAG_HDR | POST_FLAG_MSAA | POST_FLAG_BLOOM | POST_FLAG_SSAO
+pub const WG_POST_SUPPORTED: u32 = POST_FLAG_HDR | POST_FLAG_MSAA | POST_FLAG_BLOOM
+    | POST_FLAG_SSAO | POST_FLAG_FXAA
 
 /// Scene features the WebGPU backend does not draw yet, as `WG_NO_*` bits.
 pub fn wgpu_unsupported(si: [u32]) -> u32 {

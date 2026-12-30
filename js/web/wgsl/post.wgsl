@@ -250,6 +250,128 @@ const KERNEL = array<vec3f, 96>(
 }
 
 // ---------------------------------------------------------------------------
+// FXAA 3.11 (GLSL_WEB_POST_FXAA)
+
+const EDGE_STEPS = array<f32, 6>(1.0, 1.5, 2.0, 2.0, 2.0, 4.0);
+const EDGE_GUESS: f32 = 8.0;
+const CONTRAST_THRESHOLD: f32 = 0.0312;
+const RELATIVE_THRESHOLD: f32 = 0.063;
+struct Lum {
+    m: f32, n: f32, e: f32, s: f32, w: f32,
+    ne: f32, nw: f32, se: f32, sw: f32, highest: f32, lowest: f32, contrast: f32,
+};
+fn fxaa_lum(uv: vec2f) -> f32 {
+    return dot(sample_gl(t0, uv).rgb, vec3f(0.3, 0.59, 0.11));
+}
+fn fxaa_neighborhood(uv: vec2f) -> Lum {
+    let tx = u.pp.xy;
+    var l: Lum;
+    l.m = fxaa_lum(uv);
+    l.n = fxaa_lum(uv + vec2f(0.0, tx.y));
+    l.e = fxaa_lum(uv + vec2f(tx.x, 0.0));
+    l.s = fxaa_lum(uv - vec2f(0.0, tx.y));
+    l.w = fxaa_lum(uv - vec2f(tx.x, 0.0));
+    l.ne = fxaa_lum(uv + vec2f(tx.x, tx.y));
+    l.nw = fxaa_lum(uv + vec2f(-tx.x, tx.y));
+    l.se = fxaa_lum(uv + vec2f(tx.x, -tx.y));
+    l.sw = fxaa_lum(uv + vec2f(-tx.x, -tx.y));
+    l.highest = max(max(max(max(l.n, l.e), l.s), l.w), l.m);
+    l.lowest = min(min(min(min(l.n, l.e), l.s), l.w), l.m);
+    l.contrast = l.highest - l.lowest;
+    return l;
+}
+fn fxaa_pixel_blend(l: Lum) -> f32 {
+    var f = 2.0 * (l.n + l.e + l.s + l.w);
+    f += l.ne + l.nw + l.se + l.sw;
+    f *= 1.0 / 12.0;
+    f = abs(f - l.m);
+    f = clamp(f / l.contrast, 0.0, 1.0);
+    let b = smoothstep(0.0, 1.0, f);
+    return b * b;
+}
+@fragment fn fs_fxaa(v: V) -> @location(0) vec4f {
+    // gl_FragCoord.xy is the pixel centre: i + 0.5.
+    let fc = vec2f(gl_fc(v.pos)) + 0.5;
+    let uv = fc / vec2f(textureDimensions(t0));
+    let texSize = u.pp.xy;
+    let l = fxaa_neighborhood(uv);
+    if (l.contrast < max(CONTRAST_THRESHOLD, RELATIVE_THRESHOLD * l.highest)) {
+        return sample_gl(t0, uv);
+    }
+    let horizontal = abs(l.n + l.s - 2.0 * l.m) * 2.0
+        + abs(l.ne + l.se - 2.0 * l.e) + abs(l.nw + l.sw - 2.0 * l.w);
+    let vertical = abs(l.e + l.w - 2.0 * l.m) * 2.0
+        + abs(l.ne + l.nw - 2.0 * l.n) + abs(l.se + l.sw - 2.0 * l.s);
+    let isHorizontal = horizontal >= vertical;
+    let pL = select(l.e, l.n, isHorizontal);
+    let nL = select(l.w, l.s, isHorizontal);
+    let pGrad = abs(pL - l.m);
+    let nGrad = abs(nL - l.m);
+    var pixelStep = select(texSize.x, texSize.y, isHorizontal);
+    var oppositeLum: f32;
+    var gradient: f32;
+    if (pGrad < nGrad) {
+        pixelStep = -pixelStep;
+        oppositeLum = nL;
+        gradient = nGrad;
+    } else {
+        oppositeLum = pL;
+        gradient = pGrad;
+    }
+    var uvEdge = uv;
+    var edgeStep: vec2f;
+    if (isHorizontal) {
+        uvEdge.y += pixelStep * 0.5;
+        edgeStep = vec2f(texSize.x, 0.0);
+    } else {
+        uvEdge.x += pixelStep * 0.5;
+        edgeStep = vec2f(0.0, texSize.y);
+    }
+    let edgeLum = (l.m + oppositeLum) * 0.5;
+    let gradThresh = gradient * 0.25;
+    var puv = uvEdge + edgeStep * EDGE_STEPS[0];
+    var pDelta = fxaa_lum(puv) - edgeLum;
+    var pEnd = abs(pDelta) >= gradThresh;
+    for (var i = 1; i < 6 && !pEnd; i++) {
+        puv += edgeStep * EDGE_STEPS[i];
+        pDelta = fxaa_lum(puv) - edgeLum;
+        pEnd = abs(pDelta) >= gradThresh;
+    }
+    if (!pEnd) { puv += edgeStep * EDGE_GUESS; }
+    var nuv = uvEdge - edgeStep * EDGE_STEPS[0];
+    var nDelta = fxaa_lum(nuv) - edgeLum;
+    var nEnd = abs(nDelta) >= gradThresh;
+    for (var i = 1; i < 6 && !nEnd; i++) {
+        nuv -= edgeStep * EDGE_STEPS[i];
+        nDelta = fxaa_lum(nuv) - edgeLum;
+        nEnd = abs(nDelta) >= gradThresh;
+    }
+    if (!nEnd) { nuv -= edgeStep * EDGE_GUESS; }
+    var pDist: f32;
+    var nDist: f32;
+    if (isHorizontal) { pDist = puv.x - uv.x; nDist = uv.x - nuv.x; }
+    else { pDist = puv.y - uv.y; nDist = uv.y - nuv.y; }
+    var shortest: f32;
+    var deltaSign: bool;
+    if (pDist <= nDist) {
+        shortest = pDist;
+        deltaSign = pDelta >= 0.0;
+    } else {
+        shortest = nDist;
+        deltaSign = nDelta >= 0.0;
+    }
+    var edgeBlend = 0.0;
+    if (deltaSign != (l.m - edgeLum >= 0.0)) {
+        edgeBlend = 0.5 - shortest / (pDist + nDist);
+    }
+    let finalBlend = max(fxaa_pixel_blend(l), edgeBlend);
+    var fuv = uv;
+    if (isHorizontal) { fuv.y += pixelStep * finalBlend; }
+    else { fuv.x += pixelStep * finalBlend; }
+    return sample_gl(t0, fuv);
+}
+
+// ---------------------------------------------------------------------------
 // Bloom pyramid (GLSL_WEB_POST_BLOOM_*)
 
 fn bloom_bright(c: vec3f) -> vec3f {
