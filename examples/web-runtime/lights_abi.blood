@@ -73,6 +73,23 @@ pub const U_LIGHT_SHADOW_VP: u32 = 34u32
 /// Uniform location index of directional cascade parameters.
 pub const U_LIGHT_CASCADE: u32 = 35u32
 
+/// Appends one punctual light to the state table in `df`.
+pub fn light_set(mut df: [f32], mut si: [u32], pos: [f32; 3], dir: [f32; 3],
+                 color: [f32; 3], range: f32, spot: f32, cone_cos: f32,
+                 penumbra_cos: f32) {
+    let n = si[I_LIGHT_COUNT]
+    if n >= MAX_LIGHTS { return }
+    let o = DF_LIGHT_STATE + n.to_u64() * LIGHT_STRIDE
+    df[o] = pos[0u64]; df[o + 1u64] = pos[1u64]; df[o + 2u64] = pos[2u64]; df[o + 3u64] = range
+    df[o + 4u64] = color[0u64]; df[o + 5u64] = color[1u64]; df[o + 6u64] = color[2u64]
+    df[o + 7u64] = spot
+    df[o + 8u64] = dir[0u64]; df[o + 9u64] = dir[1u64]; df[o + 10u64] = dir[2u64]
+    df[o + 11u64] = 2.0f32
+    df[o + 12u64] = cone_cos; df[o + 13u64] = penumbra_cos
+    df[o + 14u64] = -1.0f32; df[o + 15u64] = 1.0f32
+    si[I_LIGHT_COUNT] = n + 1u32
+}
+
 /// Initializes the light state defaults (no punctual lights, no shadows).
 pub fn light_state_init(mut si: [u32]) {
     si[I_LIGHT_COUNT] = 0u32

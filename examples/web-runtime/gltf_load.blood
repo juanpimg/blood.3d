@@ -323,6 +323,48 @@ fn copy_image_range(mut db: [u8], mut cursor: u64, bytes: [u8]) -> (u32, u64, u3
     (off.to_u32(), off + len, len.to_u32())
 }
 
+/// Populates the punctual light state from `KHR_lights_punctual` node
+/// extensions, using the node world matrices already staged in `df`.
+pub fn gltf_load_lights(mut df: [f32], mut si: [u32],
+                        raw: cherry3d.loaders.gltf.RawDoc) {
+    si[I_LIGHT_COUNT] = 0u32
+    if raw.extensions is .Some(ext) && ext.KHR_lights_punctual is .Some(lp) {
+        let ni = 0u64
+        while ni < raw.nodes.len() {
+            let rn = raw.nodes[ni]
+            if rn.extensions is .Some(ne) && ne.KHR_lights_punctual is .Some(ref_) {
+                let li = ref_.light.to_u64()
+                if li < lp.lights.len() {
+                    let rl = lp.lights[li]
+                    let w = df_get_mat4(df, DF_NODE_WORLD + ni * 16u64)
+                    let pos = [w.w_axis.x, w.w_axis.y, w.w_axis.z]
+                    // glTF spot lights shine along node -Z; the shader stores
+                    // `normalise(light_pos - target_pos)` = +node Z.
+                    let z = math.Vec3.new(w.z_axis.x, w.z_axis.y, w.z_axis.z)
+                        .normalize_or_zero()
+                    let dir = [z.x, z.y, z.z]
+                    let col = [1.0f32, 1.0f32, 1.0f32]
+                    if rl.color is .Some(cs) && cs.len() >= 3u64 {
+                        col = [cs[0u64], cs[1u64], cs[2u64]]
+                    }
+                    let inten = rl.intensity ?? 1.0f32
+                    col[0u64] = col[0u64] * inten
+                    col[1u64] = col[1u64] * inten
+                    col[2u64] = col[2u64] * inten
+                    let range = rl.range ?? 0.0f32
+                    let t = rl.r#type ?? "point"
+                    let spot = if t == "spot" { 1.0f32 } else { 0.0f32 }
+                    let outer = rl.outerConeAngle ?? std.f32.PI * 0.25f32
+                    let inner = rl.innerConeAngle ?? 0.0f32
+                    light_set(mut df, mut si, pos, [dir[0u64], dir[1u64], dir[2u64]],
+                        col, range, spot, std.f32.cos(outer), std.f32.cos(inner))
+                }
+            }
+            ni += 1u64
+        }
+    }
+}
+
 /// Loads a GLB into the runtime slices; returns `0` on success or a numeric
 /// C3D code (40..45 from the loader, 80 when a fixed table overflows).
 pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32],
@@ -720,6 +762,7 @@ pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32],
         df_set_mat4(mut df, DF_NODE_WORLD + cur * 16u64, world)
         oi2 += 1u64
     }
+    gltf_load_lights(mut df, mut si, g.raw)
     let bmin = [std.f32.INFINITY, std.f32.INFINITY, std.f32.INFINITY]
     let bmax = [-std.f32.INFINITY, -std.f32.INFINITY, -std.f32.INFINITY]
     let di = 0u64

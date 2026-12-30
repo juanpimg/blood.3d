@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 409 items en 19 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 411 items en 19 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -1104,6 +1104,11 @@ Copies the PBR shader sources into `db` and records their ranges in `si`.
 Loads a GLB into the runtime slices; returns `0` on success or a numeric
 C3D code (40..45 from the loader, 80 when a fixed table overflows).
 
+### `pub fn gltf_load_lights(mut df: [f32], mut si: [u32], raw: cherry3d.loaders.gltf.RawDoc)`
+
+Populates the punctual light state from `KHR_lights_punctual` node
+extensions, using the node world matrices already staged in `df`.
+
 ## `examples/web-runtime/imports.blood`
 
 ### `pub fn replay_imports(out: [u32], draw_calls: u32) -> u32 needs { ProbeGl }`
@@ -1252,6 +1257,10 @@ Returns the number of texture rows (4 light rows + tile-list rows).
 ### `pub fn light_init_shaders(mut si: [u32], mut db: [u8])`
 
 Copies the simple lit shader sources into `db` at the shared staging cursor.
+
+### `pub fn light_set(mut df: [f32], mut si: [u32], pos: [f32; 3], dir: [f32; 3], color: [f32; 3], range: f32, spot: f32, cone_cos: f32, penumbra_cos: f32)`
+
+Appends one punctual light to the state table in `df`.
 
 ### `pub fn light_state_init(mut si: [u32])`
 

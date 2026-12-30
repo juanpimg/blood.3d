@@ -41,6 +41,11 @@ const chunk = (type, data) => {
 };
 function makePlaneGlb(file, lights = null) {
   // 8x8 plane in XY, normal +Z, UV0, CCW winding.
+  const nodes = [{ mesh: 0 }]
+  if (lights) for (let i = 0; i < lights.length; i++) {
+    nodes.push({ translation: lights[i].position || [0, 0, 2],
+      extensions: { KHR_lights_punctual: { light: i } } })
+  }
   const pos = new Float32Array([-4, -4, 0, 4, -4, 0, 4, 4, 0, -4, 4, 0]);
   const nrm = new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]);
   const uv = new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]);
@@ -68,8 +73,8 @@ function makePlaneGlb(file, lights = null) {
   const root = {
     asset: { version: '2.0' },
     scene: 0,
-    scenes: [{ nodes: [0] }],
-    nodes: [{ mesh: 0 }],
+    scenes: [{ nodes: nodes.map((_, i) => i) }],
+    nodes,
     meshes: [{ primitives: [{ attributes: { POSITION: ap, NORMAL: an, TEXCOORD_0: au }, indices: ai, material: 0 }] }],
     materials: [{ pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0, roughnessFactor: 1 } }],
     buffers: [{ byteLength: bin.length }],
@@ -92,10 +97,12 @@ function makePlaneGlb(file, lights = null) {
   fs.writeFileSync(file, out);
 }
 makePlaneGlb(path.join(FX, 'plane.glb'));
-makePlaneGlb(path.join(FX, 'plane_lights.glb'), [
-  { type: 'point', color: [1, 1, 1], intensity: 2, distance: 6, decay: 2 },
-  { type: 'spot', color: [1, 0.5, 0.25], intensity: 3, distance: 8, decay: 2,
-    range: undefined, angle: 0.6, penumbra: 0.3 },
+makePlaneGlb(path.join(FX, 'plane_khr_point.glb'), [
+  { type: 'point', color: [1, 1, 1], intensity: 2, range: 6, position: [0, 0, 2] },
+]);
+makePlaneGlb(path.join(FX, 'plane_khr_spot.glb'), [
+  { type: 'spot', color: [1, 0.6, 0.3], intensity: 3, range: 8, position: [0, 0, 2],
+    spot: { innerConeAngle: 0.42, outerConeAngle: 0.6 } },
 ]);
 
 const PAGE = `<!doctype html><html><head><meta charset="utf-8">
@@ -123,7 +130,7 @@ window.setupCherry = async (glbUrl) => {
   sf[9]=0.9; sf[10]=0.1; sf[11]=100; sf[12]=1;
   sf[13]=0; sf[14]=0; sf[15]=0; sf[16]=0; sf[17]=1; sf[18]=0;
   sf[19]=0; sf[20]=0; sf[21]=0; sf[22]=0; sf[23]=0; sf[24]=0;
-  si[I_LIGHT_COUNT]=0;
+  if(!glbUrl) si[I_LIGHT_COUNT]=0;
   if(!glbUrl){
     si[I_MESH_COUNT]=1;
     si[320]=2; si[321]=0; si[576]=1;
@@ -287,7 +294,7 @@ try {
   const reports = [];
   const run = async (name, glb, lights, opts = {}) => {
     await evalJS(`window.setupCherry(${JSON.stringify(glb)})`);
-    await evalJS(`window.setLights(${JSON.stringify(lights)})`);
+    if (!glb || !glb.startsWith('plane_khr')) await evalJS(`window.setLights(${JSON.stringify(lights)})`);
     const r = await evalJS(`window.compare(${JSON.stringify({ lights, glb, ...opts })})`);
     reports.push({ name, ...r });
     console.log(`${name}: fgMax=${r.fgMax} fgMae=${r.fgMae.toFixed(2)} ` +
@@ -312,6 +319,10 @@ try {
       fail(`pbr-spot centre > edge > outside failed: ${JSON.stringify(pbrSpot.cherry)}`);
     await run('pbr-point', 'plane.glb',
       [{ kind: 'point', pos: [0, 0, 2], color: [1, 0.6, 0.3], intensity: 1, distance: 3, decay: 2 }]);
+  }
+  if (!ONLY || ONLY === '2') {
+    await run('khr-point', 'plane_khr_point.glb', []);
+    await run('khr-spot', 'plane_khr_spot.glb', []);
   }
   if (errors.length) fail(`console/page errors: ${errors.slice(0, 8).join(' | ')}`);
   console.log('ALL LIGHT CHECKS PASSED');

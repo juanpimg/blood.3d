@@ -80,6 +80,21 @@ test "web_runtime: punctual PBR variants are emitted with lights" {
     assert pvlen > src.len()
 }
 
+test "web_runtime: light_set appends one punctual light" {
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    light_state_init(mut si)
+    light_set(mut df, mut si, [0.0f32, 0.0f32, 2.0f32], [0.0f32, 0.0f32, 1.0f32],
+        [1.0f32, 0.5f32, 0.25f32], 6.0f32, 1.0f32, 0.8f32, 0.9f32)
+    assert si[I_LIGHT_COUNT] == 1u32
+    assert df[DF_LIGHT_STATE + 2u64] == 2.0f32
+    assert df[DF_LIGHT_STATE + 3u64] == 6.0f32
+    assert df[DF_LIGHT_STATE + 7u64] == 1.0f32
+    assert df[DF_LIGHT_STATE + 11u64] == 2.0f32
+    assert df[DF_LIGHT_STATE + 12u64] == 0.8f32
+    assert df[DF_LIGHT_STATE + 13u64] == 0.9f32
+}
+
 test "web_runtime: light uniforms are emitted once per program" {
     let si = Vec.filled<u32>(SI_LEN, 0u32)
     let out = Vec.filled<u32>(CMD_LEN, 0u32)

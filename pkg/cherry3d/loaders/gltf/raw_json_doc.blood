@@ -234,13 +234,19 @@ fn j_read_buffer(c: Jc) -> Option<(RawBuffer, Jc)> {
 @inline(never)
 fn j_read_light(c: Jc) -> Option<(RawLight, Jc)> {
     let end = jc_obj_end(c)?
+    let inner = j_opt_f32(c, "innerConeAngle")
+    let outer = j_opt_f32(c, "outerConeAngle")
+    if j_opt_cursor(c, "spot") is .Some(sc) {
+        if inner is .None { inner = j_opt_f32(sc, "innerConeAngle") }
+        if outer is .None { outer = j_opt_f32(sc, "outerConeAngle") }
+    }
     .Some((RawLight {
         r#type: j_opt_str(c, "type")
         color: j_opt_f32s(c, "color")
         intensity: j_opt_f32(c, "intensity")
         range: j_opt_f32(c, "range")
-        innerConeAngle: j_opt_f32(c, "innerConeAngle")
-        outerConeAngle: j_opt_f32(c, "outerConeAngle")
+        innerConeAngle: inner
+        outerConeAngle: outer
     }, end))
 }
 
