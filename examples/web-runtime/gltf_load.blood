@@ -477,7 +477,7 @@ pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32],
         let kind = g.images[ii].kind
         let im_bytes = g.images[ii].bytes.view_of()
         if kind == 2u32 {
-            let tr = codec_ktx2_transcode(im_bytes, mut db, mut si, cursor)
+            let tr = codec_ktx2_transcode(im_bytes, ii, mut db, mut si, cursor)
             let (next, len) = match tr {
                 .Err(code) => return code,
                 .Ok(v) => v,

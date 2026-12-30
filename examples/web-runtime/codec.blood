@@ -243,8 +243,10 @@ fn ktx2_output_size(bytes: [u8], target: u32) -> u64 {
 
 /// Transcodes one KTX2 image through the sidecar directly into `db` at
 /// `cursor`, choosing ASTC, BC7, ETC2 or the RGBA8 fallback from host caps.
-/// Returns the new cursor and the staged blob length.
-fn codec_ktx2_transcode(bytes: [u8], mut db: [u8], mut si: [u32], cursor: u64)
+/// `image` travels in the high bits of `aux`, so the bridge can serve the
+/// payload its workers already transcoded. Returns the new cursor and the
+/// staged blob length.
+fn codec_ktx2_transcode(bytes: [u8], image: u64, mut db: [u8], mut si: [u32], cursor: u64)
     -> Result<(u64, u32), u32> needs { Codec } {
     if !is_ktx2(bytes) { return .Err(CODE_KTX2_INVALID) }
     if cursor + 20u64 > db.len() {
@@ -257,7 +259,8 @@ fn codec_ktx2_transcode(bytes: [u8], mut db: [u8], mut si: [u32], cursor: u64)
         else if (caps & 2u32) != 0u32 { 2u32 }
         else if (caps & 4u32) != 0u32 { 3u32 }
         else { 0u32 }
-    let n = Codec.run(CODEC_OP_KTX2, bytes, db[cursor..db.len()], target)
+    let n = Codec.run(CODEC_OP_KTX2, bytes, db[cursor..db.len()],
+        target | (image.to_u32() << 8u32))
     if n == CODEC_MISSING { return .Err(CODE_NEED_KTX2) }
     if n == CODEC_TOO_SMALL { return .Err(CODE_NEED_DB) }
     if n == CODEC_FAILED || n < 20u32 { return .Err(CODE_KTX2_INVALID) }

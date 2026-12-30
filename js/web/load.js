@@ -38,7 +38,6 @@ function compressed(data) {
  */
 export async function load(k, wasmUrl, envUrl, glbUrl) {
     const x = k.x, a = k.a, transcoded = new Map();
-    let glb = 0;
     const bytes = () => new Uint8Array(x.memory.buffer);
     const words = () => new Uint32Array(x.memory.buffer);
     // `si` word where Blood and the codecs report the `db` size they need.
@@ -57,23 +56,25 @@ export async function load(k, wasmUrl, envUrl, glbUrl) {
         a[13] = n;
     };
     k.c = (op, input, length, output, capacity, aux) => {
-        if (!op) return k.f | (modules[1] ? 8 : 0) | (modules[2] ? 16 : 0);
-        const m = modules[op];
-        if (!m) return -1;
+        // A codec is ready when its sidecar is loaded or its work is already done.
+        if (!op) return k.f | (modules[1] ? 8 : 0) | (modules[2] || transcoded.size ? 16 : 0);
         input >>>= 0;
         output >>>= 0;
         // Output too small: report the whole `db` size the retry needs.
         const short = n => (words()[need()] = output - (a[12] >>> 0) + n, -3);
-        const ready = op === 2 && transcoded.get(input - glb);
+        // KTX2: the target format is the low byte of `aux`, the image above it.
+        const ready = op === 2 && transcoded.get(aux >>> 8);
         if (ready) {
             if (ready.length > capacity) return short(ready.length);
             bytes().set(ready, output);
             return ready.length;
         }
+        const m = modules[op];
+        if (!m) return -1;
         const at = m.c3d_alloc(length) >>> 0;
         if (!at) return -2;
         new Uint8Array(m.memory.buffer).set(new Uint8Array(x.memory.buffer, input, length), at);
-        const result = m.c3d_decode(op, at, length, aux) >>> 0;
+        const result = m.c3d_decode(op, at, length, aux & 255) >>> 0;
         m.c3d_free(at);
         if (!result) return -2;
         const size = new Uint32Array(m.memory.buffer, result, 1)[0];
@@ -113,7 +114,9 @@ export async function load(k, wasmUrl, envUrl, glbUrl) {
     }
     let code;
     for (;;) {
-        glb = stage(data);
+        const glb = stage(data);
+        // Blood writes this word only when it asks for more; never reread a stale one.
+        words()[need()] = 0;
         code = x.cherry3d_sdk_load_glb(a[0], a[1], a[2], a[3], a[8], a[9], a[10], a[11],
             a[12], a[13], glb, data.length) >>> 0;
         x.blood_free(glb, data.length);
