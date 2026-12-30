@@ -36,9 +36,9 @@ locales sin publicar en npm ni crear tokens.
 `api.js` + `api.d.ts` (`@cherry3d/web/api`) ofrecen una capa opcional y tipada
 sobre la memoria compartida del wasm: `createScene`, `mesh`, `geometry`,
 `material`, `light`, `pointLight`, `camera`, `crowd`, `clip`, `post`, `animate`,
-`onPick`, `resize`, `frame`, `pause`, `resume`, `dispose`. 3852 B brotli propios;
-`index.js` sigue en 5118 B de 5120. Funciona sin configuración con
-`<script type="module">` y con Vite. Guía y tabla three.js → cherry3d en
+`onPick`, `resize`, `frame`, `pause`, `resume`, `dispose`. `index.js` sigue en
+5118 B de 5120; `api.js` añade 3855 B brotli propios. Funciona sin configuración
+con `<script type="module">` y con Vite. Guía y tabla three.js → cherry3d en
 `docs/migration-threejs.md` del repositorio.
 
 ```sh
