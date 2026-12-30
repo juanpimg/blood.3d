@@ -278,6 +278,70 @@ try {
     fail(`bloom behavior wrong: ${JSON.stringify(bloom)}`);
   console.log('ok: bloom halo, far field unchanged, dim/strength=0 bit-exact', JSON.stringify(bloom));
 
+  // ---- 3c. SSAO darkens occluded background edges, leaves flats intact ----
+  const ssao = await evalJS(`(async () => {
+    const c = document.getElementById('c'), gl = c.getContext('webgl2');
+    const setup = (flags, intensity) => {
+      const m = window.bridge.exports.memory.buffer, s = window.bridge.state;
+      const sf = new Float32Array(m, s.sf, 12288), si = new Uint32Array(m, s.si, 16384);
+      sf[0] = 0; sf[1] = 0; sf[3] = 0; sf[4] = 0; sf[5] = 3.5; sf[6] = 0; sf[7] = 0; sf[8] = 0;
+      sf[9] = 0.9; sf[10] = 1; sf[11] = 10; sf[12] = c.width / c.height;
+      sf[13] = 0.25; sf[14] = 0.25; sf[15] = 0.25; sf[16] = 0; sf[17] = 0; sf[18] = 1;
+      sf[19] = 0; sf[20] = 0; sf[21] = 0; sf[22] = 0.05; sf[23] = 0.05; sf[24] = 0.05;
+      si[7] = 2; si[6] = 2;
+      si[320] = 2; si[321] = 0; si[576] = 1;
+      si[322] = 2; si[323] = 1; si[577] = 1;
+      const o0 = 192, o1 = 208;
+      for (let i = 0; i < 32; i++) sf[192 + i] = 0;
+      sf[o0] = 1; sf[o0 + 5] = 1; sf[o0 + 10] = 1; sf[o0 + 15] = 1; sf[o0 + 14] = -1;
+      const sc = 0.14; sf[o1] = sc; sf[o1 + 5] = sc; sf[o1 + 10] = sc; sf[o1 + 15] = 1; sf[o1 + 14] = 0.5;
+      sf[64] = 2; sf[65] = 2; sf[66] = 2; sf[67] = 1;
+      sf[68] = 2.8; sf[69] = 2.8; sf[70] = 2.8; sf[71] = 1;
+      si[8230] = flags; si[8231] = 0; sf[56] = 1; si[8233] = 0; si[8234] = 0; si[8235] = 0; si[8238] = 0;
+      si[8240] = 3; sf[57] = 1; sf[58] = 0.8; sf[59] = 0.01; sf[60] = intensity;
+      sf[61] = 0.1; sf[62] = 0.4; sf[63] = 12;
+    };
+    const render = (flags, intensity) => {
+      setup(flags, intensity);
+      window.bridge.frame(0); window.bridge.frame(0);
+      return window.px(gl, c);
+    };
+    const base = render(1, 0.75);
+    const ao = render(5, 0.75);
+    const zero = render(5, 0.0);
+    const msaa = render(69, 0.75);
+    const w = c.width, h = c.height;
+    const fg = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = ((h - 1 - y) * w + x) * 4;
+      if (base[i] > 205) fg[y * w + x] = 1;
+    }
+    let edgeDark = 0, fgChanged = 0, farChanged = 0, zeroDiff = 0, msaaDark = 0;
+    const nearFg = (x, y, r) => {
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if (nx >= 0 && ny >= 0 && nx < w && ny < h && fg[ny * w + nx]) return true;
+      }
+      return false;
+    };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = ((h - 1 - y) * w + x) * 4;
+      zeroDiff += Math.abs(base[i] - zero[i]) + Math.abs(base[i + 1] - zero[i + 1]) + Math.abs(base[i + 2] - zero[i + 2]);
+      if (fg[y * w + x]) {
+        if (Math.abs(base[i] - ao[i]) + Math.abs(base[i + 1] - ao[i + 1]) > 2) fgChanged++;
+      } else if (nearFg(x, y, 2)) {
+        if (base[i] - ao[i] > 8) edgeDark++;
+        if (base[i] - msaa[i] > 8) msaaDark++;
+      } else if (!nearFg(x, y, 8)) {
+        farChanged += Math.abs(base[i] - ao[i]) + Math.abs(base[i + 1] - ao[i + 1]) + Math.abs(base[i + 2] - ao[i + 2]);
+      }
+    }
+    return { edgeDark, fgChanged, farChanged, zeroDiff, msaaDark, err: gl.getError() };
+  })()`);
+  if (ssao.edgeDark < 100 || ssao.fgChanged !== 0 || ssao.farChanged !== 0 || ssao.zeroDiff !== 0 || ssao.msaaDark < 100 || ssao.err !== 0)
+    fail(`SSAO behavior wrong: ${JSON.stringify(ssao)}`);
+  console.log('ok: SSAO darkens occluded edges, flats/far field unchanged, MSAA depth resolves', JSON.stringify(ssao));
+
   // ---- 4. RGBA8 fallback when EXT_color_buffer_float is missing ----
   const fallback = await evalJS(`(async () => {
     const c = document.getElementById('c');

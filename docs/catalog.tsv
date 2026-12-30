@@ -834,6 +834,7 @@ const	cherry3d.host.web.gl	GLSL_WEB_POST_BLOOM_UP	pub const GLSL_WEB_POST_BLOOM_
 const	cherry3d.host.web.gl	GLSL_WEB_POST_OUTPUT	pub const GLSL_WEB_POST_OUTPUT: str	Final output pass: exposure, neutral/ACES/AgX tone mapping and exact sRGB.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_SIMPLE_FS	pub const GLSL_WEB_POST_SIMPLE_FS: str	Linear HDR fragment shader of the simple web scene (post input).	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_SIMPLE_VS	pub const GLSL_WEB_POST_SIMPLE_VS: str	Linear HDR vertex shader of the simple (non-glTF) web scene.	docs/llms-full/cherry3d.host.web.gl.md
+const	cherry3d.host.web.gl	GLSL_WEB_POST_SSAO	pub const GLSL_WEB_POST_SSAO: str	Screen-space ambient occlusion from the depth texture (5x5 depth compare).	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_VS	pub const GLSL_WEB_POST_VS: str	Full-screen triangle vertex shader shared by all post-processing passes.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_SHADOW_FS	pub const GLSL_WEB_SHADOW_FS: str	GLSL ES 3.00 fragment shader of the depth-only shadow pass (the PBR vertex shader supplies morph/skinning and positions).	docs/llms-full/cherry3d.host.web.gl.md
 enum	cherry3d.host.web.gl	GlBufferKind	pub enum GlBufferKind	Which resident buffer family an incremental update targets.	docs/llms-full/cherry3d.host.web.gl.md

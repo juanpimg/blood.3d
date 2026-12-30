@@ -165,3 +165,36 @@ test "post: bloom flag emits pyramid programs/targets and skips strength 0" {
     }
     assert mut_draws2 == 1u32
 }
+
+test "post: SSAO flag emits its program, ping-pong targets and depth pass" {
+    let (sf, si, ev, out) = post_test_state()
+    let mut_sf = sf
+    let mut_si = si
+    let mut_ev = ev
+    let mut_out = out
+    mut_si[I_POST_FLAGS] = POST_FLAG_HDR | POST_FLAG_SSAO
+    let _ = build_frame(mut mut_sf, mut mut_si, mut mut_ev, mut mut_out)
+    let words = mut_out[CMD_WORDS].to_u64()
+    let mut_prog = 0u32
+    let mut_draws = 0u32
+    let mut_ping = 0u32
+    let i = 8u64
+    while i < words {
+        let op = mut_out[i]
+        let a = mut_out[i + 1u64]
+        let b = mut_out[i + 2u64]
+        let c = mut_out[i + 3u64]
+        if op == OP_PROGRAM_DEF { mut_prog += 1u32 }
+        if op == OP_GPU && a == 4u32 { mut_draws += 1u32 }
+        if op == OP_GPU && a == 0u32 && (b == T_A || b == T_B) { mut_ping += 1u32 }
+        i += 5u64
+        if op == OP_UNIFORM_MAT4 { i += 16u64 }
+        else if op == OP_UNIFORM_MAT3 { i += 12u64 }
+        else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { i += 4u64 }
+        else if op == OP_UPLOAD { i += (c + 3u32).to_u64() >> 2u64 }
+        else if op == OP_PROGRAM_DEF { i += 1u64 }
+    }
+    assert mut_prog == 3u32
+    assert mut_draws == 2u32
+    assert mut_ping == 2u32
+}
