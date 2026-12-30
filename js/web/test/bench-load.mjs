@@ -12,7 +12,13 @@
 //
 // Usage: node bench-load.mjs --repo <root> --three <three@0.188.0> --assets <dir>
 //   [--states cold,warm,page] [--runs 10] [--models a.glb,b.glb] [--out f.json]
-//   [--timeline] [--memory] [--engines cherry,three]
+//   [--timeline] [--memory] [--engines cherry,three] [--base <root>] [--frames <dir>]
+// --base adds the engine `base`: the runtime built in another checkout, so a
+// change is compared with what it replaces within the same alternation.
+// --frames writes the RGBA pixels of each engine's last frame.
+// Both engines must upload the same GPU format: three.js r188 skips ASTC and
+// ETC2 on desktop Linux, so ASTC is hidden from both pages and both upload BC7.
+// --native-format leaves each engine its own choice.
 // --memory samples the PSS of the whole Chrome process tree during each load;
 // it perturbs timings, so use it in a separate run.
 import http from 'node:http';
@@ -24,16 +30,17 @@ import { spawn } from 'node:child_process';
 const args = {};
 for (let i = 2; i < process.argv.length; i++) {
   const k = process.argv[i].replace(/^--/, '');
-  if (k === 'timeline' || k === 'memory') args[k] = true;
+  if (['timeline', 'memory', 'native-format'].includes(k)) args[k] = true;
   else args[k] = process.argv[++i];
 }
 const REPO = path.resolve(args.repo || '.');
 const THREE = path.resolve(args.three);
 const ASSETS = path.resolve(args.assets);
 const TMP = process.env.CHERRY3D_TMP || '/home/jp/.cache/c3d-wt/tmp';
+const BASE = args.base && path.resolve(args.base);
 const RUNS = +(args.runs || 10);
 const STATES = (args.states || 'cold,warm,page').split(',');
-const ENGINES = (args.engines || 'cherry,three').split(',');
+const ENGINES = (args.engines || (BASE ? 'cherry,base,three' : 'cherry,three')).split(',');
 const MODELS = (args.models ||
   'Avocado-Draco.glb,CarConcept-Draco-KTX2.glb,FlightHelmet-KTX2.glb').split(',');
 
@@ -54,6 +61,10 @@ const wrap = (obj, name, kind, info) => {
   };
 };
 const G = WebGL2RenderingContext.prototype;
+if (MATCH_FORMAT) {
+  const extension = G.getExtension;
+  G.getExtension = function (n) { return n === 'WEBGL_compressed_texture_astc' ? null : extension.call(this, n); };
+}
 for (const n of ['compileShader', 'linkProgram', 'getProgramParameter', 'getShaderParameter',
   'generateMipmap', 'readPixels', 'bufferData', 'texImage2D', 'texSubImage2D', 'texStorage2D',
   'compressedTexImage2D', 'compressedTexSubImage2D', 'getUniformLocation', 'drawElements',
@@ -105,6 +116,7 @@ window.gpu = gl => {
 window.hash = async gl => {
   const px = new Uint8Array(512 * 512 * 4);
   gl.readPixels(0, 0, 512, 512, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  window.frame = () => { let s = ''; for (let i = 0; i < px.length; i += 8192) s += String.fromCharCode(...px.subarray(i, i + 8192)); return btoa(s); };
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', px));
   return Array.from(h.subarray(0, 8), b => b.toString(16).padStart(2, '0')).join('');
 };
@@ -127,16 +139,16 @@ window.begin = () => {
 const HEAD = `<!doctype html><html><head><meta charset="utf-8">
 <style>canvas{width:512px;height:512px;display:block}</style>
 <script type="importmap">{"imports":{"three":"/three/build/three.module.js"}}</script>
-<script>${PROBE}</script></head><body><canvas width="512" height="512"></canvas>`;
+<script>const MATCH_FORMAT = ${!args['native-format']};${PROBE}</script></head><body><canvas width="512" height="512"></canvas>`;
 
-const CHERRY = `${HEAD}<script type="module">
-import { mount } from '/repo/js/web/index.js';
+const cherryPage = root => `${HEAD}<script type="module">
+import { mount } from '${root}js/web/index.js';
 const c = document.querySelector('canvas');
 let bridge;
 window.load = async (url, params, timeline) => {
   if (bridge) bridge.dispose();
   begin();
-  bridge = await mount(c, '/repo/js/web/dist/cherry3d-web.wasm', url);
+  bridge = await mount(c, '${root}js/web/dist/cherry3d-web.wasm', url);
   mark('mounted');
   bridge.pause();
   bridge.frame(0);
@@ -210,9 +222,9 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'applica
   '.glb': 'model/gltf-binary', '.json': 'application/json' };
 const server = http.createServer((req, res) => {
   const url = decodeURIComponent(req.url.split('?')[0]);
-  const page = { '/cherry.html': CHERRY, '/three.html': PAGE_THREE }[url];
+  const page = { '/cherry.html': cherryPage('/repo/'), '/base.html': cherryPage('/base/'), '/three.html': PAGE_THREE }[url];
   if (page) { res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' }); res.end(page); return; }
-  const roots = { '/repo/': REPO, '/assets/': ASSETS, '/three/': THREE, '/addons/': path.join(THREE, 'examples/jsm') };
+  const roots = { '/repo/': REPO, '/base/': BASE || REPO, '/assets/': ASSETS, '/three/': THREE, '/addons/': path.join(THREE, 'examples/jsm') };
   const prefix = Object.keys(roots).find(k => url.startsWith(k));
   const file = prefix && path.join(roots[prefix], url.slice(prefix.length));
   if (!file || !file.startsWith(roots[prefix]) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
@@ -231,20 +243,47 @@ const freePort = () => new Promise(r => {
 const live = new Set();
 process.on('exit', () => { for (const c of live) c.kill('SIGKILL'); });
 
-// Proportional set size of a process and its descendants, in KiB.
-function pss(root) {
-  let sum = 0;
-  const todo = [root];
+// A process and its descendants.
+function tree(root) {
+  const all = [], todo = [root];
   while (todo.length) {
     const pid = todo.pop();
+    all.push(pid);
     try {
       for (const t of fs.readdirSync(`/proc/${pid}/task`)) {
         todo.push(...fs.readFileSync(`/proc/${pid}/task/${t}/children`, 'utf8').split(' ').filter(Boolean));
       }
-      sum += +/^Pss:\s+(\d+)/m.exec(fs.readFileSync(`/proc/${pid}/smaps_rollup`, 'utf8'))[1];
     } catch {}
   }
-  return sum;
+  return all;
+}
+
+// Proportional set size of the tree, in KiB.
+const pss = root => tree(root).reduce((sum, pid) => {
+  try { return sum + +/^Pss:\s+(\d+)/m.exec(fs.readFileSync(`/proc/${pid}/smaps_rollup`, 'utf8'))[1]; }
+  catch { return sum; }
+}, 0);
+
+// GPU buffers held by the tree, in KiB, from the DRM fdinfo of each client
+// (shared memory: PSS does not see it on an integrated GPU).
+function graphics(root) {
+  const clients = new Map();
+  for (const pid of tree(root)) {
+    try {
+      for (const fd of fs.readdirSync(`/proc/${pid}/fdinfo`)) {
+        let info;
+        try { info = fs.readFileSync(`/proc/${pid}/fdinfo/${fd}`, 'utf8'); } catch { continue; }
+        const id = /^drm-client-id:\s+(\d+)/m.exec(info);
+        if (!id) continue;
+        let size = 0;
+        for (const m of info.matchAll(/^drm-total-[^:]+:\s+(\d+)(?: (KiB|MiB))?/gm)) {
+          size += +m[1] * (m[2] === 'MiB' ? 1024 : m[2] ? 1 : 1 / 1024);
+        }
+        clients.set(id[1], size);
+      }
+    } catch {}
+  }
+  return [...clients.values()].reduce((a, b) => a + b, 0);
 }
 
 async function launch() {
@@ -304,7 +343,8 @@ async function launch() {
       const r = await load(model, params, timeline);
       const after = pss(chrome.pid);
       const MiB = k => Math.round(k / 1024);
-      return { ...r, pss: { before: MiB(before), peak: MiB(Math.max(peak, after)), after: MiB(after) } };
+      return { ...r, pss: { before: MiB(before), peak: MiB(Math.max(peak, after)), after: MiB(after),
+        gpu: MiB(graphics(chrome.pid)) } };
     } finally { clearInterval(timer); }
   };
   const close = async () => {
@@ -315,7 +355,8 @@ async function launch() {
     live.delete(chrome);
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   };
-  return { open, run, close, errors };
+  const frame = async () => Buffer.from(await evalJS('window.frame()'), 'base64');
+  return { open, run, frame, close, errors };
 }
 
 const median = a => {
@@ -323,7 +364,7 @@ const median = a => {
   return +(s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2).toFixed(2);
 };
 const loadavg = () => fs.readFileSync('/proc/loadavg', 'utf8').split(' ').slice(0, 3).map(Number);
-const out = { repo: REPO, runs: RUNS, date: new Date().toISOString(), results: {} };
+const out = { repo: REPO, base: BASE, matchFormat: !args['native-format'], runs: RUNS, date: new Date().toISOString(), results: {} };
 
 for (const model of MODELS) {
   const seed = await launch();
@@ -352,6 +393,10 @@ for (const model of MODELS) {
         const r = await s.run(model, params, args.timeline);
         delete r.params;
         rows[e].push({ ...r, loadavg: load });
+        if (args.frames && i === RUNS - 1) {
+          fs.mkdirSync(args.frames, { recursive: true });
+          fs.writeFileSync(path.join(args.frames, `${model}.${state}.${e}.rgba`), await s.frame());
+        }
         if (s.errors.length) throw new Error(`${e}: ${s.errors.join(' | ')}`);
         if (state === 'cold') await s.close();
       }
@@ -361,7 +406,7 @@ for (const model of MODELS) {
       median: median(rows[e].map(r => r.total)), runs: rows[e].map(r => r.total),
       loadavg: rows[e].map(r => r.loadavg[0]), hashes: [...new Set(rows[e].map(r => r.hash))],
       workers: rows[e][0].workers, gpu: rows[e][0].gpu, mem: rows[e][0].mem,
-      pss: args.memory ? Object.fromEntries(['before', 'peak', 'after'].map(
+      pss: args.memory ? Object.fromEntries(['before', 'peak', 'after', 'gpu'].map(
         k => [k, median(rows[e].map(r => r.pss[k]))])) : undefined,
     }]));
     (out.results[model] ||= {})[state] = { summary, rows };

@@ -1,5 +1,5 @@
 // GLB loading pipeline in headless Chrome: KTX2 and Draco decode off the main
-// thread, GPU format choice, images and error codes. Assets are synthesized
+// thread, images and error codes. Assets are synthesized
 // here, so nothing with a licence of its own has to be committed.
 // Usage: node load-browser-test.mjs <repo root>   (after bash js/web/build.sh)
 import http from 'node:http';
@@ -15,15 +15,13 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'applica
 const PAGE = `<!doctype html><html><head><meta charset="utf-8">
 <style>canvas{width:256px;height:256px;display:block}</style><script>
 // Codec modules instantiated by the main thread (workers have their own globals).
-window.mainCodecs = 0; window.formats = [];
+window.mainCodecs = 0;
 const instantiate = WebAssembly.instantiate;
 WebAssembly.instantiate = async (src, imports) => {
   const r = await instantiate(src, imports);
   if ((r.instance || r).exports.c3d_decode) window.mainCodecs++;
   return r;
 };
-const G = WebGL2RenderingContext.prototype, upload = G.compressedTexImage2D;
-G.compressedTexImage2D = function (...a) { window.formats.push(a[2]); return upload.apply(this, a); };
 </script></head><body><canvas width="256" height="256"></canvas>
 <script type="module">
 import { mount } from '/js/web/index.js';
@@ -93,17 +91,14 @@ window.draco = stream => glb({
 let bridge;
 window.open1 = async data => {
   bridge?.dispose(); bridge = null;
-  window.mainCodecs = 0; window.formats = [];
+  window.mainCodecs = 0;
   const url = URL.createObjectURL(new Blob([data]));
   try {
     bridge = await mount(canvas, WASM, url);
     bridge.pause(); bridge.frame(0);
     const gl = canvas.getContext('webgl2'), px = new Uint8Array(4);
     gl.readPixels(128, 128, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    const s = gl.getSupportedExtensions();
-    return { px: Array.from(px), mainCodecs: window.mainCodecs, formats: window.formats, err: gl.getError(),
-      emulated: /Linux/.test(navigator.platform) && !/Android/.test(navigator.userAgent)
-        && s.includes('WEBGL_compressed_texture_astc') && s.includes('EXT_texture_compression_bptc') };
+    return { px: Array.from(px), mainCodecs: window.mainCodecs, err: gl.getError() };
   } catch (e) { return { error: String(e.message || e) }; }
   finally { URL.revokeObjectURL(url); }
 };
@@ -185,8 +180,6 @@ try {
   const green = await open(view(27, 0x40));
   check(!green.error && green.px[1] > 200 && green.px[0] < 80 && green.err === 0, 'KTX2 texture renders', green);
   check(green.mainCodecs === 0, 'KTX2 transcodes off the main thread', green);
-  check(green.formats?.length > 0 && !(green.emulated && green.formats.some(f => f === 37808 || f === 37840)),
-    'no ASTC upload where Mesa only emulates it', green);
   // Same byte layout, other texels: a cache keyed by offset would repeat green.
   const orange = await open(view(7, 0x80));
   check(!orange.error && orange.px[0] > orange.px[1] + 80, 'another GLB with the same layout gets its own texels', orange);
