@@ -155,13 +155,27 @@ try {
   await mouse(260, 140, 'mouseMoved', { buttons: 1 });
   await mouse(260, 140, 'mouseReleased');
   await evalJS('bridge.frame();');
-  await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 320, y: 180, deltaX: 0, deltaY: 20 });
+  const afterDrag = await evalJS('[window.arrays().sf[3], window.arrays().sf[5]]');
+  if (Math.abs(afterDrag[0] - beforeOrbit[0]) < 0.01)
+    fail(`orbit drag wrong: ${beforeOrbit} -> ${afterDrag}`);
+  // Plain wheel must scroll the page, never zoom the scene.
+  for (let i = 0; i < 6; i++) {
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 320, y: 180, deltaX: 0, deltaY: 120 });
+    await sleep(20);
+  }
+  await evalJS('bridge.frame();');
+  const afterPlainWheel = await evalJS('[window.arrays().sf[3], window.arrays().sf[5]]');
+  if (Math.abs(afterPlainWheel[1] - afterDrag[1]) > 1e-5)
+    fail(`plain wheel changed camera: ${afterDrag} -> ${afterPlainWheel}`);
+  // Ctrl/Cmd + wheel zooms.
+  await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 320, y: 180, deltaX: 0, deltaY: 20, modifiers: 2 });
   await sleep(50);
   await evalJS('bridge.frame();');
   const afterOrbit = await evalJS('[window.arrays().sf[3], window.arrays().sf[5]]');
-  if (Math.abs(afterOrbit[0] - beforeOrbit[0]) < 0.01 || !(afterOrbit[1] < beforeOrbit[1]))
-    fail(`orbit/wheel wrong: ${beforeOrbit} -> ${afterOrbit}`);
-  console.log('ok: orbit drag and wheel zoom', JSON.stringify({ beforeOrbit, afterOrbit }));
+  if (!(afterOrbit[1] < afterPlainWheel[1]))
+    fail(`Ctrl+wheel zoom wrong: ${afterPlainWheel} -> ${afterOrbit}`);
+  console.log('ok: orbit drag, plain wheel pass-through and Ctrl+wheel zoom',
+    JSON.stringify({ beforeOrbit, afterDrag, afterPlainWheel, afterOrbit }));
 
   const resized = await evalJS(`(() => {
     const c = document.getElementById('c'); c.style.width='800px'; c.style.height='450px';

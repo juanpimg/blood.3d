@@ -737,7 +737,12 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     ['pointermove', e => at(2, e, 0)],
     ['pointerup', e => at(3, e, e.button)],
     ['pointercancel', e => at(3, e, e.button)],
-    ['wheel', e => event(4, 0, 0, toBits(e.deltaY), 0), { passive: true }],
+    ['wheel', e => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        event(4, 0, 0, toBits(e.deltaY), 0);
+      }
+    }, { passive: false }],
   ];
   let raf = 0;
   const loop = time => { raf = requestAnimationFrame(loop); frame(time / 1000); };
