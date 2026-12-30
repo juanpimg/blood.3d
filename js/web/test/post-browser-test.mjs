@@ -638,7 +638,15 @@ try {
     const h = await crypto.subtle.digest('SHA-256', b);
     return { hash: [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join(''), err: window.gl.getError() };
   })()`);
-  const GLTF_OFF_HASH = 'e2ca444f2071dde91460ecc74e953fc9e4aa3341e546cac90d893f4c8c6a78fb';
+  // Blood 0.0.27 upgraded first-party `math`: `Mat4.look_to_rh` now
+  // re-orthogonalizes the right vector (`s0 - f * dot(s0, f)`), shifting 6 f32
+  // words of the 3 view-projection matrix uploads by <= 2.46e-7 (<= 2 ULP).
+  // UV transforms, model/normal matrices, lights, textures and HDR/BRDF LUT
+  // are bit-identical; sf/df/du states are unchanged. Measured vs 0.0.26:
+  // 38/262144 px differ, max 3/255, mean 1.33/255 over changed channels
+  // (7.25e-5/255 over the whole image), deterministic across two runs
+  // (sha256 of the 512x512 RGBA frame = 53ef6d06...).
+  const GLTF_OFF_HASH = '53ef6d06b8ea5ffe89791ab840b2dca3af8e7d5cec67548263e5f5cff88a46b1';
   if (legacyGltf.hash !== GLTF_OFF_HASH || legacyGltf.err !== 0)
     fail(`gltf legacy hash changed: ${JSON.stringify(legacyGltf)}`);
   console.log('ok: flags=0 GLB image bit-exact', legacyGltf.hash.slice(0, 12));

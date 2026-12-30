@@ -568,7 +568,15 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
 - **`verify-determinism.sh` (PT showcase) bajo Blood 0.0.26:** fallo abierto y
   conocido; el cambio de `sin`/`cos` en ≤ 1 ULP deja 107 píxeles con más de
   2/255 a 256 spp, sin causa demostrada. El hash esperado no se actualiza
-  mientras no se diagnostique.
+  mientras no se diagnostique. Bajo 0.0.28 el render es bit-idéntico a 0.0.26
+  (`fnv64=13692206702135032400`), por lo que la deuda es anterior a 0.0.26.
+- **Anclas actualizadas por redondeo de toolchain 0.0.27/0.0.28:** `torus_knot`
+  (`builders_tests.blood`: `std.f32.sin_cos`, 255/1800 f32 con Δ≤2.38e-7,
+  render 320×180 sin diff de píxel) y GLTF `flags=0` de `post-browser-test.mjs`
+  (`math.Mat4.look_to_rh` reortogonaliza el vector derecho: 6 f32 en 3
+  `OP_UNIFORM_MAT4` con Δ≤2.46e-7; 38/262144 px, máx 3/255, media 1,33/255
+  sobre canales cambiados, 7,25e-5/255 global; UV/luces/texturas bit-idénticos
+  y dos ejecuciones con `sha256` idéntico `53ef6d06…`).
 - **C9 (look v9)** (paridad perceptual CPU↔GPU del showcase): **cerrado en
   Ola 16** en WebGL2 y WebGPU con 900 frames GPU verificados (WebGL2
   `video_sha256=e8010948…`, WebGPU `519180f4…`, `gpu_error: null`,
