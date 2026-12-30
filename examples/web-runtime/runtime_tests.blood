@@ -1,5 +1,11 @@
 namespace web_runtime
 
+/// A frame without the staging slice: no mesh store.
+fn build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) -> u32 {
+    let none = Vec.new<u8>()
+    build_frame_db(mut sf, mut si, mut ev, mut out, mut none)
+}
+
 fn test_event(mut ev: [u32], kind: u32, a: u32, b: u32, c: f32, d: f32) {
     let n = ev[0u64]
     let o = 8u64 + n.to_u64() * EV_WORDS
@@ -168,4 +174,51 @@ test "web_runtime: pick returns the hit mesh and sentinel on a miss" {
     let miss = pick_scene(sf.view_of(), si.view_of(),
         [5.0f32, 5.0f32, 4.0f32], [0.0f32, 0.0f32, -1.0f32])
     assert miss == u32.MAX
+}
+
+test "web_runtime: post with thousands of meshes keeps every command" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 320u32, 180u32)
+    wg_row(mut sf, mut si, MAX_MESHES)
+    si[I_POST_FLAGS] = POST_FLAG_ALL
+    assert build_frame(mut sf, mut si, mut ev, mut out) == MAX_MESHES
+    assert out[CMD_DROPPED] == 0u32
+    // SSAO draws every mesh twice: normals and colour.
+    let draws = 0u32
+    let p = CMD_FIRST
+    while p < out[CMD_WORDS].to_u64() {
+        let op = out[p]
+        if op == OP_DRAW { draws += 1u32 }
+        p += CMD_HEADER
+        if op == OP_UNIFORM_MAT4 { p += 16u64 }
+        else if op == OP_UNIFORM_MAT3 { p += 12u64 }
+        else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { p += 4u64 }
+        else if op == OP_UPLOAD { p += (out[p - 2u64].to_u64() + 3u64) / 4u64 }
+        else if op == OP_PROGRAM_DEF { p += 1u64 }
+    }
+    assert draws == 2u32 * MAX_MESHES
+}
+
+test "web_runtime: a command that does not fit is flagged and nothing follows it" {
+    let out = Vec.filled<u32>(256u64, 0u32)
+    let limit = 128u64
+    let p = emit_cmd_n(mut out, CMD_FIRST, limit, OP_DRAW, 3u32, 0u32, 1u32, 0u32)
+    assert p == CMD_FIRST + CMD_HEADER && out[CMD_DROPPED] == 0u32
+    // No room left for a header and its largest inline payload.
+    let q = emit_cmd_n(mut out, 60u64, limit, OP_DRAW, 3u32, 0u32, 1u32, 0u32)
+    assert q == 60u64 && out[CMD_DROPPED] == 1u32 && out[60u64] == 0u32
+    assert emit_cmd_n(mut out, p, limit, OP_DRAW, 3u32, 0u32, 1u32, 0u32) == p
+    assert emit_floats_n(mut out, p, limit, [1.0f32]) == p
+}
+
+test "web_runtime: a restored context uploads primitives and targets again" {
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let flags = [I_PRIM_PROG_READY, I_PRIM_ATLAS_REQ, I_PRIM_LAST_LINE_COUNT,
+        I_PRIM_LAST_POINT_COUNT, I_TRANS_CONFIG]
+    for f in flags { si[f] = 7u32 }
+    invalidate_gl_cache(mut si)
+    for f in flags { assert si[f] == 0u32 }
 }

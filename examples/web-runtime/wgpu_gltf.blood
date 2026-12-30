@@ -1,0 +1,175 @@
+namespace web_runtime
+
+// GLB frame of the WebGPU backend. Animation, sorting and the light frustum
+// are the ones of the WebGL2 path (`build_gltf_frame`); only the stream differs.
+
+fn wg_record(mut out: [u32], index: u64, df: [f32], du: [u32], d: u64) {
+    let doff = DU_DRAW_BASE + d * DU_DRAW_STRIDE
+    let node = du[doff].to_u64()
+    let prim = du[doff + 1u64].to_u64()
+    let skin = du[doff + 2u64]
+    let world = if skin == u32.MAX { df_get_mat4(df, DF_NODE_WORLD + node * 16u64) }
+        else { math.Mat4.IDENTITY }
+    let m3 = math.Mat3.from_mat4(world)
+    let inv = math.Mat3.try_inverse(m3) ?? math.Mat3.IDENTITY
+    let n = math.Mat3.transpose(inv)
+    let o = OUT_DRAWS + index * DRAW_STRIDE
+    let at = emit_record_floats(mut out, o, [
+        world.x_axis.x, world.x_axis.y, world.x_axis.z, world.x_axis.w,
+        world.y_axis.x, world.y_axis.y, world.y_axis.z, world.y_axis.w,
+        world.z_axis.x, world.z_axis.y, world.z_axis.z, world.z_axis.w,
+        world.w_axis.x, world.w_axis.y, world.w_axis.z, world.w_axis.w,
+    ])
+    let at2 = emit_record_floats(mut out, at, [
+        n.x_axis.x, n.x_axis.y, n.x_axis.z,
+        n.y_axis.x, n.y_axis.y, n.y_axis.z,
+        n.z_axis.x, n.z_axis.y, n.z_axis.z,
+    ])
+    let mo = DF_MORPH_CUR + d * DF_MORPH_STRIDE
+    let at3 = emit_record_floats(mut out, at2, [df[mo], df[mo + 1u64], df[mo + 2u64], df[mo + 3u64]])
+    out[at3] = du[doff + 3u64]
+    out[at3 + 1u64] = if skin == u32.MAX { u32.MAX }
+        else { skin * DU_SKIN_JOINTS_STRIDE.to_u32() }
+    let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
+    out[at3 + 2u64] = du[po + 14u64]
+}
+
+/// Writes floats into the record region (which `emit_floats` refuses to touch).
+fn emit_record_floats(mut out: [u32], at: u64, values: [f32]) -> u64 {
+    let i = 0u64
+    while i < values.len() {
+        out[at + i] = std.f32.to_bits(values[i])
+        i += 1u64
+    }
+    at + values.len()
+}
+
+/// Draws every primitive once, in order, with the shadow or the colour state.
+fn wg_gltf_pass(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
+                draws: [GltfDrawSort], shadow: bool) -> u64 {
+    let pipeline = u32.MAX
+    let layout_key = u32.MAX
+    let material = u32.MAX
+    let bound = u32.MAX
+    let k = 0u64
+    let p = from
+    while k < draws.len() {
+        let d = draws[k].id.to_u64()
+        let doff = DU_DRAW_BASE + d * DU_DRAW_STRIDE
+        let prim = du[doff + 1u64].to_u64()
+        let mat = du[doff + 3u64]
+        let mf = DF_MAT_BASE + mat.to_u64() * DF_MAT_STRIDE
+        let cull = if df[mf + 15u64] > 0.5f32 { 0u32 } else { WG_STATE_CULL }
+        let state = if shadow { WG_STATE_SHADOW | WG_STATE_DEPTH_WRITE | cull }
+            else {
+                let variant = du[DU_MAT_VARIANT_BASE + mat.to_u64() * DU_MAT_VARIANT_STRIDE + 2u64]
+                let blend = if df[mf + 13u64] > 1.5f32 { WG_STATE_BLEND }
+                    else { WG_STATE_DEPTH_WRITE }
+                blend | cull | (variant << WG_VARIANT_SHIFT)
+            }
+        let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
+        let stride = du[po + 5u64]
+        let layout = du[po + 7u64]
+        if state != pipeline || stride * 16u32 + layout != layout_key {
+            pipeline = state
+            layout_key = stride * 16u32 + layout
+            p = emit_cmd(mut out, p, WG_PIPELINE, WG_SHADER_PBR, state, stride, layout)
+        }
+        if !shadow && mat != material {
+            material = mat
+            p = emit_cmd(mut out, p, WG_MATERIAL, mat, 0u32, 0u32, 0u32)
+        }
+        let slot = 1000u32 + prim.to_u32() * 2u32
+        if slot != bound {
+            bound = slot
+            p = emit_cmd(mut out, p, WG_BIND, slot, slot + 1u32, 0u32, 0u32)
+        }
+        p = emit_cmd(mut out, p, WG_DRAW, du[po + 2u64], 1u32, k.to_u32(), 0u32)
+        k += 1u64
+    }
+    p
+}
+
+/// Emits the WebGPU stream of a GLB frame and returns the number of draws.
+fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [u32],
+                  draws: Vec<GltfDrawSort>, light: [f32; 3], lvp: math.Mat4,
+                  vp: math.Mat4, cam: [f32; 3]) -> u32 {
+    let total = draws.len()
+    let p = CMD_FIRST
+    if si[I_ENV_READY] != 0u32 && si[I_ENV_UPLOADED] == 0u32 {
+        p = emit_cmd(mut out, p, WG_ENV_CUBE, si[I_ENV_CUBE_OFF], si[I_ENV_SIZE],
+            si[I_ENV_LEVELS], 0u32)
+        si[I_ENV_UPLOADED] = 1u32
+    }
+    if si[I_LUT_UPLOADED] == 0u32 {
+        p = emit_cmd(mut out, p, WG_ENV_LUT, si[I_ENV_LUT_OFF], si[I_ENV_LUT_SIZE], 0u32, 0u32)
+        si[I_LUT_UPLOADED] = 1u32
+    }
+    if si[I_WG_MATS_SENT] == 0u32 {
+        let mats = si[I_GLTF_MAT_COUNT]
+        p = emit_cmd(mut out, p, WG_MATERIALS, DF_MAT_BASE.to_u32(), mats, 0u32, 0u32)
+        let m = 0u64
+        while m < mats.to_u64() {
+            p = emit_cmd(mut out, p, WG_MATERIAL_TEX, m.to_u32(), 0u32, 0u32, 0u32)
+            let to = DU_MAT_TEX_BASE + m * DU_MAT_TEX_STRIDE
+            let so = DU_MAT_SAMPLER_BASE + m * DU_MAT_SAMPLER_STRIDE
+            p = emit_bits(mut out, p, [du[to], du[to + 1u64], du[to + 2u64], du[to + 3u64],
+                du[to + 4u64], du[to + 5u64], 1u32, 0u32, 0u32, 1u32, 0u32, 0u32,
+                du[so], du[so + 1u64], du[so + 2u64], du[so + 3u64], du[so + 4u64], du[so + 5u64]])
+            m += 1u64
+        }
+        si[I_WG_MATS_SENT] = 1u32
+    }
+    let k = 0u64
+    while k < total {
+        let d = draws[k].id.to_u64()
+        let prim = du[DU_DRAW_BASE + d * DU_DRAW_STRIDE + 1u64].to_u64()
+        if si[I_GLTF_UPLOADED_BASE + prim] == 0u32 {
+            let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
+            let slot = 1000u32 + prim.to_u32() * 2u32
+            p = emit_upload_ref(mut out, p, 1u32, slot, du[po + 1u64] * du[po + 5u64], du[po + 3u64])
+            p = emit_upload_ref(mut out, p, 2u32, slot + 1u32, du[po + 2u64] * 4u32, du[po + 4u64])
+            si[I_GLTF_UPLOADED_BASE + prim] = 1u32
+        }
+        wg_record(mut out, k, df, du, d)
+        k += 1u64
+    }
+    let s = 0u64
+    while s < si[I_GLTF_SKIN_COUNT].to_u64() {
+        let first = s * DU_SKIN_JOINTS_STRIDE
+        p = emit_cmd(mut out, p, WG_BONES, (DF_SKIN_MAT + first * 16u64).to_u32(), first.to_u32(),
+            du[DU_SKIN_INFO + s], 0u32)
+        s += 1u64
+    }
+    let use_ibl = if si[I_ENV_READY] != 0u32 { 1.0f32 } else { 0.0f32 }
+    let max_lod = if si[I_ENV_READY] != 0u32 { (si[I_ENV_LEVELS] - 1u32).to_f32() }
+        else { 0.0f32 }
+    p = emit_cmd(mut out, p, WG_FRAME, (p + CMD_HEADER).to_u32(), WG_PBR_FRAME_WORDS.to_u32(), 0u32, 0u32)
+    p = emit_floats(mut out, p, [
+        vp.x_axis.x, vp.x_axis.y, vp.x_axis.z, vp.x_axis.w,
+        vp.y_axis.x, vp.y_axis.y, vp.y_axis.z, vp.y_axis.w,
+        vp.z_axis.x, vp.z_axis.y, vp.z_axis.z, vp.z_axis.w,
+        vp.w_axis.x, vp.w_axis.y, vp.w_axis.z, vp.w_axis.w,
+    ])
+    p = emit_floats(mut out, p, [
+        lvp.x_axis.x, lvp.x_axis.y, lvp.x_axis.z, lvp.x_axis.w,
+        lvp.y_axis.x, lvp.y_axis.y, lvp.y_axis.z, lvp.y_axis.w,
+        lvp.z_axis.x, lvp.z_axis.y, lvp.z_axis.z, lvp.z_axis.w,
+        lvp.w_axis.x, lvp.w_axis.y, lvp.w_axis.z, lvp.w_axis.w,
+    ])
+    p = emit_floats(mut out, p, [cam[0u64], cam[1u64], cam[2u64], 0.0f32,
+        light[0u64], light[1u64], light[2u64], 0.0f32,
+        sf[F_LCOL_R], sf[F_LCOL_G], sf[F_LCOL_B], 0.0f32,
+        sf[F_AMB_R], sf[F_AMB_G], sf[F_AMB_B], 0.0f32,
+        use_ibl, sf[F_ENV_INTENSITY], max_lod, 0.0f32,
+        0.0015f32, 1.0f32, 1.0f32, 1.0f32])
+    p = emit_cmd(mut out, p, WG_RECORDS, OUT_DRAWS.to_u32(), total.to_u32(), 0u32, 0u32)
+    p = emit_cmd(mut out, p, WG_SHADOW_PASS, SHADOW_SIZE, 0u32, 0u32, 0u32)
+    p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of(), true)
+    p = emit_cmd(mut out, p, WG_PASS, std.f32.to_bits(sf[F_CLEAR_R]),
+        std.f32.to_bits(sf[F_CLEAR_G]), std.f32.to_bits(sf[F_CLEAR_B]), 0u32)
+    p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of(), false)
+    out[CMD_WORDS] = p.to_u32()
+    si[I_DRAW_CALLS] = total.to_u32()
+    total.to_u32()
+}

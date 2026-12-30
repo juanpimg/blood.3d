@@ -51,7 +51,7 @@ test "web_runtime: one point light lands in the centre tile list" {
     assert df[head + 1u64] == 0.0f32
     let _ = lights_emit_frame(si, mut out, CMD_FIRST)
     assert out[CMD_FIRST] == OP_GPU
-    assert out[CMD_FIRST + 1u64] == 5u32
+    assert out[CMD_FIRST + 1u64] == 8u32
 }
 
 test "web_runtime: punctual PBR variants are emitted with lights" {
@@ -80,7 +80,11 @@ test "web_runtime: punctual PBR variants are emitted with lights" {
     assert p > CMD_FIRST
     assert out[CMD_FIRST] == OP_PROGRAM_DEF
     assert out[CMD_FIRST + 1u64] == lit_program(FEAT_PUNCT, false, 0u32)
-    assert out[CMD_FIRST + CMD_HEADER].to_u64() > src.len()
+    let flen = out[CMD_FIRST + CMD_HEADER].to_u64()
+    let foff = out[CMD_FIRST + 4u64].to_u64()
+    assert flen > cherry3d.host.web.gl.GLSL_WEB_PBR_PUNCT_FS.len()
+    let variant = std.text.from_utf8_slice(db[foff..foff + 220u64]) ?? ""
+    assert variant.contains("#define PUNCTUAL_LIGHTS\n")
     // Compiled once per feature mask.
     assert lights_emit_pbr_variants(mut si, du, mut db, mut out, p, false) == p
 }

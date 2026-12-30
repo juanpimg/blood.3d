@@ -7,6 +7,19 @@ namespace cherry3d.loaders.gltf
 /// refused with a typed error rather than turned into a silently wrong mesh.
 @inline(never)
 pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
+    let none: Vec<Option<DracoDecoded>> = Vec.new()
+    decode_impl(bytes, none.view_of())?
+}
+
+/// Decodes a GLB using host-decoded Draco primitives (same flat primitive
+/// order as the GLB primitives). Entries `.None` use the normal accessor path.
+pub fn decode_with_draco(bytes: [u8], decoded: [Option<DracoDecoded>])
+    -> Gltf fails { GltfError } {
+    decode_impl(bytes, decoded)?
+}
+
+@inline(never)
+fn decode_impl(bytes: [u8], decoded: [Option<DracoDecoded>]) -> Gltf fails { GltfError } {
     let chunks = parse_glb(bytes)?
     let raw = decode_json(bytes, chunks.json)?
     let bin = slice_of(bytes, chunks.bin)
@@ -14,7 +27,7 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
     decode_materials(raw, mut out)?
     decode_lights(raw, mut out)
     decode_images(raw, bin, mut out)?
-    decode_primitives(raw, bin, mut out)?
+    decode_primitives(raw, bin, decoded, mut out)?
     decode_skins(raw, bin, mut out)?
     decode_animations(raw, bin, mut out)?
     decode_nodes(raw, mut out)?
@@ -77,7 +90,14 @@ fn resolve_tex_ref(raw: RawDoc, tr: RawTexRef) -> (i32, UvTransform) fails { Glt
     if tr.index.to_u64() >= textures.len() {
         fail GltfError.MissingField { field: 33u32 }
     }
-    let src = textures[tr.index].source ?? fail GltfError.MissingField { field: 34u32 }
+    let tex = textures[tr.index]
+    let src_opt: Option<u32> = if tex.extensions is .Some(te)
+        && te.KHR_texture_basisu is .Some(b) {
+        .Some(b.source)
+    } else {
+        tex.source
+    }
+    let src = src_opt ?? fail GltfError.MissingField { field: 34u32 }
     if src.to_u64() >= images.len() {
         fail GltfError.MissingField { field: 35u32 }
     }
@@ -177,7 +197,12 @@ pub fn decode_materials(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
             let attenuation_color = [1.0f32, 1.0f32, 1.0f32]
             let attenuation_distance = 0.0f32
             let iridescence = 0.0f32
+            let iridescence_ior = 1.3f32
+            let iridescence_thickness_min = 100.0f32
+            let iridescence_thickness_max = 400.0f32
             let specular_factor = 1.0f32
+            let specular_color = [1.0f32, 1.0f32, 1.0f32]
+            let thickness = 0.0f32
             if m.extensions is .Some(e) {
                 unlit = e.KHR_materials_unlit is .Some(_)
                 if e.KHR_materials_emissive_strength is .Some(es) {
@@ -203,12 +228,17 @@ pub fn decode_materials(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
                 if e.KHR_materials_volume is .Some(vol) {
                     attenuation_color = vec3_or(vol.attenuationColor, attenuation_color)
                     attenuation_distance = vol.attenuationDistance ?? 0.0f32
+                    thickness = vol.thicknessFactor ?? 0.0f32
                 }
                 if e.KHR_materials_iridescence is .Some(ir) {
                     iridescence = ir.iridescenceFactor ?? 0.0f32
+                    iridescence_ior = ir.iridescenceIor ?? 1.3f32
+                    iridescence_thickness_min = ir.iridescenceThicknessMinimum ?? 100.0f32
+                    iridescence_thickness_max = ir.iridescenceThicknessMaximum ?? 400.0f32
                 }
                 if e.KHR_materials_specular is .Some(sp) {
                     specular_factor = sp.specularFactor ?? 1.0f32
+                    specular_color = vec3_or(sp.specularColorFactor, specular_color)
                 }
                 if e.KHR_materials_alpha is .Some(at) {
                     let (src, uv) = resolve_tex_ref(raw, at)?
@@ -231,7 +261,9 @@ pub fn decode_materials(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
                 clearcoat, clearcoat_roughness: clearcoat_rough,
                 sheen, sheen_roughness: sheen_rough, sheen_color,
                 transmission, ior, anisotropy, anisotropy_rotation: anisotropy_rot,
-                attenuation_color, attenuation_distance, iridescence, specular_factor,
+                attenuation_color, attenuation_distance, iridescence, iridescence_ior,
+                iridescence_thickness_min, iridescence_thickness_max,
+                specular_factor, specular_color, thickness,
                 emissive_strength: em_strength,
                 uv_offset: transforms[0u64].offset, uv_scale: transforms[0u64].scale,
                 alpha, alpha_mode,
@@ -278,8 +310,10 @@ fn decode_images(raw: RawDoc, bin: [u8], mut out: Gltf) -> () fails { GltfError 
 
 /// Decodes all primitives of every mesh, plus default morph weights.
 @inline(never)
-fn decode_primitives(raw: RawDoc, bin: [u8], mut out: Gltf) -> () fails { GltfError } {
+fn decode_primitives(raw: RawDoc, bin: [u8], decoded: [Option<DracoDecoded>],
+                     mut out: Gltf) -> () fails { GltfError } {
     let mi = 0u64
+    let prim_total = 0u64
     while mi < raw.meshes.len() {
         let mesh = raw.meshes[mi]
         if mesh.primitives.len() == 0u64 {
@@ -288,7 +322,15 @@ fn decode_primitives(raw: RawDoc, bin: [u8], mut out: Gltf) -> () fails { GltfEr
         let first_prim = out.primitives.len().to_u32()
         let pi = 0u64
         while pi < mesh.primitives.len() {
-            out.primitives.push(read_primitive_at(raw, mi, pi, bin)?)
+            let entry: Option<DracoDecoded> = if prim_total < decoded.len() {
+                decoded[prim_total]
+            } else { .None }
+            if entry is .Some(d) {
+                out.primitives.push(primitive_from_draco(raw, mi, pi, move d)?)
+            } else {
+                out.primitives.push(read_primitive_at(raw, mi, pi, bin)?)
+            }
+            prim_total += 1u64
             pi += 1u64
         }
         out.mesh_primitives.push((first_prim, mesh.primitives.len().to_u32()))

@@ -84,9 +84,33 @@ fn read_animation(raw: RawDoc, anim: RawAnimation, bin: [u8]) -> AnimClipData fa
     AnimClipData { name: clip_name, duration, channels }
 }
 
-/// A node's world matrix from its local TRS.
+/// Decomposes a column-major 4x4 node matrix into translation, rotation and
+/// scale (negative X scale when the matrix flips handedness).
+pub fn node_matrix_trs(ms: [f32]) -> (math.Vec3, math.Quat, math.Vec3) {
+    if ms.len() < 16u64 {
+        return (math.Vec3.ZERO, math.Quat.IDENTITY, math.Vec3.ONE)
+    }
+    let m = math.Mat4.from_cols(
+        math.Vec4.new(ms[0u64], ms[1u64], ms[2u64], ms[3u64]),
+        math.Vec4.new(ms[4u64], ms[5u64], ms[6u64], ms[7u64]),
+        math.Vec4.new(ms[8u64], ms[9u64], ms[10u64], ms[11u64]),
+        math.Vec4.new(ms[12u64], ms[13u64], ms[14u64], ms[15u64]))
+    match cherry3d.scene.Trs.from_mat4(m) {
+        .Some(t) => (t.translation, t.rotation, t.scale),
+        .None => (math.Vec3.ZERO, math.Quat.IDENTITY, math.Vec3.ONE),
+    }
+}
+
+/// A node's world matrix from its local matrix or TRS.
 @inline(never)
 fn node_world(n: RawNode) -> math.Mat4 {
+    if n.matrix is .Some(ms) && ms.len() >= 16u64 {
+        return math.Mat4.from_cols(
+            math.Vec4.new(ms[0u64], ms[1u64], ms[2u64], ms[3u64]),
+            math.Vec4.new(ms[4u64], ms[5u64], ms[6u64], ms[7u64]),
+            math.Vec4.new(ms[8u64], ms[9u64], ms[10u64], ms[11u64]),
+            math.Vec4.new(ms[12u64], ms[13u64], ms[14u64], ms[15u64]))
+    }
     let t = math.Vec3.ZERO
     let r = math.Quat.IDENTITY
     let s = math.Vec3.ONE
@@ -308,6 +332,64 @@ fn read_primitive_at(raw: RawDoc, index: u64, prim_index: u64,
                 indices, material, joints, weights, morph_targets }
 }
 
+/// Builds a `Primitive` from a host-decoded Draco bitstream, validating its
+/// lengths against the glTF accessors and bounds before accepting it.
+@inline(never)
+fn primitive_from_draco(raw: RawDoc, mesh_index: u64, prim_index: u64,
+                        move d: DracoDecoded) -> Primitive fails { GltfError } {
+    let prim = raw.meshes[mesh_index].primitives[prim_index]
+    let count = check_prim_structure(raw, mesh_index, prim)?
+    let pos_acc = prim.attributes.POSITION ?? fail GltfError.NoPosition { mesh: mesh_index.to_u32() }
+    let positions = d.positions
+    let nverts = positions.len() / 3u64
+    if (positions.len() % 3u64) != 0u64 || nverts == 0u64 || nverts != count {
+        fail GltfError.AccessorOutOfRange {
+            accessor: pos_acc, wanted: nverts, available: count,
+        }
+    }
+    let indices = d.indices
+    if (indices.len() % 3u64) != 0u64 || indices.len() == 0u64 {
+        fail GltfError.NoPosition { mesh: mesh_index.to_u32() }
+    }
+    if prim.indices is .Some(ia) && ia.to_u64() < raw.accessors.len() {
+        let declared = raw.accessors[ia.to_u64()].count
+        if declared != indices.len() {
+            fail GltfError.AccessorOutOfRange {
+                accessor: ia, wanted: indices.len(), available: declared,
+            }
+        }
+    }
+    let k = 0u64
+    while k < indices.len() {
+        if indices[k].to_u64() >= nverts {
+            fail GltfError.AccessorOutOfRange {
+                accessor: prim.indices ?? pos_acc,
+                wanted: indices[k].to_u64(), available: nverts,
+            }
+        }
+        k += 1u64
+    }
+    let normals = if d.normals.len() >= nverts * 3u64 { d.normals } else { Vec.new() }
+    let uvs = if d.uvs.len() >= nverts * 2u64 { d.uvs } else { Vec.new() }
+    let skinned = d.joints.len() >= nverts * 4u64 && d.weights.len() >= nverts * 4u64
+    let joints = if skinned { d.joints } else { Vec.new() }
+    let weights = if skinned { d.weights } else { Vec.new() }
+    let material = if prim.material is .Some(m) { m.to_i32() } else { -1i32 }
+    Primitive {
+        positions,
+        normals,
+        tangents: Vec.new(),
+        uvs,
+        uvs1: Vec.new(),
+        colors: Vec.new(),
+        indices,
+        material,
+        joints,
+        weights,
+        morph_targets: Vec.new(),
+    }
+}
+
 /// Number of declared materials.
 @inline(never)
 fn materials_len(raw: RawDoc) -> u64 {
@@ -374,7 +456,8 @@ fn read_image(raw: RawDoc, img: RawImage, bin: [u8]) -> ImageBytes fails { GltfE
     let kind = match mime {
         "image/jpeg" => 1u32
         "image/png" => 0u32
-        _ => 2u32
+        "image/ktx2" => 2u32
+        _ => 3u32
     }
     if img.bufferView is .Some(v) {
         if v.to_u64() >= raw.bufferViews.len() {
@@ -432,7 +515,8 @@ pub fn decode_image_uri(img: RawImage) -> ImageBytes fails { GltfError } {
     let kind = match mime {
         "image/jpeg" => 1u32
         "image/png" => 0u32
-        _ => 2u32
+        "image/ktx2" => 2u32
+        _ => 3u32
     }
     let uri = img.uri ?? fail GltfError.MissingField { field: 36u32 }
     if !str_prefix_at(uri, 0u64, "data:") { fail GltfError.MissingField { field: 36u32 } }

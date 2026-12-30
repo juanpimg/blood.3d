@@ -83,3 +83,22 @@ test "extensions: DamagedHelmet and Fox keep neutral MaterialExtV2" {
         }
     }
 }
+
+
+test "extensions: decode keeps iridescence, specular and volume detail factors" {
+    provide { std.sys.Host } {
+        let bytes = pbr_fixture()?
+        let g = decode(bytes.view_of())?
+        assert g.materials.len() == 1u64
+        let m = g.materials[0u64]
+        assert std.f32.abs(m.iridescence - 0.7f32) < 0.0001f32
+        assert std.f32.abs(m.iridescence_ior - 1.25f32) < 0.0001f32
+        assert std.f32.abs(m.iridescence_thickness_min - 150.0f32) < 0.0001f32
+        assert std.f32.abs(m.iridescence_thickness_max - 650.0f32) < 0.0001f32
+        assert std.f32.abs(m.specular_factor - 0.8f32) < 0.0001f32
+        assert std.f32.abs(m.specular_color[0u64] - 0.9f32) < 0.0001f32
+        assert std.f32.abs(m.specular_color[1u64] - 0.8f32) < 0.0001f32
+        assert std.f32.abs(m.specular_color[2u64] - 0.7f32) < 0.0001f32
+        assert std.f32.abs(m.thickness - 0.4f32) < 0.0001f32
+    }
+}

@@ -137,7 +137,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CSM } from 'three/addons/csm/CSM.js';
 import { mount } from '/repo/js/web/index.js';
-const W=${W}, H=${H}, DF_LIGHT_STATE=70000, LIGHT_STRIDE=16, I_LIGHT_COUNT=8250, I_CASCADES=8256;
+const W=${W}, H=${H}, DF_LIGHT_STATE=70000, LIGHT_STRIDE=16, I_LIGHT_COUNT=9000, I_CASCADES=9006;
 const DIR=[0.25,0.55,0.8];
 const unit=v=>{const l=Math.hypot(...v);return v.map(x=>x/l);};
 // One scene description drives both engines.

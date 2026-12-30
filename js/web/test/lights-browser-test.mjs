@@ -151,7 +151,7 @@ import { mount } from '/repo/js/web/index.js';
 window.arrays = () => { const m=window.cb.exports.memory.buffer,s=window.cb.state;
   return {sf:new Float32Array(m,s.sf,12288),si:new Uint32Array(m,s.si,16384),
     out:new Uint32Array(m,s.out,16384),df:new Float32Array(m,s.df,131072)}; };
-const I_MESH_COUNT=6, I_LIGHT_COUNT=8250, DF_LIGHT_STATE=70000, LIGHT_STRIDE=16;
+const I_MESH_COUNT=6, I_LIGHT_COUNT=9000, DF_LIGHT_STATE=70000, LIGHT_STRIDE=16;
 const I_GLTF_LOADED=8199;
 window.setupCherry = async (glbUrl) => {
   const c=document.getElementById('cc');
@@ -568,7 +568,7 @@ try {
     if (r.interiorMax > 5) fail(`simple-point-shadow: foreground max error ${r.fgMax}/255 > 5`);
     await evalJS(`window.setupCherry(null)`);
     await evalJS(simpleBox);
-    await evalJS(`window.setLights([]); (() => {const a=window.arrays();a.sf[16]=0;a.sf[17]=0;a.sf[18]=1;a.sf[16]=0.25;a.sf[17]=0.45;a.sf[18]=0.85;a.sf[19]=1;a.sf[20]=1;a.sf[21]=1;a.si[8256]=2;})()`);
+    await evalJS(`window.setLights([]); (() => {const a=window.arrays();a.sf[16]=0;a.sf[17]=0;a.sf[18]=1;a.sf[16]=0.25;a.sf[17]=0.45;a.sf[18]=0.85;a.sf[19]=1;a.sf[20]=1;a.sf[21]=1;a.si[9006]=2;})()`);
     r = await evalJS(`window.compareAnalytic(${JSON.stringify({lights:[],directional:true})})`);
     console.log(`simple-cascades: fgMax=${r.fgMax} interiorMax=${r.interiorMax} fgMae=${r.fgMae.toFixed(2)} cherry=${JSON.stringify(r.cherry)} analytic=${JSON.stringify(r.analytic)}`);
     // Directional cascade PCF vs hard analytic shadow: published, not gated.
@@ -584,7 +584,7 @@ try {
     r = await evalJS(`window.compare(${JSON.stringify({lights:[point],glb:'plane_shadow.glb',shadow:true})})`);
     console.log(`pbr-point-shadow vs three: fgMax=${r.fgMax} fgMae=${r.fgMae.toFixed(2)} cherry=${JSON.stringify(r.cherry)} three=${JSON.stringify(r.three)}`);
     await evalJS(`window.setupCherry('plane_shadow.glb')`);
-    await evalJS(`(() => {const a=window.arrays();a.sf[16]=0;a.sf[17]=0;a.sf[18]=1;a.sf[19]=1;a.sf[20]=1;a.sf[21]=1;a.si[8256]=2;})()`);
+    await evalJS(`(() => {const a=window.arrays();a.sf[16]=0;a.sf[17]=0;a.sf[18]=1;a.sf[19]=1;a.sf[20]=1;a.sf[21]=1;a.si[9006]=2;})()`);
     r = await evalJS(`window.compare(${JSON.stringify({lights:[],glb:'plane_shadow.glb',shadow:true,directional:true})})`);
     console.log(`pbr-cascades vs three: fgMax=${r.fgMax} fgMae=${r.fgMae.toFixed(2)} cherry=${JSON.stringify(r.cherry)} three=${JSON.stringify(r.three)}`);
   }

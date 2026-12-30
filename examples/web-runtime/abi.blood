@@ -15,8 +15,9 @@ pub const SI_LEN: u64 = 16384u64
 /// Length in u32 words of the raw event slice.
 pub const EV_LEN: u64 = 2048u64
 /// Length in u32 words of the GL command output slice.
-pub const CMD_LEN: u64 = 16384u64
-/// Maximum number of meshes in one scene.
+pub const CMD_LEN: u64 = 262144u64
+/// Maximum number of meshes of the classic per-mesh state. Larger scenes go to
+/// the mesh store (`store.blood`).
 pub const MAX_MESHES: u32 = 128u32
 /// Maximum number of materials in one scene.
 pub const MAX_MATERIALS: u32 = 32u32
@@ -180,6 +181,10 @@ pub const CMD_WORDS: u64 = 1u64
 pub const CMD_DRAWS: u64 = 2u64
 /// Opaque draw count in the command buffer header.
 pub const CMD_OPAQUE: u64 = 3u64
+/// Header word with the reasons the WebGPU backend declined the frame (0: drawn).
+pub const CMD_FALLBACK: u64 = 4u64
+/// Header word set when a command of the frame did not fit the output buffer.
+pub const CMD_DROPPED: u64 = 5u64
 /// First command word offset.
 pub const CMD_FIRST: u64 = 8u64
 /// Uniform view_proj (mat4).
@@ -234,11 +239,20 @@ pub const D_BLEND: u64 = 30u64
 /// Word index of the normal matrix inside a draw record.
 pub const D_NORMAL: u64 = 16u64
 /// Base of the packed draw records in the command output.
-pub const OUT_DRAWS: u64 = 8192u64
+pub const OUT_DRAWS: u64 = 131072u64
 /// Number of opaque draws in the command header.
 pub const OUT_OPAQUE_COUNT: u64 = CMD_OPAQUE
 /// f32 words per draw record.
 pub const DRAW_STRIDE: u64 = 32u64
+
+/// `sf` offset of the 16-word model matrix of `mesh_id`.
+pub fn mesh_matrix_off(mesh_id: u32) -> u64 { F_MESH_BASE + mesh_id.to_u64() * 16u64 }
+
+/// `si` offset of the `(geometry, material)` pair of `mesh_id`.
+pub fn mesh_ref_off(mesh_id: u32) -> u64 { I_MESH_BASE + mesh_id.to_u64() * 2u64 }
+
+/// `si` offset of the visibility flag of `mesh_id`.
+pub fn mesh_visible_off(mesh_id: u32) -> u64 { I_MESH_VISIBLE_BASE + mesh_id.to_u64() }
 
 /// True when `si` holds an initialized state block.
 pub fn state_valid(sf: [f32], si: [u32]) -> bool {
@@ -317,11 +331,11 @@ pub fn state_add_mesh(mut sf: [f32], mut si: [u32], geometry_id: u32, material_i
     if n >= MAX_MESHES || geometry_id >= si[I_GEOM_COUNT] || material_id >= si[I_MAT_COUNT] {
         return u32.MAX
     }
-    let o = I_MESH_BASE + n.to_u64() * 2u64
+    let o = mesh_ref_off(n)
     si[o] = geometry_id
     si[o + 1u64] = material_id
-    si[I_MESH_VISIBLE_BASE + n.to_u64()] = 1u32
-    let f = F_MESH_BASE + n.to_u64() * 16u64
+    si[mesh_visible_off(n)] = 1u32
+    let f = mesh_matrix_off(n)
     sf[f] = 1.0f32; sf[f + 5u64] = 1.0f32
     sf[f + 10u64] = 1.0f32; sf[f + 15u64] = 1.0f32
     si[I_MESH_COUNT] = n + 1u32
@@ -331,7 +345,7 @@ pub fn state_add_mesh(mut sf: [f32], mut si: [u32], geometry_id: u32, material_i
 /// Replaces the column-major model matrix of `mesh_id`.
 pub fn state_set_matrix(mut sf: [f32], mesh_id: u32, m: math.Mat4) {
     if mesh_id >= MAX_MESHES { return }
-    let o = F_MESH_BASE + mesh_id.to_u64() * 16u64
+    let o = mesh_matrix_off(mesh_id)
     sf[o] = m.x_axis.x; sf[o + 1u64] = m.x_axis.y
     sf[o + 2u64] = m.x_axis.z; sf[o + 3u64] = m.x_axis.w
     sf[o + 4u64] = m.y_axis.x; sf[o + 5u64] = m.y_axis.y
@@ -345,7 +359,7 @@ pub fn state_set_matrix(mut sf: [f32], mesh_id: u32, m: math.Mat4) {
 /// Sets the visibility of `mesh_id`.
 pub fn state_set_visible(mut si: [u32], mesh_id: u32, visible: bool) {
     if mesh_id >= si[I_MESH_COUNT] { return }
-    si[I_MESH_VISIBLE_BASE + mesh_id.to_u64()] = if visible { 1u32 } else { 0u32 }
+    si[mesh_visible_off(mesh_id)] = if visible { 1u32 } else { 0u32 }
 }
 
 /// Sets ambient, directional direction and directional colour.

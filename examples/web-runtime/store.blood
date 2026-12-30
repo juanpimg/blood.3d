@@ -1,0 +1,479 @@
+namespace web_runtime
+
+// Large-scene mesh store: up to `MAX_STORE_MESHES` meshes kept in wasm heap
+// memory behind a `std.hot` handle held in `si` (no mutable globals). Meshes
+// share the geometry and material tables of the classic state and are drawn as
+// one instanced call per geometry; `store_frame.blood` culls and emits them.
+//
+// Layout: every mesh has a slot; slots of the same opaque geometry are
+// contiguous, in Morton order. After them come the opaque meshes that can tie
+// in depth with another one (see `store_ties.blood`), in the order they were
+// added, and last the transparent meshes. Runs of 64 slots form chunks with
+// their own bounds: the frustum test accepts or rejects
+// whole chunks and only looks at meshes of chunks it cuts. The transform of a
+// mesh lives only in its 112-byte instance record and is recomputed when it
+// changes; its normal matrix is computed when a changed mesh is drawn.
+
+/// Capacity of the store in meshes.
+pub const MAX_STORE_MESHES: u32 = 65536u32
+/// Bytes of one instance record: model (3 vec4), normal (3 vec4), colour.
+pub const STORE_RECORD: u64 = 112u64
+/// Meshes per culling chunk (one visibility bit each).
+pub const STORE_CHUNK: u64 = 64u64
+
+/// `si` word: low half of the store handle.
+pub const I_STORE_LO: u64 = 8290u64
+/// `si` word: high half of the store handle.
+pub const I_STORE_HI: u64 = 8291u64
+/// `si` word: `MAGIC` when the store handle is valid.
+pub const I_STORE_MAGIC: u64 = 8292u64
+/// `si` word: meshes of the store drawn in the last frame.
+pub const I_STORE_VISIBLE: u64 = 8295u64
+
+@derive(Copy)
+struct StoreGroup {
+    geom: u32
+    first: u64
+    last: u64
+}
+
+/// A run of up to `STORE_CHUNK` slots of one group.
+@derive(Copy)
+pub struct StoreChunk {
+    start: u64
+    count: u64
+    min: [f32; 3]
+    max: [f32; 3]
+    /// Visible (shown) meshes of the chunk, one bit per slot.
+    shown: u64
+    /// Visible bits of the instances the GPU buffer currently holds.
+    drawn: u64
+    /// A mesh moved: the bounds are stale.
+    moved: bool
+    /// A record changed since the last upload.
+    changed: bool
+}
+
+/// One visible transparent mesh of the current frame.
+@derive(Copy)
+pub struct StoreGlass {
+    depth: f32
+    id: u32
+    slot: u32
+    geom: u32
+}
+
+/// The large-scene mesh store. Obtain it with `store_open` and give it back
+/// with `store_close` before the frame is built.
+pub struct MeshStore {
+    geom: Vec<u32>
+    mat: Vec<u32>
+    shown: Vec<u32>
+    slot_of: Vec<u32>
+    id_of: Vec<u32>
+    records: Vec<u8>
+    boxes: Vec<f32>
+    unlit: Vec<u8>
+    local: Vec<f32>
+    colors: Vec<f32>
+    groups: Vec<StoreGroup>
+    chunks: Vec<StoreChunk>
+    chunk_of: Vec<u32>
+    /// First chunk of the order sensitive opaque meshes.
+    tied_chunks: u64
+    glass_chunks: u64
+    stale: bool
+    /// 1 per id when the mesh has to keep its drawing order.
+    tied: Vec<u8>
+    /// Ids moved since the last frame, up to `STORE_TIE_MOVES`.
+    moved: Vec<u32>
+    /// The order check has to look at every mesh again.
+    retie: bool
+    /// A mesh moved since the last frame.
+    touched: bool
+    glass: Vec<StoreGlass>
+    masks: Vec<u64>
+}
+
+fn store_new() -> MeshStore {
+    MeshStore {
+        geom: Vec.new<u32>(),
+        mat: Vec.new<u32>(),
+        shown: Vec.new<u32>(),
+        slot_of: Vec.new<u32>(),
+        id_of: Vec.new<u32>(),
+        records: Vec.new<u8>(),
+        boxes: Vec.new<f32>(),
+        unlit: Vec.new<u8>(),
+        local: Vec.filled<f32>(MAX_GEOMETRIES.to_u64() * 6u64, 0.0f32),
+        colors: Vec.filled<f32>(MAX_MATERIALS.to_u64() * 4u64, -1.0f32),
+        groups: Vec.new<StoreGroup>(),
+        chunks: Vec.new<StoreChunk>(),
+        chunk_of: Vec.new<u32>(),
+        tied_chunks: 0u64,
+        glass_chunks: 0u64,
+        stale: false,
+        tied: Vec.new<u8>(),
+        moved: Vec.new<u32>(),
+        retie: false,
+        touched: false,
+        glass: Vec.new<StoreGlass>(),
+        masks: Vec.new<u64>(),
+    }
+}
+
+/// True when `si` holds a store handle.
+pub fn store_exists(si: [u32]) -> bool { si[I_STORE_MAGIC] == MAGIC }
+
+fn store_handle(si: [u32]) -> u64 {
+    si[I_STORE_LO].to_u64() | (si[I_STORE_HI].to_u64() << 32u64)
+}
+
+/// Takes the store out of its handle, creating an empty one on first use.
+pub fn store_open(mut si: [u32]) -> MeshStore {
+    if !store_exists(si) {
+        let h = std.hot.box_new<MeshStore>(store_new())
+        si[I_STORE_LO] = (h & 0xFFFFFFFFu64).to_u32()
+        si[I_STORE_HI] = (h >> 32u64).to_u32()
+        si[I_STORE_MAGIC] = MAGIC
+    }
+    std.hot.box_take<MeshStore>(store_handle(si))
+}
+
+/// Puts the store back behind its handle.
+pub fn store_close(mut si: [u32], move store: MeshStore) {
+    std.hot.box_put<MeshStore>(store_handle(si), move store)
+}
+
+/// Number of meshes in the store.
+pub fn MeshStore.len(s: MeshStore) -> u64 { s.geom.len() }
+
+/// Appends a mesh of `geometry_id` and `material_id` placed by the affine
+/// matrix `m`; returns its id, or `u32.MAX` when the store is full or an id is
+/// unknown.
+pub fn MeshStore.add(mut s: MeshStore, sf: [f32], si: [u32], geometry_id: u32,
+                     material_id: u32, m: math.Mat4) -> u32 {
+    let n = s.geom.len()
+    if n >= MAX_STORE_MESHES.to_u64() || geometry_id >= si[I_GEOM_COUNT]
+        || material_id >= si[I_MAT_COUNT] { return u32.MAX }
+    let box = geometry_local_box(sf, geometry_id)
+    let at = geometry_id.to_u64() * 6u64
+    s.local[at] = (box.min.x + box.max.x) * 0.5f32
+    s.local[at + 1u64] = (box.min.y + box.max.y) * 0.5f32
+    s.local[at + 2u64] = (box.min.z + box.max.z) * 0.5f32
+    s.local[at + 3u64] = (box.max.x - box.min.x) * 0.5f32
+    s.local[at + 4u64] = (box.max.y - box.min.y) * 0.5f32
+    s.local[at + 5u64] = (box.max.z - box.min.z) * 0.5f32
+    let id = n.to_u32()
+    s.geom.push(geometry_id)
+    s.mat.push(material_id)
+    s.shown.push(1u32)
+    s.slot_of.push(id)
+    s.id_of.push(id)
+    s.records.resize_u8((n + 1u64) * STORE_RECORD, 0u8)
+    let k = 0u64
+    while k < 6u64 {
+        s.boxes.push(0.0f32)
+        k += 1u64
+    }
+    s.unlit.push(1u8)
+    s.tied.push(0u8)
+    s.stale = true
+    s.retie = true
+    s.set_matrix(id, m)
+    let c = F_MAT_BASE + material_id.to_u64() * 4u64
+    store_put4(mut s.records, n * STORE_RECORD + 96u64, sf[c], sf[c + 1u64], sf[c + 2u64], sf[c + 3u64])
+    id
+}
+
+fn store_put4(mut rec: Vec<u8>, at: u64, a: f32, b: f32, c: f32, d: f32) {
+    std.simd.f32x4.store(std.simd.f32x4.from_array([a, b, c, d]), mut rec, at)
+}
+
+/// Places mesh `id` with the affine matrix `m`; unknown ids are ignored.
+pub fn MeshStore.set_matrix(mut s: MeshStore, id: u32, m: math.Mat4) {
+    if id.to_u64() >= s.geom.len() { return }
+    let slot = s.slot_of[id.to_u64()].to_u64()
+    let at = slot * STORE_RECORD
+    let x = m.x_axis
+    let y = m.y_axis
+    let z = m.z_axis
+    let w = m.w_axis
+    store_put4(mut s.records, at, x.x, x.y, x.z, y.x)
+    store_put4(mut s.records, at + 16u64, y.y, y.z, z.x, z.y)
+    store_put4(mut s.records, at + 32u64, z.z, w.x, w.y, w.z)
+    s.unlit[slot] = 1u8
+    let g = s.geom[id.to_u64()].to_u64() * 6u64
+    let cx = s.local[g]
+    let cy = s.local[g + 1u64]
+    let cz = s.local[g + 2u64]
+    let ex = s.local[g + 3u64]
+    let ey = s.local[g + 4u64]
+    let ez = s.local[g + 5u64]
+    let b = slot * 6u64
+    s.boxes[b] = x.x * cx + y.x * cy + z.x * cz + w.x
+    s.boxes[b + 1u64] = x.y * cx + y.y * cy + z.y * cz + w.y
+    s.boxes[b + 2u64] = x.z * cx + y.z * cy + z.z * cz + w.z
+    s.boxes[b + 3u64] = std.f32.abs(x.x) * ex + std.f32.abs(y.x) * ey + std.f32.abs(z.x) * ez
+    s.boxes[b + 4u64] = std.f32.abs(x.y) * ex + std.f32.abs(y.y) * ey + std.f32.abs(z.y) * ez
+    s.boxes[b + 5u64] = std.f32.abs(x.z) * ex + std.f32.abs(y.z) * ey + std.f32.abs(z.z) * ez
+    s.touched = true
+    if !s.retie {
+        if s.moved.len() < STORE_TIE_MOVES { s.moved.push(id) }
+        else { s.retie = true }
+    }
+    // A stale layout rebuilds every chunk anyway.
+    if !s.stale {
+        let c = s.chunk_of[slot].to_u64()
+        s.chunks[c].moved = true
+        s.chunks[c].changed = true
+    }
+}
+
+/// Writes the normal matrix (inverse transpose) of the record at `slot` if its
+/// transform changed since the last time.
+fn store_normal(mut s: MeshStore, slot: u64) {
+    if s.unlit[slot] == 0u8 { return }
+    s.unlit[slot] = 0u8
+    let at = slot * STORE_RECORD
+    let a = std.simd.f32x4.to_array(std.simd.f32x4.load(s.records, at))
+    let b = std.simd.f32x4.to_array(std.simd.f32x4.load(s.records, at + 16u64))
+    let c = std.simd.f32x4.to_array(std.simd.f32x4.load(s.records, at + 32u64))
+    let m = math.Mat3.from_cols(math.Vec3.new(a[0], a[1], a[2]),
+        math.Vec3.new(a[3], b[0], b[1]), math.Vec3.new(b[2], b[3], c[0]))
+    let normal = math.Mat3.transpose(math.Mat3.try_inverse(m) ?? math.Mat3.IDENTITY)
+    store_put4(mut s.records, at + 48u64, normal.x_axis.x, normal.x_axis.y, normal.x_axis.z, 0.0f32)
+    store_put4(mut s.records, at + 64u64, normal.y_axis.x, normal.y_axis.y, normal.y_axis.z, 0.0f32)
+    store_put4(mut s.records, at + 80u64, normal.z_axis.x, normal.z_axis.y, normal.z_axis.z, 0.0f32)
+}
+
+/// Shows or hides mesh `id`; unknown ids are ignored.
+pub fn MeshStore.set_visible(mut s: MeshStore, id: u32, visible: bool) {
+    if id.to_u64() >= s.shown.len() { return }
+    s.shown[id.to_u64()] = if visible { 1u32 } else { 0u32 }
+    if !s.stale {
+        let slot = s.slot_of[id.to_u64()].to_u64()
+        let c = s.chunk_of[slot].to_u64()
+        let bit = 1u64 << (slot - s.chunks[c].start)
+        s.chunks[c].shown = if visible { s.chunks[c].shown | bit }
+            else { s.chunks[c].shown & (u64.MAX ^ bit) }
+    }
+}
+
+/// Picks up material changes and, after meshes were added, a material changed
+/// or the order sensitive meshes are different, reassigns slots.
+fn store_sync(mut s: MeshStore, sf: [f32], si: [u32]) {
+    let words = si[I_MAT_COUNT].to_u64() * 4u64
+    let i = 0u64
+    while i < words {
+        let v = sf[F_MAT_BASE + i]
+        if v.to_bits() != s.colors[i].to_bits() {
+            s.colors[i] = v
+            s.stale = true
+            s.retie = true
+        }
+        i += 1u64
+    }
+    // A full check waits for the meshes to stand still; a few moves are
+    // checked against their neighbours right away.
+    if s.retie {
+        if s.stale || !s.touched {
+            s.retie = false
+            s.moved.clear()
+            if store_retie(mut s) { s.stale = true }
+        }
+    } else if !s.stale && !s.moved.is_empty() {
+        if store_check_moved(mut s) { s.stale = true }
+    }
+    s.moved.clear()
+    s.touched = false
+    if !s.stale { return }
+    s.stale = false
+    store_layout(mut s)
+}
+
+/// Sort key of the opaque meshes that keep their order.
+fn store_tied_key() -> u64 { MAX_GEOMETRIES.to_u64() }
+
+/// Sort key of the transparent meshes.
+fn store_glass_key() -> u64 { MAX_GEOMETRIES.to_u64() + 1u64 }
+
+fn store_glass_id(s: MeshStore, id: u64) -> bool {
+    s.colors[s.mat[id].to_u64() * 4u64 + 3u64] < 0.999f32
+}
+
+fn store_key(s: MeshStore, id: u64) -> u64 {
+    if store_glass_id(s, id) { store_glass_key() }
+    else if s.tied[id] != 0u8 { store_tied_key() }
+    else { s.geom[id].to_u64() }
+}
+
+/// Interleaves the low 10 bits of `v` with two zero bits.
+fn store_spread(v: u64) -> u64 {
+    let x = v & 0x3FFu64
+    x = (x | (x << 16u64)) & 0x30000FFu64
+    x = (x | (x << 8u64)) & 0x300F00Fu64
+    x = (x | (x << 4u64)) & 0x30C30C3u64
+    (x | (x << 2u64)) & 0x9249249u64
+}
+
+/// Morton code of the box centre of every id, on a grid spanning all of them.
+fn store_codes(s: MeshStore) -> Vec<u64> {
+    let n = s.len()
+    let min = [std.f32.INFINITY, std.f32.INFINITY, std.f32.INFINITY]
+    let max = [-std.f32.INFINITY, -std.f32.INFINITY, -std.f32.INFINITY]
+    let slot = 0u64
+    while slot < n {
+        let a = 0u64
+        while a < 3u64 {
+            let v = s.boxes[slot * 6u64 + a]
+            if v < min[a] { min[a] = v }
+            if v > max[a] { max[a] = v }
+            a += 1u64
+        }
+        slot += 1u64
+    }
+    let codes = Vec.with_capacity<u64>(n)
+    let id = 0u64
+    while id < n {
+        let b = s.slot_of[id].to_u64() * 6u64
+        let code = 0u64
+        let a = 0u64
+        while a < 3u64 {
+            let span = max[a] - min[a]
+            let q = if span > 0.0f32 { (s.boxes[b + a] - min[a]) / span * 1023.0f32 } else { 0.0f32 }
+            code = code | (store_spread(q.to_u64()) << a)
+            a += 1u64
+        }
+        codes.push(code)
+        id += 1u64
+    }
+    codes
+}
+
+/// Sort keys `group | Morton code of the box centre | id` of every mesh; the
+/// order sensitive group has no code, so it is sorted by id.
+fn store_order(s: MeshStore) -> Vec<u64> {
+    let codes = store_codes(s)
+    let order = Vec.with_capacity<u64>(s.len())
+    let id = 0u64
+    while id < s.len() {
+        let key = store_key(s, id)
+        let code = if key == store_tied_key() { 0u64 } else { codes[id] }
+        order.push((key << 48u64) | (code << 16u64) | id)
+        id += 1u64
+    }
+    order.sort()
+    order
+}
+
+/// Ids of the opaque meshes, neighbours in space next to each other.
+fn store_morton(s: MeshStore) -> Vec<u64> {
+    let codes = store_codes(s)
+    let order = Vec.with_capacity<u64>(s.len())
+    let id = 0u64
+    while id < s.len() {
+        if !store_glass_id(s, id) { order.push((codes[id] << 16u64) | id) }
+        id += 1u64
+    }
+    order.sort()
+    let i = 0u64
+    while i < order.len() {
+        order[i] = order[i] & 0xFFFFu64
+        i += 1u64
+    }
+    order
+}
+
+fn store_layout(mut s: MeshStore) {
+    let n = s.geom.len()
+    let order = store_order(s)
+    let records = Vec.filled<u8>(n * STORE_RECORD, 0u8)
+    let boxes = Vec.filled<f32>(n * 6u64, 0.0f32)
+    let unlit = Vec.filled<u8>(n, 0u8)
+    let slot = 0u64
+    while slot < n {
+        let id = order[slot] & 0xFFFFu64
+        let from = s.slot_of[id].to_u64()
+        records.copy_from_slice(slot * STORE_RECORD, s.records, from * STORE_RECORD,
+            STORE_RECORD)
+        let b = 0u64
+        while b < 6u64 {
+            boxes[slot * 6u64 + b] = s.boxes[from * 6u64 + b]
+            b += 1u64
+        }
+        unlit[slot] = s.unlit[from]
+        let c = s.mat[id].to_u64() * 4u64
+        store_put4(mut records, slot * STORE_RECORD + 96u64,
+            s.colors[c], s.colors[c + 1u64], s.colors[c + 2u64], s.colors[c + 3u64])
+        slot += 1u64
+    }
+    slot = 0u64
+    while slot < n {
+        let id = order[slot] & 0xFFFFu64
+        s.slot_of[id] = slot.to_u32()
+        s.id_of[slot] = id.to_u32()
+        slot += 1u64
+    }
+    s.records = records
+    s.boxes = boxes
+    s.unlit = unlit
+    // Cut every group of equal key into chunks.
+    s.groups.clear()
+    s.chunks.clear()
+    s.chunk_of.clear()
+    s.tied_chunks = u64.MAX
+    s.glass_chunks = u64.MAX
+    let start = 0u64
+    while start < n {
+        let key = order[start] >> 48u64
+        let first = s.chunks.len()
+        if key == store_tied_key() { s.tied_chunks = first }
+        if key == store_glass_key() { s.glass_chunks = first }
+        while start < n && (order[start] >> 48u64) == key {
+            let count = 0u64
+            let shown = 0u64
+            while count < STORE_CHUNK && start + count < n
+                && (order[start + count] >> 48u64) == key {
+                if s.shown[s.id_of[start + count].to_u64()] != 0u32 {
+                    shown = shown | (1u64 << count)
+                }
+                s.chunk_of.push(s.chunks.len().to_u32())
+                count += 1u64
+            }
+            s.chunks.push(StoreChunk {
+                start, count, shown, drawn: 0u64, moved: true, changed: true,
+                min: [0.0f32, 0.0f32, 0.0f32], max: [0.0f32, 0.0f32, 0.0f32],
+            })
+            start += count
+        }
+        if key < MAX_GEOMETRIES.to_u64() {
+            s.groups.push(StoreGroup { geom: key.to_u32(), first, last: s.chunks.len() })
+        }
+    }
+    if s.glass_chunks == u64.MAX { s.glass_chunks = s.chunks.len() }
+    if s.tied_chunks == u64.MAX { s.tied_chunks = s.glass_chunks }
+}
+
+/// Recomputes the bounds of chunk `c` from the boxes of its meshes.
+fn store_bounds(mut s: MeshStore, c: u64) {
+    let min = [std.f32.INFINITY, std.f32.INFINITY, std.f32.INFINITY]
+    let max = [-std.f32.INFINITY, -std.f32.INFINITY, -std.f32.INFINITY]
+    let slot = s.chunks[c].start
+    let end = slot + s.chunks[c].count
+    while slot < end {
+        let b = slot * 6u64
+        let a = 0u64
+        while a < 3u64 {
+            let lo = s.boxes[b + a] - s.boxes[b + 3u64 + a]
+            let hi = s.boxes[b + a] + s.boxes[b + 3u64 + a]
+            if lo < min[a] { min[a] = lo }
+            if hi > max[a] { max[a] = hi }
+            a += 1u64
+        }
+        slot += 1u64
+    }
+    s.chunks[c].min = min
+    s.chunks[c].max = max
+    s.chunks[c].moved = false
+}

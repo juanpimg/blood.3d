@@ -33,7 +33,7 @@ fn cube_face_dir(f: u64) -> math.Vec3 {
 }
 
 /// NDC z, in [0,1], that the camera's zero-to-one projection gives view depth `s`.
-pub fn slice_ndc_z(s: f32, near: f32, far: f32) -> f32 {
+fn slice_ndc_z(s: f32, near: f32, far: f32) -> f32 {
     (far - near * far / s) / (far - near)
 }
 
@@ -64,7 +64,7 @@ fn shadow_put_par(mut sf: [f32], mut df: [f32], slot: u64,
 }
 
 /// Viewport origin and size of one atlas slot.
-pub fn shadow_viewport(slot: u32) -> (u32, u32, u32) {
+fn shadow_viewport(slot: u32) -> (u32, u32, u32) {
     if slot == 0u32 { (0u32, 0u32, SHADOW_SLOT) }
     else if slot == 1u32 { (SHADOW_SLOT, 0u32, SHADOW_SLOT) }
     else if slot == 2u32 { (0u32, SHADOW_SLOT, SHADOW_SLOT) }
@@ -72,7 +72,7 @@ pub fn shadow_viewport(slot: u32) -> (u32, u32, u32) {
 }
 
 /// Viewport of one 256x256 cube face inside the point shadow slot.
-pub fn shadow_face_viewport(face: u32) -> (u32, u32, u32) {
+fn shadow_face_viewport(face: u32) -> (u32, u32, u32) {
     (SHADOW_SLOT + (face % 3u32) * SHADOW_FACE,
      SHADOW_SLOT + (face / 3u32) * SHADOW_FACE,
      SHADOW_FACE)
@@ -80,7 +80,7 @@ pub fn shadow_face_viewport(face: u32) -> (u32, u32, u32) {
 
 /// Builds all shadow view-projection matrices and parameters in `df`.
 /// Returns a bitmask of active atlas slots (bit `s` = slot `s`).
-pub fn lights_shadow_prepare(mut sf: [f32], mut si: [u32], mut df: [f32],
+fn lights_shadow_prepare(mut sf: [f32], mut si: [u32], mut df: [f32],
                              view: math.Mat4, aspect: f32) -> u32 {
     let cascades = si[I_LIGHT_CASCADES]
     if cascades == 0u32 && si[I_LIGHT_COUNT] == 0u32 { return 0u32 }
@@ -211,18 +211,19 @@ pub fn lights_shadow_prepare(mut sf: [f32], mut si: [u32], mut df: [f32],
 }
 
 /// Emits the shadow matrix/parameter array uniforms after a program switch.
-pub fn lights_shadow_uniforms(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64 {
+fn lights_shadow_uniforms(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64 {
     if si[I_LIGHT_SHADOW_PROG] == prog { return p }
     si[I_LIGHT_SHADOW_PROG] = prog
     if si[I_LIGHT_FLAGS] == 0u32 { return p }
-    if prog != P_SIMPLE_LIT && prog < P_PBR_PUNCT_BASE { return p }
+    if prog != P_SIMPLE_LIT && prog != P_INST_LIT && prog != P_INST_LIT_LINEAR
+        && prog < P_PBR_PUNCT_BASE { return p }
     let q = emit_cmd(mut out, p, OP_UNIFORM_MAT4_N, U_LIGHT_VP, 9u32, 1u32, DF_SHADOW_VP.to_u32())
     emit_cmd(mut out, q, OP_UNIFORM_VEC4_N, U_SHADOW_PARAMS, 8u32, 1u32, DF_SHADOW_PAR.to_u32())
 }
 
 fn shadow_begin(mut si: [u32], mut out: [u32], p: u64) -> u64 {
     let q = emit_cmd(mut out, p, OP_BIND_SHADOW_FBO, 1u32, 0u32, 0u32, 0u32)
-    q = emit_cmd(mut out, q, OP_GPU, 6u32, 0u32, 0u32, SHADOW_ATLAS)
+    q = emit_cmd(mut out, q, OP_GPU, 9u32, 0u32, 0u32, SHADOW_ATLAS)
     q = emit_state_full(mut si, mut out, q, 0u32, 1u32, 1u32, 1u32)
     q = emit_cmd(mut out, q, OP_CLEAR, 0u32, 0u32, 0u32, std.f32.to_bits(1.0f32))
     if si[I_GL_PROGRAM] != 1u32 {
@@ -236,7 +237,7 @@ fn shadow_slot_begin(sf: [f32], mut out: [u32], p: u64,
                      slot: u32, face: u32) -> u64 {
     let (vx, vy, vs) = if slot == 3u32 { shadow_face_viewport(face) }
         else { shadow_viewport(slot) }
-    let q0 = emit_cmd(mut out, p, OP_GPU, 6u32, vx, vy, vs)
+    let q0 = emit_cmd(mut out, p, OP_GPU, 9u32, vx, vy, vs)
     let o = F_SHADOW_VP + (if slot == 3u32 { 3u32 + face } else { slot }).to_u64() * 16u64
     let q = emit_cmd(mut out, q0, OP_UNIFORM_MAT4, U_VIEW_PROJ,
         (q0 + CMD_HEADER).to_u32(), 0u32, 0u32)
@@ -286,7 +287,7 @@ fn shadow_signature(sf: [f32], si: [u32], df: [f32], du: [u32], mask: u32) -> u6
 }
 
 /// Emits the depth pre-pass for the simple app scene into all active slots.
-pub fn lights_shadow_simple(mut sf: [f32], mut si: [u32],
+fn lights_shadow_simple(mut sf: [f32], mut si: [u32],
                             mut out: [u32], p: u64, mask: u32) -> u64 {
     if mask == 0u32 { return p }
     // The simple scene shares the atlas with the glTF path.
@@ -337,7 +338,7 @@ pub fn lights_shadow_simple(mut sf: [f32], mut si: [u32],
 }
 
 /// Emits the depth pre-pass for the glTF scene into all active slots.
-pub fn lights_shadow_gltf(sf: [f32], mut si: [u32], df: [f32], du: [u32],
+fn lights_shadow_gltf(sf: [f32], mut si: [u32], df: [f32], du: [u32],
                           mut out: [u32], p: u64, mask: u32) -> u64 {
     if mask == 0u32 { return p }
     // The atlas keeps its contents: an unchanged scene and lights need no pass.

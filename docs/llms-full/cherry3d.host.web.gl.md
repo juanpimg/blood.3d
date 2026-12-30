@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/cherry3d/host.web/gl/AGENTS.md](../../pkg/cherry3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 109 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 119 items en 11 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/cherry3d/host.web/gl/batch.blood`
 
@@ -74,6 +74,25 @@ What one WebGL2 frame did, as the benchmark reports it.
 - `draw_calls`: Draw calls issued.
 - `triangles`: Triangles submitted.
 - `finished`: True when the host finished the frame before the clock stopped.
+
+## `pkg/cherry3d/host.web/gl/instanced.blood`
+
+### `pub const GLSL_WEB_INST_FS: str`
+
+Direct (display-referred) fragment shader of the instanced web scene.
+
+### `pub const GLSL_WEB_INST_LINEAR_FS: str`
+
+Linear HDR fragment shader of the instanced web scene (post input).
+
+### `pub const GLSL_WEB_INST_VS: str`
+
+Instanced vertex shader of the simple web scene.
+
+### `pub fn glsl_web_inst_lit_fs(linear: bool) -> str`
+
+Builds the punctual-lit instanced fragment shader of the mesh store, from
+the same light declarations and loop as the classic simple lit shader.
 
 ## `pkg/cherry3d/host.web/gl/lights.blood`
 
@@ -440,6 +459,32 @@ Temporal antialiasing: 32-point jitter reprojection with 3x3 history clamp.
 ### `pub const GLSL_WEB_POST_VS: str`
 
 Full-screen triangle vertex shader shared by all post-processing passes.
+
+## `pkg/cherry3d/host.web/gl/prim.blood`
+
+### `pub const GLSL_WEB_LINE_FS: str`
+
+Instanced line fragment shader: screen-space dashes and round caps/joins.
+
+### `pub const GLSL_WEB_LINE_VS: str`
+
+Instanced line vertex shader: screen-space expansion to exact pixel width.
+
+### `pub const GLSL_WEB_POINT_FS: str`
+
+Instanced point/sprite fragment shader: textured or solid, square or round.
+
+### `pub const GLSL_WEB_POINT_VS: str`
+
+Instanced point/sprite vertex shader with perspective or screen-space size.
+
+### `pub const GLSL_WEB_TEXT_FS: str`
+
+Instanced SDF text fragment shader: derivative-based antialiasing at any scale.
+
+### `pub const GLSL_WEB_TEXT_VS: str`
+
+Instanced SDF/MSDF text vertex shader: one quad per glyph cell.
 
 ## `pkg/cherry3d/host.web/gl/replay.blood`
 

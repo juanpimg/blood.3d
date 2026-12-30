@@ -139,7 +139,9 @@ fn pbr_fixture() -> Vec<u8> fails { std.Malformed } {
     json.push_str("\"KHR_materials_transmission\":{\"transmissionFactor\":0.35},")
     json.push_str("\"KHR_materials_ior\":{\"ior\":1.7},")
     json.push_str("\"KHR_materials_anisotropy\":{\"anisotropyStrength\":0.4,\"anisotropyRotation\":0.25},")
-    json.push_str("\"KHR_materials_volume\":{\"attenuationColor\":[0.5,0.6,0.7],\"attenuationDistance\":2.5},")
+    json.push_str("\"KHR_materials_volume\":{\"thicknessFactor\":0.4,\"attenuationColor\":[0.5,0.6,0.7],\"attenuationDistance\":2.5},")
+    json.push_str("\"KHR_materials_iridescence\":{\"iridescenceFactor\":0.7,\"iridescenceIor\":1.25,\"iridescenceThicknessMinimum\":150,\"iridescenceThicknessMaximum\":650},")
+    json.push_str("\"KHR_materials_specular\":{\"specularFactor\":0.8,\"specularColorFactor\":[0.9,0.8,0.7]},")
     json.push_str("\"KHR_materials_alpha\":{\"index\":5}}}],")
     json.push_str("\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2,\"TEXCOORD_1\":2},\"indices\":3,\"material\":0}]}],")
     json.push_str("\"nodes\":[{\"mesh\":0,\"name\":\"tri\"}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}")
@@ -542,4 +544,50 @@ test "L5: imported glTF primitive keeps spec CCW outward winding (render.cpu v2 
             assert cross.dot(n) > 0.0f32
         } else { assert false }
     }
+}
+
+fn matrix_triangle_fixture() -> Vec<u8> fails { std.Malformed } {
+    let bin = std.bytes.Bytes.new()
+    let k = 0u32
+    while k < 3u32 {
+        bytes_push_f32(mut bin, k.to_f32()); bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 0.0f32)
+        k += 1u32
+    }
+    bin.push_u16_le(0u16); bin.push_u16_le(1u16); bin.push_u16_le(2u16)
+    let json = std.bytes.Bytes.new()
+    json.push_str("{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":")
+    json.push_u64(bin.len())
+    json.push_str("}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},")
+    json.push_str("{\"buffer\":0,\"byteOffset\":36,\"byteLength\":6}],")
+    json.push_str("\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[2,0,0]},")
+    json.push_str("{\"bufferView\":1,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"}],")
+    json.push_str("\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":1}]}],")
+    json.push_str("\"nodes\":[{\"matrix\":[2,0,0,0,0,2,0,0,0,0,2,0,10,0,0,1],\"children\":[1]},")
+    json.push_str("{\"translation\":[1,2,3],\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}")
+    build_glb(json.to_str()?, bin.view_of())
+}
+
+test "L5: node matrix decomposes to TRS and composes with child nodes" {
+    let t = node_matrix_trs([
+        0.0f32, 2.0f32, 0.0f32, 0.0f32,
+        -2.0f32, 0.0f32, 0.0f32, 0.0f32,
+        0.0f32, 0.0f32, 2.0f32, 0.0f32,
+        1.0f32, 2.0f32, 3.0f32, 1.0f32])
+    let (tt, q, sc) = t
+    assert std.f32.abs(tt.x - 1.0f32) < 0.0001f32
+    assert std.f32.abs(tt.y - 2.0f32) < 0.0001f32
+    assert std.f32.abs(tt.z - 3.0f32) < 0.0001f32
+    assert std.f32.abs(sc.x - 2.0f32) < 0.0001f32
+    assert std.f32.abs(sc.y - 2.0f32) < 0.0001f32
+    assert std.f32.abs(sc.z - 2.0f32) < 0.0001f32
+    assert std.f32.abs(q.z - 0.70710677f32) < 0.0001f32
+    assert std.f32.abs(q.w - 0.70710677f32) < 0.0001f32
+    let bytes = matrix_triangle_fixture()?
+    let g = decode(bytes.view_of())?
+    assert g.draws.len() == 1u64
+    let w = g.draws[0u64].world
+    assert std.f32.abs(w.x_axis.x - 2.0f32) < 0.0001f32
+    assert std.f32.abs(w.w_axis.x - 12.0f32) < 0.0001f32
+    assert std.f32.abs(w.w_axis.y - 4.0f32) < 0.0001f32
+    assert std.f32.abs(w.w_axis.z - 6.0f32) < 0.0001f32
 }

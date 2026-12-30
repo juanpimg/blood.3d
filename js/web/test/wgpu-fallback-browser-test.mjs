@@ -1,0 +1,144 @@
+// What WebGPU cannot draw yet moves the running scene to WebGL2, with a warning:
+// KHR_materials_* models at load time (same canvas) and effects enabled after
+// WebGPU already drew (the canvas is replaced, the wasm state is kept).
+//
+//   node js/web/test/wgpu-fallback-browser-test.mjs [repo]
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { launch, pairPage } from './wgpu-harness.mjs';
+
+const ROOT = path.resolve(process.argv[2] || '.');
+const TMP = process.env.CHERRY3D_TMP || os.tmpdir();
+const FX = path.join(TMP, 'c3d-gltf-fixtures');
+execFileSync(process.execPath, [path.join(ROOT, 'js/web/test/gltf-browser-test.mjs'), ROOT, '--fixtures-only']);
+
+// The textured fixture with a clearcoat added to every material.
+function addClearcoat(source, target) {
+  const glb = fs.readFileSync(source), length = glb.readUInt32LE(12);
+  const text = glb.subarray(20, 20 + length).toString();
+  const doc = JSON.parse(text.slice(0, text.lastIndexOf("}") + 1));
+  for (const m of doc.materials) m.extensions = { KHR_materials_clearcoat: { clearcoatFactor: 1 } };
+  doc.extensionsUsed = ['KHR_materials_clearcoat'];
+  let json = Buffer.from(JSON.stringify(doc));
+  json = Buffer.concat([json, Buffer.alloc((4 - (json.length % 4)) % 4, 0x20)]);
+  const header = Buffer.from(glb.subarray(0, 20)), rest = glb.subarray(20 + length);
+  header.writeUInt32LE(20 + json.length + rest.length, 8);
+  header.writeUInt32LE(json.length, 12);
+  fs.writeFileSync(target, Buffer.concat([header, json, rest]));
+}
+addClearcoat(path.join(FX, 'texture.glb'), path.join(FX, 'clearcoat.glb'));
+
+const page = await launch({ '/repo/': ROOT, '/fx/': FX }, { pages: { '/pair.html': pairPage(320, 180) } });
+const { evalJS, goto, errors } = page;
+let failed = false;
+const check = (name, ok, detail) => {
+  console.log(`${ok ? 'ok' : 'FAIL'}: ${name} ${JSON.stringify(detail)}`);
+  if (!ok) failed = true;
+};
+// Console warnings seen since the previous call.
+const drain = () => errors.splice(0);
+
+try {
+  await goto('/pair.html', 'window.ready === true');
+  drain();
+
+  // A canvas cannot change context type: each case starts on a fresh element.
+  await evalJS(`window.fresh = () => { const c = document.getElementById('gpu'); c.replaceWith(c.cloneNode()); }`);
+
+  const loaded = await evalJS(`(async () => {
+    const before = document.getElementById('gpu');
+    const opened = await open2('/fx/clearcoat.glb');
+    const setup = v => { v.sf[3] = 0; v.sf[4] = 0; v.sf[5] = 2.8; v.sf[12] = 1; };
+    setup(views(a)); a.frame(0); setup(views(b)); b.frame(0);
+    setup(views(a)); a.frame(0); const x = grab('gl'); setup(views(b)); b.frame(0); const y = grab('gpu');
+    return { backend: opened.b, sameCanvas: document.getElementById('gpu') === before && b.canvas === before, ...compare(x, y) };
+  })()`);
+  const onLoad = drain();
+  check('KHR_materials_* model falls back on the same canvas, with a warning',
+    loaded.backend === 'webgl2' && loaded.sameCanvas && loaded.max === 0 && loaded.fg > 500
+      && onLoad.length === 1 && onLoad[0].includes('KHR_materials_* materials'), { ...loaded, warnings: onLoad });
+
+  const late = await evalJS(`(async () => {
+    window.a.dispose(); window.b.dispose(); window.a = window.b = null; fresh();
+    const before = document.getElementById('gpu');
+    const opened = await open2();
+    await shot(null, 0);
+    const state = b.state, exports = b.exports;
+    const drew = views(b).out[1] > 8;
+    let event = null;
+    document.addEventListener('cherry3d:fallback', e => { event = e.detail.reasons; }, { once: true });
+    // FXAA after WebGPU has drawn.
+    const fxaa = v => { v.si[8230] = 8; };
+    fxaa(views(b));
+    const skipped = b.frame(0.5);
+    await b.whenReady();
+    const after = document.getElementById('gpu');
+    fxaa(views(a)); a.frame(0.5); fxaa(views(b)); b.frame(0.5);
+    fxaa(views(a)); a.frame(0.5); const x = grab('gl'); fxaa(views(b)); b.frame(0.5); const y = grab('gpu');
+    return { first: opened.b, drew, skipped, event, backend: b.backend, replaced: after !== before && b.canvas === after,
+      sameState: b.exports === exports && b.state.si === state.si, context: !!after.getContext('webgl2'), ...compare(x, y) };
+  })()`);
+  const onEffect = drain();
+  check('post-processing enabled later moves the same state to a new WebGL2 canvas',
+    late.first === 'webgpu' && late.drew && late.skipped === 0 && late.backend === 'webgl2' && late.replaced && late.sameState
+      && late.context && late.max === 0 && late.fg > 500 && `${late.event}` === 'post-processing'
+      && onEffect.length === 1 && onEffect[0].includes('post-processing'), { ...late, warnings: onEffect });
+
+  const prims = await evalJS(`(async () => {
+    window.a.dispose(); window.b.dispose(); window.a = window.b = null; fresh();
+    await open2();
+    await shot(null, 0);
+    views(b).si[8250] = 1; // one instanced line
+    b.frame(0.1);
+    await b.whenReady();
+    b.frame(0.2);
+    const drew = views(b).si[8255];
+    b.dispose();
+    return { backend: b.backend, drew };
+  })()`);
+  const onPrims = drain();
+  check('instanced lines move to WebGL2 and are drawn',
+    prims.backend === 'webgl2' && prims.drew === 1 && onPrims.length === 1 && onPrims[0].includes('instanced primitives'),
+    { ...prims, warnings: onPrims });
+
+  const taken = await evalJS(`(async () => {
+    window.a.dispose(); window.b?.dispose(); window.a = window.b = null; fresh();
+    document.getElementById('gpu').getContext('webgl2');
+    await open2();
+    b.frame(0);
+    await b.whenReady();
+    b.frame(0);
+    const draws = views(b).si[15];
+    b.dispose();
+    return { backend: b.backend, draws };
+  })()`);
+  const onTaken = drain();
+  check('a canvas that already holds a GL context is drawn with WebGL2',
+    taken.backend === 'webgl2' && taken.draws === 3 && onTaken.length === 1 && onTaken[0].includes('other contexts'),
+    { ...taken, warnings: onTaken });
+
+  const missing = await evalJS(`(async () => {
+    window.a.dispose(); window.b?.dispose(); window.a = window.b = null; fresh();
+    const real = window.fetch;
+    window.fetch = (url, ...rest) => String(url).endsWith('.wgsl')
+      ? Promise.resolve(new Response('', { status: 404 })) : real(url, ...rest);
+    try { await open2(); } finally { window.fetch = real; }
+    b.frame(0);
+    const draws = views(b).si[15];
+    b.dispose();
+    return { backend: b.backend || 'webgl2', draws };
+  })()`);
+  const onMissing = drain();
+  check('without its shader files WebGPU falls back to WebGL2, with a warning',
+    missing.backend === 'webgl2' && missing.draws === 3 && onMissing.length === 1 && onMissing[0].includes('.wgsl'),
+    { ...missing, warnings: onMissing });
+
+  if (!failed) console.log('ALL WEBGPU FALLBACK CHECKS PASSED');
+} catch (e) {
+  failed = true;
+  console.error(String(e.message || e));
+  if (errors.length) console.error('PAGE ERRORS:', errors.slice(0, 8).join(' | '));
+} finally { await page.close(); }
+process.exit(failed ? 1 : 0);

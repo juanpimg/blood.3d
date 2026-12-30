@@ -10,6 +10,8 @@ pub fn sdk_init(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
                 width: u32, height: u32) -> u32 {
     state_init(mut sf, mut si, width, height)
     gltf_init_shaders(mut si, mut db)
+    prim_init_shaders(mut si, mut db)
+    store_init_shaders(mut si, mut db)
     light_state_init(mut si)
     light_init_shaders(mut si, mut db)
     si[I_APP_BASE + 16u64] = width
@@ -22,10 +24,12 @@ pub fn sdk_init(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
 /// culling and GL commands.
 @export("cherry3d_sdk_frame")
 pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
-                 mut df: [f32], mut du: [u32], mut db: [u8], time_s: f32) -> u32 needs { ProbeGl } {
+                 mut df: [f32], du: [u32], mut db: [u8], time_s: f32) -> u32 needs { ProbeGl } {
     if !state_valid(sf, si) { return 0u32 }
     let t = if time_s == time_s && time_s >= 0.0f32 { time_s }
         else { sf[F_TIME] + sf[F_DT] }
+    prim_extrude(mut sf, mut si)
+    prim_sort(mut si, mut db, sf)
     let dt = t - sf[F_TIME]
     sf[F_DT] = if dt > 0.0f32 { if dt > 0.1f32 { 0.1f32 } else { dt } } else { 0.0f32 }
     sf[F_TIME] = t
@@ -38,10 +42,11 @@ pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
         si[I_LIGHT_FLAGS] = lights_shadow_prepare(mut sf, mut si, mut df, view, sf[F_ASPECT])
     }
     let n = if si[I_GLTF_LOADED] != 0u32 {
-        gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, mut du, mut db)
+        gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db)
     } else {
         app_tick(mut sf, si)
-        build_frame(mut sf, mut si, mut ev, mut out)
+        crowd_tick(mut sf, mut si)
+        build_frame_db(mut sf, mut si, mut ev, mut out, mut db)
     }
     if si[I_USE_IMPORTS] == 1u32 {
         let _ = replay_imports(out, n)
@@ -53,14 +58,24 @@ pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
 @export("cherry3d_sdk_load_glb")
 pub fn sdk_load_glb(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32],
                     mut db: [u8], bytes: [u8]) -> u32 {
-    if !state_valid(sf, si) { return 40u32 }
-    gltf_load(mut sf, mut si, mut df, mut du, mut db, bytes)
+    provide { Codec.Host, CodecHost } {
+        if !state_valid(sf, si) { return 40u32 }
+        gltf_load(mut sf, mut si, mut df, mut du, mut db, bytes)
+    }
 }
 
 /// Loads an HDR environment into the runtime; returns 0 or a numeric C3D code.
 @export("cherry3d_sdk_load_env")
 pub fn sdk_load_env(mut si: [u32], mut db: [u8], bytes: [u8]) -> u32 {
     gltf_load_env(mut si, mut db, bytes)
+}
+
+/// Selects the command backend (0 WebGL2, 1 WebGPU) after init and any asset
+/// load. Returns 0 when it is in effect, or the `WG_NO_*` reasons why WebGPU
+/// cannot draw the scene, leaving WebGL2 selected.
+@export("cherry3d_sdk_set_backend")
+pub fn sdk_set_backend(mut si: [u32], backend: u32) -> u32 {
+    wgpu_request(mut si, backend)
 }
 
 /// Selects the imports command path for the buffer-vs-imports benchmark.

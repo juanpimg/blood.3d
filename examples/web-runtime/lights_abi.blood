@@ -30,35 +30,35 @@ pub const DIRECT_LIGHT_MAX: u32 = 8u32
 pub const LIGHT_BITS: u32 = 24u32
 
 /// Integer state offset: number of active punctual lights (0..256).
-pub const I_LIGHT_COUNT: u64 = 8250u64
+pub const I_LIGHT_COUNT: u64 = 9000u64
 /// Integer state offset: flag set once the simple lit program was defined.
-pub const I_LIGHT_PROG_READY: u64 = 8251u64
+pub const I_LIGHT_PROG_READY: u64 = 9001u64
 /// Integer state offset: tile columns of the last frame.
-pub const I_LIGHT_TILE_X: u64 = 8252u64
+pub const I_LIGHT_TILE_X: u64 = 9002u64
 /// Integer state offset: tile rows of the last frame.
-pub const I_LIGHT_TILE_Y: u64 = 8253u64
+pub const I_LIGHT_TILE_Y: u64 = 9003u64
 /// Integer state offset: number of tile-list texture rows of the last frame.
-pub const I_LIGHT_TILE_ROWS: u64 = 8254u64
+pub const I_LIGHT_TILE_ROWS: u64 = 9004u64
 /// Integer state offset: number of shadow-casting punctual lights.
-pub const I_LIGHT_SHADOWS: u64 = 8255u64
+pub const I_LIGHT_SHADOWS: u64 = 9005u64
 /// Integer state offset: number of directional shadow cascades.
-pub const I_LIGHT_CASCADES: u64 = 8256u64
+pub const I_LIGHT_CASCADES: u64 = 9006u64
 /// Integer state offset: byte offset of the simple lit vertex shader in `db`.
-pub const I_LIGHT_VS_OFF: u64 = 8260u64
+pub const I_LIGHT_VS_OFF: u64 = 9010u64
 /// Integer state offset: byte length of the simple lit vertex shader.
-pub const I_LIGHT_VS_LEN: u64 = 8261u64
+pub const I_LIGHT_VS_LEN: u64 = 9011u64
 /// Integer state offset: byte offset of the simple lit fragment shader in `db`.
-pub const I_LIGHT_FS_OFF: u64 = 8262u64
+pub const I_LIGHT_FS_OFF: u64 = 9012u64
 /// Integer state offset: byte length of the simple lit fragment shader.
-pub const I_LIGHT_FS_LEN: u64 = 8263u64
+pub const I_LIGHT_FS_LEN: u64 = 9013u64
 /// Integer state offset: feature flags of the light pipeline.
-pub const I_LIGHT_FLAGS: u64 = 8264u64
+pub const I_LIGHT_FLAGS: u64 = 9014u64
 /// Integer state offset: program id last bound by the light uniform helper.
-pub const I_LIGHT_PROG: u64 = 8265u64
+pub const I_LIGHT_PROG: u64 = 9015u64
 /// Integer state offset: program id last bound by the shadow uniform helper.
-pub const I_LIGHT_SHADOW_PROG: u64 = 8266u64
+pub const I_LIGHT_SHADOW_PROG: u64 = 9016u64
 /// Integer state offset: tile edge in pixels of the last frame.
-pub const I_LIGHT_TILE_PX: u64 = 8267u64
+pub const I_LIGHT_TILE_PX: u64 = 9017u64
 /// Base program id of punctual PBR variants; see `lit_program`.
 pub const P_PBR_PUNCT_BASE: u32 = 4096u32
 
@@ -78,23 +78,23 @@ pub const FEAT_DIR: u32 = 32u32
 pub const FEAT_INDIRECT: u32 = 64u32
 
 /// Integer state offset: feature mask of the current lit frame.
-pub const I_PUNCT_MASK: u64 = 8268u64
+pub const I_PUNCT_MASK: u64 = 9018u64
 /// Integer state offset: 1 when the last light texture carries tile masks.
-pub const I_LIGHT_TILED: u64 = 8269u64
+pub const I_LIGHT_TILED: u64 = 9019u64
 /// Integer state base of the 8-word set of compiled lit variants.
-pub const I_PUNCT_BUILT: u64 = 8270u64
+pub const I_PUNCT_BUILT: u64 = 9020u64
 
 /// Integer state base of the 3-word cache of the glTF shadow atlas: a 64-bit
 /// signature of the pass inputs and a valid flag.
-pub const I_SHADOW_SIG: u64 = 8278u64
+pub const I_SHADOW_SIG: u64 = 9028u64
 
 /// Program id of a lit PBR variant: feature mask, HDR flag and material.
-pub fn lit_program(mask: u32, post_on: bool, mat: u32) -> u32 {
+fn lit_program(mask: u32, post_on: bool, mat: u32) -> u32 {
     P_PBR_PUNCT_BASE + mask * 128u32 + (if post_on { MAX_GLTF_MATERIALS } else { 0u32 }) + mat
 }
 
 /// Forgets every compiled lit variant (new asset or lost context).
-pub fn lit_variants_reset(mut si: [u32]) {
+fn lit_variants_reset(mut si: [u32]) {
     let i = 0u64
     while i < 8u64 {
         si[I_PUNCT_BUILT + i] = 0u32
@@ -104,7 +104,7 @@ pub fn lit_variants_reset(mut si: [u32]) {
 
 /// Features the current frame needs from the lit shader. `FEAT_TILED` is not
 /// part of it: it follows the light texture built for the frame.
-pub fn light_features(sf: [f32], si: [u32], df: [f32]) -> u32 {
+fn light_features(sf: [f32], si: [u32], df: [f32]) -> u32 {
     let mask = 0u32
     let count = si[I_LIGHT_COUNT]
     if count != 0u32 { mask |= FEAT_PUNCT }
@@ -129,16 +129,18 @@ pub fn light_features(sf: [f32], si: [u32], df: [f32]) -> u32 {
 /// Program id of the simple Lambert-like shader with punctual lights.
 pub const P_SIMPLE_LIT: u32 = 901u32
 /// Uniform location index of `tpar` (tiles_x, tiles_y, tile_rows, light_count).
-pub const U_LIGHT_TILE_PARAMS: u32 = 32u32
-/// Uniform location index of the shadow atlas sampler.
-pub const U_LIGHT_SHADOW_MAP: u32 = 33u32
-/// Uniform location index of the shadow matrix array.
-pub const U_LIGHT_SHADOW_VP: u32 = 34u32
-/// Uniform location index of directional cascade parameters.
-pub const U_LIGHT_CASCADE: u32 = 35u32
+/// Indices 28..30 (`lvp`, `smap`, `spar`) and 38 (`lights`) are shared with the
+/// base bridge; `tpar` is appended at 39.
+pub const U_LIGHT_TILE_PARAMS: u32 = 39u32
+/// Uniform location index of the shadow atlas sampler (`smap`).
+pub const U_LIGHT_SHADOW_MAP: u32 = 29u32
+/// Uniform location index of the shadow matrix array (`lvp`).
+pub const U_LIGHT_SHADOW_VP: u32 = 28u32
+/// Uniform location index of directional cascade parameters (`spar`).
+pub const U_LIGHT_CASCADE: u32 = 30u32
 
 /// Appends one punctual light to the state table in `df`.
-pub fn light_set(mut df: [f32], mut si: [u32], pos: [f32; 3], dir: [f32; 3],
+fn light_set(mut df: [f32], mut si: [u32], pos: [f32; 3], dir: [f32; 3],
                  color: [f32; 3], range: f32, spot: f32, cone_cos: f32,
                  penumbra_cos: f32) {
     let n = si[I_LIGHT_COUNT]
@@ -155,7 +157,7 @@ pub fn light_set(mut df: [f32], mut si: [u32], pos: [f32; 3], dir: [f32; 3],
 }
 
 /// Initializes the light state defaults (no punctual lights, no shadows).
-pub fn light_state_init(mut si: [u32]) {
+fn light_state_init(mut si: [u32]) {
     si[I_LIGHT_COUNT] = 0u32
     si[I_LIGHT_PROG_READY] = 0u32
     si[I_LIGHT_SHADOWS] = 0u32
@@ -167,7 +169,7 @@ pub fn light_state_init(mut si: [u32]) {
 }
 
 /// Copies the simple lit shader sources into `db` at the shared staging cursor.
-pub fn light_init_shaders(mut si: [u32], mut db: [u8]) {
+fn light_init_shaders(mut si: [u32], mut db: [u8]) {
     let cursor = align4(si[I_GLTF_DB_USED].to_u64())
     let vs = cherry3d.host.web.gl.GLSL_WEB_SIMPLE_LIT_VS
     let fs = cherry3d.host.web.gl.glsl_web_simple_lit_fs()
@@ -203,7 +205,7 @@ fn light_tiles_y(height: u32, px: u32) -> u32 { tiles_along(height, px) }
 
 /// Tile edge for a drawing buffer: the smallest power of two times 32 px whose
 /// grid fits the tile rows of the light texture.
-pub fn light_tile_px(width: u32, height: u32) -> u32 {
+fn light_tile_px(width: u32, height: u32) -> u32 {
     let px = TILE_PX
     while light_tiles_x(width, px) * light_tiles_y(height, px)
         > MAX_TILE_ROWS * TILES_PER_ROW {
@@ -273,7 +275,7 @@ fn light_tile_rect(df: [f32], li: u32, view: math.Mat4, width: u32, height: u32,
 
 /// Builds the RGBA32F light/tile texture in `df` for the current frame.
 /// Returns the number of texture rows (4 light rows + tile-list rows).
-pub fn light_build_texture(mut df: [f32], si: [u32], view: math.Mat4,
+fn light_build_texture(mut df: [f32], si: [u32], view: math.Mat4,
                            width: u32, height: u32, fov: f32, aspect: f32,
                            near: f32, far: f32) -> u32 {
     let count = clamp_u32(si[I_LIGHT_COUNT], 0u32, MAX_LIGHTS)

@@ -150,8 +150,18 @@ pub struct Material {
     pub attenuation_distance: f32 = 0.0f32
     /// `KHR_materials_iridescence` strength.
     pub iridescence: f32 = 0.0f32
+    /// `KHR_materials_iridescence` thin-film IOR.
+    pub iridescence_ior: f32 = 1.3f32
+    /// `KHR_materials_iridescence` minimum thickness (nm).
+    pub iridescence_thickness_min: f32 = 100.0f32
+    /// `KHR_materials_iridescence` maximum thickness (nm).
+    pub iridescence_thickness_max: f32 = 400.0f32
     /// `KHR_materials_specular` factor.
     pub specular_factor: f32 = 1.0f32
+    /// `KHR_materials_specular` linear RGB colour factor.
+    pub specular_color: [f32; 3] = [1.0f32, 1.0f32, 1.0f32]
+    /// `KHR_materials_volume` thickness factor.
+    pub thickness: f32 = 0.0f32
     /// Multiplier from `KHR_materials_emissive_strength` (default `1.0`).
     pub emissive_strength: f32 = 1.0f32
     /// UV offset from `KHR_texture_transform`.
@@ -225,7 +235,7 @@ pub fn to_blood_material(m: Material) -> cherry3d.material.Material {
 /// example. Native hosts decode offline or link `pkg/image` themselves.
 @derive(Eq)
 pub struct ImageBytes {
-    /// `0` for PNG, `1` for JPEG, `2` for anything else.
+    /// `0` PNG, `1` JPEG, `2` KTX2, `3` other/unknown.
     pub kind: u32
     /// The file bytes exactly as they sit in the BIN chunk.
     pub bytes: Vec<u8>,

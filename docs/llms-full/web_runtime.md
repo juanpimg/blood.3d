@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 438 items en 19 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 612 items en 25 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -26,6 +26,14 @@ Header word holding the command stream capacity; 0 means `OUT_DRAWS`.
 ### `pub const CMD_DRAWS: u64`
 
 Draw calls in the command buffer header.
+
+### `pub const CMD_DROPPED: u64`
+
+Header word set when a command of the frame did not fit the output buffer.
+
+### `pub const CMD_FALLBACK: u64`
+
+Header word with the reasons the WebGPU backend declined the frame (0: drawn).
 
 ### `pub const CMD_FIRST: u64`
 
@@ -377,7 +385,8 @@ Maximum number of materials in one scene.
 
 ### `pub const MAX_MESHES: u32`
 
-Maximum number of meshes in one scene.
+Maximum number of meshes of the classic per-mesh state. Larger scenes go to
+the mesh store (`store.blood`).
 
 ### `pub const OP_BIND: u32`
 
@@ -475,6 +484,18 @@ Uniform view_proj (mat4).
 
 Format version of the state and command protocol.
 
+### `pub fn mesh_matrix_off(mesh_id: u32) -> u64`
+
+`sf` offset of the 16-word model matrix of `mesh_id`.
+
+### `pub fn mesh_ref_off(mesh_id: u32) -> u64`
+
+`si` offset of the `(geometry, material)` pair of `mesh_id`.
+
+### `pub fn mesh_visible_off(mesh_id: u32) -> u64`
+
+`si` offset of the visibility flag of `mesh_id`.
+
 ### `pub fn state_add_material(mut sf: [f32], mut si: [u32], rgba: [f32]) -> u32`
 
 Appends a material and returns its id, or `u32.MAX` when full.
@@ -517,6 +538,60 @@ Builds the scene once from runtime primitives.
 
 Advances the animation with a fixed timestep.
 
+## `examples/web-runtime/codec.blood`
+
+### `pub const CODEC_FAILED: u32`
+
+Bridge return value when the sidecar rejected corrupt/unsupported input.
+
+### `pub const CODEC_MISSING: u32`
+
+Bridge return value when the requested sidecar wasm is not loaded yet.
+
+### `pub const CODEC_OP_CAPS: u32`
+
+Codec operations understood by `sdk_codec` in the JS bridge.
+
+### `pub const CODEC_OP_DRACO: u32`
+
+Decode KHR_draco_mesh_compression primitives from a GLB.
+
+### `pub const CODEC_OP_KTX2: u32`
+
+Transcode one KTX2 image (ETC1S or UASTC) to a GPU format.
+
+### `pub const CODEC_READY_DRACO: u32`
+
+Ready bit of `CODEC_OP_CAPS`: `cherry3d-draco.wasm` is loaded.
+
+### `pub const CODEC_READY_KTX2: u32`
+
+Ready bit of `CODEC_OP_CAPS`: `cherry3d-ktx2.wasm` is loaded.
+
+### `pub const CODEC_TOO_SMALL: u32`
+
+Bridge return value when the caller-provided output buffer is too small.
+
+### `pub const CODE_DRACO_CORRUPT: u32`
+
+`C3D-0081`: corrupt or unsupported Draco bitstream.
+
+### `pub const CODE_KTX2_INVALID: u32`
+
+`C3D-0082`: corrupt or unsupported KTX2/Basis Universal image.
+
+### `pub const CODE_NEED_DB: u32`
+
+Internal return code: JS must grow `db` and retry the load.
+
+### `pub const CODE_NEED_DRACO: u32`
+
+Internal return code: JS must download `cherry3d-draco.wasm` and retry.
+
+### `pub const CODE_NEED_KTX2: u32`
+
+Internal return code: JS must download `cherry3d-ktx2.wasm` and retry.
+
 ## `examples/web-runtime/controls.blood`
 
 ### `pub fn consume_events(mut sf: [f32], mut si: [u32], mut ev: [u32])`
@@ -527,11 +602,88 @@ Converts raw pointer, wheel, resize and context events into orbit motion.
 
 Invalidates the GL upload and state caches after a context change or resize.
 
+## `examples/web-runtime/crowd.blood`
+
+### `pub const CROWD_CLASSIC: u32`
+
+Use the classic per-mesh state (at most `MAX_MESHES`), for comparisons.
+
+### `pub const CROWD_GLASS: u32`
+
+Two of the four materials are half transparent.
+
+### `pub const CROWD_HIDE: u32`
+
+Every seventh mesh is hidden.
+
+### `pub const CROWD_MOVE: u32`
+
+Every mesh moves each frame.
+
+### `pub const CROWD_STACK: u32`
+
+Meshes overlap their neighbours, sharing their top and bottom planes.
+
+### `pub const I_CROWD_BUILT: u64`
+
+`si` word: number of crowd meshes already built.
+
+### `pub const I_CROWD_FLAGS: u64`
+
+`si` word: crowd option bits.
+
+### `pub const I_CROWD_GEOM: u64`
+
+`si` words: first geometry and material ids of the crowd.
+
+### `pub const I_CROWD_MAT: u64`
+
+`si` word: first material id of the crowd.
+
+### `pub const I_CROWD_N: u64`
+
+`si` word: requested number of crowd meshes (0 = no crowd).
+
+### `pub fn crowd_tick(mut sf: [f32], mut si: [u32])`
+
+Builds the requested crowd once and animates it when asked to.
+
+## `examples/web-runtime/font_metrics.blood`
+
+### `pub const FONT_CELL: u64`
+
+Atlas cell size in pixels.
+
+### `pub const FONT_EM_PX: f32`
+
+Font em size used to rasterise one cell, in atlas pixels.
+
+### `pub const FONT_GLYPH_COUNT: u64`
+
+Number of glyphs in the SDF atlas (U+0020..U+00FF).
+
+### `pub const FONT_GRID: u64`
+
+Atlas grid columns and rows.
+
+### `pub const FONT_ORIGIN_X: f32`
+
+Pen origin X inside a cell, in atlas pixels.
+
+### `pub const FONT_ORIGIN_Y: f32`
+
+Baseline origin Y inside a cell from its top, in atlas pixels.
+
+### `pub const FONT_SDF_SPREAD: f32`
+
+Signed distance field spread in atlas pixels.
+
 ## `examples/web-runtime/frame.blood`
 
-### `pub fn build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) -> u32`
+### `pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut db: [u8]) -> u32`
 
-Builds the frame command stream and packed draw records; returns draw count.
+Builds the frame command stream and packed draw records; returns the draw
+count. `db` is where the mesh store stages the instance records.
 
 ## `examples/web-runtime/geometry.blood`
 
@@ -539,15 +691,32 @@ Builds the frame command stream and packed draw records; returns draw count.
 
 Appends a box as interleaved position + normal and u32 indices; returns index count.
 
+### `pub fn geometry_capsule(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, radius: f32, length: f32, cap_segments: u32, radial_segments: u32) -> u32`
+
+Appends a capsule, returns index count.
+
+### `pub fn geometry_cone(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, radius: f32, height: f32, radial_segments: u32, height_segments: u32, open_ended: bool) -> u32`
+
+Appends a cone, returns index count.
+
 ### `pub fn geometry_custom(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, positions: [f32], normals: [f32], indices: [u32]) -> u32`
 
 Appends custom interleaved position + normal vertices and u32 indices.
+
+### `pub fn geometry_cylinder(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, radius_top: f32, radius_bottom: f32, height: f32, radial_segments: u32, height_segments: u32, open_ended: bool) -> u32`
+
+Appends a cylinder, returns index count.
 
 ### `pub fn geometry_data(sf: [f32], si: [u32], id: u32) -> (Vec<f32>, Vec<u32>, u32)`
 
 Materializes the vertices and indices of geometry `id` into caller-owned slices.
 
 Returns `(vertex_floats, index_words, index_count)`.
+
+### `pub fn geometry_extrude(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, points: [[f32; 2]], depth: f32) -> u32`
+
+Appends an extruded 2D polygon along `+Z` as interleaved position + normal
+and u32 indices; returns the index count, or 0 on invalid input.
 
 ### `pub fn geometry_local_box(sf: [f32], id: u32) -> math.Aabb`
 
@@ -561,6 +730,10 @@ Appends a plane in XY (normal +Z), returns index count.
 
 Appends a UV sphere as interleaved position + normal and u32 indices; returns index count.
 
+### `pub fn geometry_torus(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, radius: f32, tube: f32, radial_segments: u32, tubular_segments: u32, arc: f32) -> u32`
+
+Appends a torus, returns index count.
+
 ### `pub fn state_add_geometry(mut sf: [f32], mut si: [u32], kind: u32, p0: f32, p1: f32, p2: f32, p3: f32, verts: [f32], vlen: u64, idx: [u32], ilen: u64) -> u32`
 
 Registers geometry `kind` (0 box, 1 sphere, 2 plane, 3 custom) and its local AABB.
@@ -572,7 +745,8 @@ regenerated deterministically whenever the GL cache needs an upload.
 
 ### `pub const DB_LEN: u64`
 
-Length in bytes of the staging slice (shaders, encoded images, geometry).
+Initial length in bytes of the staging slice (shaders, encoded images,
+geometry). The JS bridge grows it on demand when a load returns `72`.
 
 ### `pub const DF_ANIM_BASE: u64`
 
@@ -657,6 +831,14 @@ Length in u32 words of the persistent GLB metadata slice.
 ### `pub const DU_MAT_LIN_VARIANT_BASE: u64`
 
 Per-material linear-HDR specialized fragment shader table in `du`.
+
+### `pub const DU_MAT_PHYS_BASE: u64`
+
+Base of the per-material physical-extension parameter table in `du`.
+
+### `pub const DU_MAT_PHYS_STRIDE: u64`
+
+u32 words per material physical-extension entry (f32 bits).
 
 ### `pub const DU_MAT_SAMPLER_BASE: u64`
 
@@ -790,6 +972,14 @@ Byte length of the PBR fragment shader source.
 
 Byte offset of the PBR fragment shader source in `db`.
 
+### `pub const I_GLTF_HAS_PHYSICAL: u64`
+
+Flag set when any loaded material needs a KHR_materials_* shader variant.
+
+### `pub const I_GLTF_HAS_TRANSMISSION: u64`
+
+Flag set when the loaded GLB has any transmissive material.
+
 ### `pub const I_GLTF_IMAGE_COUNT: u64`
 
 GLB image count in `si`.
@@ -809,6 +999,10 @@ Flag set to 1 when a GLB scene is loaded.
 ### `pub const I_GLTF_MAT_COUNT: u64`
 
 GLB material count in `si`.
+
+### `pub const I_GLTF_NEED_BYTES: u64`
+
+Requested `db` byte size when a load returns `72` (`CODE_NEED_DB`).
 
 ### `pub const I_GLTF_NODE_COUNT: u64`
 
@@ -853,6 +1047,10 @@ Byte offset of the shadow fragment shader source in `db`.
 ### `pub const I_SHADOW_UPLOADED: u64`
 
 Flag set once the shadow render target was created for this GL context.
+
+### `pub const I_TRANS_CONFIG: u64`
+
+Packed canvas size of the transmission render target (`w | h << 16`).
 
 ### `pub const MAX_GLTF_BONES: u32`
 
@@ -966,6 +1164,10 @@ Material texture slot order: normal map.
 
 Material texture slot order: metallic-roughness map.
 
+### `pub const T_TRANS: u32`
+
+Render target id of the opaque transmission buffer.
+
 ### `pub const U_ALPHA_PARAMS: u32`
 
 Uniform location index of `alpha_params` (vec4).
@@ -985,6 +1187,30 @@ Uniform location index of `camera_pos` (vec3).
 ### `pub const U_EMISSIVE: u32`
 
 Uniform location index of `emissive` (vec4).
+
+### `pub const U_EXT0: u32`
+
+Uniform location index of extension parameters `x0` (vec4).
+
+### `pub const U_EXT1: u32`
+
+Uniform location index of extension parameters `x1` (vec4).
+
+### `pub const U_EXT2: u32`
+
+Uniform location index of extension parameters `x2` (vec4).
+
+### `pub const U_EXT3: u32`
+
+Uniform location index of extension parameters `x3` (vec4).
+
+### `pub const U_EXT4: u32`
+
+Uniform location index of extension parameters `x4` (vec4).
+
+### `pub const U_EXT5: u32`
+
+Uniform location index of extension parameters `x5` (vec4).
 
 ### `pub const U_IBL_CUBE: u32`
 
@@ -1026,6 +1252,14 @@ Uniform location index of `shadow_params` (vec4).
 
 Uniform location index of `skin_flag` (float).
 
+### `pub const U_TRANS_TEX: u32`
+
+Uniform location index of the transmission sampler (`ts`).
+
+### `pub const U_TRANS_UNIT: u32`
+
+Texture unit of the transmission buffer.
+
 ### `pub const U_UV_META: u32`
 
 Uniform location index of `uv_meta[0]` (vec4 array).
@@ -1045,14 +1279,16 @@ Error of the web GLB runtime.
 **Miembros:**
 
 - `Capacity`: The asset exceeds a fixed runtime table.
+- `DracoCorrupt`: A `KHR_draco_mesh_compression` bitstream is corrupt or unsupported.
+- `Ktx2Invalid`: A KTX2 / Basis Universal image is corrupt or unsupported.
 
 ### `pub fn WebGltfError.c3d_id(e: WebGltfError) -> str`
 
-Stable diagnostic code of `e`: `C3D-0080`.
+Stable diagnostic code of `e`: `C3D-0080` .. `C3D-0082`.
 
 ### `pub fn WebGltfError.code(e: WebGltfError) -> u32`
 
-Numeric diagnostic code of `e` (`80` for `C3D-0080`).
+Numeric diagnostic code of `e` (`80..82`).
 
 ### `pub fn align4(v: u64) -> u64`
 
@@ -1081,37 +1317,21 @@ Loads and prefilter an HDR environment; returns 0 or a C3D code (60..62, 80).
 
 ## `examples/web-runtime/gltf_frame.blood`
 
-### `pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], mut out: [u32], vp: math.Mat4, proj_post: math.Mat4, vp_plain: math.Mat4, view: math.Mat4, cam: [f32; 3]) -> u32`
+### `pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32], mut db: [u8], mut out: [u32], vp: math.Mat4, proj_post: math.Mat4, vp_plain: math.Mat4, view: math.Mat4, cam: [f32; 3]) -> u32`
 
 Builds the GLB frame command stream and returns the number of draws.
 
-### `pub fn gltf_build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], mut du: [u32], mut db: [u8]) -> u32`
+### `pub fn gltf_build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], du: [u32], mut db: [u8]) -> u32`
 
 Builds a GLB frame after consuming browser events and computing the camera.
 
 ## `examples/web-runtime/gltf_geometry.blood`
 
-### `pub fn gltf_write_primitive(mut db: [u8], mut cursor: u64, p: cherry3d.loaders.gltf.Primitive, prim_index: u32, material_id: u32, mut du: [u32]) -> u32`
+### `pub fn gltf_write_primitive(mut db: [u8], mut cursor: u64, mut si: [u32], p: cherry3d.loaders.gltf.Primitive, prim_index: u32, material_id: u32, mut du: [u32]) -> u32`
 
 Appends one glTF primitive to `db` and records its table entry in `du`.
 
 Returns `0` on success or `80` (`C3D-0080`) when a fixed table overflows.
-
-## `examples/web-runtime/gltf_load.blood`
-
-### `pub fn gltf_init_shaders(mut si: [u32], mut db: [u8])`
-
-Copies the PBR shader sources into `db` and records their ranges in `si`.
-
-### `pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32`
-
-Loads a GLB into the runtime slices; returns `0` on success or a numeric
-C3D code (40..45 from the loader, 80 when a fixed table overflows).
-
-### `pub fn gltf_load_lights(mut df: [f32], mut si: [u32], raw: cherry3d.loaders.gltf.RawDoc)`
-
-Populates the punctual light state from `KHR_lights_punctual` node
-extensions, using the node world matrices already staged in `df`.
 
 ## `examples/web-runtime/imports.blood`
 
@@ -1282,84 +1502,21 @@ Smallest screen tile edge in device pixels; it doubles for huge buffers.
 
 ### `pub const U_LIGHT_CASCADE: u32`
 
-Uniform location index of directional cascade parameters.
+Uniform location index of directional cascade parameters (`spar`).
 
 ### `pub const U_LIGHT_SHADOW_MAP: u32`
 
-Uniform location index of the shadow atlas sampler.
+Uniform location index of the shadow atlas sampler (`smap`).
 
 ### `pub const U_LIGHT_SHADOW_VP: u32`
 
-Uniform location index of the shadow matrix array.
+Uniform location index of the shadow matrix array (`lvp`).
 
 ### `pub const U_LIGHT_TILE_PARAMS: u32`
 
 Uniform location index of `tpar` (tiles_x, tiles_y, tile_rows, light_count).
-
-### `pub fn light_build_texture(mut df: [f32], si: [u32], view: math.Mat4, width: u32, height: u32, fov: f32, aspect: f32, near: f32, far: f32) -> u32`
-
-Builds the RGBA32F light/tile texture in `df` for the current frame.
-Returns the number of texture rows (4 light rows + tile-list rows).
-
-### `pub fn light_features(sf: [f32], si: [u32], df: [f32]) -> u32`
-
-Features the current frame needs from the lit shader. `FEAT_TILED` is not
-part of it: it follows the light texture built for the frame.
-
-### `pub fn light_init_shaders(mut si: [u32], mut db: [u8])`
-
-Copies the simple lit shader sources into `db` at the shared staging cursor.
-
-### `pub fn light_set(mut df: [f32], mut si: [u32], pos: [f32; 3], dir: [f32; 3], color: [f32; 3], range: f32, spot: f32, cone_cos: f32, penumbra_cos: f32)`
-
-Appends one punctual light to the state table in `df`.
-
-### `pub fn light_state_init(mut si: [u32])`
-
-Initializes the light state defaults (no punctual lights, no shadows).
-
-### `pub fn light_tile_px(width: u32, height: u32) -> u32`
-
-Tile edge for a drawing buffer: the smallest power of two times 32 px whose
-grid fits the tile rows of the light texture.
-
-### `pub fn lit_program(mask: u32, post_on: bool, mat: u32) -> u32`
-
-Program id of a lit PBR variant: feature mask, HDR flag and material.
-
-### `pub fn lit_variants_reset(mut si: [u32])`
-
-Forgets every compiled lit variant (new asset or lost context).
-
-## `examples/web-runtime/lights_frame.blood`
-
-### `pub fn light_variant_copy(mut db: [u8], dst: u64, off: u64, len: u64, mask: u32) -> u64`
-
-Builds a punctual-enabled PBR variant: the `#version` and material `#define`
-lines of a base variant, one opt-out `#define` per feature missing from
-`mask`, and the punctual body. Without opt-outs the body is the general
-shader. Byte-only, no string decoding in wasm. Returns the new byte length.
-
-### `pub fn lights_bind_uniforms(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64`
-
-Re-applies the light uniforms whenever the active GL program changes.
-
-### `pub fn lights_emit_frame(si: [u32], mut out: [u32], p: u64) -> u64`
-
-Uploads the prepared light/tile texture into GPU texture unit 9.
-Returns `p` unchanged when the frame has no punctual lights.
-
-### `pub fn lights_emit_pbr_variants(mut si: [u32], du: [u32], mut db: [u8], mut out: [u32], p: u64, post_on: bool) -> u64`
-
-Defines the punctual PBR programs of the frame's feature mask the first time
-it appears. Sources are composed past the used part of `db`, which the host
-reads while replaying this frame. The zero-light path keeps the original
-variants so its image stays bit-exact.
-
-### `pub fn lights_prepare(mut df: [f32], mut si: [u32], view: math.Mat4, width: u32, height: u32, fov: f32, aspect: f32, near: f32, far: f32) -> u32`
-
-Builds the light/tile texture into `df` and records the tile geometry in
-`si` for the command stream. Returns the texture height in rows.
+Indices 28..30 (`lvp`, `smap`, `spar`) and 38 (`lights`) are shared with the
+base bridge; `tpar` is appended at 39.
 
 ## `examples/web-runtime/lights_shadow.blood`
 
@@ -1395,42 +1552,13 @@ Edge size of one cube face inside the 3x2 point shadow grid.
 
 Edge size of one 512x512 atlas slot.
 
-### `pub fn lights_shadow_gltf(sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [u32], p: u64, mask: u32) -> u64`
-
-Emits the depth pre-pass for the glTF scene into all active slots.
-
-### `pub fn lights_shadow_prepare(mut sf: [f32], mut si: [u32], mut df: [f32], view: math.Mat4, aspect: f32) -> u32`
-
-Builds all shadow view-projection matrices and parameters in `df`.
-Returns a bitmask of active atlas slots (bit `s` = slot `s`).
-
-### `pub fn lights_shadow_simple(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64, mask: u32) -> u64`
-
-Emits the depth pre-pass for the simple app scene into all active slots.
-
-### `pub fn lights_shadow_uniforms(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64`
-
-Emits the shadow matrix/parameter array uniforms after a program switch.
-
-### `pub fn shadow_face_viewport(face: u32) -> (u32, u32, u32)`
-
-Viewport of one 256x256 cube face inside the point shadow slot.
-
-### `pub fn shadow_viewport(slot: u32) -> (u32, u32, u32)`
-
-Viewport origin and size of one atlas slot.
-
-### `pub fn slice_ndc_z(s: f32, near: f32, far: f32) -> f32`
-
-NDC z, in [0,1], that the camera's zero-to-one projection gives view depth `s`.
-
 ## `examples/web-runtime/main.blood`
 
 ### `pub fn main() -> u8`
 
 Entry point required by the package.
 
-### `pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], mut du: [u32], mut db: [u8], time_s: f32) -> u32 needs { ProbeGl }`
+### `pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], du: [u32], mut db: [u8], time_s: f32) -> u32 needs { ProbeGl }`
 
 The single JS→wasm call per frame: clock parameter, animation, events,
 culling and GL commands.
@@ -1446,6 +1574,12 @@ Loads an HDR environment into the runtime; returns 0 or a numeric C3D code.
 ### `pub fn sdk_load_glb(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32`
 
 Loads a GLB from wasm memory; returns 0 or a numeric C3D diagnostic code.
+
+### `pub fn sdk_set_backend(mut si: [u32], backend: u32) -> u32`
+
+Selects the command backend (0 WebGL2, 1 WebGPU) after init and any asset
+load. Returns 0 when it is in effect, or the `WG_NO_*` reasons why WebGPU
+cannot draw the scene, leaving WebGL2 selected.
 
 ### `pub fn sdk_set_imports(mut si: [u32], enabled: u32) -> u32`
 
@@ -1827,6 +1961,249 @@ Scene target id to bind before drawing (MSAA target or resolved HDR).
 
 Initializes post-processing defaults (all effects off).
 
+## `examples/web-runtime/prims.blood`
+
+### `pub const F_PRIM_EXTRUDE_PTS: u64`
+
+Float state offset: base of pending 2D extrusion points (x, y pairs).
+
+### `pub const F_PRIM_PERSP_SCALE: u64`
+
+Float state offset: perspective size scale `(h / (2 * tan(fov/2)))`.
+
+### `pub const F_PRIM_TEXT_A: u64`
+
+Float state offset: text colour alpha.
+
+### `pub const F_PRIM_TEXT_B: u64`
+
+Float state offset: text colour blue.
+
+### `pub const F_PRIM_TEXT_G: u64`
+
+Float state offset: text colour green.
+
+### `pub const F_PRIM_TEXT_LINE_HEIGHT: u64`
+
+Float state offset: text line height in em.
+
+### `pub const F_PRIM_TEXT_MAX_WIDTH: u64`
+
+Float state offset: text wrap width in pixels (0 = no wrap).
+
+### `pub const F_PRIM_TEXT_PERSPECTIVE: u64`
+
+Float state offset: text perspective size flag.
+
+### `pub const F_PRIM_TEXT_R: u64`
+
+Float state offset: text colour red.
+
+### `pub const F_PRIM_TEXT_SIZE: u64`
+
+Float state offset: text font size in pixels.
+
+### `pub const F_PRIM_TEXT_X: u64`
+
+Float state offset: text anchor world X.
+
+### `pub const F_PRIM_TEXT_Y: u64`
+
+Float state offset: text anchor world Y.
+
+### `pub const F_PRIM_TEXT_Z: u64`
+
+Float state offset: text anchor world Z.
+
+### `pub const I_PRIM_ALPHA: u64`
+
+Integer state offset: cached transparency of the batches (1 lines, 2 points).
+
+### `pub const I_PRIM_ATLAS_REQ: u64`
+
+Integer state offset: texture fetch request flag.
+
+### `pub const I_PRIM_DIRTY: u64`
+
+Integer state offset: dirty bits (1 lines, 2 points, 4 text) for buffer uploads.
+
+### `pub const I_PRIM_DRAW_CALLS: u64`
+
+Integer state offset: instanced draws emitted in the last frame.
+
+### `pub const I_PRIM_EXTRUDE_COUNT: u64`
+
+Integer state offset: number of 2D polygon points for extrusion.
+
+### `pub const I_PRIM_EXTRUDE_DEPTH: u64`
+
+Integer state offset: extrusion depth bits (f32).
+
+### `pub const I_PRIM_EXTRUDE_GEOM: u64`
+
+Integer state offset: target geometry id for extrusion.
+
+### `pub const I_PRIM_EXTRUDE_REQ: u64`
+
+Integer state offset: pending polygon extrusion request flag.
+
+### `pub const I_PRIM_LAST_GLYPHS: u64`
+
+Integer state offset: glyph instances generated by the last text layout.
+
+### `pub const I_PRIM_LAST_LINE_COUNT: u64`
+
+Integer state offset: uploaded line instance count.
+
+### `pub const I_PRIM_LAST_POINT_COUNT: u64`
+
+Integer state offset: uploaded point instance count.
+
+### `pub const I_PRIM_LINE_COUNT: u64`
+
+Integer state offset: number of line instances in `db`.
+
+### `pub const I_PRIM_POINT_COUNT: u64`
+
+Integer state offset: number of point/sprite instances in `db`.
+
+### `pub const I_PRIM_PROG_READY: u64`
+
+Integer state offset: primitive program definitions ready flag.
+
+### `pub const I_PRIM_SH_BASE: u64`
+
+Integer state offset: base of the primitive shader offset/length table.
+
+### `pub const I_PRIM_SH_STRIDE: u64`
+
+u32 words per primitive shader table entry (byte offset, byte length).
+
+### `pub const I_PRIM_TEXT_ALIGN: u64`
+
+Integer state offset: text horizontal alignment (0 left, 1 centre, 2 right).
+
+### `pub const I_PRIM_TEXT_LEN: u64`
+
+Integer state offset: byte length of the UTF-8 text source in `db`.
+
+### `pub const I_PRIM_TEX_FMT: u64`
+
+Integer state offset: requested texture format (0 = R8, 1 = RGBA8).
+
+### `pub const I_PRIM_TEX_H: u64`
+
+Integer state offset: requested texture height in pixels.
+
+### `pub const I_PRIM_TEX_URL_LEN: u64`
+
+Integer state offset: length of the NUL-terminated texture URL in `db`.
+
+### `pub const I_PRIM_TEX_W: u64`
+
+Integer state offset: requested texture width in pixels.
+
+### `pub const PRIM_EXTRUDE_MAX_POINTS: u32`
+
+Maximum number of 2D polygon points accepted for extrusion.
+
+### `pub const PRIM_INSTANCE_BYTES: u64`
+
+Bytes per instance.
+
+### `pub const PRIM_LINE_DB: u64`
+
+Byte offset in `db` of the line instance array (capacity 100000).
+
+### `pub const PRIM_POINT_DB: u64`
+
+Byte offset in `db` of the point/sprite instance array (capacity 100000).
+
+### `pub const PRIM_SORT_TMP_DB: u64`
+
+Byte offset in `db` of the sorting scratch temporary instance.
+
+### `pub const PRIM_TEXT_DB: u64`
+
+Byte offset in `db` of the text glyph instance array.
+
+### `pub const PRIM_TEXT_SRC: u64`
+
+Byte offset in `db` of the UTF-8 text source.
+
+### `pub const PRIM_TEX_KEY: u32`
+
+Texture cache key of the primitive atlas/sprite (`bmap` sampler unit 0).
+
+### `pub const PRIM_URL_DB: u64`
+
+Byte offset in `db` of the NUL-terminated texture URL string.
+
+### `pub const P_LINE: u32`
+
+Program id: instanced pixel-width lines.
+
+### `pub const P_POINT: u32`
+
+Program id: instanced points and sprites.
+
+### `pub const P_TEXT: u32`
+
+Program id: instanced SDF text glyphs.
+
+### `pub const SH_LINE_FS: u64`
+
+Shader slot: instanced line fragment shader.
+
+### `pub const SH_LINE_VS: u64`
+
+Shader slot: instanced line vertex shader.
+
+### `pub const SH_POINT_FS: u64`
+
+Shader slot: instanced point/sprite fragment shader.
+
+### `pub const SH_POINT_VS: u64`
+
+Shader slot: instanced point/sprite vertex shader.
+
+### `pub const SH_TEXT_FS: u64`
+
+Shader slot: instanced SDF text fragment shader.
+
+### `pub const SH_TEXT_VS: u64`
+
+Shader slot: instanced SDF text vertex shader.
+
+### `pub const U_PRIM_SDF: u32`
+
+Uniform location index of the SDF params vec4 `(threshold, aa_scale, 0, 0)`.
+
+### `pub const U_PRIM_VIEWPORT: u32`
+
+Uniform location index of the viewport vec4 `(w, h, perspective_scale, sdf_range)`.
+
+### `pub fn prim_emit(mut si: [u32], mut out: [u32], p: u64, vp: math.Mat4, w: u32, h: u32, fov: f32) -> u64`
+
+Emits the active primitive batches into the linear GL command stream.
+
+### `pub fn prim_extrude(mut sf: [f32], mut si: [u32])`
+
+Builds a requested 2D polygon extrusion into a custom geometry slot.
+
+### `pub fn prim_init_shaders(mut si: [u32], mut db: [u8])`
+
+Copies the primitive GLSL sources into `db` and records their ranges.
+
+### `pub fn prim_layout_text(mut si: [u32], mut db: [u8], sf: [f32])`
+
+Lays out the UTF-8 text in `db` into glyph instances with kerning,
+alignment, multi-line spacing and word wrapping.
+
+### `pub fn prim_sort(mut si: [u32], mut db: [u8], sf: [f32])`
+
+Sorts all active primitive batches back-to-front before they are uploaded.
+
 ## `examples/web-runtime/shadows.blood`
 
 ### `pub fn cascade_split(i: u32, n: u32, near: f32, far: f32, lambda: f32) -> f32`
@@ -1836,3 +2213,403 @@ Logarithmic cascade split distance.
 ### `pub fn cube_face(d: [f32]) -> u32`
 
 Selects a cube-map face index (0..5) from a direction.
+
+## `examples/web-runtime/store.blood`
+
+### `pub const I_STORE_HI: u64`
+
+`si` word: high half of the store handle.
+
+### `pub const I_STORE_LO: u64`
+
+`si` word: low half of the store handle.
+
+### `pub const I_STORE_MAGIC: u64`
+
+`si` word: `MAGIC` when the store handle is valid.
+
+### `pub const I_STORE_VISIBLE: u64`
+
+`si` word: meshes of the store drawn in the last frame.
+
+### `pub const MAX_STORE_MESHES: u32`
+
+Capacity of the store in meshes.
+
+### `pub struct MeshStore`
+
+The large-scene mesh store. Obtain it with `store_open` and give it back
+with `store_close` before the frame is built.
+
+**Miembros:**
+
+- `geom`: 
+- `mat`: 
+- `shown`: 
+- `slot_of`: 
+- `id_of`: 
+- `records`: 
+- `boxes`: 
+- `unlit`: 
+- `local`: 
+- `colors`: 
+- `groups`: 
+- `chunks`: 
+- `chunk_of`: 
+- `tied_chunks`: First chunk of the order sensitive opaque meshes.
+- `glass_chunks`: 
+- `stale`: 
+- `tied`: 1 per id when the mesh has to keep its drawing order.
+- `moved`: Ids moved since the last frame, up to `STORE_TIE_MOVES`.
+- `retie`: The order check has to look at every mesh again.
+- `touched`: A mesh moved since the last frame.
+- `glass`: 
+- `masks`: 
+
+### `pub fn MeshStore.add(mut s: MeshStore, sf: [f32], si: [u32], geometry_id: u32, material_id: u32, m: math.Mat4) -> u32`
+
+Appends a mesh of `geometry_id` and `material_id` placed by the affine
+matrix `m`; returns its id, or `u32.MAX` when the store is full or an id is
+unknown.
+
+### `pub fn MeshStore.len(s: MeshStore) -> u64`
+
+Number of meshes in the store.
+
+### `pub fn MeshStore.set_matrix(mut s: MeshStore, id: u32, m: math.Mat4)`
+
+Places mesh `id` with the affine matrix `m`; unknown ids are ignored.
+
+### `pub fn MeshStore.set_visible(mut s: MeshStore, id: u32, visible: bool)`
+
+Shows or hides mesh `id`; unknown ids are ignored.
+
+### `pub const STORE_CHUNK: u64`
+
+Meshes per culling chunk (one visibility bit each).
+
+### `pub const STORE_RECORD: u64`
+
+Bytes of one instance record: model (3 vec4), normal (3 vec4), colour.
+
+### `pub struct StoreChunk`
+
+A run of up to `STORE_CHUNK` slots of one group.
+
+**Miembros:**
+
+- `start`: 
+- `count`: 
+- `min`: 
+- `max`: 
+- `shown`: Visible (shown) meshes of the chunk, one bit per slot.
+- `drawn`: Visible bits of the instances the GPU buffer currently holds.
+- `moved`: A mesh moved: the bounds are stale.
+- `changed`: A record changed since the last upload.
+
+### `pub struct StoreGlass`
+
+One visible transparent mesh of the current frame.
+
+**Miembros:**
+
+- `depth`: 
+- `id`: 
+- `slot`: 
+- `geom`: 
+
+### `pub fn store_close(mut si: [u32], move store: MeshStore)`
+
+Puts the store back behind its handle.
+
+### `pub fn store_exists(si: [u32]) -> bool`
+
+True when `si` holds a store handle.
+
+### `pub fn store_open(mut si: [u32]) -> MeshStore`
+
+Takes the store out of its handle, creating an empty one on first use.
+
+## `examples/web-runtime/store_frame.blood`
+
+### `pub const I_STORE_PROG_READY: u64`
+
+`si` word: bit mask of the instanced programs already defined.
+
+### `pub const I_STORE_SH_BASE: u64`
+
+`si` base of the instanced shader `(offset, length)` pairs in `db`.
+
+### `pub const OP_UPLOAD_DB: u32`
+
+Command opcode: upload `db` bytes into a buffer slot (JS `bufferData`).
+
+### `pub const P_INST: u32`
+
+Program id of the instanced direct shader.
+
+### `pub const P_INST_LINEAR: u32`
+
+Program id of the instanced linear shader (post-processing scene pass).
+
+### `pub const P_INST_LIT: u32`
+
+Punctual-lit instanced program (display-referred).
+
+### `pub const P_INST_LIT_LINEAR: u32`
+
+Punctual-lit instanced program for linear HDR post-processing input.
+
+### `pub const P_INST_NORMAL: u32`
+
+Program id of the instanced view-normal shader (SSAO pass).
+
+### `pub const STORE_MAX_RUNS: u64`
+
+Ordered transparent runs per pass before they are merged by geometry.
+
+### `pub const STORE_SLOT_BASE: u32`
+
+First buffer slot of the per-geometry instance buffers.
+
+### `pub const STORE_SLOT_GLASS: u32`
+
+Buffer slot shared by the transparent runs.
+
+### `pub const STORE_SLOT_TIED: u32`
+
+Buffer slot shared by the runs that keep their order.
+
+### `pub struct StoreBatch`
+
+One instanced batch: `count` records at byte `off` of `db`, which only
+have to be uploaded when `fresh`.
+
+**Miembros:**
+
+- `geom`: 
+- `off`: 
+- `count`: 
+- `fresh`: 
+
+### `pub struct StorePlan`
+
+What the store draws this frame.
+
+**Miembros:**
+
+- `opaque`: 
+- `glass`: 
+- `runs`: 
+- `tied`: Order sensitive opaque meshes: runs of equal geometry in id order.
+
+### `pub enum StoreStep`
+
+One step of the transparent pass: a classic draw, or a store run.
+
+**Miembros:**
+
+- `Classic`: 
+- `Run`: 
+
+### `pub fn store_calls(plan: StorePlan) -> u64`
+
+Draw calls of the store in this plan.
+
+### `pub fn store_emit_batch(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64, batch: StoreBatch, slot: u32, upload: bool) -> u64`
+
+Uploads geometry and instances of `batch` into `slot` when `upload`, then
+draws it with the current program and state.
+
+### `pub fn store_init_shaders(mut si: [u32], mut db: [u8])`
+
+Copies the instanced GLSL sources into `db` after the earlier shaders.
+
+### `pub fn store_lights(mut out: [u32], p: u64, sf: [f32], vp: math.Mat4) -> u64`
+
+Sets the camera and light uniforms of the selected instanced program.
+
+### `pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8], frustum: cherry3d.render.Frustum, view: math.Mat4, classic_depths: [f32]) -> StorePlan`
+
+Culls the store and writes the visible records into the staging area of
+`db`. `classic_depths` and `classic_ids` describe the classic transparent
+draws (already back-to-front) that the store runs interleave with.
+
+### `pub fn store_program(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64`
+
+Selects the instanced program `prog`, defining it on first use; `vs`, `fs`
+are `(offset, length)` ranges of `db`.
+
+## `examples/web-runtime/store_ties.blood`
+
+### `pub const STORE_TIE_BUDGET: u64`
+
+Mesh pairs a full check may compare before every mesh keeps its order.
+
+### `pub const STORE_TIE_EPS: f32`
+
+Planes closer than this (world units) count as shared.
+
+### `pub const STORE_TIE_MOVES: u64`
+
+Moves per frame that are checked one by one; more wait for a full check.
+
+## `examples/web-runtime/wgpu.blood`
+
+### `pub const BACKEND_WEBGL2: u32`
+
+Backend selector value: WebGL2 command stream (default).
+
+### `pub const BACKEND_WEBGPU: u32`
+
+Backend selector value: WebGPU command stream.
+
+### `pub const I_BACKEND: u64`
+
+`si` offset of the selected backend.
+
+### `pub const I_WG_BUNDLE: u64`
+
+`si` offset of the draw-list signature of the recorded render bundle (0 = none).
+
+### `pub const I_WG_MATS_SENT: u64`
+
+`si` flag set once materials and their textures were sent.
+
+### `pub const WG_BIND: u32`
+
+Command: bind vertex buffer slot `a` and index buffer slot `b`; with `d` set,
+slot `c` holds the per-instance records of the mesh store.
+
+### `pub const WG_BONES: u32`
+
+Command: upload `c` bone matrices from `df` word `a` to palette index `b`.
+
+### `pub const WG_BUNDLE_BEGIN: u32`
+
+Command: start recording the render bundle; pipeline, bind and draw follow.
+
+### `pub const WG_BUNDLE_END: u32`
+
+Command: finish the render bundle.
+
+### `pub const WG_DRAW: u32`
+
+Command: indexed draw of `a` indices, `b` instances, first instance `c`.
+
+### `pub const WG_ENV_CUBE: u32`
+
+Command: upload the environment cube (`db` offset `a`, edge `b`, `c` mips).
+
+### `pub const WG_ENV_LUT: u32`
+
+Command: upload the BRDF LUT (`db` offset `a`, edge `b`).
+
+### `pub const WG_EXECUTE: u32`
+
+Command: execute the recorded bundle in the open pass.
+
+### `pub const WG_FRAME: u32`
+
+Command: write the frame uniform; `b` payload words follow inline.
+
+### `pub const WG_FRAME_WORDS: u64`
+
+Words of the frame uniform: view-projection plus three vec4.
+
+### `pub const WG_MATERIAL: u32`
+
+Command: bind the textures of material `a`.
+
+### `pub const WG_MATERIALS: u32`
+
+Command: upload `b` materials of 64 floats from `df` word `a`.
+
+### `pub const WG_MATERIAL_TEX: u32`
+
+Command: textures of material `a`; image, sRGB flag and sampler per slot follow.
+
+### `pub const WG_MATERIAL_TEX_WORDS: u64`
+
+Inline words of `WG_MATERIAL_TEX`: six images, six sRGB flags, six samplers.
+
+### `pub const WG_NO_LIGHTS: u32`
+
+Fallback reason: punctual lights or cascades are active (GL-only shader).
+
+### `pub const WG_NO_PHYSICAL: u32`
+
+Fallback reason: a loaded material uses a KHR_materials_* extension.
+
+### `pub const WG_NO_POST: u32`
+
+Fallback reason: post-processing is enabled.
+
+### `pub const WG_NO_PRIMS: u32`
+
+Fallback reason: instanced lines, points, sprites or text are active.
+
+### `pub const WG_PASS: u32`
+
+Command: open the frame pass, clearing to the float bits `a, b, c`.
+
+### `pub const WG_PBR_FRAME_WORDS: u64`
+
+Words of the GLB frame uniform: two matrices plus six vec4.
+
+### `pub const WG_PIPELINE: u32`
+
+Command: set pipeline: shader `a`, state `b`, vertex stride `c`, layout `d`.
+Layout 1 of the mesh shader reads store records as instance attributes.
+
+### `pub const WG_RECORDS: u32`
+
+Command: upload `b` draw records that start at output word `a`.
+
+### `pub const WG_SHADER_MESH: u32`
+
+Shader id of the flat-colour mesh program.
+
+### `pub const WG_SHADER_PBR: u32`
+
+Shader id of the GLB PBR module (colour and shadow entry points).
+
+### `pub const WG_SHADOW_PASS: u32`
+
+Command: open the depth-only shadow pass of edge `a`.
+
+### `pub const WG_STATE_BLEND: u32`
+
+Pipeline state bit: alpha blending.
+
+### `pub const WG_STATE_CULL: u32`
+
+Pipeline state bit: back-face culling.
+
+### `pub const WG_STATE_DEPTH_WRITE: u32`
+
+Pipeline state bit: depth writes.
+
+### `pub const WG_STATE_SHADOW: u32`
+
+Pipeline state bit: depth-only shadow pipeline.
+
+### `pub const WG_VARIANT_SHIFT: u32`
+
+Bit offset of the material variant flags inside the pipeline state.
+
+### `pub fn wgpu_invalidate(mut si: [u32])`
+
+Forgets what the previous device already holds.
+
+### `pub fn wgpu_request(mut si: [u32], backend: u32) -> u32`
+
+`wgpu_select` behind the feature check: 0 when `backend` is in effect.
+
+### `pub fn wgpu_select(mut si: [u32], backend: u32) -> u32`
+
+Selects the command backend after `state_init`; anything but WebGPU is WebGL2.
+
+### `pub fn wgpu_unsupported(si: [u32]) -> u32`
+
+Scene features the WebGPU backend does not draw yet, as `WG_NO_*` bits.

@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/cherry3d/loaders/gltf/AGENTS.md](../../pkg/cherry3d/loaders/gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 146 items en 13 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 150 items en 13 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/cherry3d/loaders/gltf/accessor.blood`
 
@@ -191,6 +191,11 @@ and the `KHR_materials_*` extension factors.
 
 Flattens `raw`'s node hierarchy into world-space draws in `out`.
 
+### `pub fn decode_with_draco(bytes: [u8], decoded: [Option<DracoDecoded>]) -> Gltf fails { GltfError }`
+
+Decodes a GLB using host-decoded Draco primitives (same flat primitive
+order as the GLB primitives). Entries `.None` use the normal accessor path.
+
 ### `pub fn empty_gltf() -> Gltf`
 
 A fresh, empty decoded glTF document.
@@ -206,6 +211,11 @@ returning the vertex count. Shared by the in-memory and streaming decoders.
 
 Decodes an embedded `data:` URI image into `ImageBytes`; returns `.None`
 for a plain external URI, which the pure in-memory loader refuses.
+
+### `pub fn node_matrix_trs(ms: [f32]) -> (math.Vec3, math.Quat, math.Vec3)`
+
+Decomposes a column-major 4x4 node matrix into translation, rotation and
+scale (negative X scale when the matrix flips handedness).
 
 ### `pub fn sequential(count: u64) -> Vec<u32>`
 
@@ -256,6 +266,8 @@ with `bindings.draco` and hands this struct to `expand_draco_glb`.
 - `normals`: Three `f32` per vertex (empty when the bitstream omits normals).
 - `uvs`: Two `f32` per vertex (empty when the bitstream omits UVs).
 - `indices`: Triangle indices into the decoded vertex stream.
+- `joints`: Four `u16` joint indices per vertex (empty when unskinned).
+- `weights`: Four `f32` skin weights per vertex (empty when unskinned).
 
 ### `pub struct DracoHeader`
 
@@ -558,6 +570,8 @@ Una imagen: sus bytes viven en un buffer view o en un `data:` URI.
 
 - `iridescenceFactor`: Iridescence strength.
 - `iridescenceIor`: Iridescence index of refraction.
+- `iridescenceThicknessMinimum`: Minimum thin-film thickness in nanometres.
+- `iridescenceThicknessMaximum`: Maximum thin-film thickness in nanometres.
 
 ### `pub struct RawLight`
 
@@ -660,6 +674,7 @@ Un nodo: o dibuja una malla, o agrupa.
 - `translation`: Local translation.
 - `rotation`: Local rotation (quaternion).
 - `scale`: Local scale.
+- `matrix`: Local 4x4 column-major matrix (mutually exclusive with TRS).
 - `weights`: Per-node morph target weights override.
 - `extensions`: Node extensions (`KHR_lights_punctual`).
 
@@ -811,6 +826,7 @@ Values block of a glTF sparse accessor.
 **Miembros:**
 
 - `specularFactor`: Specular factor.
+- `specularColorFactor`: Specular colour factor (linear RGB).
 
 ### `pub struct RawTexRef`
 
@@ -850,6 +866,23 @@ Una textura: fuente y sampler.
 
 - `source`: Index into `images`.
 - `sampler`: Index into `samplers`.
+- `extensions`: Texture extensions (`KHR_texture_basisu`).
+
+### `pub struct RawTextureBasisu`
+
+`KHR_texture_basisu` source override on a texture.
+
+**Miembros:**
+
+- `source`: Index into `images` for the KTX2 payload.
+
+### `pub struct RawTextureExt`
+
+Texture-level extensions.
+
+**Miembros:**
+
+- `KHR_texture_basisu`: `KHR_texture_basisu` compressed image source.
 
 ### `pub struct RawTransmission`
 
@@ -1171,7 +1204,7 @@ example. Native hosts decode offline or link `pkg/image` themselves.
 
 **Miembros:**
 
-- `kind`: `0` for PNG, `1` for JPEG, `2` for anything else.
+- `kind`: `0` PNG, `1` JPEG, `2` KTX2, `3` other/unknown.
 - `bytes`: The file bytes exactly as they sit in the BIN chunk.
 
 ### `pub struct Light`
@@ -1226,7 +1259,12 @@ A material as glTF describes it, narrowed to what cherry3d shades.
 - `attenuation_color`: `KHR_materials_volume` attenuation colour.
 - `attenuation_distance`: `KHR_materials_volume` attenuation distance.
 - `iridescence`: `KHR_materials_iridescence` strength.
+- `iridescence_ior`: `KHR_materials_iridescence` thin-film IOR.
+- `iridescence_thickness_min`: `KHR_materials_iridescence` minimum thickness (nm).
+- `iridescence_thickness_max`: `KHR_materials_iridescence` maximum thickness (nm).
 - `specular_factor`: `KHR_materials_specular` factor.
+- `specular_color`: `KHR_materials_specular` linear RGB colour factor.
+- `thickness`: `KHR_materials_volume` thickness factor.
 - `emissive_strength`: Multiplier from `KHR_materials_emissive_strength` (default `1.0`).
 - `uv_offset`: UV offset from `KHR_texture_transform`.
 - `uv_scale`: UV scale from `KHR_texture_transform`.

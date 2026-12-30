@@ -9,7 +9,7 @@ import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
 
 const ROOT = path.resolve(process.argv[2] || '.');
-const FX = '/tmp/opencode/c3d-gltf-fixtures';
+const FX = '/home/jp/.cache/c3d-wt/tmp/c3d-gltf-fixtures';
 fs.mkdirSync(FX, { recursive: true });
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm',
   '.glb': 'model/gltf-binary', '.png': 'image/png', '.jpg': 'image/jpeg' };
@@ -338,9 +338,10 @@ fs.writeFileSync(`${FX}/texcoord1.glb`, quadFixture({
 
 // 6. Invalid GLB.
 fs.writeFileSync(`${FX}/bad.glb`, Buffer.from('not a glb file'));
+if (process.argv.includes('--fixtures-only')) process.exit(0);
 
 const httpPort = await freePort(), cdpPort = await freePort();
-const profile = `/tmp/opencode/chrome-gltf-test-${process.pid}`;
+const profile = `/home/jp/.cache/c3d-wt/tmp/chrome-gltf-test-${process.pid}`;
 await new Promise(r => server.listen(httpPort, '127.0.0.1', r));
 const chrome = spawn('google-chrome-stable', [
   '--headless=new', '--use-angle=gl', '--no-sandbox', '--disable-dev-shm-usage',
@@ -568,7 +569,8 @@ try {
 
   // Zero-JS example page: one canvas tag with data-gltf + data-env loads and animates.
   await cdp('Page.navigate', { url: `${base}/js/web/examples/gltf.html` });
-  const page = await evalJS(`(async()=>{ const c=document.querySelector('canvas'); let gl=null, a=null, non=0;
+  const page = await evalJS(`(async()=>{ let c=null, gl=null, a=null, non=0;
+    for(let k=0;k<100&&!(c=document.querySelector('canvas'));k++) await new Promise(r=>setTimeout(r,50));
     for(let i=0;i<80;i++){
       if(c.width>300){ gl=gl||c.getContext('webgl2'); const b=new Uint8Array(c.width*c.height*4);
         gl.readPixels(0,0,c.width,c.height,gl.RGBA,gl.UNSIGNED_BYTE,b); non=0;

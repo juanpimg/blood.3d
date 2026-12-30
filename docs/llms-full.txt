@@ -20,11 +20,11 @@ Un fichero por paquete con la API pública y su doc comment. El índice general 
 | `cherry3d.host.web` | [`docs/llms-full/cherry3d.host.web.md`](llms-full/cherry3d.host.web.md) | 0 | 717 |
 | `cherry3d.host.web.audio` | [`docs/llms-full/cherry3d.host.web.audio.md`](llms-full/cherry3d.host.web.audio.md) | 5 | 1637 |
 | `cherry3d.host.web.dom` | [`docs/llms-full/cherry3d.host.web.dom.md`](llms-full/cherry3d.host.web.dom.md) | 16 | 3966 |
-| `cherry3d.host.web.gl` | [`docs/llms-full/cherry3d.host.web.gl.md`](llms-full/cherry3d.host.web.gl.md) | 109 | 21418 |
+| `cherry3d.host.web.gl` | [`docs/llms-full/cherry3d.host.web.gl.md`](llms-full/cherry3d.host.web.gl.md) | 119 | 22711 |
 | `cherry3d.host.web.wgpu` | [`docs/llms-full/cherry3d.host.web.wgpu.md`](llms-full/cherry3d.host.web.wgpu.md) | 66 | 11431 |
 | `cherry3d.host.web.xr` | [`docs/llms-full/cherry3d.host.web.xr.md`](llms-full/cherry3d.host.web.xr.md) | 13 | 3378 |
 | `cherry3d.loaders.formats` | [`docs/llms-full/cherry3d.loaders.formats.md`](llms-full/cherry3d.loaders.formats.md) | 35 | 9144 |
-| `cherry3d.loaders.gltf` | [`docs/llms-full/cherry3d.loaders.gltf.md`](llms-full/cherry3d.loaders.gltf.md) | 146 | 42345 |
+| `cherry3d.loaders.gltf` | [`docs/llms-full/cherry3d.loaders.gltf.md`](llms-full/cherry3d.loaders.gltf.md) | 150 | 43957 |
 | `cherry3d.loaders.io` | [`docs/llms-full/cherry3d.loaders.io.md`](llms-full/cherry3d.loaders.io.md) | 1 | 1304 |
 | `cherry3d.loaders.textures` | [`docs/llms-full/cherry3d.loaders.textures.md`](llms-full/cherry3d.loaders.textures.md) | 76 | 17802 |
 | `cherry3d.material` | [`docs/llms-full/cherry3d.material.md`](llms-full/cherry3d.material.md) | 90 | 18544 |
@@ -64,7 +64,7 @@ Un fichero por paquete con la API pública y su doc comment. El índice general 
 | `web_instanced` | [`docs/llms-full/web_instanced.md`](llms-full/web_instanced.md) | 6 | 2161 |
 | `web_many` | [`docs/llms-full/web_many.md`](llms-full/web_many.md) | 6 | 2241 |
 | `web_probe` | [`docs/llms-full/web_probe.md`](llms-full/web_probe.md) | 3 | 1218 |
-| `web_runtime` | [`docs/llms-full/web_runtime.md`](llms-full/web_runtime.md) | 438 | 44208 |
+| `web_runtime` | [`docs/llms-full/web_runtime.md`](llms-full/web_runtime.md) | 612 | 62662 |
 | `web_scene` | [`docs/llms-full/web_scene.md`](llms-full/web_scene.md) | 5 | 1956 |
 | `web_shadow` | [`docs/llms-full/web_shadow.md`](llms-full/web_shadow.md) | 4 | 1411 |
 | `web_wgpu` | [`docs/llms-full/web_wgpu.md`](llms-full/web_wgpu.md) | 10 | 2203 |

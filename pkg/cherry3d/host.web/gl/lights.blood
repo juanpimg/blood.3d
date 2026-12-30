@@ -9,7 +9,7 @@ pub const GLSL_WEB_LIGHTS_DECL: str = """
 uniform sampler2D lights;
 uniform vec4 tpar;
 uniform vec3 cp;
-uniform sampler2D smap;
+uniform highp sampler2D smap;
 uniform mat4 lvp[9];
 uniform vec4 spar[8];
 float light_pow4(float x) { float y = x * x; return y * y; }
@@ -207,7 +207,7 @@ uniform sampler2D pmap;
 uniform samplerCube icube;
 uniform sampler2D blut;
 uniform mat4 lvp[9];
-uniform sampler2D smap;
+uniform highp sampler2D smap;
 uniform vec4 spar[8];
 uniform sampler2D lights;
 uniform vec4 tpar;

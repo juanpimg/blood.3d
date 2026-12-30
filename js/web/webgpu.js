@@ -1,0 +1,542 @@
+// WebGPU bridge of the cherry3d web runtime, loaded by index.js only when a
+// canvas asks for `data-backend="webgpu"`. All scene logic stays in Blood: this
+// file executes the WebGPU command stream of `examples/web-runtime/wgpu*.blood`
+// (one JS→wasm call per frame, no wasm→JS calls).
+//
+// `mount` resolves to `null` when WebGPU cannot be used, so the caller falls
+// back to WebGL2 before the canvas is bound to any context.
+//
+// Not drawn by this backend yet: post-processing, the instanced primitives
+// (lines, points, sprites, text), KHR_materials_* materials and punctual lights.
+// Blood reports them in the frame header and the same wasm state moves to WebGL2.
+
+// Slice lengths in words (bytes for `db`), as in abi.blood and gltf_abi.blood.
+const SF = 12288, SI = 16384, EV = 2048, OUT = 262144, DF = 131072, DU = 65536, DB = 67108864;
+// `out` header word with the `WG_NO_*` reasons of a frame Blood declined, and
+// their names in bit order.
+const CMD_FALLBACK = 4, CMD_DROPPED = 5;
+// Largest backing store edge of a canvas.
+const MAX_EDGE = 8192;
+const REASONS = ['post-processing', 'instanced primitives', 'KHR_materials_* materials', 'canvas free of other contexts', 'punctual lights'];
+const NO_CANVAS = 8;
+const OP_UPLOAD = 4, OP_UPLOAD_REF = 12, WG_FRAME = 41, WG_RECORDS = 42, WG_PASS = 43,
+  WG_PIPELINE = 44, WG_BIND = 45, WG_DRAW = 46, WG_BUNDLE_BEGIN = 47, WG_BUNDLE_END = 48, WG_EXECUTE = 49,
+  WG_ENV_CUBE = 50, WG_ENV_LUT = 51, WG_MATERIALS = 52, WG_MATERIAL_TEX = 53, WG_BONES = 54,
+  WG_SHADOW_PASS = 55, WG_MATERIAL = 56;
+const RECORD_BYTES = 128, FRAME_BYTES = 256, MATERIAL_BYTES = 256, BONE_BYTES = 8 * 64 * 64;
+const BLEND = 1, DEPTH_WRITE = 2, CULL = 4, SHADOW = 8, VARIANT_SHIFT = 8;
+const SHADER_MESH = 0, DEPTH = 'depth24plus';
+// WGSL of each shader id (`WG_SHADER_*` in wgpu.blood), fetched once per bridge.
+const WGSL = ['mesh.wgsl', 'pbr.wgsl'];
+const loadShaders = () => Promise.all(WGSL.map(async name => {
+  const url = new URL(`./wgsl/${name}`, import.meta.url);
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+  return response.text();
+}));
+const WRAP = ['repeat', 'clamp-to-edge', 'mirror-repeat'];
+// glTF minification codes: 0 lin/mip-lin, 1 near, 2 lin, 3 near/mip-near, 4 lin/mip-near, 5 near/mip-lin.
+const MIN = ['linear', 'nearest', 'linear', 'nearest', 'linear', 'nearest'];
+const MIP = ['linear', 'nearest', 'nearest', 'nearest', 'nearest', 'linear'];
+// The WebGPU counterpart of `gl.generateMipmap`.
+const MIPMAP_WGSL = `
+@group(0) @binding(0) var t: texture_2d<f32>;
+@group(0) @binding(1) var s: sampler;
+struct V { @builtin(position) p: vec4f, @location(0) uv: vec2f };
+@vertex fn vs(@builtin(vertex_index) i: u32) -> V {
+  let xy = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
+  return V(vec4f(xy * 2.0 - 1.0, 0.0, 1.0), vec2f(xy.x, 1.0 - xy.y));
+}
+@fragment fn fs(v: V) -> @location(0) vec4f { return textureSample(t, s, v.uv); }`;
+
+// One device and every object created on it, filled on demand by the command
+// stream. `owned` holds what `dispose` must destroy. `null` without WebGPU.
+async function openDevice(sources) {
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+  const device = await adapter?.requestDevice().catch(() => null);
+  if (!device) return null;
+  device.addEventListener('uncapturederror', e => console.error('cherry3d webgpu:', e.error.message));
+  const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT;
+  const layoutOf = entries => device.createBindGroupLayout({ entries: entries.map(([visibility, kind], binding) =>
+    ({ binding, visibility, ...kind })) });
+  const uniform = { buffer: { type: 'uniform' } }, storage = { buffer: { type: 'read-only-storage' } };
+  const meshLayout = layoutOf([[V | F, uniform], [V, storage]]);
+  const shadowLayout = layoutOf([[V, uniform], [V, storage], [V, storage]]);
+  const pbrLayout = layoutOf([[V | F, uniform], [V, storage], [V, storage], [F, storage],
+    [F, { texture: { viewDimension: 'cube' } }], [F, { texture: {} }],
+    [F, { texture: { sampleType: 'depth' } }], [F, { sampler: {} }]]);
+  const materialLayout = layoutOf([0, 1, 2, 3, 4, 5].map(() => [F, { texture: {} }])
+    .concat([0, 1, 2, 3, 4, 5].map(() => [F, { sampler: {} }])));
+  const pipelineLayout = (...bindGroupLayouts) => device.createPipelineLayout({ bindGroupLayouts });
+  const gpu = {
+    adapter, device, meshLayout, shadowLayout, pbrLayout, materialLayout,
+    layouts: { mesh: pipelineLayout(meshLayout), shadow: pipelineLayout(shadowLayout),
+      pbr: pipelineLayout(pbrLayout, materialLayout) },
+    owned: new Set(), buffers: [], pipelines: new Map(), textures: new Map(),
+    samplers: new Map(), materialGroups: [], records: null, depth: null, bundle: null,
+    cube: null, lut: null, shadow: null, materials: null, mipmaps: null,
+    groups: {},
+  };
+  gpu.shaders = sources.map(code => device.createShaderModule({ code }));
+  const own = object => (gpu.owned.add(object), object);
+  gpu.buffer = (size, usage) => own(device.createBuffer({ size, usage }));
+  gpu.texture = descriptor => own(device.createTexture(descriptor));
+  gpu.release = object => { if (object) { gpu.owned.delete(object); object.destroy(); } };
+  gpu.frameUniform = gpu.buffer(FRAME_BYTES, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+  gpu.bones = gpu.buffer(BONE_BYTES, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+  gpu.zero = gpu.buffer(16, GPUBufferUsage.VERTEX);
+  return gpu;
+}
+
+// `webgl` is index.js `mount`, which takes over a `core` already running.
+export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
+  const sources = navigator.gpu && await loadShaders().catch(e => e);
+  let gpu = Array.isArray(sources) && await openDevice(sources);
+  if (!gpu) {
+    console.warn(`cherry3d webgpu: unavailable${sources instanceof Error ? ` (${sources.message})` : ''}; using WebGL2`);
+    return null;
+  }
+  const format = navigator.gpu.getPreferredCanvasFormat();
+  // Bound on the first frame WebGPU draws: until then the canvas is free for WebGL2.
+  let context = null;
+  const configure = () => context?.configure({ device: gpu.device, format, alphaMode: 'opaque',
+    usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+
+  // `sdk_codec` is the only import this backend needs; load.js installs it.
+  const core = { h: [], f: 0 };
+  const env = new Proxy({}, { get: (_, name) => name === 'sdk_codec' ? (...a) => core.c(...a) : () => {} });
+  const url = new URL(wasmUrl, location.href);
+  const module = await (await fetch(url)).arrayBuffer();
+  const wasm = (await WebAssembly.instantiate(module, { env })).instance.exports;
+  wasm.__wasm_call_ctors?.();
+  // `[pointer, length]` of each slice, the argument list of the frame call.
+  core.x = wasm;
+  core.a = [SF, SI, EV, OUT, DF, DU, DB].flatMap((n, i) => [wasm.blood_alloc(i < 6 ? 4 * n : n, 16) >>> 0, n]);
+  const [sf, si, ev, out, df, du] = [0, 2, 4, 6, 8, 10].map(i => core.a[i]);
+  // `db` moves when a large asset makes load.js grow it.
+  const state = { sf, si, ev, out, df, du, get db() { return core.a[12] >>> 0; } };
+
+  // Views are rebuilt whenever wasm memory grows.
+  let memory = null, u8, u32;
+  const views = () => {
+    if (memory === wasm.memory.buffer) return;
+    memory = wasm.memory.buffer;
+    u8 = new Uint8Array(memory);
+    u32 = new Uint32Array(memory);
+  };
+  const bits = new Float32Array(1), word = new Uint32Array(bits.buffer);
+  const toBits = v => (bits[0] = v, word[0]);
+  const fromBits = v => (word[0] = v, bits[0]);
+  const decoder = new TextDecoder();
+  const cssW = () => Math.max(1, canvas.clientWidth || canvas.width);
+  const cssH = () => Math.max(1, canvas.clientHeight || canvas.height);
+  const images = core.h;
+
+  const storageBuffer = size => gpu.buffer(size, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+  const growRecords = size => {
+    if (gpu.records && gpu.records.size >= size) return;
+    gpu.release(gpu.records);
+    gpu.records = storageBuffer(Math.max(size, 128 * RECORD_BYTES));
+    gpu.groups = {};
+  };
+
+  // Bind group 0 of a pipeline family, rebuilt when one of its resources is replaced.
+  const frameGroup = kind => gpu.groups[kind] ||= (() => {
+    const b = buffer => ({ buffer });
+    const resources = kind === 'mesh' ? [b(gpu.frameUniform), b(gpu.records)]
+      : kind === 'shadow' ? [b(gpu.frameUniform), b(gpu.records), b(gpu.bones)]
+      : [b(gpu.frameUniform), b(gpu.records), b(gpu.bones), b(gpu.materials),
+        gpu.cube.createView({ dimension: 'cube' }), gpu.lut.createView(), gpu.shadow.createView(),
+        sampler('env', { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' })];
+    return gpu.device.createBindGroup({ layout: gpu[`${kind}Layout`],
+      entries: resources.map((resource, binding) => ({ binding, resource })) });
+  })();
+
+  const sampler = (key, descriptor) => {
+    let s = gpu.samplers.get(key);
+    if (!s) gpu.samplers.set(key, s = gpu.device.createSampler(descriptor));
+    return s;
+  };
+  const materialSampler = code => {
+    const min = code >> 5 & 7, mag = code >> 4 & 1 ? 'nearest' : 'linear';
+    const mipped = min !== 1 && min !== 2;
+    const linear = mag === 'linear' && MIN[min] === 'linear' && MIP[min] === 'linear' && mipped;
+    return sampler(code, { addressModeU: WRAP[code & 3] || 'repeat', addressModeV: WRAP[code >> 2 & 3] || 'repeat',
+      magFilter: mag, minFilter: MIN[min] || 'linear', mipmapFilter: MIP[min] || 'linear',
+      // 0.25 keeps the GL min/mag switch while never leaving level 0.
+      lodMaxClamp: mipped ? 32 : 0.25,
+      maxAnisotropy: linear ? Math.max(1, Math.min(+(canvas.dataset.aniso || 1), 16)) : 1 });
+  };
+
+  const generateMipmaps = texture => {
+    const { device } = gpu, shader = gpu.mipmaps ||= { module: device.createShaderModule({ code: MIPMAP_WGSL }) };
+    const pipeline = shader[texture.format] ||= device.createRenderPipeline({ layout: 'auto',
+      vertex: { module: shader.module, entryPoint: 'vs' },
+      fragment: { module: shader.module, entryPoint: 'fs', targets: [{ format: texture.format }] } });
+    const encoder = device.createCommandEncoder();
+    const level = l => texture.createView({ baseMipLevel: l, mipLevelCount: 1 });
+    for (let l = 1; l < texture.mipLevelCount; l++) {
+      const pass = encoder.beginRenderPass({ colorAttachments: [{ view: level(l), loadOp: 'clear', storeOp: 'store' }] });
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(0, device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
+        { binding: 0, resource: level(l - 1) },
+        { binding: 1, resource: sampler('env', { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }) }] }));
+      pass.draw(3);
+      pass.end();
+    }
+    device.queue.submit([encoder.finish()]);
+  };
+
+  // Image `id` (1-based, 0 or undecodable = white) as sRGB or linear data.
+  const imageTexture = (id, srgb) => {
+    const key = id * 2 + srgb;
+    let texture = gpu.textures.get(key);
+    if (texture) return texture;
+    const image = images[id - 1] || { width: 1, height: 1, data: new Uint8Array([255, 255, 255, 255]) };
+    const size = [image.width, image.height];
+    // A KTX2 image brings its own levels, always RGBA8 here (no caps reported).
+    const levels = image.levels || [image.data];
+    texture = gpu.texture({ size, format: srgb ? 'rgba8unorm-srgb' : 'rgba8unorm',
+      mipLevelCount: image.levels ? levels.length : 32 - Math.clz32(Math.max(...size)),
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+    levels.forEach((data, mipLevel) => {
+      const w = Math.max(image.width >> mipLevel, 1), h = Math.max(image.height >> mipLevel, 1);
+      gpu.device.queue.writeTexture({ texture, mipLevel }, data, { bytesPerRow: w * 4 }, [w, h]);
+    });
+    if (!image.levels) generateMipmaps(texture);
+    gpu.textures.set(key, texture);
+    return texture;
+  };
+
+  // RGBA16F cube (`faces` 6) or 2D texture from tightly packed f32 mips in `db`.
+  const floatTexture = (offset, edge, levels, faces) => {
+    const texture = gpu.texture({ size: [edge, edge, faces], format: 'rgba16float', mipLevelCount: levels,
+      textureBindingViewDimension: faces === 6 ? 'cube' : '2d',
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    let at = state.db + offset;
+    for (let mipLevel = 0; mipLevel < levels; mipLevel++) {
+      const e = Math.max(edge >> mipLevel, 1), count = e * e * 4;
+      for (let face = 0; face < faces; face++) {
+        gpu.device.queue.writeTexture({ texture, mipLevel, origin: [0, 0, face] },
+          new Float16Array(new Float32Array(memory, at, count)), { bytesPerRow: e * 8 }, [e, e]);
+        at += count * 4;
+      }
+    }
+    return texture;
+  };
+
+  // Vertex buffers of the PBR layout `morphs + 1`; absent attributes read a
+  // constant zero through a stride-0 buffer in slot 1.
+  const pbrBuffers = (stride, layout) => {
+    const present = [], absent = [];
+    const attribute = (shaderLocation, offset, format, has) =>
+      (has ? present : absent).push({ shaderLocation, offset: has ? offset : 0, format });
+    attribute(0, 0, 'float32x3', true);
+    attribute(1, 12, 'float32x3', true);
+    attribute(2, 24, 'float32x2', layout > 0);
+    attribute(13, 64, 'float32x2', layout > 0);
+    attribute(3, 32, 'float32x4', layout > 0);
+    attribute(4, 48, 'float32x4', layout > 0);
+    for (let e = 0; e < 4; e++) {
+      attribute(5 + 2 * e, 72 + 24 * e, 'float32x3', e < layout - 1);
+      attribute(6 + 2 * e, 84 + 24 * e, 'float32x3', e < layout - 1);
+    }
+    const buffers = [{ arrayStride: stride, attributes: present }];
+    if (absent.length) buffers.push({ arrayStride: 0, attributes: absent });
+    return buffers;
+  };
+
+  const pipeline = (shader, flags, stride, layout) => {
+    const key = `${shader},${flags},${stride},${layout}`;
+    let entry = gpu.pipelines.get(key);
+    if (entry) return entry;
+    const kind = shader === SHADER_MESH ? 'mesh' : flags & SHADOW ? 'shadow' : 'pbr';
+    const module = gpu.shaders[shader];
+    const blend = flags & BLEND ? {
+      color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
+      alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } : undefined;
+    const instanced = kind === 'mesh' && layout === 1;
+    const buffers = kind === 'mesh' ? [{ arrayStride: stride, attributes: [
+      { shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }] }]
+      : pbrBuffers(stride, layout);
+    // Mesh store records: seven vec4 per instance.
+    if (instanced) buffers.push({ arrayStride: 112, stepMode: 'instance',
+      attributes: [2, 3, 4, 5, 6, 7, 8].map(n => ({ shaderLocation: n, offset: 16 * n - 32, format: 'float32x4' })) });
+    const fragment = kind === 'shadow' ? undefined : { module, entryPoint: 'fs', targets: [{ format, blend }],
+      constants: kind === 'pbr' ? { FLAGS: flags >>> VARIANT_SHIFT } : undefined };
+    entry = { kind, zero: kind !== 'mesh' && buffers.length > 1, pipeline: gpu.device.createRenderPipeline({
+      layout: gpu.layouts[kind],
+      vertex: { module, entryPoint: kind === 'shadow' ? 'vs_shadow' : instanced ? 'vs_inst' : 'vs', buffers },
+      fragment,
+      primitive: { cullMode: flags & CULL ? 'back' : 'none' },
+      depthStencil: { format: DEPTH, depthWriteEnabled: !!(flags & DEPTH_WRITE), depthCompare: 'less-equal' } }) };
+    gpu.pipelines.set(key, entry);
+    return entry;
+  };
+
+  const run = () => {
+    const { device, buffers } = gpu;
+    const base = state.out >>> 2, end = u32[base + 1] >>> 0;
+    let encoder = null, pass = null, list = null;
+    const open = descriptor => {
+      pass?.end();
+      encoder ||= device.createCommandEncoder();
+      pass = encoder.beginRenderPass(descriptor);
+    };
+    const depthAttachment = (texture, store) => ({ view: texture.createView(), depthClearValue: 1,
+      depthLoadOp: 'clear', depthStoreOp: store });
+    for (let i = 8; i < end;) {
+      const at = base + i, op = u32[at], a = u32[at + 1], b = u32[at + 2], c = u32[at + 3], d = u32[at + 4];
+      i += 5;
+      if (op === OP_UPLOAD || op === OP_UPLOAD_REF) {
+        // Inline payload (`d` = word in `out`) or a range of `db` (`d` = byte).
+        const size = (c + 3) & ~3, from = op === OP_UPLOAD ? 4 * (base + d) : state.db + d;
+        const usage = (a === 1 ? GPUBufferUsage.VERTEX : GPUBufferUsage.INDEX) | GPUBufferUsage.COPY_DST;
+        // Instance records that move are written again every frame: reuse the buffer.
+        if (!(buffers[b]?.size >= size && buffers[b].usage === usage)) {
+          gpu.release(buffers[b]);
+          buffers[b] = gpu.buffer(size, usage);
+        }
+        device.queue.writeBuffer(buffers[b], 0, memory, from, size);
+        if (op === OP_UPLOAD) i += size >>> 2;
+      } else if (op === WG_FRAME) {
+        device.queue.writeBuffer(gpu.frameUniform, 0, memory, 4 * (base + a), 4 * b);
+        i += b;
+      } else if (op === WG_RECORDS) {
+        growRecords(b * RECORD_BYTES);
+        if (b) device.queue.writeBuffer(gpu.records, 0, memory, 4 * (base + a), b * RECORD_BYTES);
+      } else if (op === WG_ENV_CUBE) {
+        gpu.release(gpu.cube);
+        gpu.cube = floatTexture(a, b, c, 6);
+        gpu.groups = {};
+      } else if (op === WG_ENV_LUT) {
+        gpu.release(gpu.lut);
+        gpu.lut = floatTexture(a, b, 1, 1);
+        gpu.groups = {};
+      } else if (op === WG_MATERIALS) {
+        gpu.release(gpu.materials);
+        gpu.materials = storageBuffer(Math.max(1, b) * MATERIAL_BYTES);
+        device.queue.writeBuffer(gpu.materials, 0, memory, state.df + 4 * a, b * MATERIAL_BYTES);
+        // Without an environment the shader never samples the cube: bind a texel.
+        gpu.cube ||= gpu.texture({ size: [1, 1, 6], format: 'rgba16float', textureBindingViewDimension: 'cube',
+          usage: GPUTextureUsage.TEXTURE_BINDING });
+        gpu.groups = {};
+      } else if (op === WG_MATERIAL_TEX) {
+        const slot = base + i, textures = [], samplers = [];
+        for (let s = 0; s < 6; s++) {
+          textures.push(imageTexture(u32[slot + s], u32[slot + 6 + s]).createView());
+          samplers.push(materialSampler(u32[slot + 12 + s]));
+        }
+        gpu.materialGroups[a] = device.createBindGroup({ layout: gpu.materialLayout,
+          entries: textures.concat(samplers).map((resource, binding) => ({ binding, resource })) });
+        i += 18;
+      } else if (op === WG_BONES) {
+        if (c) device.queue.writeBuffer(gpu.bones, b * 64, memory, state.df + 4 * a, c * 64);
+      } else if (op === WG_SHADOW_PASS) {
+        if (!gpu.shadow) {
+          gpu.shadow = gpu.texture({ size: [a, a], format: DEPTH,
+            usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+          gpu.groups = {};
+        }
+        open({ colorAttachments: [], depthStencilAttachment: depthAttachment(gpu.shadow, 'store') });
+      } else if (op === WG_PASS) {
+        if (!gpu.depth || gpu.depth.width !== canvas.width || gpu.depth.height !== canvas.height) {
+          gpu.release(gpu.depth);
+          gpu.depth = gpu.texture({ size: [canvas.width, canvas.height], format: DEPTH,
+            usage: GPUTextureUsage.RENDER_ATTACHMENT });
+        }
+        open({ colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store',
+          clearValue: [fromBits(a), fromBits(b), fromBits(c), 1] }],
+        depthStencilAttachment: depthAttachment(gpu.depth, 'discard') });
+      } else if (op === WG_BUNDLE_BEGIN) {
+        list = device.createRenderBundleEncoder({ colorFormats: [format], depthStencilFormat: DEPTH });
+      } else if (op === WG_PIPELINE) {
+        const entry = pipeline(a, b, c, d), target = list || pass;
+        target.setPipeline(entry.pipeline);
+        target.setBindGroup(0, frameGroup(entry.kind));
+        if (entry.zero) target.setVertexBuffer(1, gpu.zero);
+      } else if (op === WG_MATERIAL) {
+        (list || pass).setBindGroup(1, gpu.materialGroups[a]);
+      } else if (op === WG_BIND) {
+        (list || pass).setVertexBuffer(0, buffers[a]);
+        (list || pass).setIndexBuffer(buffers[b], 'uint32');
+        if (d) (list || pass).setVertexBuffer(1, buffers[c]);
+      } else if (op === WG_DRAW) {
+        (list || pass).drawIndexed(a, b, 0, 0, c);
+      } else if (op === WG_BUNDLE_END) {
+        gpu.bundle = list.finish();
+        list = null;
+      } else if (op === WG_EXECUTE) {
+        pass.executeBundles([gpu.bundle]);
+      }
+    }
+    if (pass) { pass.end(); device.queue.submit([encoder.finish()]); }
+    return end;
+  };
+
+  // Diagnostics: tightly packed RGBA of the frame just submitted. Must be called
+  // in the same task as `frame`, while the canvas texture is still current.
+  const readPixels = () => {
+    const { device } = gpu;
+    const w = canvas.width, h = canvas.height, row = (w * 4 + 255) & ~255;
+    const buffer = device.createBuffer({ size: row * h, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    const encoder = device.createCommandEncoder();
+    encoder.copyTextureToBuffer({ texture: context.getCurrentTexture() }, { buffer, bytesPerRow: row }, [w, h]);
+    device.queue.submit([encoder.finish()]);
+    return buffer.mapAsync(GPUMapMode.READ).then(() => {
+      const src = new Uint8Array(buffer.getMappedRange()), out = new Uint8ClampedArray(w * h * 4);
+      for (let y = 0; y < h; y++) out.set(src.subarray(y * row, y * row + w * 4), y * w * 4);
+      if (format.startsWith('bgra'))
+        for (let i = 0; i < out.length; i += 4) { const r = out[i]; out[i] = out[i + 2]; out[i + 2] = r; }
+      buffer.destroy();
+      return out;
+    });
+  };
+
+  const event = (kind, a, b, x, y) => {
+    views();
+    const base = state.ev >>> 2, n = u32[base], o = base + 8 + 8 * n;
+    if (8 + 8 * n + 8 > EV) return;
+    u32[o] = kind; u32[o + 1] = a >>> 0; u32[o + 2] = b >>> 0; u32[o + 3] = x; u32[o + 4] = y;
+    u32[base] = n + 1;
+  };
+  let warned = false, lost = false, disposed = false, next = null, switching = null, bridge = null;
+  // The canvas follows its CSS size, never its own backing store, up to MAX_EDGE.
+  const resize = () => {
+    const cw = canvas.clientWidth, ch = canvas.clientHeight;
+    if (!cw || !ch) return;
+    const scale = Math.min(window.devicePixelRatio || 1, MAX_EDGE / Math.max(cw, ch));
+    const w = Math.round(cw * scale), h = Math.round(ch * scale);
+    if (canvas.width === w && canvas.height === h) return;
+    canvas.width = w; canvas.height = h;
+    // Without a CSS size the layout follows the attribute: pin it.
+    if (Math.abs(canvas.clientWidth - cw) > 1) canvas.style.width = `${cw}px`;
+    if (Math.abs(canvas.clientHeight - ch) > 1) canvas.style.height = `${ch}px`;
+    event(5, cw, ch, toBits(w), toBits(h));
+  };
+  const request = backend => wasm.cherry3d_sdk_set_backend(state.si, SI, backend) >>> 0;
+  const frame = time => {
+    if (next) return next.frame(time);
+    if (lost || disposed) return 0;
+    views();
+    resize();
+    wasm.cherry3d_sdk_frame(...core.a, typeof time === 'number' && isFinite(time) ? time : NaN);
+    views();
+    const why = u32[(state.out >>> 2) + CMD_FALLBACK];
+    if (why) { fallback(why); return 0; }
+    if (u32[(state.out >>> 2) + CMD_DROPPED] && !warned) {
+      warned = true;
+      console.warn('cherry3d webgpu: frame too large, commands dropped');
+    }
+    if (!context) {
+      context = canvas.getContext('webgpu');
+      if (!context) { fallback(NO_CANVAS); return 0; }
+      configure();
+    }
+    return run();
+  };
+
+  // A lost device takes every object with it: open a new one and let Blood
+  // re-send geometry and textures through the context-restored event.
+  const watch = () => gpu.device.lost.then(async info => {
+    if (disposed) return;
+    lost = true;
+    event(6, 0, 0, 0, 0);
+    let next = null;
+    for (let attempt = 0; attempt < 3 && !next && !disposed; attempt++) {
+      next = await openDevice(sources);
+      if (!next) await new Promise(r => setTimeout(r, 500));
+    }
+    if (disposed) return next?.device.destroy();
+    if (!next) return console.error('cherry3d webgpu: device lost and not recovered:', info.message);
+    gpu = next;
+    configure();
+    watch();
+    event(7, cssW(), cssH(), toBits(canvas.width), toBits(canvas.height));
+    lost = false;
+  });
+  watch();
+
+  views();
+  wasm.cherry3d_sdk_init(...core.a, cssW(), cssH());
+
+  if (envUrl || gltfUrl) await (await import(new URL('load.js', url).href)).load(core, url, envUrl, gltfUrl);
+  const why = request(1);
+  views();
+  resize();
+
+  const at = (kind, e, b) => event(kind, e.pointerId, b, toBits(e.offsetX), toBits(e.offsetY));
+  const listeners = [
+    ['pointerdown', e => at(1, e, e.button)],
+    ['pointermove', e => at(2, e, 0)],
+    ['pointerup', e => at(3, e, e.button)],
+    ['pointercancel', e => at(3, e, e.button)],
+    ['wheel', e => event(4, 0, 0, toBits(e.deltaY), 0), { passive: true }],
+  ];
+  let raf = 0;
+  const loop = time => { raf = requestAnimationFrame(loop); frame(time / 1000); };
+  // Releases everything of this backend; the wasm state stays.
+  const stop = () => {
+    disposed = true;
+    cancelAnimationFrame(raf);
+    for (const [type, fn] of listeners) canvas.removeEventListener(type, fn);
+    for (const object of gpu.owned) object.destroy();
+    gpu.owned.clear();
+    gpu.device.destroy();
+  };
+  // Hands the running state to WebGL2. A canvas WebGPU already drew cannot get
+  // a GL context, so it is replaced by a clone; the reasons are never silent.
+  const fallback = why => {
+    const reasons = REASONS.filter((_, i) => why >> i & 1);
+    console.warn(`cherry3d webgpu: no ${reasons.join(', ')}; using WebGL2`);
+    const paused = bridge && !raf;
+    stop();
+    request(0);
+    let target = canvas;
+    if (context) {
+      context.unconfigure();
+      target = canvas.cloneNode();
+      canvas.replaceWith(target);
+    }
+    return switching = webgl(target, url, undefined, undefined, core).then(gl => {
+      next = gl;
+      if (paused) gl.pause();
+      // `dispose` stays safe to repeat, as on the WebGPU bridge.
+      const release = gl.dispose;
+      let gone = false;
+      const dispose = () => { if (!gone) release(); gone = true; };
+      Object.assign(bridge || gl, gl, { backend: 'webgl2', canvas: target, dispose });
+      target.dispatchEvent(new CustomEvent('cherry3d:fallback', { bubbles: true, detail: { reasons } }));
+      return gl;
+    });
+  };
+  if (why) return fallback(why);
+
+  for (const [type, fn, options] of listeners) canvas.addEventListener(type, fn, options);
+  raf = requestAnimationFrame(loop);
+  return bridge = {
+    backend: 'webgpu',
+    canvas,
+    get adapter() {
+      const info = gpu.adapter.info || {};
+      return { vendor: info.vendor || '', architecture: info.architecture || '',
+        description: info.description || info.device || '', isFallback: !!info.isFallbackAdapter };
+    },
+    get device() { return gpu.device; },
+    exports: wasm,
+    state,
+    setImports() {},
+    frame,
+    readPixels,
+    isLost: () => lost,
+    whenReady: () => switching || Promise.resolve(),
+    pause() { cancelAnimationFrame(raf); raf = 0; },
+    resume() { if (!disposed) raf ||= requestAnimationFrame(loop); },
+    dispose() {
+      if (disposed) return;
+      stop();
+      context?.unconfigure();
+      for (let i = 0; i < 14; i += 2) wasm.blood_free(core.a[i], i < 12 ? 4 * core.a[i + 1] : core.a[i + 1]);
+    },
+  };
+}

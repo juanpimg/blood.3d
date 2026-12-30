@@ -608,7 +608,7 @@ const freePort = () => new Promise(r => {
   const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); });
 });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const hp = await freePort(), cp = await freePort(), profile = `/tmp/opencode/chrome-bench-post-${process.pid}`;
+const hp = await freePort(), cp = await freePort(), profile = `/home/jp/.cache/c3d-wt/tmp/chrome-bench-post-${process.pid}`;
 await new Promise(r => server.listen(hp, '127.0.0.1', r));
 const chrome = spawn('google-chrome-stable', ['--headless=new', '--use-angle=gl', '--no-sandbox',
   '--disable-dev-shm-usage', `--remote-debugging-port=${cp}`, `--user-data-dir=${profile}`,

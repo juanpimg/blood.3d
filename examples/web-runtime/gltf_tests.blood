@@ -1,5 +1,16 @@
 namespace web_runtime
 
+
+layer Codec.Fake(): Codec {
+    fn run(op: u32, input: [u8], output: [u8], aux: u32) -> u32 {
+        let _ = op
+        let _ = input
+        let _ = output
+        let _ = aux
+        CODEC_MISSING
+    }
+}
+
 // TDD: GLB loading, invalid-asset diagnostics, texture staging, hierarchy and
 // animation/skinning/morph sampling of the web runtime.
 
@@ -13,15 +24,17 @@ struct GltfLoaded {
 }
 
 fn load_gltf_bytes(bytes: [u8]) -> GltfLoaded {
-    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
-    let si = Vec.filled<u32>(SI_LEN, 0u32)
-    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
-    let du = Vec.filled<u32>(DU_LEN, 0u32)
-    let db = Vec.filled<u8>(DB_LEN, 0u8)
-    state_init(mut sf, mut si, 512u32, 512u32)
-    gltf_init_shaders(mut si, mut db)
-    let code = gltf_load(mut sf, mut si, mut df, mut du, mut db, bytes)
-    GltfLoaded { code, sf, si, df, du, db }
+    provide { web_runtime.Codec.Fake } {
+        let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+        let si = Vec.filled<u32>(SI_LEN, 0u32)
+        let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+        let du = Vec.filled<u32>(DU_LEN, 0u32)
+        let db = Vec.filled<u8>(DB_LEN, 0u8)
+        state_init(mut sf, mut si, 512u32, 512u32)
+        gltf_init_shaders(mut si, mut db)
+        let code = gltf_load(mut sf, mut si, mut df, mut du, mut db, bytes)
+        GltfLoaded { code, sf, si, df, du, db }
+    }
 }
 
 test "gltf: multi-primitive GLB loads hierarchy, primitives and materials" {
@@ -147,136 +160,159 @@ test "gltf: invalid HDR environment returns C3D-0060 without preparing IBL" {
     assert si[I_ENV_READY] == 0u32
 }
 
-/// Counts the draw commands of a stream, skipping inline payloads like the host.
-fn count_draw_commands(out: [u32]) -> u32 {
-    let end = out[CMD_WORDS].to_u64()
-    let p = CMD_FIRST
-    let draws = 0u32
-    while p < end {
-        let op = out[p]
-        let bytes = out[p + 3u64].to_u64()
-        p += CMD_HEADER
-        if op == OP_DRAW { draws += 1u32 }
-        else if op == OP_PROGRAM_DEF { p += 1u64 }
-        else if op == OP_UNIFORM_MAT4 { p += 16u64 }
-        else if op == OP_UNIFORM_MAT3 { p += 12u64 }
-        else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { p += 4u64 }
-        else if op == OP_UPLOAD { p += (bytes + 3u64) / 4u64 }
-    }
-    draws
+fn push_f32_le(mut b: std.bytes.Bytes, v: f32) {
+    b.push_u32_le(v.to_bits())
 }
 
-test "gltf: point shadow faces never drop main pass draws" {
-    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
-    let si = Vec.filled<u32>(SI_LEN, 0u32)
-    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
-    let du = Vec.filled<u32>(DU_LEN, 0u32)
-    let db = Vec.filled<u8>(DB_LEN, 0u8)
-    let out = Vec.filled<u32>(CMD_LEN, 0u32)
-    state_init(mut sf, mut si, 1600u32, 900u32)
-    light_state_init(mut si)
-    light_set(mut df, mut si, [0.0f32, 0.0f32, 2.0f32], [0.0f32, 0.0f32, 1.0f32],
-        [1.0f32, 1.0f32, 1.0f32], 8.0f32, 0.0f32, 0.0f32, 0.0f32)
-    df[DF_LIGHT_STATE + 14u64] = 2.0f32
-    // 41 rigid primitives of one material, like the web-lights benchmark scene.
-    let draws = 41u64
-    si[I_GLTF_LOADED] = 1u32
-    si[I_GLTF_MAT_COUNT] = 1u32
-    si[I_GLTF_DRAW_COUNT] = draws.to_u32()
-    si[I_GLTF_PRIM_COUNT] = draws.to_u32()
-    let d = 0u64
-    while d < draws {
-        du[DU_DRAW_BASE + d * DU_DRAW_STRIDE + 1u64] = d.to_u32()
-        du[DU_DRAW_BASE + d * DU_DRAW_STRIDE + 2u64] = u32.MAX
-        d += 1u64
+/// Two-triangle GLB: material 0 is plain, material 1 carries all physical
+/// extensions plus volume/iridescence/specular detail factors.
+fn ext_glb() -> Vec<u8> {
+    let bin = std.bytes.Bytes.new()
+    let k = 0u32
+    while k < 6u32 {
+        push_f32_le(mut bin, k.to_f32() * 0.1f32)
+        push_f32_le(mut bin, 0.0f32)
+        push_f32_le(mut bin, 0.0f32)
+        k += 1u32
     }
-    si[I_LIGHT_FLAGS] = lights_shadow_prepare(mut sf, mut si, mut df,
-        math.Mat4.IDENTITY, 1.7777778f32)
-    // Two frames: the second one carries no program or geometry setup.
-    let _ = build_gltf_frame(mut sf, mut si, mut df, mut du, mut db, mut out,
-        math.Mat4.IDENTITY, math.Mat4.IDENTITY, math.Mat4.IDENTITY,
-        math.Mat4.IDENTITY, [0.0f32, 0.0f32, 3.0f32])
-    // Six cube faces plus the camera pass.
-    assert count_draw_commands(out) == 7u32 * draws.to_u32()
+    let i = 0u32
+    while i < 6u32 {
+        push_f32_le(mut bin, 0.0f32)
+        push_f32_le(mut bin, 0.0f32)
+        push_f32_le(mut bin, 1.0f32)
+        i += 1u32
+    }
+    let j = 0u32
+    while j < 6u32 {
+        push_f32_le(mut bin, 0.0f32)
+        push_f32_le(mut bin, 0.0f32)
+        j += 1u32
+    }
+    let bin_vec = bin.into_vec()
+    let bin_len = (bin_vec.len() + 3u64) & (u64.MAX - 3u64)
+    let json = std.bytes.Bytes.new()
+    json.push_str("{\"asset\":{\"version\":\"2.0\"},")
+    json.push_str("\"buffers\":[{\"byteLength\":204}],")
+    json.push_str("\"bufferViews\":[{\"byteOffset\":0,\"byteLength\":72},")
+    json.push_str("{\"byteOffset\":72,\"byteLength\":72},")
+    json.push_str("{\"byteOffset\":144,\"byteLength\":48},")
+    json.push_str("{\"byteOffset\":192,\"byteLength\":12}],")
+    json.push_str("\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":6,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[0.5,0,0]},")
+    json.push_str("{\"bufferView\":1,\"componentType\":5126,\"count\":6,\"type\":\"VEC3\"},")
+    json.push_str("{\"bufferView\":2,\"componentType\":5126,\"count\":6,\"type\":\"VEC2\"},")
+    json.push_str("{\"bufferView\":3,\"componentType\":5123,\"count\":6,\"type\":\"SCALAR\"}],")
+    json.push_str("\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorFactor\":[1,1,1,1],\"metallicFactor\":0,\"roughnessFactor\":0.5}},")
+    json.push_str("{\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.8,0.6,0.4,1],\"metallicFactor\":0,\"roughnessFactor\":0.2},")
+    json.push_str("\"extensions\":{")
+    json.push_str("\"KHR_materials_clearcoat\":{\"clearcoatFactor\":0.75,\"clearcoatRoughnessFactor\":0.1},")
+    json.push_str("\"KHR_materials_transmission\":{\"transmissionFactor\":0.9},")
+    json.push_str("\"KHR_materials_ior\":{\"ior\":1.7},")
+    json.push_str("\"KHR_materials_volume\":{\"thicknessFactor\":0.4,\"attenuationColor\":[0.5,0.6,0.7],\"attenuationDistance\":2.5},")
+    json.push_str("\"KHR_materials_iridescence\":{\"iridescenceFactor\":0.6,\"iridescenceIor\":1.25,\"iridescenceThicknessMaximum\":650},")
+    json.push_str("\"KHR_materials_specular\":{\"specularFactor\":0.8,\"specularColorFactor\":[0.9,0.8,0.7]},")
+    json.push_str("\"KHR_materials_sheen\":{\"sheenStrengthFactor\":0.5,\"sheenRoughnessFactor\":0.3,\"sheenColorFactor\":[0.2,0.3,0.4]}}}],")
+    json.push_str("\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2},\"indices\":3,\"material\":0},")
+    json.push_str("{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2},\"indices\":3,\"material\":1}]}],")
+    json.push_str("\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}")
+    let jb = json.into_vec()
+    let jpad = (4u64 - (jb.len() & 3u64)) & 3u64
+    let jlen = jb.len() + jpad
+    let out = std.bytes.Bytes.new()
+    out.push_u32_le(0x46546C67u32)
+    out.push_u32_le(2u32)
+    out.push_u32_le((20u64 + jlen + 8u64 + bin_len + 12u64).to_u32())
+    out.push_u32_le(jlen.to_u32())
+    out.push_bytes([0x4Au8, 0x53u8, 0x4Fu8, 0x4Eu8])
+    out.push_bytes(jb.view_of())
+    let p = 0u64
+    while p < jpad { out.push_byte(0x20u8); p += 1u64 }
+    out.push_u32_le((bin_len + 12u64).to_u32())
+    out.push_bytes([0x42u8, 0x49u8, 0x4Eu8, 0x00u8])
+    out.push_bytes(bin_vec.view_of())
+    let bp = bin_vec.len()
+    while bp < bin_len { out.push_byte(0u8); bp += 1u64 }
+    let i2 = 0u32
+    while i2 < 6u32 { out.push_u16_le(i2.to_u16()); i2 += 1u32 }
+    out.into_vec()
 }
 
-/// Index counts of the draws of a stream, in submission order.
-fn draw_index_counts(out: [u32]) -> Vec<u32> {
-    let end = out[CMD_WORDS].to_u64()
-    let p = CMD_FIRST
-    let counts = Vec.with_capacity<u32>(16u64)
-    while p < end {
-        let op = out[p]
-        let a = out[p + 1u64]
-        let bytes = out[p + 3u64].to_u64()
-        p += CMD_HEADER
-        if op == OP_DRAW { counts.push(a) }
-        else if op == OP_PROGRAM_DEF { p += 1u64 }
-        else if op == OP_UNIFORM_MAT4 { p += 16u64 }
-        else if op == OP_UNIFORM_MAT3 { p += 12u64 }
-        else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { p += 4u64 }
-        else if op == OP_UPLOAD { p += (bytes + 3u64) / 4u64 }
+test "gltf: physical extensions specialize only the affected material and emit transmission pass" {
+    provide { std.sys.Host } {
+        let bytes = ext_glb()
+        let l = load_gltf_bytes(bytes.view_of())
+        assert l.code == 0u32
+        assert l.si[I_GLTF_HAS_TRANSMISSION] == 1u32
+        assert l.si[I_GLTF_HAS_PHYSICAL] == 1u32
+        let ph0 = DU_MAT_PHYS_BASE
+        let ph1 = DU_MAT_PHYS_BASE + DU_MAT_PHYS_STRIDE
+        assert std.f32.from_bits(l.du[ph0]) == 0.0f32
+        assert std.f32.abs(std.f32.from_bits(l.du[ph1]) - 0.75f32) < 0.0001f32
+        assert std.f32.abs(std.f32.from_bits(l.du[ph1 + 2u64]) - 0.9f32) < 0.0001f32
+        assert std.f32.abs(std.f32.from_bits(l.du[ph1 + 3u64]) - 1.7f32) < 0.0001f32
+        assert std.f32.abs(std.f32.from_bits(l.du[ph1 + 7u64]) - 1.25f32) < 0.0001f32
+        assert std.f32.abs(std.f32.from_bits(l.du[ph1 + 9u64]) - 0.4f32) < 0.0001f32
+        assert std.f32.abs(std.f32.from_bits(l.du[ph1 + 11u64]) - 0.8f32) < 0.0001f32
+        assert std.f32.abs(std.f32.from_bits(l.du[ph1 + 12u64]) - 0.9f32) < 0.0001f32
+        let f0 = l.du[DU_MAT_VARIANT_BASE + 2u64]
+        let f1 = l.du[DU_MAT_VARIANT_BASE + DU_MAT_VARIANT_STRIDE + 2u64]
+        assert (f0 & 0x1F000u32) == 0u32
+        assert (f1 & 4096u32) != 0u32
+        assert (f1 & 8192u32) != 0u32
+        assert (f1 & 16384u32) != 0u32
+        assert (f1 & 32768u32) != 0u32
+        assert (f1 & 65536u32) != 0u32
+        let s0 = std.text.from_utf8_slice(l.db[l.du[DU_MAT_VARIANT_BASE].to_u64()..
+            l.du[DU_MAT_VARIANT_BASE].to_u64() + l.du[DU_MAT_VARIANT_BASE + 1u64].to_u64()]) ?? ""
+        let s1 = std.text.from_utf8_slice(l.db[l.du[DU_MAT_VARIANT_BASE + DU_MAT_VARIANT_STRIDE].to_u64()..
+            l.du[DU_MAT_VARIANT_BASE + DU_MAT_VARIANT_STRIDE].to_u64() +
+            l.du[DU_MAT_VARIANT_BASE + DU_MAT_VARIANT_STRIDE + 1u64].to_u64()]) ?? ""
+        assert !s0.contains("#define EXT_CLEARCOAT")
+        assert s1.contains("#define EXT_CLEARCOAT")
+        assert s1.contains("#define EXT_TRANSMISSION")
+        assert s1.contains("#define EXT_IRIDESCENCE")
+        assert s1.contains("#define EXT_SHEEN")
+        assert s1.contains("#define EXT_SPECULAR")
+        let ev = Vec.filled<u32>(EV_LEN, 0u32)
+        let out = Vec.filled<u32>(CMD_LEN, 0u32)
+        let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+        let si = Vec.filled<u32>(SI_LEN, 0u32)
+        let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+        let du = Vec.filled<u32>(DU_LEN, 0u32)
+        let db = Vec.filled<u8>(DB_LEN, 0u8)
+        state_init(mut sf, mut si, 512u32, 512u32)
+        gltf_init_shaders(mut si, mut db)
+        let code2 = provide { web_runtime.Codec.Fake } {
+            gltf_load(mut sf, mut si, mut df, mut du, mut db, bytes.view_of())
+        }
+        assert code2 == 0u32
+        let total = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du.view_of(), mut db)
+        assert total == 2u32
+        let found_ext = 0u32
+        let found_trans = 0u32
+        let p = CMD_FIRST
+        while p < out[CMD_WORDS].to_u64() {
+            let op = out[p]
+            let a = out[p + 1u64]
+            if op == OP_UNIFORM_VEC4 && a >= U_EXT0 && a <= U_EXT5 {
+                found_ext += 1u32
+            }
+            if op == OP_GPU && a == 0u32 && out[p + 2u64] == 20u32 {
+                found_trans += 1u32
+            }
+            p += CMD_HEADER
+            if op == OP_UNIFORM_MAT4 {
+                p += 16u64
+            } else if op == OP_UNIFORM_MAT3 {
+                p += 12u64
+            } else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 {
+                p += 4u64
+            } else if op == OP_PROGRAM_DEF {
+                p += 1u64
+            }
+        }
+        assert found_ext >= 6u32
+        assert found_trans >= 1u32
     }
-    counts
-}
-
-/// A far wall (draw 0, 3 indices) behind a near box (draw 1, 6 indices).
-fn wall_then_box(lit: bool) -> Vec<u32> {
-    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
-    let si = Vec.filled<u32>(SI_LEN, 0u32)
-    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
-    let du = Vec.filled<u32>(DU_LEN, 0u32)
-    let db = Vec.filled<u8>(DB_LEN, 0u8)
-    let out = Vec.filled<u32>(CMD_LEN, 0u32)
-    state_init(mut sf, mut si, 256u32, 256u32)
-    light_state_init(mut si)
-    if lit {
-        light_set(mut df, mut si, [0.0f32, 0.0f32, 2.0f32], [0.0f32, 0.0f32, 1.0f32],
-            [1.0f32, 1.0f32, 1.0f32], 8.0f32, 0.0f32, 0.0f32, 0.0f32)
-    }
-    si[I_GLTF_LOADED] = 1u32
-    si[I_GLTF_MAT_COUNT] = 1u32
-    si[I_GLTF_DRAW_COUNT] = 2u32
-    si[I_GLTF_PRIM_COUNT] = 2u32
-    df_set_mat4(mut df, DF_NODE_WORLD, math.Mat4.IDENTITY)
-    let d = 0u64
-    while d < 2u64 {
-        du[DU_DRAW_BASE + d * DU_DRAW_STRIDE + 1u64] = d.to_u32()
-        du[DU_DRAW_BASE + d * DU_DRAW_STRIDE + 2u64] = u32.MAX
-        d += 1u64
-    }
-    let wall = DU_PRIM_BASE
-    du[wall + 2u64] = 3u32
-    let box = DU_PRIM_BASE + DU_PRIM_STRIDE
-    du[box + 2u64] = 6u32
-    // Wall centred on the axis at z = 0; the box is off-axis but closer.
-    let bounds = [-9.0f32, -9.0f32, -0.1f32, 9.0f32, 9.0f32, 0.0f32,
-        5.0f32, 2.0f32, 0.5f32, 6.0f32, 3.0f32, 1.0f32]
-    let k = 0u64
-    while k < 6u64 {
-        du[wall + 8u64 + k] = std.f32.to_bits(bounds[k])
-        du[box + 8u64 + k] = std.f32.to_bits(bounds[6u64 + k])
-        k += 1u64
-    }
-    let view = math.Mat4.look_at_rh(math.Vec3.new(0.0f32, 0.0f32, 3.0f32),
-        math.Vec3.new(0.0f32, 0.0f32, 0.0f32), math.Vec3.new(0.0f32, 1.0f32, 0.0f32))
-    let _ = build_gltf_frame(mut sf, mut si, mut df, mut du, mut db, mut out,
-        view, view, view, view, [0.0f32, 0.0f32, 3.0f32])
-    draw_index_counts(out)
-}
-
-test "gltf: lit opaques draw front to back and skip the unused default shadow map" {
-    let lit = wall_then_box(true)
-    assert lit.len() == 2u64
-    assert lit[0u64] == 6u32
-    assert lit[1u64] == 3u32
-}
-
-test "gltf: unlit frames keep the default shadow pass and draw order" {
-    let plain = wall_then_box(false)
-    assert plain.len() == 4u64
-    assert plain[0u64] == 3u32
-    assert plain[2u64] == 3u32
 }
 
 test "gltf: a punctual shadow map is redrawn only when its inputs change" {

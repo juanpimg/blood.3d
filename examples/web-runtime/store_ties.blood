@@ -1,0 +1,190 @@
+namespace web_runtime
+
+// Drawing order of the mesh store. Instancing draws by geometry, not in the
+// order meshes were added, which only changes the image where two surfaces tie
+// in depth: opaque meshes of different colours whose boxes overlap and share a
+// face plane. Those are marked here; the store draws them in the order they
+// were added, as the per-mesh path does.
+
+/// Planes closer than this (world units) count as shared.
+pub const STORE_TIE_EPS: f32 = 0.001f32
+/// Moves per frame that are checked one by one; more wait for a full check.
+pub const STORE_TIE_MOVES: u64 = 256u64
+/// Mesh pairs a full check may compare before every mesh keeps its order.
+pub const STORE_TIE_BUDGET: u64 = 8388608u64
+
+/// Bounds of up to `STORE_CHUNK` meshes that are close in space.
+@derive(Copy)
+struct StoreBlock {
+    min: [f32; 3]
+    max: [f32; 3]
+}
+
+/// Whether meshes `a` and `b` can tie in depth with a visible difference:
+/// different colours and, for some axis, a face plane in common while their
+/// boxes overlap along the other two.
+fn store_can_tie(s: MeshStore, a: u64, b: u64) -> bool {
+    let p = s.slot_of[a].to_u64() * 6u64
+    let q = s.slot_of[b].to_u64() * 6u64
+    let plane = 0u64
+    let solid = 0u64
+    let k = 0u64
+    while k < 3u64 {
+        let lo_a = s.boxes[p + k] - s.boxes[p + 3u64 + k]
+        let hi_a = s.boxes[p + k] + s.boxes[p + 3u64 + k]
+        let lo_b = s.boxes[q + k] - s.boxes[q + 3u64 + k]
+        let hi_b = s.boxes[q + k] + s.boxes[q + 3u64 + k]
+        let low = if lo_a > lo_b { lo_a } else { lo_b }
+        let high = if hi_a < hi_b { hi_a } else { hi_b }
+        if high - low < -STORE_TIE_EPS { return false }
+        if std.f32.abs(lo_a - lo_b) <= STORE_TIE_EPS
+            || std.f32.abs(hi_a - hi_b) <= STORE_TIE_EPS {
+            plane = plane | (1u64 << k)
+        }
+        if high - low > STORE_TIE_EPS { solid = solid | (1u64 << k) }
+        k += 1u64
+    }
+    let axis = 0u64
+    let shared = false
+    while axis < 3u64 {
+        let others = 7u64 ^ (1u64 << axis)
+        if (plane & (1u64 << axis)) != 0u64 && (solid & others) == others { shared = true }
+        axis += 1u64
+    }
+    if !shared { return false }
+    let ca = s.mat[a].to_u64() * 4u64
+    let cb = s.mat[b].to_u64() * 4u64
+    let c = 0u64
+    while c < 4u64 {
+        if s.colors[ca + c].to_bits() != s.colors[cb + c].to_bits() { return true }
+        c += 1u64
+    }
+    false
+}
+
+fn store_touches(a: StoreBlock, b: StoreBlock) -> bool {
+    let k = 0u64
+    while k < 3u64 {
+        if a.min[k] > b.max[k] + STORE_TIE_EPS || b.min[k] > a.max[k] + STORE_TIE_EPS {
+            return false
+        }
+        k += 1u64
+    }
+    true
+}
+
+fn store_box_block(s: MeshStore, id: u64) -> StoreBlock {
+    let b = s.slot_of[id].to_u64() * 6u64
+    StoreBlock {
+        min: [s.boxes[b] - s.boxes[b + 3u64], s.boxes[b + 1u64] - s.boxes[b + 4u64],
+            s.boxes[b + 2u64] - s.boxes[b + 5u64]],
+        max: [s.boxes[b] + s.boxes[b + 3u64], s.boxes[b + 1u64] + s.boxes[b + 4u64],
+            s.boxes[b + 2u64] + s.boxes[b + 5u64]],
+    }
+}
+
+/// Marks every order sensitive mesh again; true when the marks changed. Meshes
+/// are compared inside blocks of neighbours, whatever their geometry. Past
+/// `STORE_TIE_BUDGET` pairs every opaque mesh keeps its order.
+fn store_retie(mut s: MeshStore) -> bool {
+    let tied = Vec.filled<u8>(s.len(), 0u8)
+    let ids = store_morton(s)
+    let blocks = Vec.new<StoreBlock>()
+    let n = ids.len()
+    let at = 0u64
+    while at < n {
+        let block = store_box_block(s, ids[at])
+        let j = at + 1u64
+        while j < n && j < at + STORE_CHUNK {
+            let box = store_box_block(s, ids[j])
+            let k = 0u64
+            while k < 3u64 {
+                if box.min[k] < block.min[k] { block.min[k] = box.min[k] }
+                if box.max[k] > block.max[k] { block.max[k] = box.max[k] }
+                k += 1u64
+            }
+            j += 1u64
+        }
+        blocks.push(block)
+        at += STORE_CHUNK
+    }
+    let pairs = 0u64
+    let a = 0u64
+    while a < blocks.len() && pairs <= STORE_TIE_BUDGET {
+        let b = a
+        while b < blocks.len() && pairs <= STORE_TIE_BUDGET {
+            if store_touches(blocks[a], blocks[b]) {
+                let i = a * STORE_CHUNK
+                while i < n && i < (a + 1u64) * STORE_CHUNK {
+                    let id = ids[i]
+                    if store_touches(store_box_block(s, id), blocks[b]) {
+                        let j = if a == b { i + 1u64 } else { b * STORE_CHUNK }
+                        while j < n && j < (b + 1u64) * STORE_CHUNK {
+                            let other = ids[j]
+                            if (tied[id] == 0u8 || tied[other] == 0u8)
+                                && store_can_tie(s, id, other) {
+                                tied[id] = 1u8
+                                tied[other] = 1u8
+                            }
+                            pairs += 1u64
+                            j += 1u64
+                        }
+                    }
+                    i += 1u64
+                }
+            }
+            b += 1u64
+        }
+        a += 1u64
+    }
+    if pairs > STORE_TIE_BUDGET {
+        for id in ids { tied[id] = 1u8 }
+    }
+    let changed = false
+    let i = 0u64
+    while i < s.len() {
+        if s.tied[i] != tied[i] { changed = true }
+        i += 1u64
+    }
+    s.tied = tied
+    changed
+}
+
+/// Checks the meshes moved since the last frame against their neighbours in the
+/// current layout; true when some mesh has to start keeping its order. Marks
+/// are only removed by a full check.
+fn store_check_moved(mut s: MeshStore) -> bool {
+    let c = 0u64
+    while c < s.chunks.len() {
+        if s.chunks[c].moved { store_bounds(mut s, c) }
+        c += 1u64
+    }
+    let changed = false
+    let m = 0u64
+    while m < s.moved.len() {
+        let id = s.moved[m].to_u64()
+        if !store_glass_id(s, id) {
+            let box = store_box_block(s, id)
+            c = 0u64
+            while c < s.glass_chunks {
+                let chunk = s.chunks[c]
+                if store_touches(box, StoreBlock { min: chunk.min, max: chunk.max }) {
+                    let slot = chunk.start
+                    while slot < chunk.start + chunk.count {
+                        let other = s.id_of[slot].to_u64()
+                        if other != id && (s.tied[id] == 0u8 || s.tied[other] == 0u8)
+                            && store_can_tie(s, id, other) {
+                            s.tied[id] = 1u8
+                            s.tied[other] = 1u8
+                            changed = true
+                        }
+                        slot += 1u64
+                    }
+                }
+                c += 1u64
+            }
+        }
+        m += 1u64
+    }
+    changed
+}

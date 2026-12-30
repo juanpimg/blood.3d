@@ -131,7 +131,7 @@ window.cherryShot = async () => {
   sf[13]=0; sf[14]=0; sf[15]=0; sf[22]=0; sf[23]=0; sf[24]=0;
   sf[16]=0.25; sf[17]=0.85; sf[18]=0.45;
   sf[19]=1; sf[20]=1; sf[21]=1;
-  si[8250]=0; si[8256]=2; // no punctual lights, 2 cascades
+  si[9000]=0; si[9006]=2; // no punctual lights, 2 cascades
   for (let i=0;i<3;i++) window.cb.frame(0);
   const gl = c.getContext('webgl2'), px = new Uint8Array(512*512*4);
   gl.readPixels(0,0,512,512,gl.RGBA,gl.UNSIGNED_BYTE,px);

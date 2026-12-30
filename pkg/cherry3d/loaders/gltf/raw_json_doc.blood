@@ -57,11 +57,28 @@ fn j_read_image(c: Jc) -> Option<(RawImage, Jc)> {
 }
 
 @inline(never)
+fn j_read_texture_ext(c: Jc) -> Option<(RawTextureExt, Jc)> {
+    let end = jc_obj_end(c)?
+    .Some((RawTextureExt {
+        KHR_texture_basisu: match j_opt_cursor(c, "KHR_texture_basisu") {
+            .Some(v) => .Some(RawTextureBasisu {
+                source: j_u32_or(v, "source", 0u32)?
+            })
+            .None => .None
+        }
+    }, end))
+}
+
+@inline(never)
 fn j_read_texture(c: Jc) -> Option<(RawTexture, Jc)> {
     let end = jc_obj_end(c)?
     .Some((RawTexture {
         source: j_opt_u32(c, "source")
         sampler: j_opt_u32(c, "sampler")
+        extensions: match j_opt_cursor(c, "extensions") {
+            .Some(v) => .Some(j_read_texture_ext(v)?.0)
+            .None => .None
+        }
     }, end))
 }
 
@@ -146,13 +163,18 @@ fn j_read_iridescence(c: Jc) -> Option<(RawIridescence, Jc)> {
     .Some((RawIridescence {
         iridescenceFactor: j_opt_f32(c, "iridescenceFactor")
         iridescenceIor: j_opt_f32(c, "iridescenceIor")
+        iridescenceThicknessMinimum: j_opt_f32(c, "iridescenceThicknessMinimum")
+        iridescenceThicknessMaximum: j_opt_f32(c, "iridescenceThicknessMaximum")
     }, end))
 }
 
 @inline(never)
 fn j_read_specular(c: Jc) -> Option<(RawSpecular, Jc)> {
     let end = jc_obj_end(c)?
-    .Some((RawSpecular { specularFactor: j_opt_f32(c, "specularFactor") }, end))
+    .Some((RawSpecular {
+        specularFactor: j_opt_f32(c, "specularFactor")
+        specularColorFactor: j_opt_f32s(c, "specularColorFactor")
+    }, end))
 }
 
 @inline(never)
