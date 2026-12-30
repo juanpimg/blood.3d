@@ -8,7 +8,7 @@ import net from 'node:net';
 import { spawn } from 'node:child_process';
 
 const ROOT = path.resolve(process.argv[2] || '.');
-const THREE = process.env.CHERRY3D_THREE || (process.env.TMPDIR || '/tmp') + '/c3d-comp-assets/three/package';
+const THREE = process.env.CHERRY3D_THREE || path.join(path.dirname(process.env.TMPDIR || '/tmp'), 'c3d-comp-assets/three/package');
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm',
   '.glb': 'model/gltf-binary', '.hdr': 'application/octet-stream' };
 const server = http.createServer((req, res) => {
