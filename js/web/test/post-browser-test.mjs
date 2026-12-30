@@ -240,7 +240,7 @@ try {
     const dimBloom = render(0.5, false, 3, 0.8);
     const w = c.width, h = c.height;
     const bg = [Math.round(255 * (0.05 <= 0.0031308 ? 12.92 * 0.05 : 1.055 * Math.pow(0.05, 0.4166666667) - 0.055)), 0, 0];
-    let obj = 0, halo = 0, haloSum = 0, farChanged = 0, zeroDiff = 0, dimDiff = 0;
+    let obj = 0, halo = 0, haloSum = 0, haloPx = 0, farChanged = 0, farPx = 0, zeroDiff = 0, dimDiff = 0;
     const lum = (b, x, y) => { const i = ((h - 1 - y) * w + x) * 4; return b[i] + b[i + 1] + b[i + 2]; };
     const isObj = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -260,21 +260,21 @@ try {
       if (near) {
         const d = (withBloom[i] - noBloom[i]) + (withBloom[i + 1] - noBloom[i + 1]) + (withBloom[i + 2] - noBloom[i + 2]);
         if (d > 6) halo++;
-        haloSum += d;
+        haloSum += d; haloPx++;
       } else {
         let far = true;
-        for (let dy = -24; dy <= 24 && far; dy++) for (let dx = -24; dx <= 24; dx++) {
+        for (let dy = -96; dy <= 96 && far; dy++) for (let dx = -96; dx <= 96; dx++) {
           const nx = x + dx, ny = y + dy;
           if (nx >= 0 && ny >= 0 && nx < w && ny < h && isObj[ny * w + nx]) { far = false; break; }
         }
-        if (far) farChanged += Math.abs(withBloom[i] - noBloom[i]) + Math.abs(withBloom[i + 1] - noBloom[i + 1]) + Math.abs(withBloom[i + 2] - noBloom[i + 2]);
+        if (far) { farChanged += Math.abs(withBloom[i] - noBloom[i]) + Math.abs(withBloom[i + 1] - noBloom[i + 1]) + Math.abs(withBloom[i + 2] - noBloom[i + 2]); farPx++; }
       }
     }
-    return { obj, halo, haloSum, farChanged, zeroDiff, dimDiff, err: gl.getError() };
+    return { obj, halo, haloSum, haloAvg: haloPx ? +(haloSum / haloPx / 3).toFixed(3) : 0, farChanged, farPx, farAvg: farPx ? +(farChanged / farPx / 3).toFixed(3) : 0, zeroDiff, dimDiff, err: gl.getError() };
   })()`);
-  if (bloom.obj < 1000 || bloom.halo < 150 || bloom.farChanged !== 0 || bloom.zeroDiff !== 0 || bloom.dimDiff !== 0 || bloom.err !== 0)
+  if (bloom.obj < 1000 || bloom.halo < 150 || bloom.farAvg > bloom.haloAvg * 0.45 || bloom.farAvg > 45 || bloom.zeroDiff !== 0 || bloom.dimDiff !== 0 || bloom.err !== 0)
     fail(`bloom behavior wrong: ${JSON.stringify(bloom)}`);
-  console.log('ok: bloom halo, far field unchanged, dim/strength=0 bit-exact', JSON.stringify(bloom));
+  console.log('ok: bloom halo spreads broadly, far field dimmer, dim/strength=0 bit-exact', JSON.stringify(bloom));
 
   // ---- 3c. SSAO darkens occluded background edges, leaves flats intact ----
   const ssao = await evalJS(`(async () => {

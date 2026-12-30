@@ -114,20 +114,43 @@ void main() {
 }
 """
 
-/// Bloom 2x2 box downsample.
+/// Bloom 5x5 Gaussian downsample (progressive pyramid level, sigma 1 texel).
 pub const GLSL_WEB_POST_BLOOM_DOWN: str = """
 #version 300 es
 precision highp float;
 uniform sampler2D bmap;
 out vec4 out_color;
+const float W[5] = float[5](0.05448868, 0.24420134, 0.40261995, 0.24420134, 0.05448868);
 void main() {
-    ivec2 q = ivec2(gl_FragCoord.xy) * 2;
-    ivec2 hi = textureSize(bmap, 0) - 1;
-    vec3 a = texelFetch(bmap, clamp(q, ivec2(0), hi), 0).rgb;
-    vec3 b = texelFetch(bmap, clamp(q + ivec2(1, 0), ivec2(0), hi), 0).rgb;
-    vec3 c = texelFetch(bmap, clamp(q + ivec2(0, 1), ivec2(0), hi), 0).rgb;
-    vec3 d = texelFetch(bmap, clamp(q + ivec2(1, 1), ivec2(0), hi), 0).rgb;
-    out_color = vec4(((a + b) + (c + d)) * 0.25, 1.0);
+    ivec2 q = ivec2(gl_FragCoord.xy);
+    vec2 srcSize = vec2(textureSize(bmap, 0));
+    vec2 center = (vec2(q) * 2.0 + 1.0) / srcSize;
+    vec3 acc = vec3(0.0);
+    for (int dy = -2; dy <= 2; dy++)
+        for (int dx = -2; dx <= 2; dx++)
+            acc += texture(bmap, center + vec2(float(dx), float(dy)) / srcSize).rgb
+                * (W[dx + 2] * W[dy + 2]);
+    out_color = vec4(acc, 1.0);
+}
+"""
+
+/// Bloom separable 25-tap Gaussian blur on the coarsest level (sigma 6 texels).
+pub const GLSL_WEB_POST_BLOOM_DOWN_WIDE: str = """
+#version 300 es
+precision highp float;
+uniform sampler2D bmap;
+uniform vec4 pp;
+out vec4 out_color;
+const float W[25] = float[25](0.00934425, 0.01286107, 0.01721656, 0.02241568, 0.02838531, 0.03496002, 0.04187800, 0.04879064, 0.05528703, 0.06093213, 0.06531391, 0.06809282, 0.06904515, 0.06809282, 0.06531391, 0.06093213, 0.05528703, 0.04879064, 0.04187800, 0.03496002, 0.02838531, 0.02241568, 0.01721656, 0.01286107, 0.00934425);
+void main() {
+    ivec2 q = ivec2(gl_FragCoord.xy);
+    vec2 inv = 1.0 / vec2(textureSize(bmap, 0));
+    vec2 center = (vec2(q) + 0.5) * inv;
+    vec2 dir = (pp.x > 0.5 ? vec2(1.0, 0.0) : vec2(0.0, 1.0)) * inv;
+    vec3 acc = vec3(0.0);
+    for (int i = -12; i <= 12; i++)
+        acc += texture(bmap, center + float(i) * dir).rgb * W[i + 12];
+    out_color = vec4(acc, 1.0);
 }
 """
 

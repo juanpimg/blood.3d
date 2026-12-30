@@ -44,6 +44,18 @@ pub const T_BH: u32 = 5u32
 pub const T_BQ: u32 = 6u32
 /// Bloom eighth-resolution level.
 pub const T_BE: u32 = 7u32
+/// Bloom sixteenth-resolution level.
+pub const T_B4: u32 = 15u32
+/// Bloom thirty-second-resolution level.
+pub const T_B5: u32 = 16u32
+/// Bloom eighth-resolution upsample destination.
+pub const T_BU3: u32 = 17u32
+/// Bloom sixteenth-resolution upsample destination.
+pub const T_BU4: u32 = 18u32
+/// Bloom thirty-second-resolution wide-blurred level.
+pub const T_B5B: u32 = 19u32
+/// Bloom thirty-second-resolution horizontal wide-blur intermediate.
+pub const T_B5H: u32 = 20u32
 /// TAA history target 0.
 pub const T_H0: u32 = 9u32
 /// TAA history target 1.
@@ -88,6 +100,8 @@ pub const SH_OUTPUT: u64 = 1u64
 pub const SH_BLOOM_BRIGHT: u64 = 2u64
 /// Shader slot: bloom downsample fragment shader.
 pub const SH_BLOOM_DOWN: u64 = 3u64
+/// Shader slot: bloom wide coarse downsample fragment shader.
+pub const SH_BLOOM_DOWN_WIDE: u64 = 15u64
 /// Shader slot: bloom upsample fragment shader.
 pub const SH_BLOOM_UP: u64 = 4u64
 /// Shader slot: bloom composite fragment shader.
@@ -279,11 +293,20 @@ pub fn post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u6
         mut_p = post_emit_program_def(mut out, mut_p, si, P_BLOOM_UP, SH_POST_VS, SH_BLOOM_UP)
         mut_p = post_emit_program_def(mut out, mut_p, si, P_BLOOM_COMP, SH_POST_VS, SH_BLOOM_COMP)
     }
+    if (flags & POST_FLAG_BLOOM) != 0u32 && (have & 512u32) == 0u32 {
+        mut_p = post_emit_program_def(mut out, mut_p, si, P_BLOOM_DOWN_WIDE, SH_POST_VS, SH_BLOOM_DOWN_WIDE)
+    }
     if (flags & POST_FLAG_SSAO) != 0u32 && (have & 4u32) == 0u32 {
         mut_p = post_emit_program_def(mut out, mut_p, si, P_SSAO, SH_POST_VS, SH_SSAO)
     }
     if (flags & POST_FLAG_SSAO) != 0u32 && (have & 64u32) == 0u32 {
         mut_p = post_emit_program_def(mut out, mut_p, si, P_SSAO_APPLY, SH_POST_VS, SH_SSAO_APPLY)
+    }
+    if (flags & POST_FLAG_SSAO) != 0u32 && (have & 128u32) == 0u32 {
+        let nf = I_POST_SH_BASE + SH_NORMAL_FS * I_POST_SH_STRIDE
+        mut_p = emit_program_def(mut out, mut_p, P_NORMAL, si[I_GLTF_VS_OFF],
+            si[I_GLTF_VS_LEN], si[nf], si[nf + 1u64])
+        mut_p = post_emit_program_def(mut out, mut_p, si, P_SIMPLE_NORMAL, SH_SIMPLE_VS, SH_NORMAL_FS)
     }
     if (flags & POST_FLAG_FXAA) != 0u32 && (have & 8u32) == 0u32 {
         mut_p = post_emit_program_def(mut out, mut_p, si, P_FXAA, SH_POST_VS, SH_FXAA)
@@ -324,9 +347,19 @@ pub fn post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u6
             let qh = (hh / 2u32) + (hh % 2u32)
             let ew = (qw / 2u32) + (qw % 2u32)
             let eh = (qh / 2u32) + (qh % 2u32)
+            let sw = (ew / 2u32) + (ew % 2u32)
+            let sh = (eh / 2u32) + (eh % 2u32)
+            let tw = (sw / 2u32) + (sw % 2u32)
+            let th = (sh / 2u32) + (sh % 2u32)
             mut_t = post_emit_target(mut out, mut_t, T_BH, hw, hh, 0u32)
             mut_t = post_emit_target(mut out, mut_t, T_BQ, qw, qh, 0u32)
             mut_t = post_emit_target(mut out, mut_t, T_BE, ew, eh, 0u32)
+            mut_t = post_emit_target(mut out, mut_t, T_B4, sw, sh, 0u32)
+            mut_t = post_emit_target(mut out, mut_t, T_B5, tw, th, 0u32)
+            mut_t = post_emit_target(mut out, mut_t, T_B5H, tw, th, 0u32)
+            mut_t = post_emit_target(mut out, mut_t, T_B5B, tw, th, 0u32)
+            mut_t = post_emit_target(mut out, mut_t, T_BU4, sw, sh, 0u32)
+            mut_t = post_emit_target(mut out, mut_t, T_BU3, ew, eh, 0u32)
             mut_t = post_emit_target(mut out, mut_t, T_BQ2, qw, qh, 0u32)
             mut_t = post_emit_target(mut out, mut_t, T_BH2, hw, hh, 0u32)
         }
@@ -471,14 +504,36 @@ pub fn post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32], vp
         let e1 = post_begin_pass(mut si, mut out, mut_p, P_BLOOM_DOWN, T_BE)
         let e2 = post_emit_tex(mut out, e1, 0u32, T_BQ, 0u32)
         mut_p = post_emit_draw(mut si, mut out, e2)
-        let u1 = post_begin_pass(mut si, mut out, mut_p, P_BLOOM_UP, T_BQ2)
-        let u2 = post_emit_tex(mut out, u1, 0u32, T_BE, 0u32)
-        let u3 = post_emit_tex(mut out, u2, 1u32, T_BQ, 0u32)
+        let f1 = post_begin_pass(mut si, mut out, mut_p, P_BLOOM_DOWN, T_B4)
+        let f2 = post_emit_tex(mut out, f1, 0u32, T_BE, 0u32)
+        mut_p = post_emit_draw(mut si, mut out, f2)
+        let g1 = post_begin_pass(mut si, mut out, mut_p, P_BLOOM_DOWN, T_B5)
+        let g2 = post_emit_tex(mut out, g1, 0u32, T_B4, 0u32)
+        mut_p = post_emit_draw(mut si, mut out, g2)
+        let g1h = post_begin_pass(mut si, mut out, mut_p, P_BLOOM_DOWN_WIDE, T_B5H)
+        let g2h = post_emit_tex(mut out, g1h, 0u32, T_B5, 0u32)
+        let g3h = emit_vec4(mut out, g2h, U_PBR_PARAMS, [1.0f32, 0.0f32, 0.0f32, 0.0f32])
+        mut_p = post_emit_draw(mut si, mut out, g3h)
+        let g1b = post_begin_pass(mut si, mut out, mut_p, P_BLOOM_DOWN_WIDE, T_B5B)
+        let g2b = post_emit_tex(mut out, g1b, 0u32, T_B5H, 0u32)
+        let g3b = emit_vec4(mut out, g2b, U_PBR_PARAMS, [0.0f32, 0.0f32, 0.0f32, 0.0f32])
+        mut_p = post_emit_draw(mut si, mut out, g3b)
+        let u1 = post_begin_pass(mut si, mut out, mut_p, P_BLOOM_UP, T_BU4)
+        let u2 = post_emit_tex(mut out, u1, 0u32, T_B5B, 0u32)
+        let u3 = post_emit_tex(mut out, u2, 1u32, T_B4, 0u32)
         mut_p = post_emit_draw(mut si, mut out, u3)
-        let v1 = post_begin_pass(mut si, mut out, mut_p, P_BLOOM_UP, T_BH2)
-        let v2 = post_emit_tex(mut out, v1, 0u32, T_BQ2, 0u32)
-        let v3 = post_emit_tex(mut out, v2, 1u32, T_BH, 0u32)
+        let v1 = post_begin_pass(mut si, mut out, mut_p, P_BLOOM_UP, T_BU3)
+        let v2 = post_emit_tex(mut out, v1, 0u32, T_BU4, 0u32)
+        let v3 = post_emit_tex(mut out, v2, 1u32, T_BE, 0u32)
         mut_p = post_emit_draw(mut si, mut out, v3)
+        let w1 = post_begin_pass(mut si, mut out, mut_p, P_BLOOM_UP, T_BQ2)
+        let w2 = post_emit_tex(mut out, w1, 0u32, T_BU3, 0u32)
+        let w3 = post_emit_tex(mut out, w2, 1u32, T_BQ, 0u32)
+        mut_p = post_emit_draw(mut si, mut out, w3)
+        let x1 = post_begin_pass(mut si, mut out, mut_p, P_BLOOM_UP, T_BH2)
+        let x2 = post_emit_tex(mut out, x1, 0u32, T_BQ2, 0u32)
+        let x3 = post_emit_tex(mut out, x2, 1u32, T_BH, 0u32)
+        mut_p = post_emit_draw(mut si, mut out, x3)
         let c1 = post_begin_pass(mut si, mut out, mut_p, P_BLOOM_COMP, mut_dst)
         let c2 = post_emit_tex(mut out, c1, 0u32, mut_src, 0u32)
         let c3 = post_emit_tex(mut out, c2, 1u32, T_BH2, 0u32)
