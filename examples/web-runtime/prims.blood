@@ -47,6 +47,8 @@ pub const I_PRIM_DIRTY: u64 = 8284u64
 pub const I_PRIM_LAST_LINE_COUNT: u64 = 8285u64
 /// Integer state offset: uploaded point instance count.
 pub const I_PRIM_LAST_POINT_COUNT: u64 = 8286u64
+/// Integer state offset: cached transparency of the batches (1 lines, 2 points).
+pub const I_PRIM_ALPHA: u64 = 8287u64
 
 /// Shader slot: instanced line vertex shader.
 pub const SH_LINE_VS: u64 = 0u64
@@ -227,11 +229,24 @@ fn prim_has_alpha(db: [u8], base: u64, count: u32) -> bool {
     false
 }
 
-/// Sorts 64 B instance records back-to-front by camera distance, in place.
-/// All scratch lives in `db`, so no allocator is touched in the frame path.
-fn prim_sort_db(mut db: [u8], base: u64, count: u32, cam: math.Vec3, forward: math.Vec3) {
-    if count < 2u32 || !prim_has_alpha(db, base, count)
-        || PRIM_TEXT_DB + count.to_u64() * 9u64 + 64u64 > PRIM_SORT_TMP_DB { return }
+/// Whether the batch has to be sorted. The instances are only scanned when the
+/// batch is going to be uploaded again (new count or dirty `bit`): otherwise
+/// the GPU keeps what was scanned last time.
+fn prim_transparent(mut si: [u32], db: [u8], base: u64, count: u32, last: u64, bit: u32) -> bool {
+    if count != si[last] || (si[I_PRIM_DIRTY] & bit) != 0u32 {
+        let found = if prim_has_alpha(db, base, count) { bit } else { 0u32 }
+        si[I_PRIM_ALPHA] = (si[I_PRIM_ALPHA] | bit) ^ bit ^ found
+    }
+    (si[I_PRIM_ALPHA] & bit) != 0u32
+}
+
+/// Sorts 64 B instance records back-to-front by camera distance, in place;
+/// true when any record moved. All scratch lives in `db`, so no allocator is
+/// touched in the frame path.
+fn prim_sort_db(mut db: [u8], base: u64, count: u32, cam: math.Vec3, forward: math.Vec3) -> bool {
+    if count < 2u32 || PRIM_TEXT_DB + count.to_u64() * 9u64 + 64u64 > PRIM_SORT_TMP_DB {
+        return false
+    }
     let order = PRIM_TEXT_DB
     let done = order + count.to_u64() * 8u64
     let tmp = PRIM_SORT_TMP_DB
@@ -262,6 +277,7 @@ fn prim_sort_db(mut db: [u8], base: u64, count: u32, cam: math.Vec3, forward: ma
         prim_swap64(mut db, order, 0u64, end)
         prim_sift(mut db, order, 0u64, end)
     }
+    let moved = false
     let k = 0u32
     while k < count {
         if db[done + k.to_u64()] == 0u8 {
@@ -269,6 +285,7 @@ fn prim_sort_db(mut db: [u8], base: u64, count: u32, cam: math.Vec3, forward: ma
             let cur = k
             let nxt = (db_le_u64(db, order + cur.to_u64() * 8u64) & 0xFFFFFFFFu64).to_u32()
             while nxt != k {
+                moved = true
                 prim_copy16(mut db, base + cur.to_u64() * PRIM_INSTANCE_BYTES,
                     base + nxt.to_u64() * PRIM_INSTANCE_BYTES)
                 db[done + cur.to_u64()] = 1u8
@@ -280,6 +297,7 @@ fn prim_sort_db(mut db: [u8], base: u64, count: u32, cam: math.Vec3, forward: ma
         }
         k += 1u32
     }
+    moved
 }
 
 fn prim_utf8_next(db: [u8], at: u64, len: u64) -> (u32, u64) {
@@ -503,11 +521,16 @@ pub fn prim_sort(mut si: [u32], mut db: [u8], sf: [f32]) {
     if lines > 0u32 || points > 0u32 {
         let pose = cherry3d.controls.Orbit.pose(orbit_from_state(sf))
         let toward = pose.target.sub(pose.position).normalize_or_zero()
-        if lines > 0u32 {
-            prim_sort_db(mut db, PRIM_LINE_DB, lines, pose.position, toward)
+        // A new order has to reach the GPU buffer.
+        if lines > 0u32
+            && prim_transparent(mut si, db, PRIM_LINE_DB, lines, I_PRIM_LAST_LINE_COUNT, 1u32)
+            && prim_sort_db(mut db, PRIM_LINE_DB, lines, pose.position, toward) {
+            si[I_PRIM_DIRTY] = si[I_PRIM_DIRTY] | 1u32
         }
-        if points > 0u32 {
-            prim_sort_db(mut db, PRIM_POINT_DB, points, pose.position, toward)
+        if points > 0u32
+            && prim_transparent(mut si, db, PRIM_POINT_DB, points, I_PRIM_LAST_POINT_COUNT, 2u32)
+            && prim_sort_db(mut db, PRIM_POINT_DB, points, pose.position, toward) {
+            si[I_PRIM_DIRTY] = si[I_PRIM_DIRTY] | 2u32
         }
     }
     prim_layout_text(mut si, mut db, sf)

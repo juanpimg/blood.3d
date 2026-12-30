@@ -3719,6 +3719,7 @@ const	web_runtime	I_POST_TAA_FRAMES	pub const I_POST_TAA_FRAMES: u64	Integer sta
 const	web_runtime	I_POST_TARGETS_READY	pub const I_POST_TARGETS_READY: u64	Integer state offset: post targets ready flag.	docs/llms-full/web_runtime.md
 const	web_runtime	I_POST_TGT_SIG	pub const I_POST_TGT_SIG: u64	Integer state offset: last target configuration signature.	docs/llms-full/web_runtime.md
 const	web_runtime	I_POST_TONEMAP	pub const I_POST_TONEMAP: u64	Integer state offset: tone mapping selector.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_ALPHA	pub const I_PRIM_ALPHA: u64	Integer state offset: cached transparency of the batches (1 lines, 2 points).	docs/llms-full/web_runtime.md
 const	web_runtime	I_PRIM_ATLAS_REQ	pub const I_PRIM_ATLAS_REQ: u64	Integer state offset: texture fetch request flag.	docs/llms-full/web_runtime.md
 const	web_runtime	I_PRIM_DIRTY	pub const I_PRIM_DIRTY: u64	Integer state offset: dirty bits (1 lines, 2 points, 4 text) for buffer uploads.	docs/llms-full/web_runtime.md
 const	web_runtime	I_PRIM_DRAW_CALLS	pub const I_PRIM_DRAW_CALLS: u64	Integer state offset: instanced draws emitted in the last frame.	docs/llms-full/web_runtime.md

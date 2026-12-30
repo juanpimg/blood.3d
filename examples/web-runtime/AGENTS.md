@@ -42,7 +42,9 @@ y las pasa en cada export; `abi.blood` fija los offset y `CMD_*` el protocolo.
   y extrusión de polígonos 2D). Instancias de 64 B en `db`; `OP_GPU` sub-ops
   5 (quad instanciado), 6 (textura bajo demanda) y 7 (bind de textura);
   `bridge.whenReady()` espera la descarga del atlas. Cuentas a 0 = ningún
-  comando y imagen bit-exacta.
+  comando y imagen bit-exacta. Un lote solo se resube al cambiar su cuenta, al
+  marcar `si[I_PRIM_DIRTY]` o al reordenarse sus transparentes; el recorrido que
+  decide si hay alfa se repite solo en los dos primeros casos.
 - `store.blood` / `store_frame.blood`: almacén de mallas para escenas grandes
   (hasta 65536), en el heap de wasm tras un handle `std.hot` guardado en `si`
   (`store_open` / `store_close`, sin globales mutables). Cada malla es un
