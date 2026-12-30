@@ -66,12 +66,10 @@ export function buildFixture(dir, name, extension) {
   const json = pad(Buffer.from(JSON.stringify(doc)));
   const bin = pad(blob);
   const total = 12 + 8 + json.length + 8 + bin.length;
-  const header = Buffer.alloc(20);
+  const header = Buffer.alloc(12);
   header.write('glTF', 0);
   header.writeUInt32LE(2, 4);
   header.writeUInt32LE(total, 8);
-  header.writeUInt32LE(12 + 8 + json.length + 8 + bin.length, 12);
-  header.writeUInt32LE(json.length, 16);
   const jsonChunk = Buffer.alloc(8);
   jsonChunk.writeUInt32LE(json.length, 0); jsonChunk.write('JSON', 4);
   const binChunk = Buffer.alloc(8);

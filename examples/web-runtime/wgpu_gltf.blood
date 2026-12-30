@@ -133,6 +133,7 @@ fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [
     if si[I_WG_MATS_SENT] == 0u32 {
         let mats = si[I_GLTF_MAT_COUNT]
         p = emit_cmd(mut out, p, WG_MATERIALS, DF_MAT_BASE.to_u32(), mats, 0u32, 0u32)
+        p = emit_cmd(mut out, p, WG_MATERIAL_PHYS, DU_MAT_PHYS_BASE.to_u32(), mats, 0u32, 0u32)
         let m = 0u64
         while m < mats.to_u64() {
             p = emit_cmd(mut out, p, WG_MATERIAL_TEX, m.to_u32(), 0u32, 0u32, 0u32)

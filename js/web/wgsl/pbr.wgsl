@@ -14,6 +14,9 @@ struct Draw {
 struct Material {
     bc: vec4f, em: vec4f, pp: vec4f, ap: vec4f, uvx: array<vec4f, 6>, uvm: array<vec4f, 6>,
 };
+struct Phys {
+    x0: vec4f, x1: vec4f, x2: vec4f, x3: vec4f, x4: vec4f, x5: vec4f,
+};
 override FLAGS: u32 = 0u;
 const NONE: u32 = 0xffffffffu;
 const PI: f32 = 3.141592653589793;
@@ -28,6 +31,8 @@ const EPSILON: f32 = 1e-6;
 @group(0) @binding(5) var blut: texture_2d<f32>;
 @group(0) @binding(6) var smap: texture_depth_2d;
 @group(0) @binding(7) var env_sampler: sampler;
+@group(0) @binding(8) var<storage, read> phys: array<Phys>;
+@group(0) @binding(9) var ts: texture_2d<f32>;
 @group(1) @binding(0) var bmap: texture_2d<f32>;
 @group(1) @binding(1) var nmap: texture_2d<f32>;
 @group(1) @binding(2) var omap: texture_2d<f32>;
@@ -228,6 +233,34 @@ fn multi_bounce(visibility: f32, albedo: vec3f) -> vec3f {
     let c = 2.7552 * albedo + 0.6903;
     return max(vec3f(visibility), ((visibility * a + b) * visibility + c) * visibility);
 }
+fn ext_physical() -> bool { return (FLAGS & 0x1F000u) != 0u; }
+/// Student-t prefiltered hemispherical radiance of three.js r188 / web_pbr.blood.
+fn indirect_light_radiance(lookupVec: vec3f, lookupNormal: vec3f, rough: f32) -> vec3f {
+    let alpha = rough * rough;
+    let t = 2.0 * alpha / (1.0 + alpha);
+    let radianceVec = normalize(mix(lookupVec, lookupNormal, pow(rough, 4.0)));
+    let dotRL = radianceVec.y;
+    let pixelHalfWidth = 0.5 * length(vec2f(dpdx(dotRL), -dpdy(dotRL)));
+    let lobeWidth2 = t * t * (1.0 - dotRL * dotRL);
+    let upper = sqrt(pow(dotRL + pixelHalfWidth, 2.0) + lobeWidth2);
+    let lower = sqrt(pow(dotRL - pixelHalfWidth, 2.0) + lobeWidth2);
+    let w = clamp(dotRL / max(upper + lower, 2e-4) + 0.5, 0.0, 1.0);
+    return mix(frame.amb.xyz * 0.45, frame.amb.xyz * 1.25, w);
+}
+fn env_brdf(f0: vec3f, f90: f32, dotNV: f32, rough: f32) -> vec3f {
+    let fab = textureSampleLevel(blut, env_sampler, vec2f(dotNV, rough), 0.0).rg;
+    return f0 * fab.x + vec3f(f90 * fab.y);
+}
+fn brdf_ggx_clearcoat(l: vec3f, v: vec3f, n: vec3f, rough: f32) -> vec3f {
+    let alpha = rough * rough;
+    let h = normalize(l + v);
+    let dotNL = clamp(dot(n, l), 0.0, 1.0);
+    let dotNV = clamp(dot(n, v), 0.0, 1.0);
+    let dotNH = clamp(dot(n, h), 0.0, 1.0);
+    let dotVH = clamp(dot(v, h), 0.0, 1.0);
+    let f = f_schlick(vec3f(0.04), 1.0, dotVH);
+    return f * (v_ggx(alpha, dotNL, dotNV) * d_ggx(alpha, dotNH));
+}
 fn shadow(world: vec3f, n: vec3f, l: vec3f) -> f32 {
     if frame.spar.w < 0.5 { return 1.0; }
     let sp = frame.lvp * vec4f(world, 1.0);
@@ -269,7 +302,10 @@ fn slot_uv(mat: u32, slot: u32, uv0: vec2f, uv1: vec2f) -> vec2f {
     if (FLAGS & 32u) != 0u { alpha *= textureSample(pmap, psmp, slot_uv(m, 5u, i.uv0, i.uv1)).a; }
     if (FLAGS & 64u) != 0u { if alpha < materials[m].ap.x { discard; } }
     if (FLAGS & 128u) != 0u { alpha = 1.0; }
-    if (FLAGS & 256u) != 0u { return vec4f(srgb(clamp(diffuse.rgb, vec3f(0.0), vec3f(1.0))), alpha); }
+    if (FLAGS & 256u) != 0u {
+        if (FLAGS & 2048u) != 0u { return vec4f(max(diffuse.rgb, vec3f(0.0)), alpha); }
+        return vec4f(srgb(clamp(diffuse.rgb, vec3f(0.0), vec3f(1.0))), alpha);
+    }
     let face = select(-1.0, 1.0, front);
     var normal = normalize(i.normal);
     if i.flat_normal != 0u {
@@ -306,10 +342,17 @@ fn slot_uv(mat: u32, slot: u32, uv0: vec2f, uv1: vec2f) -> vec2f {
     let dxy = max(abs(dpdx(geometric)), abs(dpdy(geometric)));
     let geometry_roughness = max(max(dxy.x, dxy.y), dxy.z);
     let rough = min(max(roughness, 0.045) + geometry_roughness, 1.0);
+    let p = phys[m];
     let diffuse_contribution = diffuse.rgb * (1.0 - metalness);
-    let specular = vec3f(0.04);
-    let specular_blended = mix(specular, diffuse.rgb, metalness);
-    let f90 = 1.0;
+    var specular = vec3f(0.04);
+    var specular_blended = mix(specular, diffuse.rgb, metalness);
+    var f90 = 1.0;
+    if (FLAGS & 65536u) != 0u {
+        let f0_ior = (p.x0.w - 1.0) / (p.x0.w + 1.0);
+        specular = min(vec3f(f0_ior * f0_ior) * p.x3.rgb, vec3f(1.0)) * p.x2.w;
+        specular_blended = mix(specular, diffuse.rgb, metalness);
+        f90 = mix(p.x2.w, 1.0, metalness);
+    }
     var emissive = materials[m].em.rgb;
     if (FLAGS & 8u) != 0u { emissive *= textureSample(emap, esmp, slot_uv(m, 3u, i.uv0, i.uv1)).rgb; }
     var ao_texel = 1.0;
@@ -342,7 +385,11 @@ fn slot_uv(mat: u32, slot: u32, uv0: vec2f, uv1: vec2f) -> vec2f {
         let sky = frame.amb.xyz * 1.25;
         let ground = frame.amb.xyz * 0.45;
         irradiance = mix(ground, sky, normal.y * 0.5 + 0.5) * PI;
-        radiance = mix(ground, sky, reflected.y * 0.5 + 0.5);
+        if ext_physical() {
+            radiance = indirect_light_radiance(reflected, normal, rough);
+        } else {
+            radiance = mix(ground, sky, reflected.y * 0.5 + 0.5);
+        }
     }
     let sd = multiscattering(dfg, specular, f90);
     let sm = multiscattering(dfg, diffuse.rgb, f90);
@@ -355,7 +402,29 @@ fn slot_uv(mat: u32, slot: u32, uv0: vec2f, uv1: vec2f) -> vec2f {
         indirect_diffuse *= multi_bounce(occlusion, diffuse_contribution);
         indirect_specular *= multi_bounce(specular_occlusion(dot_nv, occlusion, rough), specular_blended);
     }
-    let outgoing = direct_diffuse + direct_specular + indirect_diffuse + indirect_specular + emissive;
+    var outgoing = direct_diffuse + direct_specular + indirect_diffuse + indirect_specular + emissive;
+    if (FLAGS & 4096u) != 0u {
+        let ccRough = min(max(p.x0.y, 0.045) + geometry_roughness, 1.0);
+        let dotNLcc = clamp(dot(geometric, l), 0.0, 1.0);
+        let dotNVcc = clamp(dot(geometric, view), 0.0, 1.0);
+        let ccDirect = dotNLcc * frame.lc.xyz * shadow(i.world, geometric, l)
+            * brdf_ggx_clearcoat(l, view, geometric, ccRough);
+        var ccRadiance: vec3f;
+        if frame.ipar.x > 0.5 {
+            let rv = normalize(mix(reflect(-view, geometric), geometric, pow(ccRough, 4.0)));
+            ccRadiance = textureSampleLevel(icube, env_sampler, rv,
+                frame.ipar.z * ccRough * (2.0 - ccRough)).rgb * frame.ipar.y;
+        } else if ext_physical() {
+            ccRadiance = indirect_light_radiance(reflect(-view, geometric), geometric, ccRough);
+        } else {
+            let rv = normalize(mix(reflect(-view, geometric), geometric, pow(ccRough, 4.0)));
+            ccRadiance = mix(frame.amb.xyz * 0.45, frame.amb.xyz * 1.25, rv.y * 0.5 + 0.5);
+        }
+        let Fcc = f_schlick(vec3f(0.04), 1.0, dotNVcc);
+        let ccSpec = ccDirect + ccRadiance * env_brdf(vec3f(0.04), 1.0, dotNVcc, ccRough);
+        outgoing = outgoing * (vec3f(1.0) - p.x0.x * Fcc) + ccSpec * p.x0.x;
+    }
+    if (FLAGS & 2048u) != 0u { return vec4f(max(outgoing, vec3f(0.0)), alpha); }
     return vec4f(srgb(clamp(outgoing, vec3f(0.0), vec3f(1.0))), alpha);
 }
 

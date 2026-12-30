@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 611 items en 27 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 583 items en 27 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -1596,58 +1596,6 @@ Post program id: SSAO blur and colour multiply.
 
 Post program id: TAA.
 
-### `pub const P_WG_BLOOM_BRIGHT: u32`
-
-WebGPU post program: bloom bright extraction + first downsample.
-
-### `pub const P_WG_BLOOM_COMP: u32`
-
-WebGPU post program: bloom composite.
-
-### `pub const P_WG_BLOOM_DOWN: u32`
-
-WebGPU post program: bloom 5x5 Gaussian downsample.
-
-### `pub const P_WG_BLOOM_DOWN_WIDE: u32`
-
-WebGPU post program: bloom wide 25-tap separable blur.
-
-### `pub const P_WG_BLOOM_UP: u32`
-
-WebGPU post program: bloom bilinear upsample add.
-
-### `pub const P_WG_DEPTH_RESOLVE: u32`
-
-WebGPU post program: 4x MSAA depth resolve.
-
-### `pub const P_WG_DOF: u32`
-
-WebGPU post program: half-resolution depth of field.
-
-### `pub const P_WG_DOF_COMP: u32`
-
-WebGPU post program: full-resolution DOF composite.
-
-### `pub const P_WG_FXAA: u32`
-
-WebGPU post program: FXAA 3.11.
-
-### `pub const P_WG_OUTPUT: u32`
-
-WebGPU post program: final output / tone mapping.
-
-### `pub const P_WG_SSAO: u32`
-
-WebGPU post program: SSAO hemisphere.
-
-### `pub const P_WG_SSAO_APPLY: u32`
-
-WebGPU post program: SSAO blur and multiply.
-
-### `pub const P_WG_TAA: u32`
-
-WebGPU post program: temporal antialiasing.
-
 ### `pub const SH_BLOOM_BRIGHT: u64`
 
 Shader slot: bloom bright extraction fragment shader.
@@ -1815,14 +1763,6 @@ Scene target id to bind before drawing (MSAA target or resolved HDR).
 ### `pub fn post_state_defaults(mut sf: [f32], mut si: [u32])`
 
 Initializes post-processing defaults (all effects off).
-
-### `pub fn wg_post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32], vp: math.Mat4, proj: math.Mat4, vp_plain: math.Mat4, w: u32, h: u32) -> u64`
-
-Emits the WebGPU post chain after the scene pass.
-
-### `pub fn wg_post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u64`
-
-Emits the WebGPU post render targets when the configuration changed.
 
 ## `examples/web-runtime/prims.blood`
 
@@ -2482,10 +2422,6 @@ Command: execute the recorded bundle in the open pass.
 
 Command: write the frame uniform; `b` payload words follow inline.
 
-### `pub const WG_FRAME_WORDS: u64`
-
-Words of the simple frame uniform: view-projection, 3 vec4 and view matrix.
-
 ### `pub const WG_MATERIAL: u32`
 
 Command: bind the textures of material `a`.
@@ -2514,48 +2450,10 @@ Fallback reason: post-processing is enabled.
 
 Command: open the frame pass, clearing to the float bits `a, b, c`.
 
-### `pub const WG_PBR_FRAME_WORDS: u64`
-
-Words of the GLB frame uniform: three matrices plus six vec4.
-
 ### `pub const WG_PIPELINE: u32`
 
 Command: set pipeline: shader `a`, state `b`, vertex stride `c`, layout `d`.
 Layout 1 of the mesh shader reads store records as instance attributes.
-
-### `pub const WG_POST_DRAW: u32`
-
-Command: draw the full-screen triangle with uniform slot `a`, `b` texture
-bindings (unit, target id, depth flag) follow inline.
-
-### `pub const WG_POST_PASS: u32`
-
-Command: open a pass on target `a` (0 = canvas), clear to float bits `b, c, d`.
-
-### `pub const WG_POST_PIPELINE: u32`
-
-Command: select post program `a` (`P_WG_*`).
-
-### `pub const WG_POST_RESOLVE: u32`
-
-Command: resolve MSAA target `a` into target `b`; `c` = resolve depth too.
-
-### `pub const WG_POST_SUPPORTED: u32`
-
-Post effects the WebGPU backend draws natively.
-
-### `pub const WG_POST_TARGET: u32`
-
-Command: create or resize post target `a` of `b` x `c`; `d` bit 0 = 4x MSAA,
-bit 1 = depth attachment (bit 2 = depth-only).
-
-### `pub const WG_POST_UNIFORM: u32`
-
-Command: write uniform slot `a` (48 inline floats follow).
-
-### `pub const WG_POST_UNIFORM_WORDS: u64`
-
-Inline floats of `WG_POST_UNIFORM`.
 
 ### `pub const WG_PRIM_DRAW: u32`
 
@@ -2583,10 +2481,6 @@ Shader id of the flat-colour mesh program.
 
 Shader id of the GLB PBR module (colour and shadow entry points).
 
-### `pub const WG_SHADER_POST: u32`
-
-Shader id of the post-processing module (`post.wgsl`).
-
 ### `pub const WG_SHADER_PRIMS: u32`
 
 Shader id of the primitive module (lines, points and text).
@@ -2606,14 +2500,6 @@ Pipeline state bit: back-face culling.
 ### `pub const WG_STATE_DEPTH_WRITE: u32`
 
 Pipeline state bit: depth writes.
-
-### `pub const WG_STATE_LINEAR: u32`
-
-Pipeline state bit: linear HDR colour output (post-processing input).
-
-### `pub const WG_STATE_NORMAL: u32`
-
-Pipeline state bit: view-normal pre-pass for SSAO.
 
 ### `pub const WG_STATE_SHADOW: u32`
 

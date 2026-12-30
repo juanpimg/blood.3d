@@ -22,6 +22,22 @@ pub const I_WG_MATS_SENT: u64 = 26u64
 pub const WG_NO_POST: u32 = 1u32
 /// Fallback reason: a loaded material uses a KHR_materials_* extension.
 pub const WG_NO_PHYSICAL: u32 = 2u32
+/// `si` offset of the bitmask of KHR_materials_* bits present in the GLB.
+const I_WG_PHYS_MASK: u64 = 8243u64
+/// Physical-extension flag bits, matching `gltf_load.blood`.
+const WG_PHYS_CLEARCOAT: u32 = 4096u32
+/// Physical flag: KHR_materials_transmission.
+const WG_PHYS_TRANSMISSION: u32 = 8192u32
+/// Physical flag: KHR_materials_iridescence.
+const WG_PHYS_IRIDESCENCE: u32 = 16384u32
+/// Physical flag: KHR_materials_sheen.
+const WG_PHYS_SHEEN: u32 = 32768u32
+/// Physical flag: KHR_materials_specular / IOR.
+const WG_PHYS_SPECULAR: u32 = 65536u32
+/// Mask of all physical-extension flag bits.
+const WG_PHYS_ALL: u32 = 0x1F000u32
+/// Physical extensions currently implemented in WGSL.
+const WG_PHYS_SUPPORTED: u32 = WG_PHYS_CLEARCOAT
 
 /// Command: write the frame uniform; `b` payload words follow inline.
 pub const WG_FRAME: u32 = 41u32
@@ -67,27 +83,34 @@ pub const WG_PRIM_TEX: u32 = 58u32
 pub const WG_PRIM_DRAW: u32 = 59u32
 /// Command: create or resize post target `a` of `b` x `c`; `d` bit 0 = 4x MSAA,
 /// bit 1 = depth attachment (bit 2 = depth-only).
-pub const WG_POST_TARGET: u32 = 60u32
+const WG_POST_TARGET: u32 = 60u32
 /// Command: open a pass on target `a` (0 = canvas), clear to float bits `b, c, d`.
-pub const WG_POST_PASS: u32 = 61u32
+const WG_POST_PASS: u32 = 61u32
 /// Command: select post program `a` (`P_WG_*`).
-pub const WG_POST_PIPELINE: u32 = 62u32
+const WG_POST_PIPELINE: u32 = 62u32
 /// Command: write uniform slot `a` (48 inline floats follow).
-pub const WG_POST_UNIFORM: u32 = 63u32
+const WG_POST_UNIFORM: u32 = 63u32
 /// Command: draw the full-screen triangle with uniform slot `a`, `b` texture
 /// bindings (unit, target id, depth flag) follow inline.
-pub const WG_POST_DRAW: u32 = 64u32
+const WG_POST_DRAW: u32 = 64u32
 /// Command: resolve MSAA target `a` into target `b`; `c` = resolve depth too.
-pub const WG_POST_RESOLVE: u32 = 65u32
+const WG_POST_RESOLVE: u32 = 65u32
+/// Command: upload `b` physical-extension parameter entries (24 floats each)
+/// starting at `du` word `a`.
+const WG_MATERIAL_PHYS: u32 = 66u32
+/// Command: bind the transmission background texture of target `a`.
+const WG_TRANS_BIND: u32 = 67u32
+/// Render target id of the transmission background (distinct from post ids).
+const WG_T_TRANS: u32 = 30u32
 
 /// Inline words of `WG_MATERIAL_TEX`: six images, six sRGB flags, six samplers.
 pub const WG_MATERIAL_TEX_WORDS: u64 = 18u64
 /// Inline floats of `WG_POST_UNIFORM`.
-pub const WG_POST_UNIFORM_WORDS: u64 = 48u64
+const WG_POST_UNIFORM_WORDS: u64 = 48u64
 /// Words of the GLB frame uniform: three matrices plus six vec4.
-pub const WG_PBR_FRAME_WORDS: u64 = 72u64
+const WG_PBR_FRAME_WORDS: u64 = 72u64
 /// Words of the simple frame uniform: view-projection, 3 vec4 and view matrix.
-pub const WG_FRAME_WORDS: u64 = 44u64
+const WG_FRAME_WORDS: u64 = 44u64
 
 /// Pipeline state bit: alpha blending.
 pub const WG_STATE_BLEND: u32 = 1u32
@@ -98,9 +121,9 @@ pub const WG_STATE_CULL: u32 = 4u32
 /// Pipeline state bit: depth-only shadow pipeline.
 pub const WG_STATE_SHADOW: u32 = 8u32
 /// Pipeline state bit: linear HDR colour output (post-processing input).
-pub const WG_STATE_LINEAR: u32 = 16u32
+const WG_STATE_LINEAR: u32 = 16u32
 /// Pipeline state bit: view-normal pre-pass for SSAO.
-pub const WG_STATE_NORMAL: u32 = 32u32
+const WG_STATE_NORMAL: u32 = 32u32
 /// Bit offset of the material variant flags inside the pipeline state.
 pub const WG_VARIANT_SHIFT: u32 = 8u32
 
@@ -111,7 +134,7 @@ pub const WG_SHADER_PBR: u32 = 1u32
 /// Shader id of the primitive module (lines, points and text).
 pub const WG_SHADER_PRIMS: u32 = 2u32
 /// Shader id of the post-processing module (`post.wgsl`).
-pub const WG_SHADER_POST: u32 = 3u32
+const WG_SHADER_POST: u32 = 3u32
 
 /// Bit of `I_STORE_PROG_READY`: the current device holds the instance buffers.
 const WG_STORE_READY: u32 = 0x80000000u32
@@ -136,7 +159,7 @@ pub fn wgpu_request(mut si: [u32], backend: u32) -> u32 {
 }
 
 /// Post effects the WebGPU backend draws natively.
-pub const WG_POST_SUPPORTED: u32 = POST_FLAG_HDR | POST_FLAG_MSAA | POST_FLAG_BLOOM
+const WG_POST_SUPPORTED: u32 = POST_FLAG_HDR | POST_FLAG_MSAA | POST_FLAG_BLOOM
     | POST_FLAG_SSAO | POST_FLAG_FXAA | POST_FLAG_TAA | POST_FLAG_DOF
 
 /// Scene features the WebGPU backend does not draw yet, as `WG_NO_*` bits.
@@ -144,7 +167,10 @@ pub fn wgpu_unsupported(si: [u32]) -> u32 {
     let why = if (si[I_POST_FLAGS] & (WG_POST_SUPPORTED ^ POST_FLAG_ALL)) != 0u32 {
         WG_NO_POST
     } else { 0u32 }
-    if si[I_GLTF_LOADED] != 0u32 && si[I_GLTF_HAS_PHYSICAL] != 0u32 { why |= WG_NO_PHYSICAL }
+    if si[I_GLTF_LOADED] != 0u32
+        && (si[I_WG_PHYS_MASK] & (WG_PHYS_ALL ^ WG_PHYS_SUPPORTED)) != 0u32 {
+        why |= WG_NO_PHYSICAL
+    }
     why
 }
 

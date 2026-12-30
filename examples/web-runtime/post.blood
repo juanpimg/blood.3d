@@ -134,31 +134,31 @@ pub const SH_NORMAL_FS: u64 = 13u64
 pub const SH_DOF_COMP: u64 = 14u64
 
 /// WebGPU post program: final output / tone mapping.
-pub const P_WG_OUTPUT: u32 = 0u32
+const P_WG_OUTPUT: u32 = 0u32
 /// WebGPU post program: 4x MSAA depth resolve.
-pub const P_WG_DEPTH_RESOLVE: u32 = 1u32
+const P_WG_DEPTH_RESOLVE: u32 = 1u32
 /// WebGPU post program: bloom bright extraction + first downsample.
-pub const P_WG_BLOOM_BRIGHT: u32 = 2u32
+const P_WG_BLOOM_BRIGHT: u32 = 2u32
 /// WebGPU post program: bloom 5x5 Gaussian downsample.
-pub const P_WG_BLOOM_DOWN: u32 = 3u32
+const P_WG_BLOOM_DOWN: u32 = 3u32
 /// WebGPU post program: bloom wide 25-tap separable blur.
-pub const P_WG_BLOOM_DOWN_WIDE: u32 = 4u32
+const P_WG_BLOOM_DOWN_WIDE: u32 = 4u32
 /// WebGPU post program: bloom bilinear upsample add.
-pub const P_WG_BLOOM_UP: u32 = 5u32
+const P_WG_BLOOM_UP: u32 = 5u32
 /// WebGPU post program: bloom composite.
-pub const P_WG_BLOOM_COMP: u32 = 6u32
+const P_WG_BLOOM_COMP: u32 = 6u32
 /// WebGPU post program: SSAO hemisphere.
-pub const P_WG_SSAO: u32 = 7u32
+const P_WG_SSAO: u32 = 7u32
 /// WebGPU post program: SSAO blur and multiply.
-pub const P_WG_SSAO_APPLY: u32 = 8u32
+const P_WG_SSAO_APPLY: u32 = 8u32
 /// WebGPU post program: FXAA 3.11.
-pub const P_WG_FXAA: u32 = 9u32
+const P_WG_FXAA: u32 = 9u32
 /// WebGPU post program: temporal antialiasing.
-pub const P_WG_TAA: u32 = 10u32
+const P_WG_TAA: u32 = 10u32
 /// WebGPU post program: half-resolution depth of field.
-pub const P_WG_DOF: u32 = 11u32
+const P_WG_DOF: u32 = 11u32
 /// WebGPU post program: full-resolution DOF composite.
-pub const P_WG_DOF_COMP: u32 = 12u32
+const P_WG_DOF_COMP: u32 = 12u32
 
 /// Integer state offset: post effect flags.
 pub const I_POST_FLAGS: u64 = 8230u64
@@ -722,7 +722,7 @@ fn wg_post_resolve(mut out: [u32], p: u64, src: u32, dst: u32, depth: u32) -> u6
 }
 
 /// Emits the WebGPU post render targets when the configuration changed.
-pub fn wg_post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u64 {
+fn wg_post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u64 {
     let sig = si[I_POST_FLAGS] & POST_FLAG_ALL
     if sig != si[I_POST_TGT_SIG] {
         if sig == 0u32 && si[I_POST_TGT_SIG] != 0u32 {
@@ -797,7 +797,7 @@ fn wg_post_pass_draw(mut out: [u32], p: u64, slot: u32, prog: u32,
 }
 
 /// Emits the WebGPU post chain after the scene pass.
-pub fn wg_post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32],
+fn wg_post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32],
                            vp: math.Mat4, proj: math.Mat4, vp_plain: math.Mat4,
                            w: u32, h: u32) -> u64 {
     let flags = si[I_POST_FLAGS]

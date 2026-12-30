@@ -15,12 +15,12 @@ const FX = path.join(TMP, 'c3d-gltf-fixtures');
 execFileSync(process.execPath, [path.join(ROOT, 'js/web/test/gltf-browser-test.mjs'), ROOT, '--fixtures-only']);
 
 // The textured fixture with a clearcoat added to every material.
-function addClearcoat(source, target) {
+function addPhysical(source, target, key, ext) {
   const glb = fs.readFileSync(source), length = glb.readUInt32LE(12);
   const text = glb.subarray(20, 20 + length).toString();
   const doc = JSON.parse(text.slice(0, text.lastIndexOf("}") + 1));
-  for (const m of doc.materials) m.extensions = { KHR_materials_clearcoat: { clearcoatFactor: 1 } };
-  doc.extensionsUsed = ['KHR_materials_clearcoat'];
+  for (const m of doc.materials) m.extensions = { [key]: ext };
+  doc.extensionsUsed = [key];
   let json = Buffer.from(JSON.stringify(doc));
   json = Buffer.concat([json, Buffer.alloc((4 - (json.length % 4)) % 4, 0x20)]);
   const header = Buffer.from(glb.subarray(0, 20)), rest = glb.subarray(20 + length);
@@ -28,7 +28,10 @@ function addClearcoat(source, target) {
   header.writeUInt32LE(json.length, 12);
   fs.writeFileSync(target, Buffer.concat([header, json, rest]));
 }
-addClearcoat(path.join(FX, 'texture.glb'), path.join(FX, 'clearcoat.glb'));
+addPhysical(path.join(FX, 'texture.glb'), path.join(FX, 'clearcoat.glb'),
+  'KHR_materials_clearcoat', { clearcoatFactor: 1 });
+addPhysical(path.join(FX, 'texture.glb'), path.join(FX, 'transmission.glb'),
+  'KHR_materials_transmission', { transmissionFactor: 0.85 });
 
 const page = await launch({ '/repo/': ROOT, '/fx/': FX }, { pages: { '/pair.html': pairPage(320, 180) } });
 const { evalJS, goto, errors } = page;
@@ -49,16 +52,29 @@ try {
 
   const loaded = await evalJS(`(async () => {
     const before = document.getElementById('gpu');
-    const opened = await open2('/fx/clearcoat.glb');
+    const opened = await open2('/fx/transmission.glb');
     const setup = v => { v.sf[3] = 0; v.sf[4] = 0; v.sf[5] = 2.8; v.sf[12] = 1; };
     setup(views(a)); a.frame(0); setup(views(b)); b.frame(0);
     setup(views(a)); a.frame(0); const x = grab('gl'); setup(views(b)); b.frame(0); const y = grab('gpu');
     return { backend: opened.b, sameCanvas: document.getElementById('gpu') === before && b.canvas === before, ...compare(x, y) };
   })()`);
   const onLoad = drain();
-  check('KHR_materials_* model falls back on the same canvas, with a warning',
+  check('unsupported KHR_materials_* model falls back on the same canvas, with a warning',
     loaded.backend === 'webgl2' && loaded.sameCanvas && loaded.max === 0 && loaded.fg > 500
       && onLoad.length === 1 && onLoad[0].includes('KHR_materials_* materials'), { ...loaded, warnings: onLoad });
+
+  const cc = await evalJS(`(async () => {
+    window.a.dispose(); window.b.dispose(); window.a = window.b = null; fresh();
+    const opened = await open2('/fx/clearcoat.glb');
+    const setup = v => { v.sf[3] = 0; v.sf[4] = 0; v.sf[5] = 2.8; v.sf[12] = 1; };
+    setup(views(a)); a.frame(0); setup(views(b)); b.frame(0);
+    setup(views(a)); a.frame(0); const x = grab('gl'); setup(views(b)); b.frame(0); const y = await b.readPixels();
+    return { backend: opened.b, ...compare(x, y) };
+  })()`);
+  const onCc = drain();
+  check('KHR_materials_clearcoat is drawn natively by WebGPU',
+    cc.backend === 'webgpu' && cc.mae <= 0.5 && cc.farPct <= 0.1 && cc.fg > 500 && onCc.length === 0,
+    { ...cc, warnings: onCc });
 
   const late = await evalJS(`(async () => {
     window.a.dispose(); window.b.dispose(); window.a = window.b = null; fresh();

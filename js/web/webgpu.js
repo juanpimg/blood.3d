@@ -24,7 +24,7 @@ const OP_UPLOAD = 4, OP_UPLOAD_REF = 12, WG_FRAME = 41, WG_RECORDS = 42, WG_PASS
   WG_ENV_CUBE = 50, WG_ENV_LUT = 51, WG_MATERIALS = 52, WG_MATERIAL_TEX = 53, WG_BONES = 54,
   WG_SHADOW_PASS = 55, WG_MATERIAL = 56, WG_PRIM_UNIFORM = 57, WG_PRIM_TEX = 58, WG_PRIM_DRAW = 59,
   WG_POST_TARGET = 60, WG_POST_PASS = 61, WG_POST_PIPELINE = 62, WG_POST_UNIFORM = 63,
-  WG_POST_DRAW = 64, WG_POST_RESOLVE = 65;
+  WG_POST_DRAW = 64, WG_POST_RESOLVE = 65, WG_MATERIAL_PHYS = 66, WG_TRANS_BIND = 67;
 const RECORD_BYTES = 128, MATERIAL_BYTES = 256, BONE_BYTES = 8 * 64 * 64;
 const BLEND = 1, DEPTH_WRITE = 2, CULL = 4, SHADOW = 8, LINEAR = 16, NORMAL = 32, VARIANT_SHIFT = 8;
 const SHADER_MESH = 0, SHADER_PBR = 1, SHADER_POST = 3, DEPTH = 'depth24plus', HDR = 'rgba16float';
@@ -66,7 +66,8 @@ async function openDevice(sources) {
   const shadowLayout = layoutOf([[V, uniform], [V, storage], [V, storage]]);
   const pbrLayout = layoutOf([[V | F, uniform], [V, storage], [V, storage], [F, storage],
     [F, { texture: { viewDimension: 'cube' } }], [F, { texture: {} }],
-    [F, { texture: { sampleType: 'depth' } }], [F, { sampler: {} }]]);
+    [F, { texture: { sampleType: 'depth' } }], [F, { sampler: {} }],
+    [F, storage], [F, { texture: {} }]]);
   const materialLayout = layoutOf([0, 1, 2, 3, 4, 5].map(() => [F, { texture: {} }])
     .concat([0, 1, 2, 3, 4, 5].map(() => [F, { sampler: {} }])));
   const primLayout = layoutOf([[V | F, uniform], [F, { texture: {} }], [F, { sampler: {} }]]);
@@ -109,6 +110,9 @@ async function openDevice(sources) {
     { binding: 2, resource: gpu.primSampler }] });
   gpu.primGroup = primGroup(gpu.primWhite);
   gpu.setPrimTexture = tex => { gpu.release(gpu.primAtlas); gpu.primAtlas = tex; gpu.primGroup = primGroup(tex); };
+  gpu.phys = gpu.buffer(32 * 96, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+  gpu.trans = gpu.texture({ size: [1, 1], format: HDR,
+    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT });
   gpu.postUniform = gpu.buffer(48 * POST_SLOT, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
   gpu.postWhite = gpu.texture({ size: [1, 1], format: HDR, usage: GPUTextureUsage.TEXTURE_BINDING });
   gpu.postDepth = gpu.texture({ size: [1, 1], format: DEPTH, usage: GPUTextureUsage.TEXTURE_BINDING });
@@ -200,7 +204,8 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
       : kind === 'shadow' ? [b(gpu.frameUniform), b(gpu.records), b(gpu.bones)]
       : [b(gpu.frameUniform), b(gpu.records), b(gpu.bones), b(gpu.materials),
         gpu.cube.createView({ dimension: 'cube' }), gpu.lut.createView(), gpu.shadow.createView(),
-        sampler('env', { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' })];
+        sampler('env', { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }),
+        b(gpu.phys), gpu.trans.createView()];
     return gpu.device.createBindGroup({ layout: gpu[`${kind}Layout`],
       entries: resources.map((resource, binding) => ({ binding, resource })) });
   })();
@@ -451,6 +456,12 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
         // Without an environment the shader never samples the cube: bind a texel.
         gpu.cube ||= gpu.texture({ size: [1, 1, 6], format: 'rgba16float', textureBindingViewDimension: 'cube',
           usage: GPUTextureUsage.TEXTURE_BINDING });
+        gpu.groups = {};
+      } else if (op === WG_MATERIAL_PHYS) {
+        device.queue.writeBuffer(gpu.phys, 0, memory, state.du + 4 * a, b * 96);
+      } else if (op === WG_TRANS_BIND) {
+        gpu.release(gpu.trans);
+        gpu.trans = gpu.postTargets.get(a).color;
         gpu.groups = {};
       } else if (op === WG_MATERIAL_TEX) {
         const slot = base + i, textures = [], samplers = [];
