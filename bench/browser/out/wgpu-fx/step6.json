@@ -1,0 +1,697 @@
+{
+  "adapter": {
+    "webgl2": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 4060 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)",
+    "webgpu": "nvidia/lovelace"
+  },
+  "cases": {
+    "hdr_neutral": {
+      "parity": {
+        "backend": "webgpu",
+        "w": 57600,
+        "mae": 0,
+        "max": 0,
+        "farPct": 0,
+        "fg": 5776
+      },
+      "loads": [
+        0.04,
+        0.03,
+        0.035,
+        0.07,
+        0.04
+      ],
+      "loadavg": [
+        4.19,
+        4.19,
+        4.19,
+        4.19,
+        4.19
+      ],
+      "loads_detail": [
+        {
+          "load": 0,
+          "webgl2_ms": 0.04,
+          "webgpu_ms": 0.345
+        },
+        {
+          "load": 1,
+          "webgl2_ms": 0.03,
+          "webgpu_ms": 0.37
+        },
+        {
+          "load": 2,
+          "webgl2_ms": 0.035,
+          "webgpu_ms": 0.23
+        },
+        {
+          "load": 3,
+          "webgl2_ms": 0.07,
+          "webgpu_ms": 0.31
+        },
+        {
+          "load": 4,
+          "webgl2_ms": 0.04,
+          "webgpu_ms": 0.325
+        }
+      ],
+      "webgl2_ms": 0.04,
+      "webgpu_ms": 0.325
+    },
+    "hdr_aces": {
+      "parity": {
+        "backend": "webgpu",
+        "w": 57600,
+        "mae": 0,
+        "max": 0,
+        "farPct": 0,
+        "fg": 5776
+      },
+      "loads": [
+        0.04,
+        0.045,
+        0.06,
+        0.03,
+        0.035
+      ],
+      "loadavg": [
+        4.19,
+        4.19,
+        4.01,
+        4.01,
+        4.01
+      ],
+      "loads_detail": [
+        {
+          "load": 0,
+          "webgl2_ms": 0.04,
+          "webgpu_ms": 0.225
+        },
+        {
+          "load": 1,
+          "webgl2_ms": 0.045,
+          "webgpu_ms": 0.395
+        },
+        {
+          "load": 2,
+          "webgl2_ms": 0.06,
+          "webgpu_ms": 0.235
+        },
+        {
+          "load": 3,
+          "webgl2_ms": 0.03,
+          "webgpu_ms": 0.235
+        },
+        {
+          "load": 4,
+          "webgl2_ms": 0.035,
+          "webgpu_ms": 0.255
+        }
+      ],
+      "webgl2_ms": 0.04,
+      "webgpu_ms": 0.235
+    },
+    "hdr_agx": {
+      "parity": {
+        "backend": "webgpu",
+        "w": 57600,
+        "mae": 0,
+        "max": 0,
+        "farPct": 0,
+        "fg": 5776
+      },
+      "loads": [
+        0.11,
+        0.03,
+        0.035,
+        0.06,
+        0.085
+      ],
+      "loadavg": [
+        4.01,
+        4.01,
+        4.01,
+        4.01,
+        4.01
+      ],
+      "loads_detail": [
+        {
+          "load": 0,
+          "webgl2_ms": 0.11,
+          "webgpu_ms": 0.23
+        },
+        {
+          "load": 1,
+          "webgl2_ms": 0.03,
+          "webgpu_ms": 0.22
+        },
+        {
+          "load": 2,
+          "webgl2_ms": 0.035,
+          "webgpu_ms": 0.24
+        },
+        {
+          "load": 3,
+          "webgl2_ms": 0.06,
+          "webgpu_ms": 0.23
+        },
+        {
+          "load": 4,
+          "webgl2_ms": 0.085,
+          "webgpu_ms": 0.23
+        }
+      ],
+      "webgl2_ms": 0.06,
+      "webgpu_ms": 0.23
+    },
+    "msaa": {
+      "parity": {
+        "backend": "webgpu",
+        "w": 57600,
+        "mae": 0.0271,
+        "max": 71,
+        "farPct": 0.158,
+        "fg": 13213
+      },
+      "loads": [
+        0.06,
+        0.05,
+        0.085,
+        0.05,
+        0.08
+      ],
+      "loadavg": [
+        4.01,
+        4.01,
+        4.01,
+        4.01,
+        4.01
+      ],
+      "loads_detail": [
+        {
+          "load": 0,
+          "webgl2_ms": 0.06,
+          "webgpu_ms": 0.24
+        },
+        {
+          "load": 1,
+          "webgl2_ms": 0.05,
+          "webgpu_ms": 0.395
+        },
+        {
+          "load": 2,
+          "webgl2_ms": 0.085,
+          "webgpu_ms": 0.235
+        },
+        {
+          "load": 3,
+          "webgl2_ms": 0.05,
+          "webgpu_ms": 0.24
+        },
+        {
+          "load": 4,
+          "webgl2_ms": 0.08,
+          "webgpu_ms": 0.25
+        }
+      ],
+      "webgl2_ms": 0.06,
+      "webgpu_ms": 0.24
+    },
+    "bloom": {
+      "parity": {
+        "backend": "webgpu",
+        "w": 57600,
+        "mae": 0,
+        "max": 0,
+        "farPct": 0,
+        "fg": 5776
+      },
+      "loads": [
+        0.11,
+        0.1,
+        0.1,
+        0.1,
+        0.125
+      ],
+      "loadavg": [
+        4.01,
+        4.01,
+        4.01,
+        3.93,
+        3.93
+      ],
+      "loads_detail": [
+        {
+          "load": 0,
+          "webgl2_ms": 0.11,
+          "webgpu_ms": 0.5
+        },
+        {
+          "load": 1,
+          "webgl2_ms": 0.1,
+          "webgpu_ms": 0.345
+        },
+        {
+          "load": 2,
+          "webgl2_ms": 0.1,
+          "webgpu_ms": 0.465
+        },
+        {
+          "load": 3,
+          "webgl2_ms": 0.1,
+          "webgpu_ms": 0.355
+        },
+        {
+          "load": 4,
+          "webgl2_ms": 0.125,
+          "webgpu_ms": 0.32
+        }
+      ],
+      "webgl2_ms": 0.1,
+      "webgpu_ms": 0.355
+    },
+    "ssao": {
+      "parity": {
+        "backend": "webgpu",
+        "w": 57600,
+        "mae": 0.2998,
+        "max": 12,
+        "farPct": 3.76,
+        "fg": 6141
+      },
+      "loads": [
+        0.205,
+        0.14,
+        0.11,
+        0.11,
+        0.12
+      ],
+      "loadavg": [
+        3.93,
+        3.93,
+        3.93,
+        3.93,
+        3.93
+      ],
+      "loads_detail": [
+        {
+          "load": 0,
+          "webgl2_ms": 0.205,
+          "webgpu_ms": 0.43
+        },
+        {
+          "load": 1,
+          "webgl2_ms": 0.14,
+          "webgpu_ms": 0.4
+        },
+        {
+          "load": 2,
+          "webgl2_ms": 0.11,
+          "webgpu_ms": 0.48
+        },
+        {
+          "load": 3,
+          "webgl2_ms": 0.11,
+          "webgpu_ms": 0.375
+        },
+        {
+          "load": 4,
+          "webgl2_ms": 0.12,
+          "webgpu_ms": 0.45
+        }
+      ],
+      "webgl2_ms": 0.12,
+      "webgpu_ms": 0.43
+    },
+    "ssao_msaa": {
+      "parity": {
+        "backend": "webgpu",
+        "w": 57600,
+        "mae": 0.2975,
+        "max": 12,
+        "farPct": 3.76,
+        "fg": 6141
+      },
+      "loads": [
+        0.2,
+        0.13,
+        0.14,
+        0.15,
+        0.125
+      ],
+      "loadavg": [
+        3.93,
+        3.93,
+        3.93,
+        3.93,
+        3.93
+      ],
+      "loads_detail": [
+        {
+          "load": 0,
+          "webgl2_ms": 0.2,
+          "webgpu_ms": 0.38
+        },
+        {
+          "load": 1,
+          "webgl2_ms": 0.13,
+          "webgpu_ms": 0.44
+        },
+        {
+          "load": 2,
+          "webgl2_ms": 0.14,
+          "webgpu_ms": 0.415
+        },
+        {
+          "load": 3,
+          "webgl2_ms": 0.15,
+          "webgpu_ms": 0.46
+        },
+        {
+          "load": 4,
+          "webgl2_ms": 0.125,
+          "webgpu_ms": 0.405
+        }
+      ],
+      "webgl2_ms": 0.14,
+      "webgpu_ms": 0.415
+    },
+    "fxaa": {
+      "parity": {
+        "backend": "webgpu",
+        "w": 57600,
+        "mae": 0,
+        "max": 0,
+        "farPct": 0,
+        "fg": 13416
+      },
+      "loads": [
+        0.05,
+        0.035,
+        0.05,
+        0.065,
+        0.045
+      ],
+      "loadavg": [
+        3.93,
+        3.93,
+        3.93,
+        3.94,
+        3.94
+      ],
+      "loads_detail": [
+        {
+          "load": 0,
+          "webgl2_ms": 0.05,
+          "webgpu_ms": 0.245
+        },
+        {
+          "load": 1,
+          "webgl2_ms": 0.035,
+          "webgpu_ms": 0.27
+        },
+        {
+          "load": 2,
+          "webgl2_ms": 0.05,
+          "webgpu_ms": 0.415
+        },
+        {
+          "load": 3,
+          "webgl2_ms": 0.065,
+          "webgpu_ms": 0.36
+        },
+        {
+          "load": 4,
+          "webgl2_ms": 0.045,
+          "webgpu_ms": 0.29
+        }
+      ],
+      "webgl2_ms": 0.05,
+      "webgpu_ms": 0.29
+    },
+    "fxaa_msaa": {
+      "parity": {
+        "backend": "webgpu",
+        "w": 57600,
+        "mae": 0.0494,
+        "max": 41,
+        "farPct": 0.753,
+        "fg": 13534
+      },
+      "loads": [
+        0.055,
+        0.075,
+        0.06,
+        0.15,
+        0.075
+      ],
+      "loadavg": [
+        3.94,
+        3.94,
+        3.94,
+        3.94,
+        3.94
+      ],
+      "loads_detail": [
+        {
+          "load": 0,
+          "webgl2_ms": 0.055,
+          "webgpu_ms": 0.4
+        },
+        {
+          "load": 1,
+          "webgl2_ms": 0.075,
+          "webgpu_ms": 0.37
+        },
+        {
+          "load": 2,
+          "webgl2_ms": 0.06,
+          "webgpu_ms": 0.455
+        },
+        {
+          "load": 3,
+          "webgl2_ms": 0.15,
+          "webgpu_ms": 0.445
+        },
+        {
+          "load": 4,
+          "webgl2_ms": 0.075,
+          "webgpu_ms": 0.46
+        }
+      ],
+      "webgl2_ms": 0.075,
+      "webgpu_ms": 0.445
+    },
+    "taa": {
+      "parity": {
+        "backend": "webgpu",
+        "w": 57600,
+        "mae": 0,
+        "max": 0,
+        "farPct": 0,
+        "fg": 13148
+      },
+      "loads": [
+        0.065,
+        0.04,
+        0.065,
+        0.035,
+        0.045
+      ],
+      "loadavg": [
+        3.94,
+        3.94,
+        3.94,
+        3.94,
+        3.94
+      ],
+      "loads_detail": [
+        {
+          "load": 0,
+          "webgl2_ms": 0.065,
+          "webgpu_ms": 0.275
+        },
+        {
+          "load": 1,
+          "webgl2_ms": 0.04,
+          "webgpu_ms": 0.295
+        },
+        {
+          "load": 2,
+          "webgl2_ms": 0.065,
+          "webgpu_ms": 0.485
+        },
+        {
+          "load": 3,
+          "webgl2_ms": 0.035,
+          "webgpu_ms": 0.265
+        },
+        {
+          "load": 4,
+          "webgl2_ms": 0.045,
+          "webgpu_ms": 0.29
+        }
+      ],
+      "webgl2_ms": 0.045,
+      "webgpu_ms": 0.29
+    },
+    "taa_msaa": {
+      "parity": {
+        "backend": "webgpu",
+        "w": 57600,
+        "mae": 0.0153,
+        "max": 57,
+        "farPct": 0.411,
+        "fg": 13300
+      },
+      "loads": [
+        0.065,
+        0.05,
+        0.05,
+        0.065,
+        0.065
+      ],
+      "loadavg": [
+        3.94,
+        3.94,
+        3.94,
+        3.94,
+        3.7
+      ],
+      "loads_detail": [
+        {
+          "load": 0,
+          "webgl2_ms": 0.065,
+          "webgpu_ms": 0.27
+        },
+        {
+          "load": 1,
+          "webgl2_ms": 0.05,
+          "webgpu_ms": 0.3
+        },
+        {
+          "load": 2,
+          "webgl2_ms": 0.05,
+          "webgpu_ms": 0.295
+        },
+        {
+          "load": 3,
+          "webgl2_ms": 0.065,
+          "webgpu_ms": 0.435
+        },
+        {
+          "load": 4,
+          "webgl2_ms": 0.065,
+          "webgpu_ms": 0.595
+        }
+      ],
+      "webgl2_ms": 0.065,
+      "webgpu_ms": 0.3
+    },
+    "dof": {
+      "parity": {
+        "backend": "webgpu",
+        "w": 57600,
+        "mae": 0,
+        "max": 0,
+        "farPct": 0,
+        "fg": 14653
+      },
+      "loads": [
+        0.065,
+        0.07,
+        0.06,
+        0.05,
+        0.09
+      ],
+      "loadavg": [
+        3.7,
+        3.7,
+        3.7,
+        3.7,
+        3.7
+      ],
+      "loads_detail": [
+        {
+          "load": 0,
+          "webgl2_ms": 0.065,
+          "webgpu_ms": 0.445
+        },
+        {
+          "load": 1,
+          "webgl2_ms": 0.07,
+          "webgpu_ms": 0.42
+        },
+        {
+          "load": 2,
+          "webgl2_ms": 0.06,
+          "webgpu_ms": 0.31
+        },
+        {
+          "load": 3,
+          "webgl2_ms": 0.05,
+          "webgpu_ms": 0.605
+        },
+        {
+          "load": 4,
+          "webgl2_ms": 0.09,
+          "webgpu_ms": 0.3
+        }
+      ],
+      "webgl2_ms": 0.065,
+      "webgpu_ms": 0.42
+    },
+    "dof_msaa": {
+      "parity": {
+        "backend": "webgpu",
+        "w": 57600,
+        "mae": 0.0112,
+        "max": 4,
+        "farPct": 0.014,
+        "fg": 14692
+      },
+      "loads": [
+        0.08,
+        0.07,
+        0.06,
+        0.08,
+        0.055
+      ],
+      "loadavg": [
+        3.7,
+        3.7,
+        3.7,
+        3.7,
+        3.7
+      ],
+      "loads_detail": [
+        {
+          "load": 0,
+          "webgl2_ms": 0.08,
+          "webgpu_ms": 0.34
+        },
+        {
+          "load": 1,
+          "webgl2_ms": 0.07,
+          "webgpu_ms": 0.34
+        },
+        {
+          "load": 2,
+          "webgl2_ms": 0.06,
+          "webgpu_ms": 0.32
+        },
+        {
+          "load": 3,
+          "webgl2_ms": 0.08,
+          "webgpu_ms": 0.375
+        },
+        {
+          "load": 4,
+          "webgl2_ms": 0.055,
+          "webgpu_ms": 0.33
+        }
+      ],
+      "webgl2_ms": 0.07,
+      "webgpu_ms": 0.34
+    }
+  }
+}

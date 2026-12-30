@@ -5,7 +5,7 @@
 // `instance_index`; its 128-byte element is the runtime's 32-word draw record
 // (model, normal matrix, colour, mesh id, blend flag, geometry id), so the
 // records are uploaded verbatim.
-struct Frame { vp: mat4x4f, light_dir: vec4f, light_color: vec4f, ambient: vec4f };
+struct Frame { vp: mat4x4f, light_dir: vec4f, light_color: vec4f, ambient: vec4f, view: mat4x4f };
 struct Draw { model: mat4x4f, n: array<f32, 9>, color: array<f32, 4>, mesh: u32, blend: u32, geom: u32 };
 @group(0) @binding(0) var<uniform> frame: Frame;
 @group(0) @binding(1) var<storage, read> draws: array<Draw>;
@@ -41,9 +41,22 @@ struct V {
     o.pos = frame.vp * (m * vec4f(position, 1.0));
     return o;
 }
-@fragment fn fs(v: V) -> @location(0) vec4f {
+fn lit_rgb(v: V) -> vec3f {
     let n = normalize(v.normal);
     let d = max(dot(n, normalize(frame.light_dir.xyz)), 0.0);
-    let lit = v.color.rgb * (frame.ambient.rgb + frame.light_color.rgb * d);
-    return vec4f(clamp(lit, vec3f(0.0), vec3f(1.0)), v.color.a);
+    return v.color.rgb * (frame.ambient.rgb + frame.light_color.rgb * d);
+}
+@fragment fn fs(v: V) -> @location(0) vec4f {
+    return vec4f(clamp(lit_rgb(v), vec3f(0.0), vec3f(1.0)), v.color.a);
+}
+/// Linear HDR colour of the simple scene, used as input of the post chain.
+@fragment fn fs_linear(v: V) -> @location(0) vec4f {
+    return vec4f(max(lit_rgb(v), vec3f(0.0)), v.color.a);
+}
+/// View-space normal pre-pass for SSAO (RGB = n * 0.5 + 0.5).
+@fragment fn fs_normal(v: V, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+    var n = normalize(mat3x3f(frame.view[0].xyz, frame.view[1].xyz, frame.view[2].xyz)
+                    * normalize(v.normal));
+    if !front { n = -n; }
+    return vec4f(n * 0.5 + 0.5, 1.0);
 }

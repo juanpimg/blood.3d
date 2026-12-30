@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 590 items en 27 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 588 items en 27 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -2435,10 +2435,6 @@ Command: execute the recorded bundle in the open pass.
 
 Command: write the frame uniform; `b` payload words follow inline.
 
-### `pub const WG_FRAME_WORDS: u64`
-
-Words of the frame uniform: view-projection plus three vec4.
-
 ### `pub const WG_MATERIAL: u32`
 
 Command: bind the textures of material `a`.
@@ -2470,10 +2466,6 @@ Fallback reason: post-processing is enabled.
 ### `pub const WG_PASS: u32`
 
 Command: open the frame pass, clearing to the float bits `a, b, c`.
-
-### `pub const WG_PBR_FRAME_WORDS: u64`
-
-Words of the GLB frame uniform: two matrices plus six vec4.
 
 ### `pub const WG_PIPELINE: u32`
 
@@ -2549,6 +2541,8 @@ Selects the command backend after `state_init`; anything but WebGPU is WebGL2.
 ### `pub fn wgpu_unsupported(si: [u32]) -> u32`
 
 Scene features the WebGPU backend does not draw yet, as `WG_NO_*` bits.
+The complete post chain and all KHR_materials_* extensions are native now;
+punctual lights and cascades still move to WebGL2 with a warning.
 
 ## `examples/web-runtime/wgpu_prims.blood`
 
