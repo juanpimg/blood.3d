@@ -35,8 +35,16 @@ solicita anisotropía (por defecto 1, como three.js).
 - Compresión bajo demanda: `KHR_draco_mesh_compression` (posiciones, normales,
   UV, joints/weights e índices) y `KHR_texture_basisu` (KTX2 ETC1S/UASTC con
   mips y sRGB), transcodificados a ASTC, BC7, ETC2 o RGBA8 según lo que admita
-  la GPU. El puente solo descarga el sidecar que el modelo necesita; un GLB
-  corrupto devuelve `C3D-0081`/`C3D-0082`/`C3D-0040` sin trap.
+  la GPU. Las texturas KTX2 se reparten entre hasta 4 Web Workers planos
+  (`dist/ktx2.js`, cargado solo cuando el GLB lo pide; sin `SharedArrayBuffer`,
+  sin cabeceras COOP/COEP) y el puente sirve los resultados desde caché en el
+  reintento de carga. El puente solo descarga el sidecar que el modelo necesita;
+  un GLB corrupto devuelve `C3D-0081`/`C3D-0082`/`C3D-0040` sin trap.
+- Extensiones físicas glTF por variante de shader (solo las paga el material que
+  las usa): `KHR_materials_clearcoat`, `KHR_materials_transmission` (con
+  `ior`, `thickness` y atenuación volumétrica mediante buffer de transmisión),
+  `KHR_materials_iridescence`, `KHR_materials_sheen`, `KHR_materials_specular`
+  y `KHR_materials_unlit`.
 - IBL HDR real preparado en Blood (RGBE → cubo equirectangular → mips GGX
   compatibles con PMREM de three.js + BRDF LUT) con fallback hemisférico;
   sombras direccionales PCF 3×3 (también en skinning y morph).
@@ -60,7 +68,7 @@ solicita anisotropía (por defecto 1, como three.js).
 
 ## Puente
 
-`index.js` está minificado y cabe en ≤ 5120 B brotli (hoy 5031 B). Carga el
+`index.js` está minificado y cabe en ≤ 5120 B brotli (hoy 5117 B). Carga el
 wasm, ejecuta el búfer lineal de comandos GL en una pasada (una sola llamada
 JS→wasm por frame), reenvía eventos crudos a memoria wasm y gestiona
 `requestAnimationFrame`. No tiene clases ni dependencias. Para medir el camino

@@ -14,7 +14,8 @@ y las pasa en cada export; `abi.blood` fija los offset y `CMD_*` el protocolo.
   materiales, imágenes codificadas, jerarquía, skins y clips); devuelve `0` o
   un código C3D (`40..45`, `80`, `81`, `82`). `70`/`71` son códigos internos
   que piden al puente descargar el sidecar Draco o KTX2 y reintentar; `72`
-  pide crecer `db` al tamaño de `si[I_GLTF_NEED_BYTES]` y reintentar.
+  pide crecer `db` al tamaño de `si[I_GLTF_NEED_BYTES]` y reintentar; las
+  texturas KTX2 se transcodifican antes de la carga en `dist/ktx2.js`.
 - `cherry3d_sdk_frame(...)`: **una sola llamada JS→wasm por frame**; recibe el
   reloj en segundos, consume eventos, anima, ordena y emite el búfer GL.
 - `cherry3d_sdk_set_imports(...)`: activa el camino alternativo de imports para
