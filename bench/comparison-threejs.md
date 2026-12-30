@@ -1327,10 +1327,11 @@ TAA es más rápido en 9/9 configuraciones.
   (28,709 frente a 39,455).
 - **Referencia heuristic anterior (`bench-post.mjs --quality`):** al medir
   SSAO contra el `SSAOPass` de 128 taps de three.js en vez del trazado
-  independiente, el nuevo SSAO puntúa `affected_mae` 0,0703 frente a 0,0135 de
-  three.js. Esa referencia tiene un radio efectivo menor y una media AO de
-  0,9919 frente a 0,9881 del AO por trazado (el nuevo SSAO da 0,9878, más
-  cercano a la verdad); no se modificó esa referencia para ganar.
+  independiente, el nuevo SSAO puntúa `affected_mae` 0,0437 (RMSE 0,0184)
+  frente a 0,0208 (RMSE 0,0073) de three.js, y `mean_ao` 0,9907 frente a 0,9923
+  de esa referencia y 0,9881 del AO por trazado. Esa referencia tiene un radio
+  efectivo menor y no se modificó para ganar; las cifras de decisión de esta
+  acta son las del trazado independiente.
 
 ### Implementación y verificación
 
