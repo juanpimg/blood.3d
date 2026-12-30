@@ -39,12 +39,13 @@ test "web_runtime: one point light lands in the centre tile list" {
         math.Vec3.new(0.0f32, 1.0f32, 0.0f32))
     let rows = lights_prepare(mut df, mut si, view, 256u32, 256u32,
         sf[F_FOV], sf[F_ASPECT], sf[F_NEAR], sf[F_FAR])
-    assert rows >= 6u32
+    // 64 tiles of 4 texels: one tile row after the four light rows.
+    assert rows == 5u32
     assert si[I_LIGHT_TILE_X] == 8u32
-    assert si[I_LIGHT_TILE_ROWS] >= 2u32
+    assert si[I_LIGHT_TILE_ROWS] == 1u32
     assert df[DF_LIGHT_TEX + 2u64] == 2.0f32
-    // Centre tile (4,4) -> tid 36 -> row 6, base 64.
-    let head = DF_LIGHT_TEX + (6u64 * 256u64 + 64u64) * 4u64
+    // Centre tile (4,4) -> tid 36 -> row 4, texel 144; bit 0 is light 0.
+    let head = DF_LIGHT_TEX + (4u64 * 256u64 + 144u64) * 4u64
     assert df[head] == 1.0f32
     assert df[head + 1u64] == 0.0f32
     let _ = lights_emit_frame(si, mut out, CMD_FIRST)
@@ -163,4 +164,56 @@ test "web_runtime: cascade count reaches the shader and slices use zero-to-one d
     let proj = math.Mat4.perspective_rh_zo(0.9f32, 1.0f32, 0.1f32, 40.0f32)
     let p = math.Mat4.mul_vec4(proj, math.Vec4.new(0.0f32, 0.0f32, -11.0f32, 1.0f32))
     assert std.f32.abs(slice_ndc_z(11.0f32, 0.1f32, 40.0f32) - p.z / p.w) < 1.0e-5f32
+}
+
+test "web_runtime: every tile of a 1600x900 buffer keeps all 256 lights" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    state_init(mut sf, mut si, 1600u32, 900u32)
+    light_state_init(mut si)
+    let i = 0u32
+    while i < 256u32 {
+        light_set(mut df, mut si, [0.0f32, 0.0f32, -3.0f32], [0.0f32, 0.0f32, 1.0f32],
+            [1.0f32, 1.0f32, 1.0f32], 50.0f32, 0.0f32, 0.0f32, 0.0f32)
+        i += 1u32
+    }
+    let rows = lights_prepare(mut df, mut si, math.Mat4.IDENTITY, 1600u32, 900u32,
+        0.9f32, 1.7777778f32, 0.1f32, 100.0f32)
+    assert si[I_LIGHT_TILE_X] == 50u32
+    assert si[I_LIGHT_TILE_Y] == 29u32
+    assert si[I_LIGHT_TILE_PX] == 32u32
+    assert DF_LIGHT_TEX + rows.to_u64() * 1024u64 <= DF_LEN
+    // The last tile, past column 32 and row 24.
+    let tid = 28u64 * 50u64 + 49u64
+    let head = DF_LIGHT_TEX + ((LIGHT_ROWS + tid / 64u64) * 256u64 + (tid % 64u64) * 4u64) * 4u64
+    let w = 0u64
+    while w < 10u64 {
+        assert df[head + w] == 16777215.0f32
+        w += 1u64
+    }
+    // 256 = 10 * 24 + 16.
+    assert df[head + 10u64] == 65535.0f32
+}
+
+test "web_runtime: huge buffers grow the tile edge instead of clipping" {
+    assert light_tile_px(1920u32, 1080u32) == 32u32
+    assert light_tile_px(3840u32, 2160u32) == 64u32
+}
+
+test "web_runtime: an off-centre light reaches every column its sphere covers" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    state_init(mut sf, mut si, 512u32, 512u32)
+    light_state_init(mut si)
+    // Far above the axis: the 3D distance is much larger than the xz distance.
+    light_set(mut df, mut si, [0.0f32, 2.0f32, -3.0f32], [0.0f32, 0.0f32, 1.0f32],
+        [1.0f32, 1.0f32, 1.0f32], 1.0f32, 0.0f32, 0.0f32, 0.0f32)
+    let _ = lights_prepare(mut df, mut si, math.Mat4.IDENTITY, 512u32, 512u32,
+        0.9f32, 1.0f32, 0.1f32, 100.0f32)
+    // Silhouette half width: tan(asin(1/3)) / tan(0.45) = 0.732 NDC -> pixel 443.
+    let tid = 15u64 * 16u64 + 13u64
+    let head = DF_LIGHT_TEX + ((LIGHT_ROWS + tid / 64u64) * 256u64 + (tid % 64u64) * 4u64) * 4u64
+    assert df[head] == 1.0f32
 }

@@ -4,7 +4,7 @@ namespace cherry3d.host.web.gl
 /// punctual lights. Light data lives in an RGBA32F texture on unit 9: rows
 /// 0..3 store up to 256 lights (position+range, colour+kind, direction+decay,
 /// cone cosines+shadow slot), the remaining rows store the per-tile lists
-/// computed in Blood. `tpar` is (tiles_x, tiles_y, tile_rows, light_count).
+/// computed in Blood. `tpar` is (tiles_x, tiles_y, tile_px, light_count).
 pub const GLSL_WEB_LIGHTS_DECL: str = """
 uniform sampler2D lights;
 uniform vec4 tpar;
@@ -71,16 +71,20 @@ float directional_shadow(vec3 world_pos, vec3 n, vec3 L) {
 /// cutoff window and `smoothstep(coneCos, penumbraCos, angleCos)`).
 pub const GLSL_WEB_LIGHTS_LOOP: str = """
 if (tpar.w > 0.5) {
-    ivec2 tile = ivec2(gl_FragCoord.xy) / 32;
-    int tx = int(tpar.x);
-    int tid = tile.y * tx + tile.x;
-    int row = 4 + tid / 16;
-    int base = (tid % 16) * 16;
-    float cnt = texelFetch(lights, ivec2(base, row), 0).x;
-    for (int j = 0; j < 63; j++) {
-        if (float(j) >= cnt) break;
-        vec4 entry = texelFetch(lights, ivec2(base + (j + 1) / 4, row), 0);
-        int li = int(entry[(j + 1) % 4]);
+    ivec2 tile = ivec2(gl_FragCoord.xy) / int(tpar.z);
+    int tid = tile.y * int(tpar.x) + tile.x;
+    int row = 4 + tid / 64;
+    int base = (tid % 64) * 4;
+    int words = (int(tpar.w) + 23) / 24;
+    vec4 mask = vec4(0.0);
+    for (int w = 0; w < words; w++) {
+      if ((w & 3) == 0) mask = texelFetch(lights, ivec2(base + w / 4, row), 0);
+      int bits = int(mask[w & 3]);
+      // Visit set bits from the lowest; its index is the float exponent.
+      while (bits != 0) {
+        int low = bits & -bits;
+        bits ^= low;
+        int li = w * 24 + (floatBitsToInt(float(low)) >> 23) - 127;
         vec4 lp = texelFetch(lights, ivec2(li, 0), 0);
         vec4 lc4 = texelFetch(lights, ivec2(li, 1), 0);
         vec4 ld4 = texelFetch(lights, ivec2(li, 2), 0);
@@ -111,6 +115,7 @@ if (tpar.w > 0.5) {
 #else
         lit += irr;
 #endif
+      }
     }
 }
 """
@@ -403,16 +408,20 @@ void main() {
     vec3 F = F_Schlick(specularColor, specularF90, dotVH);
     vec3 directDiffuse = directIrradiance * (diffuseContribution * RECIPROCAL_PI) * (1.0 - F);
 if (tpar.w > 0.5) {
-    ivec2 tile = ivec2(gl_FragCoord.xy) / 32;
-    int tx = int(tpar.x);
-    int tid = tile.y * tx + tile.x;
-    int row = 4 + tid / 16;
-    int base = (tid % 16) * 16;
-    float cnt = texelFetch(lights, ivec2(base, row), 0).x;
-    for (int j = 0; j < 63; j++) {
-        if (float(j) >= cnt) break;
-        vec4 entry = texelFetch(lights, ivec2(base + (j + 1) / 4, row), 0);
-        int li = int(entry[(j + 1) % 4]);
+    ivec2 tile = ivec2(gl_FragCoord.xy) / int(tpar.z);
+    int tid = tile.y * int(tpar.x) + tile.x;
+    int row = 4 + tid / 64;
+    int base = (tid % 64) * 4;
+    int words = (int(tpar.w) + 23) / 24;
+    vec4 mask = vec4(0.0);
+    for (int w = 0; w < words; w++) {
+      if ((w & 3) == 0) mask = texelFetch(lights, ivec2(base + w / 4, row), 0);
+      int bits = int(mask[w & 3]);
+      // Visit set bits from the lowest; its index is the float exponent.
+      while (bits != 0) {
+        int low = bits & -bits;
+        bits ^= low;
+        int li = w * 24 + (floatBitsToInt(float(low)) >> 23) - 127;
         vec4 lp = texelFetch(lights, ivec2(li, 0), 0);
         vec4 lc4 = texelFetch(lights, ivec2(li, 1), 0);
         vec4 ld4 = texelFetch(lights, ivec2(li, 2), 0);
@@ -439,6 +448,7 @@ if (tpar.w > 0.5) {
             clamp(dot(geometryViewDir, hDir), 0.0, 1.0));
         directSpecular += irr * sbrdf * multiScatteringCompensation;
         directDiffuse += irr * (diffuseContribution * RECIPROCAL_PI) * (1.0 - Fp);
+      }
     }
 }
     vec3 irradiance;
