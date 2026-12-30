@@ -45,14 +45,14 @@ fn emit_record_floats(mut out: [u32], at: u64, values: [f32]) -> u64 {
 }
 
 /// Pipeline state of material `mat` in the shadow or the colour pass.
-fn wg_gltf_state(df: [f32], du: [u32], mat: u64, shadow: bool, linear: bool) -> u32 {
+fn wg_gltf_state(si: [u32], df: [f32], du: [u32], mat: u64, shadow: bool, linear: bool) -> u32 {
     let mf = DF_MAT_BASE + mat * DF_MAT_STRIDE
     let cull = if df[mf + 15u64] > 0.5f32 { 0u32 } else { WG_STATE_CULL }
     if shadow { return WG_STATE_SHADOW | WG_STATE_DEPTH_WRITE | cull }
     let table = if linear { DU_MAT_LIN_VARIANT_BASE } else { DU_MAT_VARIANT_BASE }
     let variant = du[table + mat * DU_MAT_VARIANT_STRIDE + 2u64]
     let blend = if df[mf + 13u64] > 1.5f32 { WG_STATE_BLEND } else { WG_STATE_DEPTH_WRITE }
-    blend | cull | (variant << WG_VARIANT_SHIFT)
+    blend | cull | (variant << WG_VARIANT_SHIFT) | wg_lit_bits(si)
 }
 
 /// Uploads the vertices and indices of primitive `prim` if the device lacks them.
@@ -92,7 +92,7 @@ fn wg_gltf_pass(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
         let state = if normal {
             WG_STATE_NORMAL | WG_STATE_DEPTH_WRITE | cull
                 | (variant & (1u32 << 9u32)) << WG_VARIANT_SHIFT
-        } else { wg_gltf_state(df, du, mat.to_u64(), shadow, linear) }
+        } else { wg_gltf_state(si, df, du, mat.to_u64(), shadow, linear) }
         if trans_pass && ((state & WG_STATE_BLEND) != 0u32
             || wg_skip_trans(du, mat.to_u64())) {
             k += 1u64
@@ -181,6 +181,10 @@ fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [
             du[DU_SKIN_INFO + s], 0u32)
         s += 1u64
     }
+    let lit = si[I_LIGHT_COUNT] != 0u32 || si[I_LIGHT_FLAGS] != 0u32
+    if lit {
+        p = wg_lights_upload(mut out, p, si)
+    }
     let use_ibl = if si[I_ENV_READY] != 0u32 { 1.0f32 } else { 0.0f32 }
     let max_lod = if si[I_ENV_READY] != 0u32 { (si[I_ENV_LEVELS] - 1u32).to_f32() }
         else { 0.0f32 }
@@ -204,12 +208,19 @@ fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [
         use_ibl, sf[F_ENV_INTENSITY], max_lod, 0.0f32,
         0.0015f32, 1.0f32, 1.0f32, 1.0f32])
     p = emit_floats(mut out, p, wg_m4(view))
+    p = emit_floats(mut out, p, wg_tpar(si))
+    p = emit_floats(mut out, p, wg_screen(si))
     p = emit_cmd(mut out, p, WG_RECORDS, OUT_DRAWS.to_u32(), records.to_u32(), 0u32, 0u32)
-    p = emit_cmd(mut out, p, WG_SHADOW_PASS, SHADOW_SIZE, 0u32, 0u32, 0u32)
-    p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of(), 0u64, true, false, false, false)
-    for batch in casters {
-        p = wg_inst_batch(si, df, du, mut out, p, batch,
-            GLTF_CAST_SLOT + gltf_batch_draw(batch).to_u32(), 0u32, true, false, false, false)
+    if lit {
+        p = wg_lit_shadows_gltf(mut sf, mut si, df, du, mut out, p, si[I_LIGHT_FLAGS],
+            casters.view_of())
+    } else {
+        p = emit_cmd(mut out, p, WG_SHADOW_PASS, SHADOW_SIZE, 0u32, 0u32, 0u32)
+        p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of(), 0u64, true, false, false, false)
+        for batch in casters {
+            p = wg_inst_batch(si, df, du, mut out, p, batch,
+                GLTF_CAST_SLOT + gltf_batch_draw(batch).to_u32(), 0u32, true, false, false, false)
+        }
     }
     let has_trans = si[I_GLTF_HAS_TRANSMISSION] != 0u32
     if has_trans {

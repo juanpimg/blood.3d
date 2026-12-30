@@ -6,9 +6,8 @@
 // `mount` resolves to `null` when WebGPU cannot be used, so the caller falls
 // back to WebGL2 before the canvas is bound to any context.
 //
-// Post-processing and KHR_materials_* materials run natively with the same
-// flags, targets and shaders as WebGL2. Punctual lights and cascades are still
-// declined in the frame header and move to WebGL2 with a warning.
+// Post-processing, KHR_materials_* materials and punctual/cascade lights with
+// shadow atlas run natively with the same flags, targets and shaders as WebGL2.
 
 // Slice lengths in words (bytes for `db`), as in abi.blood and gltf_abi.blood.
 const SF = 12288, SI = 16384, EV = 2048, OUT = 262144, DF = 131072, DU = 65536, DB = 67108864;
@@ -18,16 +17,19 @@ const FRAME_BYTES = 512, POST_SLOT = 256, POST_UNIFORM_FLOATS = 48;
 const CMD_FALLBACK = 4, CMD_DROPPED = 5, CMD_SCENE_ERROR = 6;
 // Largest backing store edge of a canvas.
 const MAX_EDGE = 8192;
-const REASONS = ['post-processing', 'KHR_materials_* materials', 'canvas free of other contexts', 'punctual lights'];
+const REASONS = ['post-processing', 'KHR_materials_* materials', 'canvas free of other contexts'];
 const NO_CANVAS = 4;
 const OP_UPLOAD = 4, OP_UPLOAD_REF = 12, WG_FRAME = 41, WG_RECORDS = 42, WG_PASS = 43,
   WG_PIPELINE = 44, WG_BIND = 45, WG_DRAW = 46, WG_BUNDLE_BEGIN = 47, WG_BUNDLE_END = 48, WG_EXECUTE = 49,
   WG_ENV_CUBE = 50, WG_ENV_LUT = 51, WG_MATERIALS = 52, WG_MATERIAL_TEX = 53, WG_BONES = 54,
   WG_SHADOW_PASS = 55, WG_MATERIAL = 56, WG_PRIM_UNIFORM = 57, WG_PRIM_TEX = 58, WG_PRIM_DRAW = 59,
   WG_POST_TARGET = 60, WG_POST_PASS = 61, WG_POST_PIPELINE = 62, WG_POST_UNIFORM = 63,
-  WG_POST_DRAW = 64, WG_POST_RESOLVE = 65, WG_MATERIAL_PHYS = 66, WG_TRANS_BIND = 67;
+  WG_POST_DRAW = 64, WG_POST_RESOLVE = 65, WG_MATERIAL_PHYS = 66, WG_TRANS_BIND = 67,
+  WG_LIGHTS = 68, WG_LIGHT_SHADOWS = 69, WG_SHADOW_ATLAS = 70, WG_SHADOW_VIEWPORT = 71;
 const RECORD_BYTES = 128, MATERIAL_BYTES = 256, BONE_BYTES = 8 * 64 * 64;
-const BLEND = 1, DEPTH_WRITE = 2, CULL = 4, SHADOW = 8, LINEAR = 16, NORMAL = 32, VARIANT_SHIFT = 8;
+const BLEND = 1, DEPTH_WRITE = 2, CULL = 4, SHADOW = 8, LINEAR = 16, NORMAL = 32,
+  LIT = 64, TILED = 128, VARIANT_SHIFT = 8;
+const SHADOW_ATLAS = 1024, SHADOW_SLOTS = 9, SHADOW_STRIDE = 512;
 const SHADER_MESH = 0, SHADER_PBR = 1, SHADER_POST = 3, DEPTH = 'depth24plus', HDR = 'rgba16float';
 // WGSL of each shader id (`WG_SHADER_*` in wgpu.blood), fetched once per bridge.
 const WGSL = ['mesh.wgsl', 'pbr.wgsl', 'prims.wgsl', 'post.wgsl'];
@@ -63,12 +65,15 @@ async function openDevice(sources) {
   const layoutOf = entries => device.createBindGroupLayout({ entries: entries.map(([visibility, kind], binding) =>
     ({ binding, visibility, ...kind })) });
   const uniform = { buffer: { type: 'uniform' } }, storage = { buffer: { type: 'read-only-storage' } };
-  const meshLayout = layoutOf([[V | F, uniform], [V, storage]]);
+  const meshLayout = layoutOf([[V | F, uniform], [V, storage], [F, storage],
+    [F, storage], [F, storage], [F, { texture: { sampleType: 'depth' } }]]);
   const shadowLayout = layoutOf([[V, uniform], [V, storage], [V, storage]]);
+  const litShadowLayout = layoutOf([[V, { buffer: { type: 'uniform', hasDynamicOffset: true,
+    minBindingSize: 320 } }], [V, storage], [V, storage]]);
   const pbrLayout = layoutOf([[V | F, uniform], [V, storage], [V, storage], [F, storage],
     [F, { texture: { viewDimension: 'cube' } }], [F, { texture: {} }],
     [F, { texture: { sampleType: 'depth' } }], [F, { sampler: {} }],
-    [F, storage], [F, { texture: {} }]]);
+    [F, storage], [F, { texture: {} }], [F, storage], [F, storage], [F, storage]]);
   const materialLayout = layoutOf([0, 1, 2, 3, 4, 5].map(() => [F, { texture: {} }])
     .concat([0, 1, 2, 3, 4, 5].map(() => [F, { sampler: {} }])));
   const primLayout = layoutOf([[V | F, uniform], [F, { texture: {} }], [F, { sampler: {} }]]);
@@ -79,9 +84,10 @@ async function openDevice(sources) {
   const depthResolveLayout = layoutOf([[F, { texture: { multisampled: true, sampleType: 'depth' } }]]);
   const pipelineLayout = (...bindGroupLayouts) => device.createPipelineLayout({ bindGroupLayouts });
   const gpu = {
-    adapter, device, meshLayout, shadowLayout, pbrLayout, materialLayout, primLayout,
+    adapter, device, meshLayout, shadowLayout, litShadowLayout, pbrLayout, materialLayout, primLayout,
     postLayout, depthResolveLayout,
     layouts: { mesh: pipelineLayout(meshLayout), shadow: pipelineLayout(shadowLayout),
+      litShadow: pipelineLayout(litShadowLayout),
       pbr: pipelineLayout(pbrLayout, materialLayout), prims: pipelineLayout(primLayout),
       post: pipelineLayout(postLayout), depthResolve: pipelineLayout(depthResolveLayout) },
     owned: new Set(), buffers: [], pipelines: new Map(), textures: new Map(),
@@ -112,6 +118,15 @@ async function openDevice(sources) {
   gpu.primGroup = primGroup(gpu.primWhite);
   gpu.setPrimTexture = tex => { gpu.release(gpu.primAtlas); gpu.primAtlas = tex; gpu.primGroup = primGroup(tex); };
   gpu.phys = gpu.buffer(32 * 96, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+  gpu.lights = gpu.buffer(256 * 4 * 4 * 4, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+  gpu.shadowVp = gpu.buffer(SHADOW_SLOTS * 64, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+  gpu.shadowPar = gpu.buffer(8 * 16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+  gpu.shadowMatrices = gpu.buffer(SHADOW_SLOTS * SHADOW_STRIDE,
+    GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+  gpu.shadowMatScratch = new Float32Array(SHADOW_SLOTS * (SHADOW_STRIDE >>> 2));
+  gpu.shadowMatWords = new Uint32Array(gpu.shadowMatScratch.buffer);
+  gpu.shadow = gpu.texture({ size: [1, 1], format: DEPTH,
+    usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
   gpu.trans = gpu.texture({ size: [1, 1], format: HDR,
     usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT });
   gpu.postUniform = gpu.buffer(48 * POST_SLOT, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
@@ -197,16 +212,37 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     gpu.records = storageBuffer(Math.max(size, 128 * RECORD_BYTES));
     gpu.groups = {};
   };
+  // Light rows are 256 RGBA32F texels (4096 B): four rows of light parameters
+  // followed by up to 48 rows of tile bit masks.
+  const growLights = rows => {
+    const size = Math.max(256 * 4 * 16, rows * 4096);
+    if (gpu.lights.size >= size) return;
+    gpu.release(gpu.lights);
+    gpu.lights = storageBuffer(size);
+    gpu.groups = {};
+  };
+  const ensureShadowAtlas = () => {
+    if (gpu.shadow.width === SHADOW_ATLAS) return;
+    gpu.release(gpu.shadow);
+    gpu.shadow = gpu.texture({ size: [SHADOW_ATLAS, SHADOW_ATLAS], format: DEPTH,
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+    gpu.groups = {};
+  };
 
   // Bind group 0 of a pipeline family, rebuilt when one of its resources is replaced.
   const frameGroup = kind => gpu.groups[kind] ||= (() => {
     const b = buffer => ({ buffer });
-    const resources = kind === 'mesh' ? [b(gpu.frameUniform), b(gpu.records)]
-      : kind === 'shadow' ? [b(gpu.frameUniform), b(gpu.records), b(gpu.bones)]
-      : [b(gpu.frameUniform), b(gpu.records), b(gpu.bones), b(gpu.materials),
-        gpu.cube.createView({ dimension: 'cube' }), gpu.lut.createView(), gpu.shadow.createView(),
-        sampler('env', { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }),
-        b(gpu.phys), gpu.trans.createView()];
+    const lightResources = [b(gpu.lights), b(gpu.shadowVp), b(gpu.shadowPar)];
+    const resources = kind === 'mesh'
+      ? [b(gpu.frameUniform), b(gpu.records), ...lightResources, gpu.shadow.createView()]
+      : kind === 'shadow' || kind === 'litShadow'
+        ? [kind === 'litShadow'
+            ? { buffer: gpu.shadowMatrices, size: 320 } : b(gpu.frameUniform),
+          b(gpu.records), b(gpu.bones)]
+        : [b(gpu.frameUniform), b(gpu.records), b(gpu.bones), b(gpu.materials),
+          gpu.cube.createView({ dimension: 'cube' }), gpu.lut.createView(), gpu.shadow.createView(),
+          sampler('env', { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }),
+          b(gpu.phys), gpu.trans.createView(), ...lightResources];
     return gpu.device.createBindGroup({ layout: gpu[`${kind}Layout`],
       entries: resources.map((resource, binding) => ({ binding, resource })) });
   })();
@@ -317,7 +353,9 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     const key = `${shader},${flags},${stride},${layout},${samples},${targetFormat},${withDepth}`;
     let entry = gpu.pipelines.get(key);
     if (entry) return entry;
-    const kind = shader === SHADER_MESH ? 'mesh' : flags & SHADOW ? 'shadow' : 'pbr';
+    const lit = (flags & LIT) !== 0;
+    const kind = shader === SHADER_MESH ? 'mesh'
+      : (flags & SHADOW) ? (lit ? 'litShadow' : 'shadow') : 'pbr';
     const module = gpu.shaders[shader];
     const blend = flags & BLEND ? {
       color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
@@ -330,18 +368,21 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     if (kind === 'mesh' && instanced) buffers.push({ arrayStride: 112, stepMode: 'instance',
       attributes: [2, 3, 4, 5, 6, 7, 8].map(n => ({ shaderLocation: n, offset: 16 * n - 32, format: 'float32x4' })) });
     const target = flags & (LINEAR | NORMAL) ? HDR : targetFormat;
-    const fragment = kind === 'shadow' ? undefined : {
+    const constants = kind === 'pbr' ? { FLAGS: flags >>> VARIANT_SHIFT, LIT: lit ? 1 : 0 }
+      : (kind === 'mesh' || kind === 'litShadow') ? { LIT: lit ? 1 : 0 } : undefined;
+    const fragment = kind === 'shadow' || kind === 'litShadow' ? undefined : {
       module,
       entryPoint: flags & NORMAL ? 'fs_normal' : (flags & LINEAR ? 'fs_linear' : 'fs'),
       targets: [{ format: target, blend }],
-      constants: kind === 'pbr' ? { FLAGS: flags >>> VARIANT_SHIFT } : undefined,
+      constants,
     };
     const entryPoint = kind === 'mesh' ? (instanced ? 'vs_inst' : 'vs')
+      : kind === 'litShadow' ? (instanced ? 'vs_inst_shadow_lit' : 'vs_shadow_lit')
       : (flags & SHADOW) ? (instanced ? 'vs_inst_shadow' : 'vs_shadow')
       : (instanced ? 'vs_inst' : 'vs');
     entry = { kind, zero: kind !== 'mesh' && buffers.length > 1, pipeline: gpu.device.createRenderPipeline({
       layout: gpu.layouts[kind],
-      vertex: { module, entryPoint, buffers },
+      vertex: { module, entryPoint, buffers, constants },
       fragment,
       primitive: { cullMode: flags & CULL ? 'back' : 'none' },
       multisample: { count: samples },
@@ -477,12 +518,26 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
         i += 18;
       } else if (op === WG_BONES) {
         if (c) device.queue.writeBuffer(gpu.bones, b * 64, memory, state.df + 4 * a, c * 64);
-      } else if (op === WG_SHADOW_PASS) {
-        if (!gpu.shadow) {
-          gpu.shadow = gpu.texture({ size: [a, a], format: DEPTH,
-            usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
-          gpu.groups = {};
+      } else if (op === WG_LIGHTS) {
+        growLights(b);
+        device.queue.writeBuffer(gpu.lights, 0, memory, state.df + 4 * a, b * 4096);
+      } else if (op === WG_LIGHT_SHADOWS) {
+        device.queue.writeBuffer(gpu.shadowVp, 0, memory, state.df + 4 * a, SHADOW_SLOTS * 64);
+        device.queue.writeBuffer(gpu.shadowPar, 0, memory, state.df + 4 * b, 8 * 16);
+        const words = gpu.shadowMatWords, from = (state.df >>> 2) + a;
+        words.fill(0);
+        for (let s = 0; s < SHADOW_SLOTS; s++) {
+          words.set(u32.subarray(from + s * 16, from + s * 16 + 16), s * (SHADOW_STRIDE >>> 2) + 16);
         }
+        device.queue.writeBuffer(gpu.shadowMatrices, 0, words);
+      } else if (op === WG_SHADOW_ATLAS) {
+        ensureShadowAtlas();
+        open({ colorAttachments: [], depthStencilAttachment: depthAttachment(gpu.shadow, 'store') });
+      } else if (op === WG_SHADOW_VIEWPORT) {
+        pass.setViewport(b, SHADOW_ATLAS - c - d, d, d, 0, 1);
+        pass.setBindGroup(0, frameGroup('litShadow'), [a * SHADOW_STRIDE]);
+      } else if (op === WG_SHADOW_PASS) {
+        ensureShadowAtlas();
         open({ colorAttachments: [], depthStencilAttachment: depthAttachment(gpu.shadow, 'store') });
       } else if (op === WG_PASS) {
         const target = d ? gpu.postTargets.get(d) : null;
@@ -566,7 +621,8 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
           list ? (postActive ? HDR : format) : curFmt, list ? true : passDepth),
           target = list || pass;
         target.setPipeline(entry.pipeline);
-        target.setBindGroup(0, frameGroup(entry.kind));
+        // litShadow bind group 0 carries a dynamic offset set by WG_SHADOW_VIEWPORT.
+        if (entry.kind !== 'litShadow') target.setBindGroup(0, frameGroup(entry.kind));
         if (entry.zero) target.setVertexBuffer(1, gpu.zero);
       } else if (op === WG_MATERIAL) {
         (list || pass).setBindGroup(1, gpu.materialGroups[a]);

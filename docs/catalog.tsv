@@ -4011,11 +4011,13 @@ const	web_runtime	WG_ENV_CUBE	pub const WG_ENV_CUBE: u32	Command: upload the env
 const	web_runtime	WG_ENV_LUT	pub const WG_ENV_LUT: u32	Command: upload the BRDF LUT (`db` offset `a`, edge `b`).	docs/llms-full/web_runtime.md
 const	web_runtime	WG_EXECUTE	pub const WG_EXECUTE: u32	Command: execute the recorded bundle in the open pass.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_FRAME	pub const WG_FRAME: u32	Command: write the frame uniform; `b` payload words follow inline.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_LIGHTS	pub const WG_LIGHTS: u32	Command: upload `b` light/tile rows of 256 RGBA32F texels from `df` word `a`.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_LIGHT_SHADOWS	pub const WG_LIGHT_SHADOWS: u32	Command: upload 9 shadow matrices from `df` word `a` and 8 parameter vec4s from `df` word `b`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_MATERIAL	pub const WG_MATERIAL: u32	Command: bind the textures of material `a`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_MATERIALS	pub const WG_MATERIALS: u32	Command: upload `b` materials of 64 floats from `df` word `a`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_MATERIAL_TEX	pub const WG_MATERIAL_TEX: u32	Command: textures of material `a`; image, sRGB flag and sampler per slot follow.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_MATERIAL_TEX_WORDS	pub const WG_MATERIAL_TEX_WORDS: u64	Inline words of `WG_MATERIAL_TEX`: six images, six sRGB flags, six samplers.	docs/llms-full/web_runtime.md
-const	web_runtime	WG_NO_LIGHTS	pub const WG_NO_LIGHTS: u32	Fallback reason: punctual lights or cascades are active (GL-only shader).	docs/llms-full/web_runtime.md
+const	web_runtime	WG_NO_LIGHTS	pub const WG_NO_LIGHTS: u32	Legacy fallback reason: punctual lights or cascades are active (now native).	docs/llms-full/web_runtime.md
 const	web_runtime	WG_NO_PHYSICAL	pub const WG_NO_PHYSICAL: u32	Fallback reason: a loaded material uses a KHR_materials_* extension.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_NO_POST	pub const WG_NO_POST: u32	Fallback reason: post-processing is enabled.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_PASS	pub const WG_PASS: u32	Command: open the frame pass, clearing to the float bits `a, b, c`.	docs/llms-full/web_runtime.md
@@ -4028,11 +4030,15 @@ const	web_runtime	WG_RECORDS	pub const WG_RECORDS: u32	Command: upload `b` draw 
 const	web_runtime	WG_SHADER_MESH	pub const WG_SHADER_MESH: u32	Shader id of the flat-colour mesh program.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_SHADER_PBR	pub const WG_SHADER_PBR: u32	Shader id of the GLB PBR module (colour and shadow entry points).	docs/llms-full/web_runtime.md
 const	web_runtime	WG_SHADER_PRIMS	pub const WG_SHADER_PRIMS: u32	Shader id of the primitive module (lines, points and text).	docs/llms-full/web_runtime.md
+const	web_runtime	WG_SHADOW_ATLAS	pub const WG_SHADOW_ATLAS: u32	Command: clear and open the 1024x1024 punctual/cascade shadow atlas pass.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_SHADOW_PASS	pub const WG_SHADOW_PASS: u32	Command: open the depth-only shadow pass of edge `a`.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_SHADOW_VIEWPORT	pub const WG_SHADOW_VIEWPORT: u32	Command: set viewport slot `a` of the atlas; `b, c, d` are the GL viewport `(x, y, edge)` with a bottom-left origin.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_STATE_BLEND	pub const WG_STATE_BLEND: u32	Pipeline state bit: alpha blending.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_STATE_CULL	pub const WG_STATE_CULL: u32	Pipeline state bit: back-face culling.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_STATE_DEPTH_WRITE	pub const WG_STATE_DEPTH_WRITE: u32	Pipeline state bit: depth writes.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_STATE_LIT	pub const WG_STATE_LIT: u32	Pipeline state bit: punctual/cascade lit variant.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_STATE_SHADOW	pub const WG_STATE_SHADOW: u32	Pipeline state bit: depth-only shadow pipeline.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_STATE_TILED	pub const WG_STATE_TILED: u32	Pipeline state bit: fragments read per-tile light masks.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_VARIANT_SHIFT	pub const WG_VARIANT_SHIFT: u32	Bit offset of the material variant flags inside the pipeline state.	docs/llms-full/web_runtime.md
 enum	web_runtime	WebGltfError	pub enum WebGltfError	Error of the web GLB runtime.	docs/llms-full/web_runtime.md
 fn	web_runtime	WebGltfError.c3d_id	pub fn WebGltfError.c3d_id(e: WebGltfError) -> str	Stable diagnostic code of `e`: `C3D-0080` .. `C3D-0082`.	docs/llms-full/web_runtime.md
@@ -4112,7 +4118,7 @@ fn	web_runtime	wgpu_emit_prims	pub fn wgpu_emit_prims(sf: [f32], mut si: [u32], 
 fn	web_runtime	wgpu_invalidate	pub fn wgpu_invalidate(mut si: [u32])	Forgets what the previous device already holds.	docs/llms-full/web_runtime.md
 fn	web_runtime	wgpu_request	pub fn wgpu_request(mut si: [u32], backend: u32) -> u32	`wgpu_select` behind the feature check: 0 when `backend` is in effect.	docs/llms-full/web_runtime.md
 fn	web_runtime	wgpu_select	pub fn wgpu_select(mut si: [u32], backend: u32) -> u32	Selects the command backend after `state_init`; anything but WebGPU is WebGL2.	docs/llms-full/web_runtime.md
-fn	web_runtime	wgpu_unsupported	pub fn wgpu_unsupported(si: [u32]) -> u32	Scene features the WebGPU backend does not draw yet, as `WG_NO_*` bits. The complete post chain and all KHR_materials_* extensions are native now; punctual lights and cascades still move to WebGL2 with a warning.	docs/llms-full/web_runtime.md
+fn	web_runtime	wgpu_unsupported	pub fn wgpu_unsupported(si: [u32]) -> u32	Scene features the WebGPU backend does not draw yet, as `WG_NO_*` bits. The complete post chain, all KHR_materials_* extensions and punctual lights with cascade/point/spot shadows are native now.	docs/llms-full/web_runtime.md
 fn	web_scene	cube_floor	pub fn cube_floor(width: u32, height: u32, session: u32) -> u32	Legacy entry point kept for `cherry3d-bench.html`: init once, then draw.	docs/llms-full/web_scene.md
 fn	web_scene	cube_floor_frame	pub fn cube_floor_frame(width: u32, height: u32, session: u32, scene: u32) -> u32	One frame of the cached scene: uniforms and draws only, no geometry work.	docs/llms-full/web_scene.md
 fn	web_scene	main	pub fn main() -> u8	Entry point: the page calls the exports, not this, but a package needs one.	docs/llms-full/web_scene.md

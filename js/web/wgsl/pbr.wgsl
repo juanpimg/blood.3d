@@ -6,7 +6,7 @@
 // (hence the doubled bias and the flipped `v`).
 struct Frame {
     vp: mat4x4f, lvp: mat4x4f, cp: vec4f, ld: vec4f, lc: vec4f, amb: vec4f, ipar: vec4f, spar: vec4f,
-    view: mat4x4f,
+    view: mat4x4f, tpar: vec4f, screen: vec4f,
 };
 struct Draw {
     model: mat4x4f, n: array<f32, 9>, morph: array<f32, 4>, material: u32, skin: u32, flat_normal: u32,
@@ -26,6 +26,8 @@ fn x3(p: Phys) -> vec3f { return vec3f(p.s3r, p.s3g, p.s3b); }
 fn x4(p: Phys) -> vec3f { return vec3f(p.s4r, p.s4g, p.s4b); }
 fn x5(p: Phys) -> vec3f { return vec3f(p.s5r, p.s5g, p.s5b); }
 override FLAGS: u32 = 0u;
+/// 1 in the punctual/cascade lit variants, 0 in the legacy single-shadow path.
+override LIT: u32 = 0u;
 const NONE: u32 = 0xffffffffu;
 const PI: f32 = 3.141592653589793;
 const RECIPROCAL_PI: f32 = 0.3183098861837907;
@@ -41,6 +43,9 @@ const EPSILON: f32 = 1e-6;
 @group(0) @binding(7) var env_sampler: sampler;
 @group(0) @binding(8) var<storage, read> phys: array<Phys>;
 @group(0) @binding(9) var ts: texture_2d<f32>;
+@group(0) @binding(10) var<storage, read> light_data: array<vec4f>;
+@group(0) @binding(11) var<storage, read> shadow_vp: array<mat4x4f>;
+@group(0) @binding(12) var<storage, read> shadow_par: array<vec4f>;
 @group(1) @binding(0) var bmap: texture_2d<f32>;
 @group(1) @binding(1) var nmap: texture_2d<f32>;
 @group(1) @binding(2) var omap: texture_2d<f32>;
@@ -193,6 +198,22 @@ fn inst_morph_nrm(i: u32, in: InInst) -> vec3f {
     let i = u32(in.rec.x);
     let m = model_of(i, in.joints, in.weights);
     return frame.lvp * vec4f(inst_model(in, (m * vec4f(inst_morph(i, in), 1.0)).xyz), 1.0);
+}
+
+// Lit shadow passes use the GL view-projection matrix from a dynamic uniform
+// slot; its clip z is [-1,1], while WebGPU stores [0,1] in the depth texture.
+fn gl_to_wgpu_depth(p: vec4f) -> vec4f {
+    return vec4f(p.x, p.y, 0.5 * p.z + 0.5 * p.w, p.w);
+}
+@vertex fn vs_shadow_lit(in: In, @builtin(instance_index) i: u32) -> @builtin(position) vec4f {
+    return gl_to_wgpu_depth(frame.lvp * (model_of(i, in.joints, in.weights)
+        * vec4f(morphed(i, in), 1.0)));
+}
+@vertex fn vs_inst_shadow_lit(in: InInst) -> @builtin(position) vec4f {
+    let i = u32(in.rec.x);
+    let m = model_of(i, in.joints, in.weights);
+    return gl_to_wgpu_depth(frame.lvp * vec4f(
+        inst_model(in, (m * vec4f(inst_morph(i, in), 1.0)).xyz), 1.0));
 }
 
 fn srgb(c: vec3f) -> vec3f {
@@ -375,6 +396,150 @@ fn shadow(world: vec3f, n: vec3f, l: vec3f) -> f32 {
     }
     return sum / 9.0;
 }
+// ---- Punctual / cascade lighting and shadow atlas (LIT = 1) ----
+// Port of GLSL_WEB_LIGHTS_DECL and the punctual body of GLSL_WEB_PBR_PUNCT_FS.
+// Shadow matrices come in GL clip convention (z in [-1,1]) and the WebGPU depth
+// of the shadow pass stores 0.5*z + 0.5; atlas rows are vertically flipped.
+
+fn lit_pow4(x: f32) -> f32 { let y = x * x; return y * y; }
+fn lit_tap(at: vec2i, hi: vec2i, reference: f32) -> f32 {
+    return select(0.0, 1.0, reference <= textureLoad(smap, clamp(at, vec2i(0), hi), 0));
+}
+fn lit_shadow_pcf(sp: vec4f, origin: vec2f, scale: f32, bias: f32) -> f32 {
+    let sc = sp.xyz / sp.w;
+    if abs(sc.x) > 1.0 || abs(sc.y) > 1.0 || sc.z < 0.0 || sc.z > 1.0 { return 1.0; }
+    let size = vec2f(textureDimensions(smap));
+    let p = vec2f((origin.x + (sc.x * 0.5 + 0.5) * scale) * size.x,
+                  (1.0 - origin.y - scale + (0.5 - sc.y * 0.5) * scale) * size.y);
+    let off = vec2f(scale * max(shadow_par[0].y, 1.0));
+    let reference = sc.z * 0.5 + 0.5 - bias;
+    let hi = vec2i(size) - vec2i(1);
+    let s00 = lit_tap(vec2i(p - off), hi, reference);
+    let s10 = lit_tap(vec2i(p + vec2f(off.x, -off.y)), hi, reference);
+    let s01 = lit_tap(vec2i(p + vec2f(-off.x, off.y)), hi, reference);
+    let s11 = lit_tap(vec2i(p + off), hi, reference);
+    let corners = s00 + s10 + s01 + s11;
+    if off.x <= 0.5 && (corners == 0.0 || corners == 4.0) { return corners * 0.25; }
+    return (corners + lit_tap(vec2i(p), hi, reference)
+        + lit_tap(vec2i(p - vec2f(off.x, 0.0)), hi, reference)
+        + lit_tap(vec2i(p + vec2f(off.x, 0.0)), hi, reference)
+        + lit_tap(vec2i(p - vec2f(0.0, off.y)), hi, reference)
+        + lit_tap(vec2i(p + vec2f(0.0, off.y)), hi, reference)) / 9.0;
+}
+fn lit_cascade_sample(world: vec3f, c: i32) -> f32 {
+    return lit_shadow_pcf(shadow_vp[c] * vec4f(world, 1.0), vec2f(f32(c) * 0.5, 0.0),
+        0.5, shadow_par[0].x);
+}
+fn lit_get_shadow(world: vec3f) -> f32 {
+    if shadow_par[1].z < 0.5 || shadow_par[0].w < 0.5 { return 1.0; }
+    let depth = dot(world - frame.cp.xyz, shadow_par[4].xyz) / shadow_par[4].w;
+    if shadow_par[1].z < 1.5 { return lit_cascade_sample(world, 0); }
+    let split = shadow_par[1].x;
+    let margin = max(0.25 * split * split, 0.005);
+    let fade = smoothstep(split - margin * 0.5, split + margin * 0.5, depth);
+    var s0 = 0.0;
+    var s1 = 0.0;
+    if fade < 1.0 { s0 = lit_cascade_sample(world, 0); }
+    if fade > 0.0 { s1 = lit_cascade_sample(world, 1); }
+    return clamp((mix(s0, s1, fade) - 0.03) * 1.03, 0.0, 1.0);
+}
+fn lit_punctual_shadow(world: vec3f, light_pos: vec3f, kind: f32) -> f32 {
+    if kind < 0.5 { return 1.0; }
+    if kind < 1.5 {
+        if shadow_par[2].w < 0.5 { return 1.0; }
+        return lit_shadow_pcf(shadow_vp[2] * vec4f(world, 1.0), vec2f(0.0, 0.5),
+            0.5, shadow_par[2].x);
+    }
+    if shadow_par[3].w < 0.5 { return 1.0; }
+    let d = world - light_pos;
+    let ad = abs(d);
+    var face = 0;
+    if ad.x >= ad.y && ad.x >= ad.z { face = select(1, 0, d.x >= 0.0); }
+    else if ad.y >= ad.x && ad.y >= ad.z { face = select(3, 2, d.y >= 0.0); }
+    else { face = select(5, 4, d.z >= 0.0); }
+    let origin = vec2f(0.5 + f32(face % 3) * (170.0 / 1024.0),
+                      0.5 + f32(face / 3) * (170.0 / 1024.0));
+    return lit_shadow_pcf(shadow_vp[3 + face] * vec4f(world, 1.0),
+        origin, 170.0 / 1024.0, shadow_par[3].x);
+}
+struct LitAccum { specular: vec3f, diffuse: vec3f };
+fn lit_one(world: vec3f, geometric: vec3f, view: vec3f, diffuse_contribution: vec3f,
+           specular: vec3f, specular_blended: vec3f, f90: f32, rough: f32, dot_nv: f32,
+           compensation: vec3f, a2: f32, kv: f32, li: u32) -> LitAccum {
+    let lp = light_data[li];
+    let lc4 = light_data[256u + li];
+    let lv = lp.xyz - world;
+    let d2 = dot(lv, lv);
+    if lp.w > 0.0 && d2 >= lp.w * lp.w { return LitAccum(vec3f(0.0), vec3f(0.0)); }
+    let ld4 = light_data[512u + li];
+    let cone = light_data[768u + li];
+    let dist = sqrt(d2);
+    let l = lv / max(dist, 1e-6);
+    let nl = clamp(dot(geometric, l), 0.0, 1.0);
+    var att = 1.0 / max(pow(dist, ld4.w), 0.01);
+    if lp.w > 0.0 {
+        let wnd = clamp(1.0 - lit_pow4(dist / lp.w), 0.0, 1.0);
+        att *= wnd * wnd;
+    }
+    if lc4.w > 0.5 {
+        att *= smoothstep(cone.x, cone.y, dot(l, normalize(ld4.xyz)));
+    }
+    var irr = nl * lc4.rgb * att;
+    if all(irr == vec3f(0.0)) { return LitAccum(vec3f(0.0), vec3f(0.0)); }
+    irr *= lit_punctual_shadow(world, lp.xyz, cone.z);
+    if all(irr == vec3f(0.0)) { return LitAccum(vec3f(0.0), vec3f(0.0)); }
+    let h = normalize(l + view);
+    let dot_nh = clamp(dot(geometric, h), 0.0, 1.0);
+    let dot_vh = clamp(dot(view, h), 0.0, 1.0);
+    let fresnel = exp2((-5.55473 * dot_vh - 6.98316) * dot_vh);
+    let smith = 0.5 / max(nl * kv + dot_nv * sqrt(a2 + (1.0 - a2) * nl * nl), EPSILON);
+    let denom = dot_nh * dot_nh * (a2 - 1.0) + 1.0;
+    let ggx = RECIPROCAL_PI * a2 / max(denom * denom, 1e-12);
+    let f_blended = specular_blended * (1.0 - fresnel) + vec3f(f90 * fresnel);
+    let f_base = specular * (1.0 - fresnel) + vec3f(f90 * fresnel);
+    return LitAccum(irr * f_blended * (smith * ggx) * compensation,
+                    irr * (diffuse_contribution * RECIPROCAL_PI) * (1.0 - f_base));
+}
+fn lit_all(world: vec3f, geometric: vec3f, view: vec3f, frag: vec2f,
+           diffuse_contribution: vec3f, specular: vec3f, specular_blended: vec3f,
+           f90: f32, rough: f32, dot_nv: f32, compensation: vec3f) -> LitAccum {
+    var total = LitAccum(vec3f(0.0), vec3f(0.0));
+    let count = u32(frame.tpar.w + 0.5);
+    if count == 0u { return total; }
+    let a2 = pow(rough, 4.0);
+    let kv = sqrt(a2 + (1.0 - a2) * dot_nv * dot_nv);
+    if frame.tpar.z > 0.5 {
+        // Tile masks built in Blood with a GL bottom-left origin.
+        let gl_frag = vec2f(frag.x, frame.screen.y - frag.y);
+        let tile = vec2i(floor(gl_frag / frame.tpar.z));
+        let tid = u32(clamp(tile.y, 0, i32(frame.tpar.y) - 1)) * u32(frame.tpar.x)
+                + u32(clamp(tile.x, 0, i32(frame.tpar.x) - 1));
+        let row = 4u + tid / 64u;
+        let base = (tid % 64u) * 4u;
+        let words = (count + 23u) / 24u;
+        for (var w = 0u; w < words; w++) {
+            var bits = u32(i32(light_data[row * 256u + base + w / 4u][w & 3u]));
+            loop {
+                if bits == 0u { break; }
+                let low = bits & (~bits + 1u);
+                bits ^= low;
+                let li = w * 24u + (31u - countLeadingZeros(low));
+                let one = lit_one(world, geometric, view, diffuse_contribution, specular,
+                    specular_blended, f90, rough, dot_nv, compensation, a2, kv, li);
+                total.specular += one.specular;
+                total.diffuse += one.diffuse;
+            }
+        }
+    } else {
+        for (var li = 0u; li < count; li++) {
+            let one = lit_one(world, geometric, view, diffuse_contribution, specular,
+                specular_blended, f90, rough, dot_nv, compensation, a2, kv, li);
+            total.specular += one.specular;
+            total.diffuse += one.diffuse;
+        }
+    }
+    return total;
+}
 fn sample_trans(uv_gl: vec2f) -> vec3f {
     return textureSampleLevel(ts, env_sampler, vec2f(uv_gl.x, 1.0 - uv_gl.y), 0.0).rgb;
 }
@@ -461,7 +626,9 @@ fn slot_uv(mat: u32, slot: u32, uv0: vec2f, uv1: vec2f) -> vec2f {
     let compensation = 1.0 + specular_blended * (1.0 / max(ess, 1e-4) - 1.0);
     let l = normalize(frame.ld.xyz);
     let dot_nl = clamp(dot(normal, l), 0.0, 1.0);
-    let irradiance_direct = dot_nl * frame.lc.xyz * shadow(i.world, normal, l);
+    var dir_shadow = shadow(i.world, normal, l);
+    if LIT != 0u { dir_shadow = lit_get_shadow(i.world); }
+    let irradiance_direct = dot_nl * frame.lc.xyz * dir_shadow;
     var irid_fresnel = vec3f(0.0);
     var irid_f0_d = vec3f(0.0);
     var irid_f0_m = vec3f(0.0);
@@ -476,13 +643,19 @@ fn slot_uv(mat: u32, slot: u32, uv0: vec2f, uv1: vec2f) -> vec2f {
             irid_f0_m = irid_schlick_to_f0(iridM, dot_nv);
         }
     }
-    let direct_specular = irradiance_direct
+    var direct_specular = irradiance_direct
         * brdf_ggx(l, view, normal, specular_blended, f90, rough, irid_fresnel, irid)
         * compensation;
     let half_dir = normalize(l + view);
     let dot_vh = clamp(dot(view, half_dir), 0.0, 1.0);
     let fresnel = f_schlick(specular, f90, dot_vh);
-    let direct_diffuse = irradiance_direct * (diffuse_contribution * RECIPROCAL_PI) * (1.0 - fresnel);
+    var direct_diffuse = irradiance_direct * (diffuse_contribution * RECIPROCAL_PI) * (1.0 - fresnel);
+    if LIT != 0u {
+        let punctual = lit_all(i.world, normal, view, i.pos.xy, diffuse_contribution,
+            specular, specular_blended, f90, rough, dot_nv, compensation);
+        direct_specular += punctual.specular;
+        direct_diffuse += punctual.diffuse;
+    }
     var reflected = reflect(-view, normal);
     reflected = normalize(mix(reflected, normal, pow(rough, 4.0)));
     var irradiance: vec3f;
@@ -544,7 +717,7 @@ fn slot_uv(mat: u32, slot: u32, uv0: vec2f, uv1: vec2f) -> vec2f {
         let sheenRough = clamp(p.x1.y, 0.0001, 1.0);
         let sheenAlbV = ibl_sheen_brdf(geometric, view, sheenRough);
         let sheenAlbL = ibl_sheen_brdf(geometric, l, sheenRough);
-        outgoing += p.x1.x * x4(p) * (dot_nl * frame.lc.xyz * shadow(i.world, geometric, l)
+        outgoing += p.x1.x * x4(p) * (dot_nl * frame.lc.xyz * dir_shadow
             * brdf_sheen(l, view, geometric, vec3f(1.0), sheenRough)
             + irradiance * sheenAlbV * RECIPROCAL_PI);
         outgoing *= 1.0 - max(x4(p).x, max(x4(p).y, x4(p).z))
@@ -554,7 +727,7 @@ fn slot_uv(mat: u32, slot: u32, uv0: vec2f, uv1: vec2f) -> vec2f {
         let ccRough = min(max(p.x0.y, 0.045) + geometry_roughness, 1.0);
         let dotNLcc = clamp(dot(geometric, l), 0.0, 1.0);
         let dotNVcc = clamp(dot(geometric, view), 0.0, 1.0);
-        let ccDirect = dotNLcc * frame.lc.xyz * shadow(i.world, geometric, l)
+        let ccDirect = dotNLcc * frame.lc.xyz * dir_shadow
             * brdf_ggx_clearcoat(l, view, geometric, ccRough);
         var ccRadiance: vec3f;
         if frame.ipar.x > 0.5 {

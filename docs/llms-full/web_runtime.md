@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 588 items en 27 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 594 items en 27 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -2435,6 +2435,15 @@ Command: execute the recorded bundle in the open pass.
 
 Command: write the frame uniform; `b` payload words follow inline.
 
+### `pub const WG_LIGHTS: u32`
+
+Command: upload `b` light/tile rows of 256 RGBA32F texels from `df` word `a`.
+
+### `pub const WG_LIGHT_SHADOWS: u32`
+
+Command: upload 9 shadow matrices from `df` word `a` and 8 parameter vec4s
+from `df` word `b`.
+
 ### `pub const WG_MATERIAL: u32`
 
 Command: bind the textures of material `a`.
@@ -2453,7 +2462,7 @@ Inline words of `WG_MATERIAL_TEX`: six images, six sRGB flags, six samplers.
 
 ### `pub const WG_NO_LIGHTS: u32`
 
-Fallback reason: punctual lights or cascades are active (GL-only shader).
+Legacy fallback reason: punctual lights or cascades are active (now native).
 
 ### `pub const WG_NO_PHYSICAL: u32`
 
@@ -2502,9 +2511,18 @@ Shader id of the GLB PBR module (colour and shadow entry points).
 
 Shader id of the primitive module (lines, points and text).
 
+### `pub const WG_SHADOW_ATLAS: u32`
+
+Command: clear and open the 1024x1024 punctual/cascade shadow atlas pass.
+
 ### `pub const WG_SHADOW_PASS: u32`
 
 Command: open the depth-only shadow pass of edge `a`.
+
+### `pub const WG_SHADOW_VIEWPORT: u32`
+
+Command: set viewport slot `a` of the atlas; `b, c, d` are the GL viewport
+`(x, y, edge)` with a bottom-left origin.
 
 ### `pub const WG_STATE_BLEND: u32`
 
@@ -2518,9 +2536,17 @@ Pipeline state bit: back-face culling.
 
 Pipeline state bit: depth writes.
 
+### `pub const WG_STATE_LIT: u32`
+
+Pipeline state bit: punctual/cascade lit variant.
+
 ### `pub const WG_STATE_SHADOW: u32`
 
 Pipeline state bit: depth-only shadow pipeline.
+
+### `pub const WG_STATE_TILED: u32`
+
+Pipeline state bit: fragments read per-tile light masks.
 
 ### `pub const WG_VARIANT_SHIFT: u32`
 
@@ -2541,8 +2567,8 @@ Selects the command backend after `state_init`; anything but WebGPU is WebGL2.
 ### `pub fn wgpu_unsupported(si: [u32]) -> u32`
 
 Scene features the WebGPU backend does not draw yet, as `WG_NO_*` bits.
-The complete post chain and all KHR_materials_* extensions are native now;
-punctual lights and cascades still move to WebGL2 with a warning.
+The complete post chain, all KHR_materials_* extensions and punctual lights
+with cascade/point/spot shadows are native now.
 
 ## `examples/web-runtime/wgpu_prims.blood`
 

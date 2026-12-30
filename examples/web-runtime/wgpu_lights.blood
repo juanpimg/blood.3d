@@ -1,0 +1,199 @@
+namespace web_runtime
+
+// Punctual/cascade lighting and shadow atlas commands for the WebGPU backend.
+// The CPU-side light/tile texture and shadow view-projection matrices are built
+// once per frame by `lights_prepare` / `lights_shadow_prepare` in `df` and sent
+// as storage buffers; the WGSL shaders read the same numbers as WebGL2.
+
+/// Pipeline state bits for the punctual/cascade variants of a frame.
+fn wg_lit_bits(si: [u32]) -> u32 {
+    if si[I_LIGHT_COUNT] != 0u32 || si[I_LIGHT_FLAGS] != 0u32 {
+        WG_STATE_LIT | (if si[I_LIGHT_TILED] != 0u32 { WG_STATE_TILED } else { 0u32 })
+    } else { 0u32 }
+}
+
+/// Light/tile parameters: (tiles_x, tiles_y, tile_px or 0 for direct, count).
+fn wg_tpar(si: [u32]) -> Vec<f32> {
+    let px = si[I_LIGHT_TILE_PX]
+    let tiled = si[I_LIGHT_TILED] != 0u32
+    let r = Vec.new<f32>()
+    r.push(si[I_LIGHT_TILE_X].to_f32())
+    r.push(si[I_LIGHT_TILE_Y].to_f32())
+    r.push(if tiled { px.to_f32() } else { 0.0f32 })
+    r.push(si[I_LIGHT_COUNT].to_f32())
+    r
+}
+
+/// Canvas size in pixels for the WGSL fragment tile origin flip.
+fn wg_screen(si: [u32]) -> Vec<f32> {
+    let r = Vec.new<f32>()
+    r.push(si[I_CANVAS_W].to_f32())
+    r.push(si[I_CANVAS_H].to_f32())
+    r.push(0.0f32)
+    r.push(0.0f32)
+    r
+}
+
+/// Uploads the light/tile texture and the shadow matrices/parameters.
+fn wg_lights_upload(mut out: [u32], p: u64, si: [u32]) -> u64 {
+    let rows = LIGHT_ROWS.to_u32() + si[I_LIGHT_TILE_ROWS]
+    let q = emit_cmd(mut out, p, WG_LIGHTS, DF_LIGHT_TEX.to_u32(), rows, 0u32, 0u32)
+    emit_cmd(mut out, q, WG_LIGHT_SHADOWS, DF_SHADOW_VP.to_u32(), DF_SHADOW_PAR.to_u32(),
+        0u32, 0u32)
+}
+
+/// Atlas viewport descriptor `(matrix slot, x, y, edge)` in GL bottom-left coords.
+fn wg_shadow_rect(slot: u32, face: u32) -> (u32, u32, u32, u32) {
+    if slot == 0u32 { (0u32, 0u32, 0u32, SHADOW_SLOT) }
+    else if slot == 1u32 { (1u32, SHADOW_SLOT, 0u32, SHADOW_SLOT) }
+    else if slot == 2u32 { (2u32, 0u32, SHADOW_SLOT, SHADOW_SLOT) }
+    else { (3u32 + face, SHADOW_SLOT + (face % 3u32) * SHADOW_FACE,
+        SHADOW_SLOT + (face / 3u32) * SHADOW_FACE, SHADOW_FACE) }
+}
+
+/// Shadow pipeline state of material `mat` in the lit atlas pass.
+fn wg_shadow_state(df: [f32], du: [u32], mat: u64) -> u32 {
+    let mf = DF_MAT_BASE + mat * DF_MAT_STRIDE
+    let cull = if df[mf + 15u64] > 0.5f32 { 0u32 } else { WG_STATE_CULL }
+    let variant = du[DU_MAT_VARIANT_BASE + mat * DU_MAT_VARIANT_STRIDE + 2u64]
+    WG_STATE_SHADOW | WG_STATE_LIT | WG_STATE_DEPTH_WRITE | cull
+        | (variant & (1u32 << 9u32)) << WG_VARIANT_SHIFT
+}
+
+/// Emits the lit shadow depth pre-pass of the simple app scene into the atlas.
+fn wg_lit_shadows_simple(mut sf: [f32], mut si: [u32], mut out: [u32],
+                         p: u64, mask: u32) -> u64 {
+    if mask == 0u32 { return p }
+    si[I_SHADOW_SIG + 2u64] = 0u32
+    // Shadow draws need the record of every visible mesh, in draw order.
+    let visible = Vec.new<(u32, u32)>()
+    let mi = 0u32
+    while mi < si[I_MESH_COUNT] {
+        if si[I_MESH_VISIBLE_BASE + mi.to_u64()] != 0u32 {
+            let geom = si[I_MESH_BASE + mi.to_u64() * 2u64]
+            visible.push((geom, mi))
+            let o = OUT_DRAWS + (visible.len() - 1u64) * DRAW_STRIDE
+            let m = 0u64
+            while m < 16u64 {
+                out[o + m] = std.f32.to_bits(sf[F_MESH_BASE + mi.to_u64() * 16u64 + m])
+                m += 1u64
+            }
+        }
+        mi += 1u32
+    }
+    let q = emit_cmd(mut out, p, WG_RECORDS, OUT_DRAWS.to_u32(), visible.len().to_u32(),
+        0u32, 0u32)
+    let cur = emit_cmd(mut out, q, WG_SHADOW_ATLAS, SHADOW_ATLAS, 0u32, 0u32, 0u32)
+    let state = WG_STATE_SHADOW | WG_STATE_LIT | WG_STATE_DEPTH_WRITE | WG_STATE_CULL
+    let slot = 0u32
+    while slot < 4u32 {
+        if (mask & (1u32 << slot)) != 0u32 {
+            let nfaces = if slot == 3u32 { 6u32 } else { 1u32 }
+            let face = 0u32
+            while face < nfaces {
+                let (idx, vx, vy, vs) = wg_shadow_rect(slot, face)
+                cur = emit_cmd(mut out, cur, WG_SHADOW_VIEWPORT, idx, vx, vy, vs)
+                let bound = u32.MAX
+                let r = 0u64
+                while r < visible.len() {
+                    let (geom, _) = visible[r]
+                    let g = geom.to_u64()
+                    let vslot = si[I_GEOM_ARRAY_SLOT_BASE + g]
+                    let islot = si[I_GEOM_INDEX_SLOT_BASE + g]
+                    if vslot != bound {
+                        bound = vslot
+                        cur = emit_cmd(mut out, cur, WG_PIPELINE, WG_SHADER_PBR, state,
+                            24u32, 0u32)
+                        cur = emit_cmd(mut out, cur, WG_BIND, vslot, islot, 0u32, 0u32)
+                    }
+                    cur = emit_cmd(mut out, cur, WG_DRAW,
+                        si[I_GEOM_INDEX_COUNT_BASE + g], 1u32, r.to_u32(), 0u32)
+                    r += 1u64
+                }
+                face += 1u32
+            }
+        }
+        slot += 1u32
+    }
+    cur
+}
+
+/// Emits the lit shadow depth pre-pass of the glTF scene into the atlas.
+/// Uses the same signature cache as WebGL2 so static scenes skip the pass.
+fn wg_lit_shadows_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32],
+                       mut out: [u32], p: u64, mask: u32, casters: [StoreBatch]) -> u64 {
+    if mask == 0u32 { return p }
+    let sig = shadow_signature(sf, si, df, du, mask)
+    let lo = (sig & 0xFFFFFFFFu64).to_u32()
+    let hi = (sig >> 32u64).to_u32()
+    if si[I_SHADOW_SIG + 2u64] == 1u32 && si[I_SHADOW_SIG] == lo
+        && si[I_SHADOW_SIG + 1u64] == hi {
+        return p
+    }
+    si[I_SHADOW_SIG] = lo
+    si[I_SHADOW_SIG + 1u64] = hi
+    si[I_SHADOW_SIG + 2u64] = 1u32
+    let cur = emit_cmd(mut out, p, WG_SHADOW_ATLAS, SHADOW_ATLAS, 0u32, 0u32, 0u32)
+    let total = si[I_GLTF_DRAW_COUNT].to_u64()
+    let slot = 0u32
+    while slot < 4u32 {
+        if (mask & (1u32 << slot)) != 0u32 {
+            let nfaces = if slot == 3u32 { 6u32 } else { 1u32 }
+            let face = 0u32
+            while face < nfaces {
+                let (idx, vx, vy, vs) = wg_shadow_rect(slot, face)
+                cur = emit_cmd(mut out, cur, WG_SHADOW_VIEWPORT, idx, vx, vy, vs)
+                let state = u32.MAX
+                let layout_key = u32.MAX
+                let bound = u32.MAX
+                let d = 0u64
+                while d < total {
+                    let doff = DU_DRAW_BASE + d * DU_DRAW_STRIDE
+                    let prim = du[doff + 1u64].to_u64()
+                    let mat = du[doff + 3u64].to_u64()
+                    let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
+                    let stride = du[po + 5u64]
+                    let layout = du[po + 7u64]
+                    let st = wg_shadow_state(df, du, mat)
+                    if st != state || stride * 16u32 + layout != layout_key {
+                        state = st
+                        layout_key = stride * 16u32 + layout
+                        cur = emit_cmd(mut out, cur, WG_PIPELINE, WG_SHADER_PBR, st, stride, layout)
+                    }
+                    let slot_a = 1000u32 + prim.to_u32() * 2u32
+                    if slot_a != bound {
+                        bound = slot_a
+                        cur = emit_cmd(mut out, cur, WG_BIND, slot_a, slot_a + 1u32, 0u32, 0u32)
+                    }
+                    cur = emit_cmd(mut out, cur, WG_DRAW, du[po + 2u64], 1u32, d.to_u32(), 0u32)
+                    d += 1u64
+                }
+                bound = u32.MAX
+                for batch in casters {
+                    let d = gltf_batch_draw(batch)
+                    let mat = gltf_batch_mat(du, batch)
+                    let prim = du[DU_DRAW_BASE + d * DU_DRAW_STRIDE + 1u64].to_u64()
+                    let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
+                    let st = wg_shadow_state(df, du, mat)
+                    let inst_layout = du[po + 7u64] + GLTF_BIND_INSTANCED
+                    if st != state || du[po + 5u64] * 16u32 + inst_layout != layout_key {
+                        state = st
+                        layout_key = du[po + 5u64] * 16u32 + inst_layout
+                        cur = emit_cmd(mut out, cur, WG_PIPELINE, WG_SHADER_PBR, st,
+                            du[po + 5u64], inst_layout)
+                    }
+                    let slot_a = 1000u32 + prim.to_u32() * 2u32
+                    if slot_a != bound {
+                        bound = slot_a
+                        cur = emit_cmd(mut out, cur, WG_BIND, slot_a, slot_a + 1u32,
+                            GLTF_CAST_SLOT + d.to_u32(), 2u32)
+                    }
+                    cur = emit_cmd(mut out, cur, WG_DRAW, du[po + 2u64], batch.count, 0u32, 0u32)
+                }
+                face += 1u32
+            }
+        }
+        slot += 1u32
+    }
+    cur
+}
