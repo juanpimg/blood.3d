@@ -208,6 +208,38 @@ pub fn build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) 
     let mut_cur = p
     if post_on {
         mut_cur = post_prepare(mut si, mut out, mut_cur, si[I_CANVAS_W], si[I_CANVAS_H])
+        if (si[I_POST_FLAGS] & POST_FLAG_SSAO) != 0u32 {
+            mut_cur = emit_cmd(mut out, mut_cur, OP_GPU, 1u32, T_NORMAL, 0u32, 0u32)
+            mut_cur = emit_state_full(mut si, mut out, mut_cur, 0u32, 1u32, 1u32, 1u32)
+            mut_cur = emit_cmd(mut out, mut_cur, OP_CLEAR, std.f32.to_bits(0.5f32),
+                std.f32.to_bits(0.5f32), std.f32.to_bits(1.0f32), std.f32.to_bits(1.0f32))
+            if si[I_GL_PROGRAM] != P_SIMPLE_NORMAL {
+                si[I_GL_PROGRAM] = P_SIMPLE_NORMAL
+                mut_cur = emit_cmd(mut out, mut_cur, OP_PROGRAM, P_SIMPLE_NORMAL, 0u32, 0u32, 0u32)
+                mut_cur = emit_mat4(mut out, mut_cur, U_VIEW_PROJ, vp_post)
+                mut_cur = emit_mat4(mut out, mut_cur, U_LIGHT_VP, view)
+            }
+            let kn = 0u64
+            while kn < total {
+                let dn = if kn < opaques.len() { opaques[kn] } else { trans[kn - opaques.len()] }
+                mut_cur = emit_state_full(mut si, mut out, mut_cur, 0u32, 1u32, 1u32, 1u32)
+                mut_cur = emit_upload(mut sf, mut si, mut out, mut_cur, dn.geom_id)
+                let keyn = si[I_GEOM_ARRAY_SLOT_BASE + dn.geom_id.to_u64()] * 64u32
+                    + si[I_GEOM_INDEX_SLOT_BASE + dn.geom_id.to_u64()]
+                if si[I_GL_VAO] != keyn {
+                    si[I_GL_VAO] = keyn
+                    mut_cur = emit_cmd(mut out, mut_cur, OP_BIND,
+                        si[I_GEOM_ARRAY_SLOT_BASE + dn.geom_id.to_u64()],
+                        si[I_GEOM_INDEX_SLOT_BASE + dn.geom_id.to_u64()], 24u32, 0u32)
+                }
+                mut_cur = emit_cmd(mut out, mut_cur, OP_UNIFORM_MAT4, U_MODEL,
+                    (mut_cur + CMD_HEADER).to_u32(), 0u32, 0u32)
+                mut_cur = emit_floats(mut out, mut_cur, dn.model)
+                mut_cur = emit_mat3(mut out, mut_cur, U_NORMAL, dn.normal)
+                mut_cur = emit_cmd(mut out, mut_cur, OP_DRAW, dn.index_count, 0u32, 1u32, 0u32)
+                kn += 1u64
+            }
+        }
         mut_cur = emit_cmd(mut out, mut_cur, OP_GPU, 1u32, post_scene_target(si), 0u32, 0u32)
         mut_cur = emit_state(mut si, mut out, mut_cur, 0u32, 1u32)
     }

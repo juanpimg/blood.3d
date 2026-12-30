@@ -52,6 +52,10 @@ pub const T_H1: u32 = 10u32
 pub const T_BQ2: u32 = 12u32
 /// Bloom half-resolution upsample destination.
 pub const T_BH2: u32 = 13u32
+/// SSAO normal pre-pass target (colour + depth texture).
+pub const T_NORMAL: u32 = 14u32
+/// Half-resolution depth-of-field target.
+pub const T_DOF_HALF: u32 = 24u32
 
 /// Post program id: final output/tonemap pass.
 pub const P_OUTPUT: u32 = 200u32
@@ -301,6 +305,14 @@ pub fn post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u6
             mut_t = post_emit_target(mut out, mut_t, T_A, w, h, 0u32)
             mut_t = post_emit_target(mut out, mut_t, T_B, w, h, 0u32)
         }
+        if (flags & POST_FLAG_SSAO) != 0u32 {
+            mut_t = post_emit_target(mut out, mut_t, T_NORMAL, w, h, 1u32)
+        }
+        if (flags & POST_FLAG_DOF) != 0u32 {
+            let dhw = (w / 2u32) + (w % 2u32)
+            let dhh = (h / 2u32) + (h % 2u32)
+            mut_t = post_emit_target(mut out, mut_t, T_DOF_HALF, dhw, dhh, 0u32)
+        }
         if (flags & POST_FLAG_TAA) != 0u32 {
             mut_t = post_emit_target(mut out, mut_t, T_H0, w, h, 0u32)
             mut_t = post_emit_target(mut out, mut_t, T_H1, w, h, 0u32)
@@ -397,8 +409,9 @@ pub fn post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32], vp
         let radius = si[I_POST_SSAO_RADIUS].to_f32() * 0.01f32
         let ao_dst = mut_dst
         let a0 = post_begin_pass(mut si, mut out, mut_p, P_SSAO, ao_dst)
-        let a1 = post_emit_tex(mut out, a0, 1u32, T_SCENE, 1u32)
-        let a2 = emit_mat4(mut out, a1, U_VIEW_PROJ, inv_proj)
+        let a1 = post_emit_tex(mut out, a0, 0u32, T_NORMAL, 0u32)
+        let a1b = post_emit_tex(mut out, a1, 1u32, T_NORMAL, 1u32)
+        let a2 = emit_mat4(mut out, a1b, U_VIEW_PROJ, inv_proj)
         let a3 = emit_mat4(mut out, a2, U_MODEL, proj)
         let a4 = emit_vec4(mut out, a3, U_PBR_PARAMS,
             [sf[F_NEAR], sf[F_FAR], radius, sf[F_POST_SSAO_INTENSITY]])

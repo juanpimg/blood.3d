@@ -497,6 +497,7 @@ window.benchQuality = async () => {
   out.ssao = {
     cherry_vs_box16: aoError(aoC, aoBoxRef),
     cherry_vs_hemi128: aoError(aoC, aoHemiRef),
+    cherry_vs_three: aoError(aoC, aoT),
     three_vs_hemi128: aoError(aoT, aoHemiRef),
     three_vs_box16: aoError(aoT, aoBoxRef),
     mean_ao_cherry: +(aoC.reduce((a, b) => a + b, 0) / aoC.length).toFixed(4),
