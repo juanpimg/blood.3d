@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/cherry3d/host.web/gl/AGENTS.md](../../pkg/cherry3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 104 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 106 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/cherry3d/host.web/gl/batch.blood`
 
@@ -405,6 +405,16 @@ Temporal antialiasing: 32-point jitter reprojection with 3x3 history clamp.
 ### `pub const GLSL_WEB_POST_VS: str`
 
 Full-screen triangle vertex shader shared by all post-processing passes.
+
+## `pkg/cherry3d/host.web/gl/prim.blood`
+
+### `pub const GLSL_WEB_LINE_FS: str`
+
+Instanced line fragment shader: screen-space dashes and round caps/joins.
+
+### `pub const GLSL_WEB_LINE_VS: str`
+
+Instanced line vertex shader: screen-space expansion to exact pixel width.
 
 ## `pkg/cherry3d/host.web/gl/replay.blood`
 

@@ -1,0 +1,92 @@
+namespace web_runtime
+
+// TDD: primitive instance staging and command emission.
+
+fn prims_test_state() -> (Vec<f32>, Vec<u32>, Vec<u32>, Vec<u32>, Vec<u8>) {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    let db = Vec.filled<u8>(DB_LEN, 0u8)
+    state_init(mut sf, mut si, 640u32, 360u32)
+    prim_init_shaders(mut si, mut db)
+    (sf, si, ev, out, db)
+}
+
+test "prims: empty batch emits no commands" {
+    let (sf, si, ev, out, db) = prims_test_state()
+    let mut_sf = sf
+    let mut_si = si
+    let mut_ev = ev
+    let mut_out = out
+    let n = build_frame(mut mut_sf, mut mut_si, mut mut_ev, mut mut_out)
+    assert n == 0u32
+    assert mut_si[I_PRIM_DRAW_CALLS] == 0u32
+    assert mut_out[CMD_WORDS] < PRIM_LINE_DB.to_u32()
+    let _ = db
+}
+
+test "prims: shader staging records distinct line sources" {
+    let (sf, si, ev, out, db) = prims_test_state()
+    let vo = si[I_PRIM_SH_BASE + SH_LINE_VS * I_PRIM_SH_STRIDE]
+    let vl = si[I_PRIM_SH_BASE + SH_LINE_VS * I_PRIM_SH_STRIDE + 1u64]
+    let fo = si[I_PRIM_SH_BASE + SH_LINE_FS * I_PRIM_SH_STRIDE]
+    let fl = si[I_PRIM_SH_BASE + SH_LINE_FS * I_PRIM_SH_STRIDE + 1u64]
+    assert vo < fo && fo == align4(vo.to_u64() + vl.to_u64()).to_u32()
+    assert vl > 100u32 && fl > 100u32
+    assert db[vo.to_u64()] == 35u8
+    assert db[fo.to_u64()] == 35u8
+    let _ = (sf, si, ev, out)
+}
+
+fn prims_put_line(mut db: [u8], words: [f32; 16]) {
+    let i = 0u64
+    while i < 16u64 {
+        put_f32_le(mut db, PRIM_LINE_DB + i * 4u64, words[i])
+        i += 1u64
+    }
+}
+
+fn f32_from_db(db: [u8], at: u64) -> f32 {
+    let bits = db[at].to_u32() | ((db[at + 1u64].to_u32()) << 8u32)
+        | ((db[at + 2u64].to_u32()) << 16u32) | ((db[at + 3u64].to_u32()) << 24u32)
+    std.f32.from_bits(bits)
+}
+
+test "prims: line batch emits program def, uniforms and one instanced draw" {
+    let (sf, si, ev, out, db) = prims_test_state()
+    let mut_sf = sf
+    let mut_si = si
+    let mut_ev = ev
+    let mut_out = out
+    let mut_db = db
+    prims_put_line(mut mut_db, [-1.0f32, 0.0f32, 0.0f32, 8.0f32,
+        1.0f32, 0.0f32, 0.0f32, 0.0f32,
+        1.0f32, 1.0f32, 1.0f32, 1.0f32,
+        0.0f32, 0.0f32, 0.0f32, 0.0f32])
+    mut_si[I_PRIM_LINE_COUNT] = 1u32
+    let _ = build_frame(mut mut_sf, mut mut_si, mut mut_ev, mut mut_out)
+    assert mut_si[I_PRIM_DRAW_CALLS] == 1u32
+    assert mut_si[I_PRIM_PROG_READY] == 1u32
+    let words = mut_out[CMD_WORDS].to_u64()
+    let defs = 0u32
+    let inst = 0u32
+    let i = CMD_FIRST
+    while i < words {
+        let op = mut_out[i]
+        if op == OP_PROGRAM_DEF { defs += 1u32 }
+        if op == OP_GPU && mut_out[i + 1u64] == 5u32 {
+            assert mut_out[i + 2u64] == PRIM_LINE_DB.to_u32()
+            assert mut_out[i + 3u64] == 1u32
+            assert mut_out[i + 4u64] == 1u32
+            inst += 1u32
+        }
+        i += CMD_HEADER
+        if op == OP_UNIFORM_MAT4 { i += 16u64 }
+        else if op == OP_UNIFORM_MAT3 { i += 12u64 }
+        else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { i += 4u64 }
+        else if op == OP_PROGRAM_DEF { i += 1u64 }
+    }
+    assert defs == 1u32
+    assert inst == 1u32
+}

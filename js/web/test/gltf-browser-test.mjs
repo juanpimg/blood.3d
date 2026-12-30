@@ -9,7 +9,7 @@ import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
 
 const ROOT = path.resolve(process.argv[2] || '.');
-const FX = '/tmp/opencode/c3d-gltf-fixtures';
+const FX = '/home/jp/.cache/c3d-wt/tmp/c3d-gltf-fixtures';
 fs.mkdirSync(FX, { recursive: true });
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm',
   '.glb': 'model/gltf-binary', '.png': 'image/png', '.jpg': 'image/jpeg' };
@@ -340,7 +340,7 @@ fs.writeFileSync(`${FX}/texcoord1.glb`, quadFixture({
 fs.writeFileSync(`${FX}/bad.glb`, Buffer.from('not a glb file'));
 
 const httpPort = await freePort(), cdpPort = await freePort();
-const profile = `/tmp/opencode/chrome-gltf-test-${process.pid}`;
+const profile = `/home/jp/.cache/c3d-wt/tmp/chrome-gltf-test-${process.pid}`;
 await new Promise(r => server.listen(httpPort, '127.0.0.1', r));
 const chrome = spawn('google-chrome-stable', [
   '--headless=new', '--use-angle=gl', '--no-sandbox', '--disable-dev-shm-usage',
