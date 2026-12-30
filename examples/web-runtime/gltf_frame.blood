@@ -213,7 +213,9 @@ fn emit_pbr_colour(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32], mut o
                    from: u64, draws: [GltfDrawSort], plan: Option<StorePlan>, linear: bool,
                    post: bool, trans_pass: bool, vp: math.Mat4, lvp: math.Mat4,
                    ld: math.Vec3) -> u64 {
-    let base = if linear { 100u32 } else { 2u32 }
+    let base = if si[I_GI_ENABLED] != 0u32 && si[I_LIGHT_COUNT] == 0u32 {
+            if linear { P_GI_LIN_BASE } else { P_GI_BASE }
+        } else { if linear { 100u32 } else { 2u32 } }
     let p = from
     if plan is .None {
         return emit_pbr_pass(mut sf, mut si, mut df, du, mut out, p, draws, base, trans_pass,
@@ -273,6 +275,7 @@ fn emit_pbr_pass(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
             else { prog_base + mat.to_u32() }
         if si[I_GL_PROGRAM] != pid {
             p = emit_pbr_frame(sf, mut si, mut out, p, pid, vp, lvp, ld)
+            p = gi_bind_uniforms(sf, mut si, mut out, p)
         }
         let double_sided = df[mf + 15u64] > 0.5f32
         let cull = if double_sided { 0u32 } else { 1u32 }
@@ -348,7 +351,7 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
     // Draws with instances leave `draws`; the store plans them.
     let plan: Option<StorePlan> = .None
     let casters = Vec.new<StoreBatch>()
-    if store_exists(si) {
+    if store_exists(si) && si[I_GI_ENABLED] == 0u32 {
         let store = store_open(mut si)
         if gltf_instances(mut store, sf, mut si, df, du, mut db, vp_plain, view, draws.view_of())
             is .Some(made) {
@@ -394,7 +397,12 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
     }
     let tiled = si[I_LIGHT_COUNT] != 0u32 && si[I_LIGHT_TILED] != 0u32
     si[I_PUNCT_MASK] = light_features(sf, si, df) | (if tiled { FEAT_TILED } else { 0u32 })
-    let p0 = lights_emit_frame(si, mut out, CMD_FIRST)
+    if si[I_GI_ENABLED] != 0u32 && si[I_LIGHT_COUNT] == 0u32 {
+        let _ = gi_prepare(sf, mut df, mut si)
+    }
+    let p0 = if si[I_GI_ENABLED] != 0u32 && si[I_LIGHT_COUNT] == 0u32 {
+        gi_emit_frame(si, mut out, CMD_FIRST)
+    } else { lights_emit_frame(si, mut out, CMD_FIRST) }
     let p0 = if si[I_SHADOW_UPLOADED] == 0u32 {
         si[I_SHADOW_UPLOADED] = 1u32
         emit_cmd(mut out, p0, OP_SHADOW_INIT, SHADOW_SIZE, 0u32, 0u32, 0u32)
@@ -409,6 +417,8 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
         si[I_GL_PROGRAM] = u32.MAX
     }
     p = lights_emit_pbr_variants(mut si, du, mut db, mut out, p, post_on)
+    let p = gi_emit_variants(mut si, du, mut db, mut out, p, true)
+    let p = gi_emit_variants(mut si, du, mut db, mut out, p, false)
     let has_trans = si[I_GLTF_HAS_TRANSMISSION] != 0u32
     if post_on {
         p = post_prepare(mut si, mut out, p, si[I_CANVAS_W], si[I_CANVAS_H])

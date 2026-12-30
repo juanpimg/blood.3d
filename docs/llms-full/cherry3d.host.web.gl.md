@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/cherry3d/host.web/gl/AGENTS.md](../../pkg/cherry3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 125 items en 13 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 127 items en 14 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/cherry3d/host.web/gl/batch.blood`
 
@@ -508,6 +508,16 @@ Instanced SDF text fragment shader: derivative-based antialiasing at any scale.
 ### `pub const GLSL_WEB_TEXT_VS: str`
 
 Instanced SDF/MSDF text vertex shader: one quad per glyph cell.
+
+## `pkg/cherry3d/host.web/gl/probe_gi.blood`
+
+### `pub const GLSL_WEB_PROBE_GI_APPLY: str`
+
+Replacement line that blends probe irradiance into the PBR indirect diffuse.
+
+### `pub const GLSL_WEB_PROBE_GI_FN: str`
+
+SH9 probe-grid irradiance function injected into the PBR fragment shader.
 
 ## `pkg/cherry3d/host.web/gl/replay.blood`
 

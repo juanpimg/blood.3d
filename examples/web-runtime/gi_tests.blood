@@ -1,0 +1,95 @@
+namespace web_runtime
+
+test "gi: GLSL projects SH9 with visibility-weighted trilinear probes" {
+    let fn_src = cherry3d.host.web.gl.GLSL_WEB_PROBE_GI_FN
+    let apply = cherry3d.host.web.gl.GLSL_WEB_PROBE_GI_APPLY
+    assert fn_src.contains("texelFetch(lights")
+    assert fn_src.contains("float vis = texelFetch(lights, ivec2(col, row), 0).a")
+    assert fn_src.contains("for (int dz = 0; dz < 2; dz++)")
+    assert fn_src.contains("sh[0] * 0.886227f")
+    assert apply.contains("c3d_probe_irradiance(v_world_pos, geometryNormal)")
+}
+
+test "gi: precomputed SH atlas is deterministic and visibility-aware" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    let si2 = Vec.filled<u32>(SI_LEN, 0u32)
+    let df2 = Vec.filled<f32>(DF_LEN, 0.0f32)
+    state_init(mut sf, mut si, 640u32, 360u32)
+    assert gi_prepare(sf, mut df, mut si) == LIGHT_ROWS.to_u32()
+    state_init(mut sf, mut si2, 640u32, 360u32)
+    assert gi_prepare(sf, mut df2, mut si2) == LIGHT_ROWS.to_u32()
+    let base = DF_LIGHT_TEX + LIGHT_ROWS * GI_W.to_u64() * 4u64
+    let i = 0u64
+    while i < GI_ROWS.to_u64() * GI_W.to_u64() * 4u64 {
+        assert df[base + i] == df2[base + i]
+        i += 1u64
+    }
+    // Probe 0: band 0 RGB irradiance projection and alpha visibility.
+    assert df[base] > 0.0f32 && df[base + 1u64] > 0.0f32 && df[base + 2u64] > 0.0f32
+    assert df[base + 3u64] > 0.1f32 && df[base + 3u64] <= 1.0f32
+    // Occupied central probes have lower visibility (occluder inside the grid).
+    let center = (4u64 * 64u64 + 4u64 * 8u64 + 4u64)
+    let crow = center / GI_PPR.to_u64()
+    let ccol = (center % GI_PPR.to_u64()) * 9u64
+    let vis = df[base + crow * GI_W.to_u64() * 4u64 + ccol * 4u64 + 3u64]
+    assert vis < df[base + 3u64]
+}
+
+test "gi: upload command only when enabled" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 640u32, 360u32)
+    let _ = gi_prepare(sf, mut df, mut si)
+    assert gi_emit_frame(si, mut out, CMD_FIRST) == CMD_FIRST
+    si[I_GI_ENABLED] = 1u32
+    let p = gi_emit_frame(si, mut out, CMD_FIRST)
+    assert p == CMD_FIRST + 5u64
+    assert out[CMD_FIRST] == OP_GPU && out[CMD_FIRST + 1u64] == 8u32
+    assert out[CMD_FIRST + 2u64] == DF_LIGHT_TEX.to_u32()
+    assert out[CMD_FIRST + 3u64] == GI_W && out[CMD_FIRST + 4u64] == LIGHT_ROWS.to_u32() + GI_ROWS
+}
+
+test "gi: generated PBR variant carries the SH9 sampler" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let du = Vec.filled<u32>(DU_LEN, 0u32)
+    let db = Vec.filled<u8>(33685504u64, 0u8)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 640u32, 360u32)
+    let src = "#version 300 es\nvoid main() { vec3 indirectDiffuse = irradiance * (diffuseContribution * RECIPROCAL_PI) * (1.0 - single - multi); }"
+    let off = align4(si[I_GLTF_DB_USED].to_u64())
+    let i = 0u64
+    while i < src.len() {
+        db[off + i] = src.byte(i)
+        i += 1u64
+    }
+    si[I_GLTF_MAT_COUNT] = 1u32
+    du[DU_MAT_VARIANT_BASE] = off.to_u32()
+    du[DU_MAT_VARIANT_BASE + 1u64] = src.len().to_u32()
+    du[DU_MAT_LIN_VARIANT_BASE] = off.to_u32()
+    du[DU_MAT_LIN_VARIANT_BASE + 1u64] = src.len().to_u32()
+    si[I_GI_ENABLED] = 1u32
+    let p = gi_emit_variants(mut si, du.view_of(), mut db, mut out, CMD_FIRST, false)
+    assert p > CMD_FIRST
+    let voff = si[I_GI_VAR_BASE].to_u64()
+    let vlen = si[I_GI_VAR_BASE + 1u64].to_u64()
+    assert vlen > src.len() && db[voff] == 35u8
+    let txt = std.text.from_utf8_slice(db[voff..voff + vlen]) ?? ""
+    assert txt.contains("#define PROBE_GI") && txt.contains("c3d_probe_irradiance(v_world_pos, geometryNormal)")
+    assert txt.contains("irradiance = giIrr")
+}
+
+test "gi: WebGPU declines with a warning" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    state_init(mut sf, mut si, 640u32, 360u32)
+    assert wgpu_request(mut si, BACKEND_WEBGPU) == 0u32
+    si[I_GI_ENABLED] = 1u32
+    assert wgpu_unsupported(si.view_of()) == WG_NO_EFFECTS
+    assert wgpu_request(mut si, BACKEND_WEBGPU) == WG_NO_EFFECTS
+    assert si[I_BACKEND] == BACKEND_WEBGL2
+}

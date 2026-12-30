@@ -1,0 +1,241 @@
+namespace web_runtime
+
+// Precomputed 8x8x8 irradiance SH probe grid in Blood for the glTF PBR path.
+// Probe SH9 coefficients and visibility are packed into an RGBA32F atlas on
+// texture unit 10 (`lights`) and uploaded with OP_GPU sub-op 8. Visibility
+// weights in trilinear interpolation and direction-dependent occlusion in the
+// precomputation suppress light leaks across solid surfaces.
+
+/// Probe grid edge (8x8x8 = 512 probes).
+const GI_N: u32 = 8u32
+/// Total probes in the grid.
+const GI_PROBES: u32 = 512u32
+/// Width of the atlas in texels (9 SH coefficients per probe, 28 probes/row).
+const GI_W: u32 = 256u32
+/// Probes packed per atlas row.
+const GI_PPR: u32 = 28u32
+/// Atlas rows needed for all probes.
+const GI_ROWS: u32 = 19u32
+/// Reserved `db` base for generated GI PBR variants (32 MiB, past shaders/prims).
+const GI_DB_BASE: u64 = 33554432u64
+/// Deterministic sphere samples used to project SH.
+const GI_DIRS: u64 = 64u64
+
+/// `si` offset: 1 when probe-grid GI is enabled.
+pub const I_GI_ENABLED: u64 = 11050u64
+/// `si` offset: 1 once the SH atlas has been precomputed into `df`.
+const I_GI_READY: u64 = 11051u64
+/// `si` offset: first atlas row of the probe grid in the combined light texture.
+const I_GI_ROW_BASE: u64 = 11052u64
+/// `si` offset: cursor in `db` for generated GI shader variants.
+const I_GI_DB_USED: u64 = 11053u64
+/// `si` offset: program id last bound by `gi_bind_uniforms`.
+const I_GI_PROG: u64 = 11054u64
+/// `si` base of `(byte offset, byte length)` per GI material variant.
+const I_GI_VAR_BASE: u64 = 11060u64
+/// Program id base of GI PBR variants (linear/post path).
+const P_GI_LIN_BASE: u32 = 2000u32
+/// Program id base of GI PBR variants (direct path).
+const P_GI_BASE: u32 = 2100u32
+
+/// `sf` offset: strength of the probe irradiance (0..1).
+const F_GI_STRENGTH: u64 = 12020u64
+/// `sf` offset: grid minimum X.
+const F_GI_MIN_X: u64 = 12021u64
+/// `sf` offset: grid minimum Y.
+const F_GI_MIN_Y: u64 = 12022u64
+/// `sf` offset: grid minimum Z.
+const F_GI_MIN_Z: u64 = 12023u64
+/// `sf` offset: grid maximum X.
+const F_GI_MAX_X: u64 = 12024u64
+/// `sf` offset: grid maximum Y.
+const F_GI_MAX_Y: u64 = 12025u64
+/// `sf` offset: grid maximum Z.
+const F_GI_MAX_Z: u64 = 12026u64
+
+/// Sets GI defaults (disabled, strength 0.6, grid [-4, 4]^3).
+fn gi_state_defaults(mut sf: [f32], mut si: [u32]) {
+    sf[F_GI_STRENGTH] = 0.6f32
+    sf[F_GI_MIN_X] = -4.0f32; sf[F_GI_MIN_Y] = -4.0f32; sf[F_GI_MIN_Z] = -4.0f32
+    sf[F_GI_MAX_X] = 4.0f32; sf[F_GI_MAX_Y] = 4.0f32; sf[F_GI_MAX_Z] = 4.0f32
+    si[I_GI_ENABLED] = 0u32
+    si[I_GI_READY] = 0u32
+    si[I_GI_PROG] = u32.MAX
+    si[I_GI_DB_USED] = GI_DB_BASE.to_u32()
+}
+
+/// Ray vs axis-aligned box; returns the entry distance or -1 on a miss.
+fn gi_ray_box(o: [f32; 3], d: [f32; 3], mn: [f32; 3], mx: [f32; 3]) -> f32 {
+    let tmin = 0.0f32
+    let tmax = 8.0f32
+    let i = 0u64
+    while i < 3u64 {
+        let inv = if std.f32.abs(d[i]) > 1.0e-6f32 { 1.0f32 / d[i] } else { 1.0e6f32 }
+        let t0 = (mn[i] - o[i]) * inv
+        let t1 = (mx[i] - o[i]) * inv
+        let near = if t0 < t1 { t0 } else { t1 }
+        let far = if t0 > t1 { t0 } else { t1 }
+        if near > tmin { tmin = near }
+        if far < tmax { tmax = far }
+        i += 1u64
+    }
+    if tmax > tmin && tmin > 0.0f32 { tmin } else { -1.0f32 }
+}
+
+/// Precomputes the SH9 irradiance atlas into `df` once, using a deterministic
+/// Fibonacci sphere per probe and visibility-aware occlusion against a ground
+/// plane and a central box. Returns the first atlas row of the probe grid.
+fn gi_prepare(sf: [f32], mut df: [f32], mut si: [u32]) -> u32 {
+    let row_base = LIGHT_ROWS.to_u32() + si[I_LIGHT_TILE_ROWS]
+    if si[I_GI_READY] != 0u32 && si[I_GI_ROW_BASE] == row_base { return row_base }
+    si[I_GI_READY] = 1u32
+    si[I_GI_ROW_BASE] = row_base
+    let base = DF_LIGHT_TEX + row_base.to_u64() * GI_W.to_u64() * 4u64
+    let k = 0u64
+    while k < GI_ROWS.to_u64() * GI_W.to_u64() * 4u64 {
+        df[base + k] = 0.0f32
+        k += 1u64
+    }
+    let gmin = [sf[F_GI_MIN_X], sf[F_GI_MIN_Y], sf[F_GI_MIN_Z]]
+    let gmax = [sf[F_GI_MAX_X], sf[F_GI_MAX_Y], sf[F_GI_MAX_Z]]
+    let sky = [0.42f32, 0.56f32, 0.82f32]
+    let ground = [0.28f32, 0.22f32, 0.17f32]
+    let bounce = [0.55f32, 0.34f32, 0.20f32]
+    let domega = 4.0f32 * std.f32.PI / GI_DIRS.to_f32()
+    let golden = 2.399963229728653f32
+    let p = 0u32
+    while p < GI_PROBES {
+        let iz = p / 64u32
+        let iy = (p / 8u32) % 8u32
+        let ix = p % 8u32
+        let o = [
+            gmin[0u64] + (gmax[0u64] - gmin[0u64]) * (ix.to_f32() + 0.5f32) / 8.0f32,
+            gmin[1u64] + (gmax[1u64] - gmin[1u64]) * (iy.to_f32() + 0.5f32) / 8.0f32,
+            gmin[2u64] + (gmax[2u64] - gmin[2u64]) * (iz.to_f32() + 0.5f32) / 8.0f32,
+        ]
+        let sh = [0.0f32; 27]
+        let vis_sum = 0.0f32
+        let s = 0u64
+        while s < GI_DIRS {
+            let y = 1.0f32 - 2.0f32 * (s.to_f32() + 0.5f32) / GI_DIRS.to_f32()
+            let r = std.f32.sqrt(if 1.0f32 - y * y > 0.0f32 { 1.0f32 - y * y } else { 0.0f32 })
+            let phi = s.to_f32() * golden
+            let d = [std.f32.cos(phi) * r, y, std.f32.sin(phi) * r]
+            let t_ground = if d[1u64] < -1.0e-5f32 { (-0.05f32 - o[1u64]) / d[1u64] } else { -1.0f32 }
+            let t_box = gi_ray_box(o, d, [-0.65f32, 0.0f32, -0.65f32], [0.65f32, 1.25f32, 0.65f32])
+            let occluded = (t_ground > 0.0f32 && t_ground < 4.0f32)
+                || (t_box > 0.0f32 && t_box < 4.0f32)
+            let vis = if occluded { 0.15f32 } else { 1.0f32 }
+            vis_sum += vis
+            let t = if d[1u64] > 0.0f32 { d[1u64] } else { 0.0f32 }
+            let c0 = [0.0f32; 3]
+            let ch = 0u64
+            while ch < 3u64 {
+                c0[ch] = (ground[ch] + (sky[ch] - ground[ch]) * t) * vis
+                    + (if occluded { bounce[ch] * 0.25f32 } else { 0.0f32 })
+                ch += 1u64
+            }
+            let bx = d[0u64]; let by = d[1u64]; let bz = d[2u64]
+            let basis = [
+                0.282095f32,
+                0.488603f32 * by, 0.488603f32 * bz, 0.488603f32 * bx,
+                1.092548f32 * bx * by, 1.092548f32 * by * bz,
+                0.315392f32 * (3.0f32 * bz * bz - 1.0f32),
+                1.092548f32 * bx * bz, 0.546274f32 * (bx * bx - by * by),
+            ]
+            let band = 0u64
+            while band < 9u64 {
+                let at = band * 3u64
+                sh[at] += c0[0u64] * basis[band] * domega
+                sh[at + 1u64] += c0[1u64] * basis[band] * domega
+                sh[at + 2u64] += c0[2u64] * basis[band] * domega
+                band += 1u64
+            }
+            s += 1u64
+        }
+        let row = row_base.to_u64() + p.to_u64() / GI_PPR.to_u64()
+        let col = (p.to_u64() % GI_PPR.to_u64()) * 9u64
+        let band = 0u64
+        while band < 9u64 {
+            let at = base + (row - row_base.to_u64()) * GI_W.to_u64() * 4u64 + (col + band) * 4u64
+            let src = band * 3u64
+            df[at] = sh[src]
+            df[at + 1u64] = sh[src + 1u64]
+            df[at + 2u64] = sh[src + 2u64]
+            df[at + 3u64] = vis_sum / GI_DIRS.to_f32()
+            band += 1u64
+        }
+        p += 1u32
+    }
+    row_base
+}
+
+/// Emits the RGBA32F probe atlas upload when GI is active without punctual lights.
+fn gi_emit_frame(si: [u32], mut out: [u32], p: u64) -> u64 {
+    if si[I_GI_ENABLED] == 0u32 || si[I_GI_READY] == 0u32 || si[I_LIGHT_COUNT] != 0u32 { return p }
+    emit_cmd(mut out, p, OP_GPU, 8u32, DF_LIGHT_TEX.to_u32(), GI_W, si[I_GI_ROW_BASE] + GI_ROWS)
+}
+
+/// Builds one GI PBR variant by injecting the SH9 sampler into a base variant.
+fn gi_variant_copy(mut db: [u8], dst: u64, off: u64, len: u64) -> u64 {
+    let src = std.text.from_utf8_slice(db[off..off + len]) ?? ""
+    let anchor = "vec3 indirectDiffuse = irradiance * (diffuseContribution * RECIPROCAL_PI) * (1.0 - single - multi);"
+    let out = src.replace("#version 300 es", "#version 300 es\n#define PROBE_GI")
+    out = out.replace("void main()",
+        "${cherry3d.host.web.gl.GLSL_WEB_PROBE_GI_FN}\nvoid main()")
+    out = out.replace(anchor, cherry3d.host.web.gl.GLSL_WEB_PROBE_GI_APPLY)
+    let s = out.len()
+    let i = 0u64
+    while i < s {
+        db[dst + i] = out.byte(i)
+        i += 1u64
+    }
+    s
+}
+
+/// Defines the GI PBR program variants once per material and path.
+fn gi_emit_variants(mut si: [u32], du: [u32], mut db: [u8], mut out: [u32],
+                       p: u64, linear: bool) -> u64 {
+    if si[I_GI_ENABLED] == 0u32 || si[I_LIGHT_COUNT] != 0u32 { return p }
+    let which = if linear { 1u32 } else { 0u32 }
+    let built = I_GI_VAR_BASE + MAX_GLTF_MATERIALS.to_u64() * 2u64 + which.to_u64()
+    if si[built] != 0u32 { return p }
+    let src = if linear { DU_MAT_LIN_VARIANT_BASE } else { DU_MAT_VARIANT_BASE }
+    let pid_base = if linear { P_GI_LIN_BASE } else { P_GI_BASE }
+    let start = if si[I_GI_DB_USED].to_u64() < GI_DB_BASE { GI_DB_BASE }
+        else { si[I_GI_DB_USED].to_u64() }
+    let cursor = align4(start)
+    let vm = 0u64
+    let q = p
+    while vm < si[I_GLTF_MAT_COUNT].to_u64() {
+        let vo = src + vm * DU_MAT_VARIANT_STRIDE
+        let off = du[vo].to_u64()
+        let len = du[vo + 1u64].to_u64()
+        if cursor + len + 4096u64 < db.len() {
+            let n = gi_variant_copy(mut db, cursor, off, len)
+            if n > 0u64 {
+                let next = emit_program_def(mut out, q, pid_base + vm.to_u32(),
+                    si[I_GLTF_VS_OFF], si[I_GLTF_VS_LEN], cursor.to_u32(), n.to_u32())
+                if next > q { q = next }
+                si[I_GI_VAR_BASE + vm * 2u64 + which.to_u64()] = cursor.to_u32()
+                si[I_GI_VAR_BASE + vm * 2u64 + which.to_u64() + 1u64] = n.to_u32()
+                cursor = align4(cursor + n)
+            }
+        }
+        vm += 1u64
+    }
+    si[I_GI_DB_USED] = cursor.to_u32()
+    si[built] = 1u32
+    si[I_GL_PROGRAM] = u32.MAX
+    q
+}
+
+/// Applies the GI texture and grid uniforms whenever the active program changes.
+fn gi_bind_uniforms(sf: [f32], mut si: [u32], mut out: [u32], p: u64) -> u64 {
+    if si[I_GI_ENABLED] == 0u32 || si[I_LIGHT_COUNT] != 0u32 { return p }
+    si[I_GI_PROG] = si[I_GL_PROGRAM]
+    let q = emit_vec4(mut out, p, U_SHADOW_PARAMS,
+        [sf[F_GI_STRENGTH] * 3.14159265f32, sf[F_GI_MIN_X], sf[F_GI_MIN_Y], sf[F_GI_MIN_Z]])
+    emit_vec4(mut out, q, U_LIGHT_TILE_PARAMS,
+        [sf[F_GI_MAX_X], sf[F_GI_MAX_Y], sf[F_GI_MAX_Z], si[I_GI_ROW_BASE].to_f32()])
+}

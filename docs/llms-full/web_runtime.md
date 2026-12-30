@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 600 items en 30 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 601 items en 31 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -750,6 +750,12 @@ Registers geometry `kind` (0 box, 1 sphere, 2 plane, 3 custom) and its local AAB
 
 Custom buffers are copied into the state block; builtin shapes are
 regenerated deterministically whenever the GL cache needs an upload.
+
+## `examples/web-runtime/gi.blood`
+
+### `pub const I_GI_ENABLED: u64`
+
+`si` offset: 1 when probe-grid GI is enabled.
 
 ## `examples/web-runtime/gltf_abi.blood`
 

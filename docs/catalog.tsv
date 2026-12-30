@@ -856,6 +856,8 @@ const	cherry3d.host.web.gl	GLSL_WEB_POST_SSAO_APPLY	pub const GLSL_WEB_POST_SSAO
 const	cherry3d.host.web.gl	GLSL_WEB_POST_SSR_FS	pub const GLSL_WEB_POST_SSR_FS: str	Hierarchical SSR fragment shader with binary refinement and IBL fallback.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_TAA	pub const GLSL_WEB_POST_TAA: str	Temporal antialiasing: 32-point jitter reprojection with 3x3 history clamp.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_VS	pub const GLSL_WEB_POST_VS: str	Full-screen triangle vertex shader shared by all post-processing passes.	docs/llms-full/cherry3d.host.web.gl.md
+const	cherry3d.host.web.gl	GLSL_WEB_PROBE_GI_APPLY	pub const GLSL_WEB_PROBE_GI_APPLY: str	Replacement line that blends probe irradiance into the PBR indirect diffuse.	docs/llms-full/cherry3d.host.web.gl.md
+const	cherry3d.host.web.gl	GLSL_WEB_PROBE_GI_FN	pub const GLSL_WEB_PROBE_GI_FN: str	SH9 probe-grid irradiance function injected into the PBR fragment shader.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_SHADOW_FS	pub const GLSL_WEB_SHADOW_FS: str	GLSL ES 3.00 fragment shader of the depth-only shadow pass (the PBR vertex shader supplies morph/skinning and positions).	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_SIMPLE_LIT_VS	pub const GLSL_WEB_SIMPLE_LIT_VS: str	Simple scene vertex shader with a world-position varying for punctual lights.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_TEXT_FS	pub const GLSL_WEB_TEXT_FS: str	Instanced SDF text fragment shader: derivative-based antialiasing at any scale.	docs/llms-full/cherry3d.host.web.gl.md
@@ -3719,6 +3721,7 @@ const	web_runtime	I_GEOM_KIND_BASE	pub const I_GEOM_KIND_BASE: u64	Per-geometry 
 const	web_runtime	I_GEOM_UPLOADED_BASE	pub const I_GEOM_UPLOADED_BASE: u64	Per-geometry upload flag (0 = pending, 1 = resident).	docs/llms-full/web_runtime.md
 const	web_runtime	I_GEOM_VERT_COUNT_BASE	pub const I_GEOM_VERT_COUNT_BASE: u64	Per-geometry vertex count.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GEOM_VERT_OFF_BASE	pub const I_GEOM_VERT_OFF_BASE: u64	Per-geometry custom vertex word offset.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GI_ENABLED	pub const I_GI_ENABLED: u64	`si` offset: 1 when probe-grid GI is enabled.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_CLIP	pub const I_GLTF_CLIP: u64	Active animation clip index.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_CLIP_COUNT	pub const I_GLTF_CLIP_COUNT: u64	GLB clip count in `si`.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GLTF_DB_USED	pub const I_GLTF_DB_USED: u64	Current byte cursor of the staging slice.	docs/llms-full/web_runtime.md

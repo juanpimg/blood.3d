@@ -173,7 +173,9 @@ pub fn wgpu_unsupported(si: [u32]) -> u32 {
     let why = 0u32
     if si[I_LIGHT_COUNT] != 0u32 || si[I_LIGHT_CASCADES] != 0u32 { why |= WG_NO_LIGHTS }
     if si[I_LOD_ENABLED] != 0u32 || si[I_PARTICLE_ENABLED] != 0u32
-        || (si[I_POST_FLAGS] & POST_FLAG_SSR) != 0u32 { why |= WG_NO_EFFECTS }
+        || (si[I_POST_FLAGS] & POST_FLAG_SSR) != 0u32 || si[I_GI_ENABLED] != 0u32 {
+        why |= WG_NO_EFFECTS
+    }
     why
 }
 
