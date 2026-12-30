@@ -135,14 +135,16 @@ export const GRID_SETUP = `window.grid = n => (v, br) => {
   }
 };`;
 
-/** Page with one canvas per backend and pixel helpers shared by the tests. */
-export const PAIR_PAGE = `<!doctype html><html><head><meta charset="utf-8">
-<style>html,body{margin:0}canvas{width:320px;height:180px;display:inline-block}</style></head><body>
-<canvas id="gl" width="320" height="180"></canvas><canvas id="gpu" width="320" height="180" data-backend="webgpu"></canvas>
+/** Page with one canvas per backend and pixel helpers shared by the tests.
+ *  `open2` disposes the previous pair before mounting a new one. */
+export const pairPage = (width, height) => `<!doctype html><html><head><meta charset="utf-8">
+<style>html,body{margin:0}canvas{width:${width}px;height:${height}px;display:inline-block}</style></head><body>
+<canvas id="gl" width="${width}" height="${height}"></canvas><canvas id="gpu" width="${width}" height="${height}" data-backend="webgpu"></canvas>
 <script type="module">
 import { mount } from '/repo/js/web/index.js';
 const WASM = '/repo/js/web/dist/cherry3d-web.wasm';
 window.open2 = async (gltf, env) => {
+  window.a?.dispose(); window.b?.dispose();
   window.a = await mount(document.getElementById('gl'), WASM, gltf, env); window.a.pause();
   window.b = await mount(document.getElementById('gpu'), WASM, gltf, env); window.b.pause();
   return { a: window.a.backend || 'webgl2', b: window.b.backend || 'webgl2', adapter: window.b.adapter || null };
@@ -174,3 +176,4 @@ window.compare = (a, b) => {
 window.px = (buf, x, y, w) => Array.from(buf.slice((y * w + x) * 4, (y * w + x) * 4 + 3));
 window.ready = true;
 </script></body></html>`;
+export const PAIR_PAGE = pairPage(320, 180);

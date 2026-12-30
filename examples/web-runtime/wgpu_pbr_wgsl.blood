@@ -1,0 +1,287 @@
+namespace web_runtime
+
+/// WGSL of the GLB pipeline: a port of `GLSL_WEB_PBR_VS`, `GLSL_WEB_PBR_FS`
+/// and `GLSL_WEB_SHADOW_FS` with the same math, so both backends give the same
+/// image. The preprocessor variants become the `FLAGS` pipeline constant (same
+/// bit values). Conventions that differ from WebGL2 are handled here: `dpdy`
+/// points down, and the shadow map stores `[0, 1]` depth with a top-left origin
+/// (hence the doubled bias and the flipped `v`).
+pub const WGSL_WEB_PBR: str = """
+struct Frame {
+    vp: mat4x4f, lvp: mat4x4f, cp: vec4f, ld: vec4f, lc: vec4f, amb: vec4f, ipar: vec4f, spar: vec4f,
+};
+struct Draw {
+    model: mat4x4f, n: array<f32, 9>, morph: array<f32, 4>, material: u32, skin: u32, flat_normal: u32,
+};
+struct Material {
+    bc: vec4f, em: vec4f, pp: vec4f, ap: vec4f, uvx: array<vec4f, 6>, uvm: array<vec4f, 6>,
+};
+override FLAGS: u32 = 0u;
+const NONE: u32 = 0xffffffffu;
+const PI: f32 = 3.141592653589793;
+const RECIPROCAL_PI: f32 = 0.3183098861837907;
+const EPSILON: f32 = 1e-6;
+
+@group(0) @binding(0) var<uniform> frame: Frame;
+@group(0) @binding(1) var<storage, read> draws: array<Draw>;
+@group(0) @binding(2) var<storage, read> bones: array<mat4x4f>;
+@group(0) @binding(3) var<storage, read> materials: array<Material>;
+@group(0) @binding(4) var icube: texture_cube<f32>;
+@group(0) @binding(5) var blut: texture_2d<f32>;
+@group(0) @binding(6) var smap: texture_depth_2d;
+@group(0) @binding(7) var env_sampler: sampler;
+@group(1) @binding(0) var bmap: texture_2d<f32>;
+@group(1) @binding(1) var nmap: texture_2d<f32>;
+@group(1) @binding(2) var omap: texture_2d<f32>;
+@group(1) @binding(3) var emap: texture_2d<f32>;
+@group(1) @binding(4) var amap: texture_2d<f32>;
+@group(1) @binding(5) var pmap: texture_2d<f32>;
+@group(1) @binding(6) var bsmp: sampler;
+@group(1) @binding(7) var nsmp: sampler;
+@group(1) @binding(8) var osmp: sampler;
+@group(1) @binding(9) var esmp: sampler;
+@group(1) @binding(10) var asmp: sampler;
+@group(1) @binding(11) var psmp: sampler;
+
+struct In {
+    @location(0) position: vec3f,
+    @location(1) normal: vec3f,
+    @location(2) uv0: vec2f,
+    @location(13) uv1: vec2f,
+    @location(3) joints: vec4f,
+    @location(4) weights: vec4f,
+    @location(5) morph0_pos: vec3f,
+    @location(6) morph0_nrm: vec3f,
+    @location(7) morph1_pos: vec3f,
+    @location(8) morph1_nrm: vec3f,
+    @location(9) morph2_pos: vec3f,
+    @location(10) morph2_nrm: vec3f,
+    @location(11) morph3_pos: vec3f,
+    @location(12) morph3_nrm: vec3f,
+};
+struct V {
+    @builtin(position) pos: vec4f,
+    @location(0) world: vec3f,
+    @location(1) normal: vec3f,
+    @location(2) uv0: vec2f,
+    @location(3) uv1: vec2f,
+    @location(4) @interpolate(flat) material: u32,
+    @location(5) @interpolate(flat) flat_normal: u32,
+};
+
+fn model_of(i: u32, joints: vec4f, weights: vec4f) -> mat4x4f {
+    let skin = draws[i].skin;
+    if skin == NONE { return draws[i].model; }
+    let sk = bones[skin + u32(joints.x)] * weights.x + bones[skin + u32(joints.y)] * weights.y
+           + bones[skin + u32(joints.z)] * weights.z + bones[skin + u32(joints.w)] * weights.w;
+    return draws[i].model * sk;
+}
+fn morphed(i: u32, in: In) -> vec3f {
+    return in.position + in.morph0_pos * draws[i].morph[0] + in.morph1_pos * draws[i].morph[1]
+         + in.morph2_pos * draws[i].morph[2] + in.morph3_pos * draws[i].morph[3];
+}
+
+@vertex fn vs(in: In, @builtin(instance_index) i: u32) -> V {
+    let n = in.normal + in.morph0_nrm * draws[i].morph[0] + in.morph1_nrm * draws[i].morph[1]
+          + in.morph2_nrm * draws[i].morph[2] + in.morph3_nrm * draws[i].morph[3];
+    let m = model_of(i, in.joints, in.weights);
+    var o: V;
+    if draws[i].skin == NONE {
+        o.normal = mat3x3f(
+            draws[i].n[0], draws[i].n[1], draws[i].n[2],
+            draws[i].n[3], draws[i].n[4], draws[i].n[5],
+            draws[i].n[6], draws[i].n[7], draws[i].n[8]) * n;
+    } else {
+        o.normal = mat3x3f(m[0].xyz, m[1].xyz, m[2].xyz) * n;
+    }
+    let world = m * vec4f(morphed(i, in), 1.0);
+    o.world = world.xyz;
+    o.uv0 = in.uv0;
+    o.uv1 = in.uv1;
+    o.material = draws[i].material;
+    o.flat_normal = draws[i].flat_normal;
+    o.pos = frame.vp * world;
+    return o;
+}
+
+@vertex fn vs_shadow(in: In, @builtin(instance_index) i: u32) -> @builtin(position) vec4f {
+    return frame.lvp * (model_of(i, in.joints, in.weights) * vec4f(morphed(i, in), 1.0));
+}
+
+fn srgb(c: vec3f) -> vec3f {
+    return select(1.055 * pow(max(c, vec3f(0.0)), vec3f(0.4166666667)) - 0.055,
+                  c * 12.92, c <= vec3f(0.0031308));
+}
+fn f_schlick(f0: vec3f, f90: f32, dot_vh: f32) -> vec3f {
+    let fresnel = exp2((-5.55473 * dot_vh - 6.98316) * dot_vh);
+    return f0 * (1.0 - fresnel) + vec3f(f90 * fresnel);
+}
+fn v_ggx(alpha: f32, dot_nl: f32, dot_nv: f32) -> f32 {
+    let a2 = alpha * alpha;
+    let gv = dot_nl * sqrt(a2 + (1.0 - a2) * dot_nv * dot_nv);
+    let gl = dot_nv * sqrt(a2 + (1.0 - a2) * dot_nl * dot_nl);
+    return 0.5 / max(gv + gl, EPSILON);
+}
+fn d_ggx(alpha: f32, dot_nh: f32) -> f32 {
+    let a2 = alpha * alpha;
+    let denom = dot_nh * dot_nh * (a2 - 1.0) + 1.0;
+    return RECIPROCAL_PI * a2 / max(denom * denom, 1e-12);
+}
+fn brdf_ggx(l: vec3f, v: vec3f, n: vec3f, f0: vec3f, f90: f32, rough: f32) -> vec3f {
+    let alpha = rough * rough;
+    let h = normalize(l + v);
+    let dot_nl = clamp(dot(n, l), 0.0, 1.0);
+    let dot_nv = clamp(dot(n, v), 0.0, 1.0);
+    let dot_nh = clamp(dot(n, h), 0.0, 1.0);
+    let dot_vh = clamp(dot(v, h), 0.0, 1.0);
+    let f = f_schlick(f0, f90, dot_vh);
+    return f * (v_ggx(alpha, dot_nl, dot_nv) * d_ggx(alpha, dot_nh));
+}
+struct Scatter { single: vec3f, multi: vec3f };
+fn multiscattering(fab: vec2f, spec: vec3f, f90: f32) -> Scatter {
+    let fss = spec * fab.x + vec3f(f90 * fab.y);
+    let ems = 1.0 - (fab.x + fab.y);
+    let favg = spec + (vec3f(1.0) - spec) * 0.047619;
+    let fms = fss * favg / max(vec3f(1.0) - ems * favg, vec3f(1e-6));
+    return Scatter(fss, fms * ems);
+}
+fn specular_occlusion(dot_nv: f32, ao: f32, rough: f32) -> f32 {
+    return clamp(pow(dot_nv + ao, exp2(-16.0 * rough - 1.0)) - 1.0 + ao, 0.0, 1.0);
+}
+fn multi_bounce(visibility: f32, albedo: vec3f) -> vec3f {
+    let a = 2.0404 * albedo - 0.3324;
+    let b = -4.7951 * albedo + 0.6417;
+    let c = 2.7552 * albedo + 0.6903;
+    return max(vec3f(visibility), ((visibility * a + b) * visibility + c) * visibility);
+}
+fn shadow(world: vec3f, n: vec3f, l: vec3f) -> f32 {
+    if frame.spar.w < 0.5 { return 1.0; }
+    let sp = frame.lvp * vec4f(world, 1.0);
+    let ndc = sp.xyz / sp.w;
+    let uv = vec2f(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+    if uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0 || ndc.z > 1.0 { return 1.0; }
+    let ndl = max(dot(n, l), 0.0);
+    let bias = 2.0 * max(frame.spar.x * (1.0 - ndl), frame.spar.x * 0.25);
+    let size = vec2f(textureDimensions(smap));
+    let last = vec2i(size) - vec2i(1);
+    var sum = 0.0;
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            let at = vec2i(floor((uv + vec2f(f32(x), f32(y)) / size * frame.spar.y) * size));
+            let d = textureLoad(smap, clamp(at, vec2i(0), last), 0);
+            sum += select(0.0, 1.0, ndc.z - bias <= d);
+        }
+    }
+    return sum / 9.0;
+}
+fn slot_uv(mat: u32, slot: u32, uv0: vec2f, uv1: vec2f) -> vec2f {
+    if (FLAGS & 1024u) != 0u { return uv0; }
+    let meta_ = materials[mat].uvm[slot];
+    let uv = select(uv0, uv1, meta_.y > 0.5);
+    let xf = materials[mat].uvx[slot];
+    let c = meta_.z;
+    let s = meta_.w;
+    return vec2f(xf.z * c * uv.x + xf.z * s * uv.y + xf.x, -xf.w * s * uv.x + xf.w * c * uv.y + xf.y);
+}
+
+@fragment fn fs(i: V, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+    let m = i.material;
+    // Screen-space derivatives of the position, with GL's upward y.
+    let pos_dx = dpdx(i.world);
+    let pos_dy = -dpdy(i.world);
+    var diffuse = materials[m].bc;
+    if (FLAGS & 1u) != 0u { diffuse *= textureSample(bmap, bsmp, slot_uv(m, 0u, i.uv0, i.uv1)); }
+    var alpha = diffuse.a;
+    if (FLAGS & 32u) != 0u { alpha *= textureSample(pmap, psmp, slot_uv(m, 5u, i.uv0, i.uv1)).a; }
+    if (FLAGS & 64u) != 0u { if alpha < materials[m].ap.x { discard; } }
+    if (FLAGS & 128u) != 0u { alpha = 1.0; }
+    if (FLAGS & 256u) != 0u { return vec4f(srgb(clamp(diffuse.rgb, vec3f(0.0), vec3f(1.0))), alpha); }
+    let face = select(-1.0, 1.0, front);
+    var normal = normalize(i.normal);
+    if i.flat_normal != 0u {
+        normal = normalize(cross(pos_dx, pos_dy));
+    } else if (FLAGS & 512u) != 0u {
+        normal *= face;
+    }
+    let geometric = normal;
+    let pp = materials[m].pp;
+    if (FLAGS & 2u) != 0u {
+        let nuv = slot_uv(m, 1u, i.uv0, i.uv1);
+        let st0 = dpdx(nuv);
+        let st1 = -dpdy(nuv);
+        let q1perp = cross(pos_dy, normal);
+        let q0perp = cross(normal, pos_dx);
+        var t = q1perp * st0.x + q0perp * st1.x;
+        var b = q1perp * st0.y + q0perp * st1.y;
+        let det = max(dot(t, t), dot(b, b));
+        let scale = select(inverseSqrt(det), 0.0, det == 0.0);
+        t *= scale;
+        b *= scale;
+        if (FLAGS & 512u) != 0u {
+            t *= face;
+            b *= face;
+        }
+        var map_n = textureSample(nmap, nsmp, nuv).xyz * 2.0 - 1.0;
+        map_n = vec3f(map_n.xy * vec2f(pp.z, -pp.z), map_n.z);
+        normal = normalize(mat3x3f(t, b, normal) * map_n);
+    }
+    var orm = vec3f(1.0);
+    if (FLAGS & 4u) != 0u { orm = textureSample(omap, osmp, slot_uv(m, 2u, i.uv0, i.uv1)).rgb; }
+    let roughness = orm.g * pp.y;
+    let metalness = orm.b * pp.x;
+    let dxy = max(abs(dpdx(geometric)), abs(dpdy(geometric)));
+    let geometry_roughness = max(max(dxy.x, dxy.y), dxy.z);
+    let rough = min(max(roughness, 0.045) + geometry_roughness, 1.0);
+    let diffuse_contribution = diffuse.rgb * (1.0 - metalness);
+    let specular = vec3f(0.04);
+    let specular_blended = mix(specular, diffuse.rgb, metalness);
+    let f90 = 1.0;
+    var emissive = materials[m].em.rgb;
+    if (FLAGS & 8u) != 0u { emissive *= textureSample(emap, esmp, slot_uv(m, 3u, i.uv0, i.uv1)).rgb; }
+    var ao_texel = 1.0;
+    if (FLAGS & 16u) != 0u { ao_texel = textureSample(amap, asmp, slot_uv(m, 4u, i.uv0, i.uv1)).r; }
+    let view = normalize(frame.cp.xyz - i.world);
+    let dot_nv = clamp(dot(normal, view), 0.0, 1.0);
+    let dfg = textureSampleLevel(blut, env_sampler, vec2f(dot_nv, rough), 0.0).rg;
+    let ess = dfg.x + dfg.y;
+    let compensation = 1.0 + specular_blended * (1.0 / max(ess, 1e-4) - 1.0);
+    let l = normalize(frame.ld.xyz);
+    let dot_nl = clamp(dot(normal, l), 0.0, 1.0);
+    let irradiance_direct = dot_nl * frame.lc.xyz * shadow(i.world, normal, l);
+    let direct_specular = irradiance_direct
+        * brdf_ggx(l, view, normal, specular_blended, f90, rough) * compensation;
+    let half_dir = normalize(l + view);
+    let dot_vh = clamp(dot(view, half_dir), 0.0, 1.0);
+    let fresnel = f_schlick(specular, f90, dot_vh);
+    let direct_diffuse = irradiance_direct * (diffuse_contribution * RECIPROCAL_PI) * (1.0 - fresnel);
+    var reflected = reflect(-view, normal);
+    reflected = normalize(mix(reflected, normal, pow(rough, 4.0)));
+    var irradiance: vec3f;
+    var radiance: vec3f;
+    if frame.ipar.x > 0.5 {
+        let max_lod = frame.ipar.z;
+        let env_diffuse = textureSampleLevel(icube, env_sampler, normal, max_lod).rgb;
+        irradiance = PI * env_diffuse * frame.ipar.y;
+        let lod = max_lod * rough * (2.0 - rough);
+        radiance = textureSampleLevel(icube, env_sampler, reflected, lod).rgb * frame.ipar.y;
+    } else {
+        let sky = frame.amb.xyz * 1.25;
+        let ground = frame.amb.xyz * 0.45;
+        irradiance = mix(ground, sky, normal.y * 0.5 + 0.5) * PI;
+        radiance = mix(ground, sky, reflected.y * 0.5 + 0.5);
+    }
+    let sd = multiscattering(dfg, specular, f90);
+    let sm = multiscattering(dfg, diffuse.rgb, f90);
+    let single = mix(sd.single, sm.single, metalness);
+    let multi = mix(sd.multi, sm.multi, metalness);
+    var indirect_diffuse = irradiance * (diffuse_contribution * RECIPROCAL_PI) * (1.0 - single - multi);
+    var indirect_specular = radiance * (single + multi);
+    if (FLAGS & 16u) != 0u {
+        let occlusion = (ao_texel - 1.0) * pp.w + 1.0;
+        indirect_diffuse *= multi_bounce(occlusion, diffuse_contribution);
+        indirect_specular *= multi_bounce(specular_occlusion(dot_nv, occlusion, rough), specular_blended);
+    }
+    let outgoing = direct_diffuse + direct_specular + indirect_diffuse + indirect_specular + emissive;
+    return vec4f(srgb(clamp(outgoing, vec3f(0.0), vec3f(1.0))), alpha);
+}
+"""

@@ -6,6 +6,7 @@ namespace web_runtime
 fn wg_payload_words(op: u32, b: u32, c: u32) -> u64 {
     if op == OP_UPLOAD { (c.to_u64() + 3u64) / 4u64 }
     else if op == WG_FRAME { b.to_u64() }
+    else if op == WG_MATERIAL_TEX { WG_MATERIAL_TEX_WORDS }
     else { 0u64 }
 }
 
@@ -143,4 +144,38 @@ test "web_runtime: webgpu records one render bundle and replays it until draws c
     wgpu_invalidate(mut si)
     let _ = build_frame(mut sf, mut si, mut ev, mut out)
     assert wg_count(out.view_of(), WG_BUNDLE_BEGIN) == 1u32
+}
+
+test "web_runtime: webgpu GLB frame defines materials once and draws shadow then colour" {
+    provide { std.sys.Host } {
+        let bytes = std.sys.Fs.read("pkg/cherry3d/loaders/gltf/corpus/multi_primitives.glb") ?? return
+        let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+        let si = Vec.filled<u32>(SI_LEN, 0u32)
+        let ev = Vec.filled<u32>(EV_LEN, 0u32)
+        let out = Vec.filled<u32>(CMD_LEN, 0u32)
+        let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+        let du = Vec.filled<u32>(DU_LEN, 0u32)
+        let db = Vec.filled<u8>(DB_LEN, 0u8)
+        state_init(mut sf, mut si, 512u32, 512u32)
+        gltf_init_shaders(mut si, mut db)
+        assert wgpu_select(mut si, mut db, BACKEND_WEBGPU) == BACKEND_WEBGPU
+        assert gltf_load(mut sf, mut si, mut df, mut du, mut db, bytes.view_of()) == 0u32
+        assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du) == 2u32
+        let of = out.view_of()
+        assert wg_count(of, WG_SHADER) == 1u32
+        assert wg_count(of, WG_MATERIALS) == 1u32
+        assert wg_count(of, WG_MATERIAL_TEX) == 2u32
+        assert wg_count(of, OP_UPLOAD_REF) == 4u32
+        assert wg_count(of, WG_SHADOW_PASS) == 1u32
+        assert wg_count(of, WG_PASS) == 1u32
+        assert wg_count(of, WG_DRAW) == 4u32
+        assert wg_count(of, OP_PROGRAM_DEF) == 0u32
+        // Records carry the material of each draw.
+        assert out[OUT_DRAWS + 29u64] == 0u32
+        assert out[OUT_DRAWS + DRAW_STRIDE + 29u64] == 1u32
+        let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du)
+        assert wg_count(out.view_of(), WG_MATERIALS) == 0u32
+        assert wg_count(out.view_of(), OP_UPLOAD_REF) == 0u32
+        assert wg_count(out.view_of(), WG_SHADER) == 0u32
+    }
 }

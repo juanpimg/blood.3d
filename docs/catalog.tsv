@@ -3739,9 +3739,13 @@ const	web_runtime	I_SHADOW_UPLOADED	pub const I_SHADOW_UPLOADED: u64	Flag set on
 const	web_runtime	I_USE_IMPORTS	pub const I_USE_IMPORTS: u64	Flag selecting the imports command path for benchmarking.	docs/llms-full/web_runtime.md
 const	web_runtime	I_VERSION	pub const I_VERSION: u64	State format version.	docs/llms-full/web_runtime.md
 const	web_runtime	I_WG_BUNDLE	pub const I_WG_BUNDLE: u64	`si` offset of the draw-list signature of the recorded render bundle (0 = none).	docs/llms-full/web_runtime.md
+const	web_runtime	I_WG_MATS_SENT	pub const I_WG_MATS_SENT: u64	`si` flag set once materials and their textures were sent.	docs/llms-full/web_runtime.md
 const	web_runtime	I_WG_MESH_LEN	pub const I_WG_MESH_LEN: u64	`si` offset of the mesh WGSL byte length.	docs/llms-full/web_runtime.md
 const	web_runtime	I_WG_MESH_OFF	pub const I_WG_MESH_OFF: u64	`si` offset of the mesh WGSL byte offset in `db`.	docs/llms-full/web_runtime.md
 const	web_runtime	I_WG_MESH_SENT	pub const I_WG_MESH_SENT: u64	`si` flag set once the mesh shader was sent to the current device.	docs/llms-full/web_runtime.md
+const	web_runtime	I_WG_PBR_LEN	pub const I_WG_PBR_LEN: u64	`si` offset of the PBR WGSL byte length.	docs/llms-full/web_runtime.md
+const	web_runtime	I_WG_PBR_OFF	pub const I_WG_PBR_OFF: u64	`si` offset of the PBR WGSL byte offset in `db`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_WG_PBR_SENT	pub const I_WG_PBR_SENT: u64	`si` flag set once the PBR shader was sent to the current device.	docs/llms-full/web_runtime.md
 const	web_runtime	MAGIC	pub const MAGIC: u32	Magic that marks an initialized state block.	docs/llms-full/web_runtime.md
 const	web_runtime	MAX_GEOMETRIES	pub const MAX_GEOMETRIES: u32	Maximum number of geometries in one scene.	docs/llms-full/web_runtime.md
 const	web_runtime	MAX_GLTF_BONES	pub const MAX_GLTF_BONES: u32	Maximum number of bones per skin supported by the shader.	docs/llms-full/web_runtime.md
@@ -3899,21 +3903,34 @@ const	web_runtime	U_UV_XFORM	pub const U_UV_XFORM: u32	Uniform location index of
 const	web_runtime	U_VIEW_PROJ	pub const U_VIEW_PROJ: u32	Uniform view_proj (mat4).	docs/llms-full/web_runtime.md
 const	web_runtime	VERSION	pub const VERSION: u32	Format version of the state and command protocol.	docs/llms-full/web_runtime.md
 const	web_runtime	WGSL_WEB_MESH	pub const WGSL_WEB_MESH: str	WGSL of the web runtime's flat-colour meshes (ambient + one directional light), matching the WebGL2 program of the JS bridge output for output.	docs/llms-full/web_runtime.md
+const	web_runtime	WGSL_WEB_PBR	pub const WGSL_WEB_PBR: str	WGSL of the GLB pipeline: a port of `GLSL_WEB_PBR_VS`, `GLSL_WEB_PBR_FS` and `GLSL_WEB_SHADOW_FS` with the same math, so both backends give the same image. The preprocessor variants become the `FLAGS` pipeline constant (same bit values)....	docs/llms-full/web_runtime.md
 const	web_runtime	WG_BIND	pub const WG_BIND: u32	Command: bind vertex buffer slot `a` and index buffer slot `b`.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_BONES	pub const WG_BONES: u32	Command: upload `c` bone matrices from `df` word `a` to palette index `b`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_BUNDLE_BEGIN	pub const WG_BUNDLE_BEGIN: u32	Command: start recording the render bundle; pipeline, bind and draw follow.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_BUNDLE_END	pub const WG_BUNDLE_END: u32	Command: finish the render bundle.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_DRAW	pub const WG_DRAW: u32	Command: indexed draw of `a` indices, `b` instances, first instance `c`.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_ENV_CUBE	pub const WG_ENV_CUBE: u32	Command: upload the environment cube (`db` offset `a`, edge `b`, `c` mips).	docs/llms-full/web_runtime.md
+const	web_runtime	WG_ENV_LUT	pub const WG_ENV_LUT: u32	Command: upload the BRDF LUT (`db` offset `a`, edge `b`).	docs/llms-full/web_runtime.md
 const	web_runtime	WG_EXECUTE	pub const WG_EXECUTE: u32	Command: execute the recorded bundle in the open pass.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_FRAME	pub const WG_FRAME: u32	Command: write the frame uniform; `b` payload words follow inline.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_FRAME_WORDS	pub const WG_FRAME_WORDS: u64	Words of the frame uniform: view-projection plus three vec4.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_MATERIAL	pub const WG_MATERIAL: u32	Command: bind the textures of material `a`.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_MATERIALS	pub const WG_MATERIALS: u32	Command: upload `b` materials of 64 floats from `df` word `a`.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_MATERIAL_TEX	pub const WG_MATERIAL_TEX: u32	Command: textures of material `a`; image, sRGB flag and sampler per slot follow.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_MATERIAL_TEX_WORDS	pub const WG_MATERIAL_TEX_WORDS: u64	Inline words of `WG_MATERIAL_TEX`: six images, six sRGB flags, six samplers.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_PASS	pub const WG_PASS: u32	Command: open the frame pass, clearing to the float bits `a, b, c`.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_PBR_FRAME_WORDS	pub const WG_PBR_FRAME_WORDS: u64	Words of the GLB frame uniform: two matrices plus six vec4.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_PIPELINE	pub const WG_PIPELINE: u32	Command: set pipeline: shader `a`, state `b`, vertex stride `c`, layout `d`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_RECORDS	pub const WG_RECORDS: u32	Command: upload `b` draw records that start at output word `a`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_SHADER	pub const WG_SHADER: u32	Command: compile WGSL `a = shader id` from `db[b..b+c]`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_SHADER_MESH	pub const WG_SHADER_MESH: u32	Shader id of the flat-colour mesh program.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_SHADER_PBR	pub const WG_SHADER_PBR: u32	Shader id of the GLB PBR module (colour and shadow entry points).	docs/llms-full/web_runtime.md
+const	web_runtime	WG_SHADOW_PASS	pub const WG_SHADOW_PASS: u32	Command: open the depth-only shadow pass of edge `a`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_STATE_BLEND	pub const WG_STATE_BLEND: u32	Pipeline state bit: alpha blending.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_STATE_CULL	pub const WG_STATE_CULL: u32	Pipeline state bit: back-face culling.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_STATE_DEPTH_WRITE	pub const WG_STATE_DEPTH_WRITE: u32	Pipeline state bit: depth writes.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_STATE_SHADOW	pub const WG_STATE_SHADOW: u32	Pipeline state bit: depth-only shadow pipeline.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_VARIANT_SHIFT	pub const WG_VARIANT_SHIFT: u32	Bit offset of the material variant flags inside the pipeline state.	docs/llms-full/web_runtime.md
 enum	web_runtime	WebGltfError	pub enum WebGltfError	Error of the web GLB runtime.	docs/llms-full/web_runtime.md
 fn	web_runtime	WebGltfError.c3d_id	pub fn WebGltfError.c3d_id(e: WebGltfError) -> str	Stable diagnostic code of `e`: `C3D-0080`.	docs/llms-full/web_runtime.md
 fn	web_runtime	WebGltfError.code	pub fn WebGltfError.code(e: WebGltfError) -> u32	Numeric diagnostic code of `e` (`80` for `C3D-0080`).	docs/llms-full/web_runtime.md

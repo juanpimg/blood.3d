@@ -338,6 +338,7 @@ fs.writeFileSync(`${FX}/texcoord1.glb`, quadFixture({
 
 // 6. Invalid GLB.
 fs.writeFileSync(`${FX}/bad.glb`, Buffer.from('not a glb file'));
+if (process.argv.includes('--fixtures-only')) process.exit(0);
 
 const httpPort = await freePort(), cdpPort = await freePort();
 const profile = `/home/jp/.cache/c3d-wt/tmp/chrome-gltf-test-${process.pid}`;

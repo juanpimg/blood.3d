@@ -54,6 +54,19 @@ solicita anisotropía (por defecto 1, como three.js).
   bit-exacta. `bridge.whenReady()` resuelve cuando se han descargado las
   texturas solicitadas.
 
+## WebGPU
+
+`<canvas data-backend="webgpu">` (o `canvas.dataset.backend`) dibuja la misma
+escena con WebGPU; `webgpu.js` solo se descarga en ese caso. Sin adaptador se
+usa WebGL2. Cubre mallas (hasta 10240), transparencias, GLB con PBR, texturas,
+IBL, sombras, skinning y morph, redimensionado, pérdida de dispositivo y
+`dispose()`. No cubre todavía el post-proceso ni las primitivas instanciadas.
+`bridge.adapter` dice qué adaptador dibuja.
+
+Pruebas píxel contra WebGL2 (Chrome headless): `test/wgpu-browser-test.mjs` y
+`test/wgpu-gltf-browser-test.mjs`. Banco frente a three.js r188:
+`node test/bench-wgpu.mjs --three <three@0.188.0> --repo <raíz>`.
+
 ## Puente
 
 `index.js` carga el wasm, ejecuta el búfer lineal de comandos GL en una pasada

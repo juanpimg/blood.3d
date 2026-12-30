@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 466 items en 19 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 483 items en 20 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -1850,6 +1850,10 @@ Backend selector value: WebGPU command stream.
 
 `si` offset of the draw-list signature of the recorded render bundle (0 = none).
 
+### `pub const I_WG_MATS_SENT: u64`
+
+`si` flag set once materials and their textures were sent.
+
 ### `pub const I_WG_MESH_LEN: u64`
 
 `si` offset of the mesh WGSL byte length.
@@ -1862,9 +1866,25 @@ Backend selector value: WebGPU command stream.
 
 `si` flag set once the mesh shader was sent to the current device.
 
+### `pub const I_WG_PBR_LEN: u64`
+
+`si` offset of the PBR WGSL byte length.
+
+### `pub const I_WG_PBR_OFF: u64`
+
+`si` offset of the PBR WGSL byte offset in `db`.
+
+### `pub const I_WG_PBR_SENT: u64`
+
+`si` flag set once the PBR shader was sent to the current device.
+
 ### `pub const WG_BIND: u32`
 
 Command: bind vertex buffer slot `a` and index buffer slot `b`.
+
+### `pub const WG_BONES: u32`
+
+Command: upload `c` bone matrices from `df` word `a` to palette index `b`.
 
 ### `pub const WG_BUNDLE_BEGIN: u32`
 
@@ -1878,6 +1898,14 @@ Command: finish the render bundle.
 
 Command: indexed draw of `a` indices, `b` instances, first instance `c`.
 
+### `pub const WG_ENV_CUBE: u32`
+
+Command: upload the environment cube (`db` offset `a`, edge `b`, `c` mips).
+
+### `pub const WG_ENV_LUT: u32`
+
+Command: upload the BRDF LUT (`db` offset `a`, edge `b`).
+
 ### `pub const WG_EXECUTE: u32`
 
 Command: execute the recorded bundle in the open pass.
@@ -1890,9 +1918,29 @@ Command: write the frame uniform; `b` payload words follow inline.
 
 Words of the frame uniform: view-projection plus three vec4.
 
+### `pub const WG_MATERIAL: u32`
+
+Command: bind the textures of material `a`.
+
+### `pub const WG_MATERIALS: u32`
+
+Command: upload `b` materials of 64 floats from `df` word `a`.
+
+### `pub const WG_MATERIAL_TEX: u32`
+
+Command: textures of material `a`; image, sRGB flag and sampler per slot follow.
+
+### `pub const WG_MATERIAL_TEX_WORDS: u64`
+
+Inline words of `WG_MATERIAL_TEX`: six images, six sRGB flags, six samplers.
+
 ### `pub const WG_PASS: u32`
 
 Command: open the frame pass, clearing to the float bits `a, b, c`.
+
+### `pub const WG_PBR_FRAME_WORDS: u64`
+
+Words of the GLB frame uniform: two matrices plus six vec4.
 
 ### `pub const WG_PIPELINE: u32`
 
@@ -1910,6 +1958,14 @@ Command: compile WGSL `a = shader id` from `db[b..b+c]`.
 
 Shader id of the flat-colour mesh program.
 
+### `pub const WG_SHADER_PBR: u32`
+
+Shader id of the GLB PBR module (colour and shadow entry points).
+
+### `pub const WG_SHADOW_PASS: u32`
+
+Command: open the depth-only shadow pass of edge `a`.
+
 ### `pub const WG_STATE_BLEND: u32`
 
 Pipeline state bit: alpha blending.
@@ -1921,6 +1977,14 @@ Pipeline state bit: back-face culling.
 ### `pub const WG_STATE_DEPTH_WRITE: u32`
 
 Pipeline state bit: depth writes.
+
+### `pub const WG_STATE_SHADOW: u32`
+
+Pipeline state bit: depth-only shadow pipeline.
+
+### `pub const WG_VARIANT_SHIFT: u32`
+
+Bit offset of the material variant flags inside the pipeline state.
 
 ### `pub fn wgpu_invalidate(mut si: [u32])`
 
@@ -1942,3 +2006,14 @@ Per-draw data lives in one read-only storage array indexed by
 `instance_index`; its 128-byte element is the runtime's 32-word draw record
 (model, normal matrix, colour, mesh id, blend flag, geometry id), so the
 records are uploaded verbatim.
+
+## `examples/web-runtime/wgpu_pbr_wgsl.blood`
+
+### `pub const WGSL_WEB_PBR: str`
+
+WGSL of the GLB pipeline: a port of `GLSL_WEB_PBR_VS`, `GLSL_WEB_PBR_FS`
+and `GLSL_WEB_SHADOW_FS` with the same math, so both backends give the same
+image. The preprocessor variants become the `FLAGS` pipeline constant (same
+bit values). Conventions that differ from WebGL2 are handled here: `dpdy`
+points down, and the shadow map stores `[0, 1]` depth with a top-left origin
+(hence the doubled bias and the flipped `v`).

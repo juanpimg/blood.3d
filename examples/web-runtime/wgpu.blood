@@ -22,6 +22,15 @@ pub const I_WG_MESH_SENT: u64 = 21u64
 /// `si` offset of the draw-list signature of the recorded render bundle (0 = none).
 pub const I_WG_BUNDLE: u64 = 22u64
 
+/// `si` offset of the PBR WGSL byte offset in `db`.
+pub const I_WG_PBR_OFF: u64 = 23u64
+/// `si` offset of the PBR WGSL byte length.
+pub const I_WG_PBR_LEN: u64 = 24u64
+/// `si` flag set once the PBR shader was sent to the current device.
+pub const I_WG_PBR_SENT: u64 = 25u64
+/// `si` flag set once materials and their textures were sent.
+pub const I_WG_MATS_SENT: u64 = 26u64
+
 /// Command: compile WGSL `a = shader id` from `db[b..b+c]`.
 pub const WG_SHADER: u32 = 40u32
 /// Command: write the frame uniform; `b` payload words follow inline.
@@ -42,6 +51,25 @@ pub const WG_BUNDLE_BEGIN: u32 = 47u32
 pub const WG_BUNDLE_END: u32 = 48u32
 /// Command: execute the recorded bundle in the open pass.
 pub const WG_EXECUTE: u32 = 49u32
+/// Command: upload the environment cube (`db` offset `a`, edge `b`, `c` mips).
+pub const WG_ENV_CUBE: u32 = 50u32
+/// Command: upload the BRDF LUT (`db` offset `a`, edge `b`).
+pub const WG_ENV_LUT: u32 = 51u32
+/// Command: upload `b` materials of 64 floats from `df` word `a`.
+pub const WG_MATERIALS: u32 = 52u32
+/// Command: textures of material `a`; image, sRGB flag and sampler per slot follow.
+pub const WG_MATERIAL_TEX: u32 = 53u32
+/// Command: upload `c` bone matrices from `df` word `a` to palette index `b`.
+pub const WG_BONES: u32 = 54u32
+/// Command: open the depth-only shadow pass of edge `a`.
+pub const WG_SHADOW_PASS: u32 = 55u32
+/// Command: bind the textures of material `a`.
+pub const WG_MATERIAL: u32 = 56u32
+
+/// Inline words of `WG_MATERIAL_TEX`: six images, six sRGB flags, six samplers.
+pub const WG_MATERIAL_TEX_WORDS: u64 = 18u64
+/// Words of the GLB frame uniform: two matrices plus six vec4.
+pub const WG_PBR_FRAME_WORDS: u64 = 56u64
 
 /// Pipeline state bit: alpha blending.
 pub const WG_STATE_BLEND: u32 = 1u32
@@ -49,9 +77,15 @@ pub const WG_STATE_BLEND: u32 = 1u32
 pub const WG_STATE_DEPTH_WRITE: u32 = 2u32
 /// Pipeline state bit: back-face culling.
 pub const WG_STATE_CULL: u32 = 4u32
+/// Pipeline state bit: depth-only shadow pipeline.
+pub const WG_STATE_SHADOW: u32 = 8u32
+/// Bit offset of the material variant flags inside the pipeline state.
+pub const WG_VARIANT_SHIFT: u32 = 8u32
 
 /// Shader id of the flat-colour mesh program.
 pub const WG_SHADER_MESH: u32 = 0u32
+/// Shader id of the GLB PBR module (colour and shadow entry points).
+pub const WG_SHADER_PBR: u32 = 1u32
 
 /// Words of the frame uniform: view-projection plus three vec4.
 pub const WG_FRAME_WORDS: u64 = 28u64
@@ -72,13 +106,15 @@ pub fn wgpu_select(mut si: [u32], mut db: [u8], backend: u32) -> u32 {
         si[I_BACKEND] = BACKEND_WEBGL2
         return BACKEND_WEBGL2
     }
-    let text = WGSL_WEB_MESH
     let at = align4(si[I_GLTF_DB_USED].to_u64())
-    if at + text.len() > db.len() { return BACKEND_WEBGL2 }
-    let len = wg_copy_str(mut db, at, text)
+    let pbr_at = align4(at + WGSL_WEB_MESH.len())
+    let end = align4(pbr_at + WGSL_WEB_PBR.len())
+    if end > db.len() { return BACKEND_WEBGL2 }
     si[I_WG_MESH_OFF] = at.to_u32()
-    si[I_WG_MESH_LEN] = len.to_u32()
-    si[I_GLTF_DB_USED] = align4(at + len).to_u32()
+    si[I_WG_MESH_LEN] = wg_copy_str(mut db, at, WGSL_WEB_MESH).to_u32()
+    si[I_WG_PBR_OFF] = pbr_at.to_u32()
+    si[I_WG_PBR_LEN] = wg_copy_str(mut db, pbr_at, WGSL_WEB_PBR).to_u32()
+    si[I_GLTF_DB_USED] = end.to_u32()
     si[I_BACKEND] = BACKEND_WEBGPU
     BACKEND_WEBGPU
 }
@@ -87,6 +123,8 @@ pub fn wgpu_select(mut si: [u32], mut db: [u8], backend: u32) -> u32 {
 pub fn wgpu_invalidate(mut si: [u32]) {
     si[I_WG_MESH_SENT] = 0u32
     si[I_WG_BUNDLE] = 0u32
+    si[I_WG_PBR_SENT] = 0u32
+    si[I_WG_MATS_SENT] = 0u32
 }
 
 /// One run of consecutive records drawn with a single instanced call.
