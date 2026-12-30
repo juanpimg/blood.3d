@@ -84,7 +84,7 @@ uniform sampler2D pmap;
 uniform samplerCube icube;
 uniform sampler2D blut;
 uniform mat4 lvp;
-uniform sampler2D smap;
+uniform highp sampler2D smap;
 uniform vec4 spar;
 out vec4 out_color;
 const float PI = 3.141592653589793;
