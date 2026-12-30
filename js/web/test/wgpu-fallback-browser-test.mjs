@@ -114,6 +114,28 @@ try {
       && prims.mae < 0.5 && prims.fg > 100 && onPrims.length === 0,
     { ...prims, warnings: onPrims });
 
+  const lights = await evalJS(`(async () => {
+    window.a.dispose(); window.b?.dispose(); window.a = window.b = null; fresh();
+    const before = document.getElementById('gpu');
+    const opened = await open2();
+    let event = null;
+    document.addEventListener('cherry3d:fallback', e => { event = e.detail.reasons; }, { once: true });
+    const setup = v => { v.si[9000] = 1; };
+    setup(views(b));
+    const skipped = b.frame(0.5);
+    await b.whenReady();
+    const after = document.getElementById('gpu');
+    setup(views(a)); a.frame(0.5); const x = grab('gl');
+    setup(views(b)); b.frame(0.5); const y = grab('gpu');
+    return { first: opened.b, skipped, event, backend: b.backend, sameCanvas: after === before && b.canvas === before,
+      ...compare(x, y) };
+  })()`);
+  const onLights = drain();
+  check('punctual lights fall back to WebGL2 with a warning',
+    lights.first === 'webgpu' && lights.skipped === 0 && lights.backend === 'webgl2' && lights.sameCanvas
+      && lights.max === 0 && `${lights.event}` === 'punctual lights'
+      && onLights.length === 1 && onLights[0].includes('punctual lights'), { ...lights, warnings: onLights });
+
   const taken = await evalJS(`(async () => {
     window.a.dispose(); window.b?.dispose(); window.a = window.b = null; fresh();
     document.getElementById('gpu').getContext('webgl2');

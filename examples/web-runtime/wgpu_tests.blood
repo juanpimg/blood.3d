@@ -189,6 +189,12 @@ test "web_runtime: webgpu draws the whole post chain natively" {
     assert wgpu_unsupported(si.view_of()) == 0u32
     assert wgpu_request(mut si, BACKEND_WEBGPU) == 0u32
     assert si[I_BACKEND] == BACKEND_WEBGPU
+    // Punctual lights and cascades still decline with their own reason.
+    si[I_LIGHT_COUNT] = 1u32
+    assert wgpu_unsupported(si.view_of()) == WG_NO_LIGHTS
+    si[I_LIGHT_COUNT] = 0u32
+    si[I_LIGHT_CASCADES] = 1u32
+    assert wgpu_unsupported(si.view_of()) == WG_NO_LIGHTS
 }
 
 test "web_runtime: webgpu draws lines, points and text from the primitive batches" {

@@ -21,6 +21,7 @@ layout(location = 7) in vec4 a5;
 layout(location = 8) in vec4 a6;
 uniform mat4 vp;
 out vec3 v_normal;
+out vec3 v_world_pos;
 flat out vec4 v_color;
 void main() {
     mat4 um = mat4(vec4(a0.xyz, 0.0), vec4(a0.w, a1.xy, 0.0),
@@ -28,6 +29,7 @@ void main() {
     mat3 unm = mat3(a3.xyz, a4.xyz, a5.xyz);
     vec4 w = um * vec4(position, 1.0);
     v_normal = normalize(unm * normal);
+    v_world_pos = w.xyz;
     v_color = a6;
     gl_Position = vp * w;
 }
@@ -62,3 +64,32 @@ void main() {
     out_color = vec4(max(v_color.rgb * (amb + lc * d), vec3(0.0)), v_color.a);
 }
 """
+
+/// Builds the punctual-lit instanced fragment shader of the mesh store, from
+/// the same light declarations and loop as the classic simple lit shader.
+pub fn glsl_web_inst_lit_fs(linear: bool) -> str {
+    let head = "#version 300 es\nprecision highp float;\nin vec3 v_normal;\nin vec3 v_world_pos;\nflat in vec4 v_color;\nuniform vec3 ld, lc, amb;\nout vec4 out_color;\n"
+    head.push(GLSL_WEB_LIGHTS_DECL)
+    head.push("""
+void main() {
+    vec3 n = normalize(v_normal);
+    vec3 geometryNormal = n;
+    vec3 lit = amb + lc * max(dot(n, normalize(ld)), 0.0)
+             * directional_shadow(v_world_pos, n, normalize(ld));
+""")
+    head.push(GLSL_WEB_LIGHTS_LOOP)
+    if linear {
+        head.push("""
+    out_color = vec4(max(v_color.rgb * lit, vec3(0.0)), v_color.a);
+}
+""")
+    } else {
+        head.push("""
+    vec3 c = clamp(v_color.rgb * lit, 0.0, 1.0);
+    out_color = vec4(mix(1.055 * pow(c, vec3(0.4166666667)) - 0.055,
+        c * 12.92, vec3(lessThanEqual(c, vec3(0.0031308)))), v_color.a);
+}
+""")
+    }
+    head
+}

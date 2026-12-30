@@ -1,0 +1,355 @@
+namespace web_runtime
+
+// ABI of punctual lights in the wasm web runtime. State lives in `df` at a
+// reserved high range; Blood builds the RGBA32F light/tile texture in `df`
+// each frame and JS uploads it with a single OP_GPU sub-command.
+
+/// Maximum number of punctual lights in one frame.
+const MAX_LIGHTS: u32 = 256u32
+/// f32 words per light in the state table.
+const LIGHT_STRIDE: u64 = 16u64
+/// Base of the light state table in `df` (16 f32 per light).
+const DF_LIGHT_STATE: u64 = 70000u64
+/// Base of the RGBA32F light/tile texture data in `df`.
+const DF_LIGHT_TEX: u64 = 76000u64
+/// Width of the light/tile texture in texels (one texel per light per row).
+const LIGHT_TEX_W: u32 = 256u32
+/// Number of 256-texel rows holding light parameters.
+const LIGHT_ROWS: u64 = 4u64
+/// Maximum number of tile rows after the light parameter rows.
+const MAX_TILE_ROWS: u32 = 48u32
+/// Smallest screen tile edge in device pixels; it doubles for huge buffers.
+const TILE_PX: u32 = 32u32
+/// Tiles packed in one 256-texel row. A tile is 4 texels holding a bit mask of
+/// lights, 24 bits per float, so no tile ever drops a light.
+const TILES_PER_ROW: u32 = 64u32
+/// Up to this many lights the glTF shader loops over all of them: reading tile
+/// masks costs more than rejecting them.
+const DIRECT_LIGHT_MAX: u32 = 8u32
+/// Light bits stored per float of a tile mask (exact integers in f32).
+const LIGHT_BITS: u32 = 24u32
+
+/// Integer state offset: number of active punctual lights (0..256).
+const I_LIGHT_COUNT: u64 = 9000u64
+/// Integer state offset: flag set once the simple lit program was defined.
+const I_LIGHT_PROG_READY: u64 = 9001u64
+/// Integer state offset: tile columns of the last frame.
+const I_LIGHT_TILE_X: u64 = 9002u64
+/// Integer state offset: tile rows of the last frame.
+const I_LIGHT_TILE_Y: u64 = 9003u64
+/// Integer state offset: number of tile-list texture rows of the last frame.
+const I_LIGHT_TILE_ROWS: u64 = 9004u64
+/// Integer state offset: number of shadow-casting punctual lights.
+const I_LIGHT_SHADOWS: u64 = 9005u64
+/// Integer state offset: number of directional shadow cascades.
+const I_LIGHT_CASCADES: u64 = 9006u64
+/// Integer state offset: byte offset of the simple lit vertex shader in `db`.
+const I_LIGHT_VS_OFF: u64 = 9010u64
+/// Integer state offset: byte length of the simple lit vertex shader.
+const I_LIGHT_VS_LEN: u64 = 9011u64
+/// Integer state offset: byte offset of the simple lit fragment shader in `db`.
+const I_LIGHT_FS_OFF: u64 = 9012u64
+/// Integer state offset: byte length of the simple lit fragment shader.
+const I_LIGHT_FS_LEN: u64 = 9013u64
+/// Integer state offset: feature flags of the light pipeline.
+const I_LIGHT_FLAGS: u64 = 9014u64
+/// Integer state offset: program id last bound by the light uniform helper.
+const I_LIGHT_PROG: u64 = 9015u64
+/// Integer state offset: program id last bound by the shadow uniform helper.
+const I_LIGHT_SHADOW_PROG: u64 = 9016u64
+/// Integer state offset: tile edge in pixels of the last frame.
+const I_LIGHT_TILE_PX: u64 = 9017u64
+/// Base program id of punctual PBR variants; see `lit_program`.
+const P_PBR_PUNCT_BASE: u32 = 4096u32
+
+/// Feature bit: the frame has punctual lights.
+const FEAT_PUNCT: u32 = 1u32
+/// Feature bit: fragments read per-tile light masks.
+const FEAT_TILED: u32 = 2u32
+/// Feature bit: a punctual light casts shadows.
+const FEAT_PSHADOW: u32 = 4u32
+/// Feature bit: a light is a spot or has a decay other than 2.
+const FEAT_SHAPED: u32 = 8u32
+/// Feature bit: directional shadow cascades are active.
+const FEAT_CSM: u32 = 16u32
+/// Feature bit: the directional light has a colour.
+const FEAT_DIR: u32 = 32u32
+/// Feature bit: ambient or image-based light is non-zero.
+const FEAT_INDIRECT: u32 = 64u32
+
+/// Integer state offset: feature mask of the current lit frame.
+const I_PUNCT_MASK: u64 = 9018u64
+/// Integer state offset: 1 when the last light texture carries tile masks.
+const I_LIGHT_TILED: u64 = 9019u64
+/// Integer state base of the 8-word set of compiled lit variants.
+const I_PUNCT_BUILT: u64 = 9020u64
+
+/// Integer state base of the 3-word cache of the glTF shadow atlas: a 64-bit
+/// signature of the pass inputs and a valid flag.
+const I_SHADOW_SIG: u64 = 9028u64
+
+/// Program id of a lit PBR variant: feature mask, HDR flag and material.
+fn lit_program(mask: u32, post_on: bool, mat: u32) -> u32 {
+    P_PBR_PUNCT_BASE + mask * 128u32 + (if post_on { MAX_GLTF_MATERIALS } else { 0u32 }) + mat
+}
+
+/// Forgets every compiled lit variant (new asset or lost context).
+fn lit_variants_reset(mut si: [u32]) {
+    let i = 0u64
+    while i < 8u64 {
+        si[I_PUNCT_BUILT + i] = 0u32
+        i += 1u64
+    }
+}
+
+/// Features the current frame needs from the lit shader. `FEAT_TILED` is not
+/// part of it: it follows the light texture built for the frame.
+fn light_features(sf: [f32], si: [u32], df: [f32]) -> u32 {
+    let mask = 0u32
+    let count = si[I_LIGHT_COUNT]
+    if count != 0u32 { mask |= FEAT_PUNCT }
+    if (si[I_LIGHT_FLAGS] & 12u32) != 0u32 { mask |= FEAT_PSHADOW }
+    if (si[I_LIGHT_FLAGS] & 3u32) != 0u32 { mask |= FEAT_CSM }
+    let i = 0u32
+    while i < count {
+        let s = DF_LIGHT_STATE + i.to_u64() * LIGHT_STRIDE
+        if df[s + 7u64] > 0.5f32 || df[s + 11u64] != 2.0f32 { mask |= FEAT_SHAPED }
+        i += 1u32
+    }
+    if sf[F_LCOL_R] != 0.0f32 || sf[F_LCOL_G] != 0.0f32 || sf[F_LCOL_B] != 0.0f32 {
+        mask |= FEAT_DIR
+    }
+    if si[I_ENV_READY] != 0u32 || sf[F_AMB_R] != 0.0f32 || sf[F_AMB_G] != 0.0f32
+        || sf[F_AMB_B] != 0.0f32 {
+        mask |= FEAT_INDIRECT
+    }
+    mask
+}
+
+/// Program id of the simple Lambert-like shader with punctual lights.
+const P_SIMPLE_LIT: u32 = 901u32
+/// Uniform location index of `tpar` (tiles_x, tiles_y, tile_rows, light_count).
+/// Indices 28..30 (`lvp`, `smap`, `spar`) and 38 (`lights`) are shared with the
+/// base bridge; `tpar` is appended at 39.
+const U_LIGHT_TILE_PARAMS: u32 = 39u32
+/// Uniform location index of the shadow atlas sampler (`smap`).
+const U_LIGHT_SHADOW_MAP: u32 = 29u32
+/// Uniform location index of the shadow matrix array (`lvp`).
+const U_LIGHT_SHADOW_VP: u32 = 28u32
+/// Uniform location index of directional cascade parameters (`spar`).
+const U_LIGHT_CASCADE: u32 = 30u32
+
+/// Appends one punctual light to the state table in `df`.
+fn light_set(mut df: [f32], mut si: [u32], pos: [f32; 3], dir: [f32; 3],
+                 color: [f32; 3], range: f32, spot: f32, cone_cos: f32,
+                 penumbra_cos: f32) {
+    let n = si[I_LIGHT_COUNT]
+    if n >= MAX_LIGHTS { return }
+    let o = DF_LIGHT_STATE + n.to_u64() * LIGHT_STRIDE
+    df[o] = pos[0u64]; df[o + 1u64] = pos[1u64]; df[o + 2u64] = pos[2u64]; df[o + 3u64] = range
+    df[o + 4u64] = color[0u64]; df[o + 5u64] = color[1u64]; df[o + 6u64] = color[2u64]
+    df[o + 7u64] = spot
+    df[o + 8u64] = dir[0u64]; df[o + 9u64] = dir[1u64]; df[o + 10u64] = dir[2u64]
+    df[o + 11u64] = 2.0f32
+    df[o + 12u64] = cone_cos; df[o + 13u64] = penumbra_cos
+    df[o + 14u64] = -1.0f32; df[o + 15u64] = 1.0f32
+    si[I_LIGHT_COUNT] = n + 1u32
+}
+
+/// Initializes the light state defaults (no punctual lights, no shadows).
+fn light_state_init(mut si: [u32]) {
+    si[I_LIGHT_COUNT] = 0u32
+    si[I_LIGHT_PROG_READY] = 0u32
+    si[I_LIGHT_SHADOWS] = 0u32
+    si[I_LIGHT_CASCADES] = 0u32
+    si[I_LIGHT_FLAGS] = 0u32
+    si[I_LIGHT_PROG] = u32.MAX
+    si[I_LIGHT_SHADOW_PROG] = u32.MAX
+    lit_variants_reset(mut si)
+}
+
+/// Copies the simple lit shader sources into `db` at the shared staging cursor.
+fn light_init_shaders(mut si: [u32], mut db: [u8]) {
+    let cursor = align4(si[I_GLTF_DB_USED].to_u64())
+    let vs = cherry3d.host.web.gl.GLSL_WEB_SIMPLE_LIT_VS
+    let fs = cherry3d.host.web.gl.glsl_web_simple_lit_fs()
+    let i = 0u64
+    while i < vs.len() {
+        db[cursor + i] = vs.byte(i)
+        i += 1u64
+    }
+    si[I_LIGHT_VS_OFF] = cursor.to_u32()
+    si[I_LIGHT_VS_LEN] = vs.len().to_u32()
+    cursor = align4(cursor + vs.len())
+    let j = 0u64
+    while j < fs.len() {
+        db[cursor + j] = fs.byte(j)
+        j += 1u64
+    }
+    si[I_LIGHT_FS_OFF] = cursor.to_u32()
+    si[I_LIGHT_FS_LEN] = fs.len().to_u32()
+    si[I_GLTF_DB_USED] = align4(cursor + fs.len()).to_u32()
+}
+
+/// Tiles of edge `px` needed to cover `extent` pixels.
+fn tiles_along(extent: u32, px: u32) -> u32 {
+    let n = (extent + px - 1u32) / px
+    if n < 1u32 { 1u32 } else { n }
+}
+
+/// Number of screen tile columns of edge `px` for a drawing buffer width.
+fn light_tiles_x(width: u32, px: u32) -> u32 { tiles_along(width, px) }
+
+/// Number of screen tile rows of edge `px` for a drawing buffer height.
+fn light_tiles_y(height: u32, px: u32) -> u32 { tiles_along(height, px) }
+
+/// Tile edge for a drawing buffer: the smallest power of two times 32 px whose
+/// grid fits the tile rows of the light texture.
+fn light_tile_px(width: u32, height: u32) -> u32 {
+    let px = TILE_PX
+    while light_tiles_x(width, px) * light_tiles_y(height, px)
+        > MAX_TILE_ROWS * TILES_PER_ROW {
+        px *= 2u32
+    }
+    px
+}
+
+/// Clamps `v` into `[lo, hi]`.
+fn clamp_u32(v: u32, lo: u32, hi: u32) -> u32 {
+    if v < lo { lo } else if v > hi { hi } else { v }
+}
+
+/// Inclusive tile rectangle `(x0, x1, y0, y1)` reached by light `li`.
+fn light_tile_rect(df: [f32], li: u32, view: math.Mat4, width: u32, height: u32,
+                   tile_px: u32, fov: f32, aspect: f32, near: f32,
+                   far: f32) -> (u32, u32, u32, u32) {
+    let tx = light_tiles_x(width, tile_px)
+    let ty = light_tiles_y(height, tile_px)
+    let tan_half = std.f32.tan(fov * 0.5f32)
+    let half_x = std.f32.atan(tan_half * aspect)
+    let tan_x = std.f32.tan(half_x)
+    let s = DF_LIGHT_STATE + li.to_u64() * LIGHT_STRIDE
+    let range = df[s + 3u64]
+    let radius = if range > 0.0f32 { range } else { far * 2.0f32 }
+    let c = math.Mat4.transform_point3(view,
+        math.Vec3.new(df[s], df[s + 1u64], df[s + 2u64]))
+    let z = -c.z
+    let x0: u32 = 0u32
+    let x1: u32 = 0u32
+    let y0: u32 = 0u32
+    let y1: u32 = 0u32
+    if z - radius <= near || z <= radius || z - radius > far {
+        x0 = 0u32; x1 = tx - 1u32; y0 = 0u32; y1 = ty - 1u32
+    } else {
+        // Tangent planes of the light sphere through the camera: each
+        // screen axis only sees the distance in its own plane.
+        let dist_x = std.f32.hypot(c.x, z)
+        let dist_y = std.f32.hypot(c.y, z)
+        let alpha_x = if radius >= dist_x { std.f32.PI * 0.5f32 }
+            else { std.f32.asin(radius / dist_x) }
+        let alpha_y = if radius >= dist_y { std.f32.PI * 0.5f32 }
+            else { std.f32.asin(radius / dist_y) }
+        let tx_a = std.f32.clamp(std.f32.atan2(c.x, z) - alpha_x,
+            -half_x - 0.2f32, half_x + 0.2f32)
+        let tx_b = std.f32.clamp(std.f32.atan2(c.x, z) + alpha_x,
+            -half_x - 0.2f32, half_x + 0.2f32)
+        let ty_a = std.f32.clamp(std.f32.atan2(c.y, z) - alpha_y,
+            -fov * 0.5f32 - 0.2f32, fov * 0.5f32 + 0.2f32)
+        let ty_b = std.f32.clamp(std.f32.atan2(c.y, z) + alpha_y,
+            -fov * 0.5f32 - 0.2f32, fov * 0.5f32 + 0.2f32)
+        let nx0 = std.f32.clamp(std.f32.tan(tx_a) / tan_x, -1.0f32, 1.0f32)
+        let nx1 = std.f32.clamp(std.f32.tan(tx_b) / tan_x, -1.0f32, 1.0f32)
+        let ny0 = std.f32.clamp(std.f32.tan(ty_a) / tan_half, -1.0f32, 1.0f32)
+        let ny1 = std.f32.clamp(std.f32.tan(ty_b) / tan_half, -1.0f32, 1.0f32)
+        let px0 = ((nx0 + 1.0f32) * 0.5f32 * width.to_f32()).to_u32()
+        let px1 = ((nx1 + 1.0f32) * 0.5f32 * width.to_f32()).to_u32()
+        let py0 = ((ny0 + 1.0f32) * 0.5f32 * height.to_f32()).to_u32()
+        let py1 = ((ny1 + 1.0f32) * 0.5f32 * height.to_f32()).to_u32()
+        x0 = clamp_u32(px0 / tile_px, 0u32, tx - 1u32)
+        x1 = clamp_u32(px1 / tile_px, 0u32, tx - 1u32)
+        y0 = clamp_u32(py0 / tile_px, 0u32, ty - 1u32)
+        y1 = clamp_u32(py1 / tile_px, 0u32, ty - 1u32)
+    }
+    (x0, x1, y0, y1)
+}
+
+/// Builds the RGBA32F light/tile texture in `df` for the current frame.
+/// Returns the number of texture rows (4 light rows + tile-list rows).
+fn light_build_texture(mut df: [f32], si: [u32], view: math.Mat4,
+                           width: u32, height: u32, fov: f32, aspect: f32,
+                           near: f32, far: f32) -> u32 {
+    let count = clamp_u32(si[I_LIGHT_COUNT], 0u32, MAX_LIGHTS)
+    let tile_px = light_tile_px(width, height)
+    let tx = light_tiles_x(width, tile_px)
+    let ty = light_tiles_y(height, tile_px)
+    let tiles = tx * ty
+    let trows = (tiles + TILES_PER_ROW - 1u32) / TILES_PER_ROW
+    let tex = DF_LIGHT_TEX
+    let li = 0u32
+    while li < count {
+        let s = DF_LIGHT_STATE + li.to_u64() * LIGHT_STRIDE
+        let b = tex + li.to_u64() * 4u64
+        let w = LIGHT_TEX_W.to_u64() * 4u64
+        df[b] = df[s]
+        df[b + 1u64] = df[s + 1u64]
+        df[b + 2u64] = df[s + 2u64]
+        df[b + 3u64] = df[s + 3u64]
+        df[b + w] = df[s + 4u64]
+        df[b + w + 1u64] = df[s + 5u64]
+        df[b + w + 2u64] = df[s + 6u64]
+        df[b + w + 3u64] = df[s + 7u64]
+        df[b + w * 2u64] = df[s + 8u64]
+        df[b + w * 2u64 + 1u64] = df[s + 9u64]
+        df[b + w * 2u64 + 2u64] = df[s + 10u64]
+        df[b + w * 2u64 + 3u64] = df[s + 11u64]
+        df[b + w * 3u64] = df[s + 12u64]
+        df[b + w * 3u64 + 1u64] = df[s + 13u64]
+        df[b + w * 3u64 + 2u64] = df[s + 14u64]
+        df[b + w * 3u64 + 3u64] = df[s + 15u64]
+        li += 1u32
+    }
+    // Tile masks only pay off when lights leave tiles untouched: measure how
+    // much of the grid they cover before writing them. The simple app shader
+    // always reads the masks.
+    let covered = 0u64
+    let lc = 0u32
+    while lc < count {
+        let (x0, x1, y0, y1) = light_tile_rect(df, lc, view, width, height, tile_px,
+            fov, aspect, near, far)
+        covered += ((x1 - x0 + 1u32) * (y1 - y0 + 1u32)).to_u64()
+        lc += 1u32
+    }
+    if si[I_GLTF_LOADED] != 0u32
+        && (count <= DIRECT_LIGHT_MAX || covered * 4u64 >= (tiles * count).to_u64() * 3u64) {
+        return LIGHT_ROWS.to_u32()
+    }
+    let z = LIGHT_ROWS * 1024u64
+    let nz = trows.to_u64() * 1024u64
+    let k = 0u64
+    while k < nz {
+        df[tex + z + k] = 0.0f32
+        k += 1u64
+    }
+    let lj = 0u32
+    while lj < count {
+        let (x0, x1, y0, y1) = light_tile_rect(df, lj, view, width, height, tile_px,
+            fov, aspect, near, far)
+        // Lights are visited once each, so adding the bit never carries.
+        let word = (lj / LIGHT_BITS).to_u64()
+        let bit = (1u32 << (lj % LIGHT_BITS)).to_f32()
+        let yy = y0
+        while yy <= y1 {
+            let xx = x0
+            while xx <= x1 {
+                let tid = tile_index(xx * tile_px, yy * tile_px, tile_px, tx).to_u64()
+                let trow = LIGHT_ROWS + tid / TILES_PER_ROW.to_u64()
+                let head = tex + (trow * 256u64 + (tid % TILES_PER_ROW.to_u64()) * 4u64) * 4u64
+                df[head + word] += bit
+                xx += 1u32
+            }
+            yy += 1u32
+        }
+        lj += 1u32
+    }
+    LIGHT_ROWS.to_u32() + trows
+}

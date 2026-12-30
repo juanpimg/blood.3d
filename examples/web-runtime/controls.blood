@@ -50,6 +50,11 @@ pub fn invalidate_gl_cache(mut si: [u32]) {
         w += 1u64
     }
     si[I_GLTF_PBR_READY] = 0u32
+    lit_variants_reset(mut si)
+    si[I_SHADOW_SIG + 2u64] = 0u32
+    si[I_LIGHT_PROG_READY] = 0u32
+    si[I_LIGHT_PROG] = u32.MAX
+    si[I_LIGHT_SHADOW_PROG] = u32.MAX
     si[I_ENV_UPLOADED] = 0u32
     si[I_LUT_UPLOADED] = 0u32
     si[I_SHADOW_UPLOADED] = 0u32

@@ -1168,3 +1168,57 @@ sube respecto a `base`; `js/web/index.js` sigue en 4 748 B brotli (≤ 5 120).
 - **SIMD en el códec KTX2** (`-msimd128`): descartado; 110,8 ms frente a
   104,0 ms de mediana al transcodificar una imagen 2048² de FlightHelmet en
   aislamiento, y +24 KB de wasm. El binario commiteado es idéntico al base.
+
+## Solapamiento de carga/parseo/decodificación (2026-12-30, 10 cargas por estado)
+
+Segunda serie de 10 cargas alternas por motor y estado (`cherry` sobre
+`98ed3b0b`, `base` = `98ed3b0b`, `three` = r188) con el mismo arnés y la misma
+equivalencia que la sección anterior (BC7 `36492`/`36493`, mismos mips y
+workers, 9 volcados RGBA `base==cherry` byte a byte). Adaptador: `ANGLE (Intel,
+Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)`; `loadavg` 1 min
+entre 4,2 y 7,7. Todas las cargas y `loadavg` publicados en
+[`raw-web-load-overlap10.json`](browser/out/threejs-suite/raw-web-load-overlap10.json).
+
+| Modelo | Estado | `base` ms | `cherry` ms | r188 ms | cherry/r188 | ratio pareada |
+|---|---|---:|---:|---:|---:|---:|
+| Avocado | fría | 414,00 | **443,50** | 451,70 | **0,98×** | 1,02 |
+| Avocado | caliente | 175,40 | **171,30** | 224,20 | **0,76×** | 0,73 |
+| Avocado | página | 171,85 | 178,30 | **190,50** | **0,94×** | 0,98 |
+| CarConcept | fría | 1803,90 | 1806,20 | **1703,35** | 1,06× | 1,08 |
+| CarConcept | caliente | 414,70 | **375,35** | 303,50 | 1,24× | 1,11 |
+| CarConcept | página | 163,25 | **152,40** | 220,25 | **0,69×** | 0,72 |
+| FlightHelmet | fría | 1466,85 | 1465,70 | **1393,10** | 1,05× | 1,07 |
+| FlightHelmet | caliente | 483,95 | **530,75** | 560,80 | **0,95×** | 0,93 |
+| FlightHelmet | página | 534,25 | **553,05** | 598,15 | **0,92×** | 0,95 |
+
+**Qué se solapó:**
+- `CODEC_FLAG_DEFER_KTX2` (`examples/web-runtime/codec.blood`): `gltf_load`
+  reserva el almacenamiento de cada KTX2 a partir de la cabecera sin llamar al
+  decodificador, así que `sdk_load_glb` corre mientras los workers siguen
+  transcodiendo; el puente recoge cada blob por índice y solo recurre al
+  sidecar del hilo principal si un worker lo rechazó (o en `data:` URI).
+  `C3D-0082` sigue reportándose sin traps.
+- `workers.js` reparte el presupuesto de 8 workers en dos pools (4 Draco + 4
+  KTX2) y devuelve `dracoReady` / `done` por fases: wasm arranca el parseo en
+  cuanto Draco termina, sin esperar a los KTX2. En series tranquilas
+  (`loadavg` 3,4–4,9) CarConcept caliente bajó a 286,5 ms frente a 331,7 ms
+  de `base` y 248,2 ms de r188 (1,16×).
+- `KHR_parallel_shader_compile` + resolución de uniforms por uniformes activos
+  en `js/web/index.js`: los 30 programas PBR se enlazan en paralelo y
+  `getUniformLocation` deja de consultar nombres ausentes (141,8 → ~1 ms).
+  `js/web/index.js` = 5 017 B brotli (≤ 5 120).
+
+**Memoria** (`--memory` emparejado, pico PSS del árbol menos `before`):
+CarConcept página 65,5 frente a 83,5 MiB de `base`, caliente 93,5 frente a
+102 MiB, GPU 366 frente a 387,5 MiB (r188 416,5); FlightHelmet página 135,5
+frente a 151,5 MiB, caliente 286 frente a 300 MiB, GPU 774 frente a 830,5.
+No sube respecto a `base`.
+
+**Derrota residual declarada:** CarConcept caliente sigue en 375,35 frente a
+303,50 ms (1,24× absoluto, 1,11× pareada). `three` solapa por completo el
+parse de `GLTFLoader` con sus 8 workers (montado ~88 ms); `cherry` necesita
+los ~55 ms del pool Draco antes de `sdk_load_glb` (~46 ms) porque Blood
+consume la geometría Draco dentro del propio parse, lo que deja el montado en
+~115–137 ms. Repartir 5+3, 6+2 o 12 workers no cerró la diferencia y aumentó
+el pico de memoria en FlightHelmet; se descartó. El resto de estados calientes
+y de página igualan o superan a r188.

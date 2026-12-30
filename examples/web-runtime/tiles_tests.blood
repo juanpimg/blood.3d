@@ -1,0 +1,6 @@
+namespace web_runtime
+
+test "web_runtime: tile index" {
+    assert tile_index(0u32, 0u32, 16u32, 4u32) == 0u32
+    assert tile_index(16u32, 0u32, 16u32, 4u32) == 1u32
+}

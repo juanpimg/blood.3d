@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/cherry3d/host.web/gl/AGENTS.md](../../pkg/cherry3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 113 items en 10 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 119 items en 11 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/cherry3d/host.web/gl/batch.blood`
 
@@ -88,6 +88,46 @@ Linear HDR fragment shader of the instanced web scene (post input).
 ### `pub const GLSL_WEB_INST_VS: str`
 
 Instanced vertex shader of the simple web scene.
+
+### `pub fn glsl_web_inst_lit_fs(linear: bool) -> str`
+
+Builds the punctual-lit instanced fragment shader of the mesh store, from
+the same light declarations and loop as the classic simple lit shader.
+
+## `pkg/cherry3d/host.web/gl/lights.blood`
+
+### `pub const GLSL_WEB_LIGHTS_DECL: str`
+
+GLSL ES 3.00 declarations shared by the simple and PBR web shaders for
+punctual lights. Light data lives in an RGBA32F texture on unit 9: rows
+0..3 store up to 256 lights (position+range, colour+kind, direction+decay,
+cone cosines+shadow slot), the remaining rows store the per-tile lists
+computed in Blood. `tpar` is (tiles_x, tiles_y, tile_px, light_count).
+
+### `pub const GLSL_WEB_LIGHTS_LOOP: str`
+
+GLSL ES 3.00 punctual light evaluation shared by the simple and PBR web
+shaders. With `PBR_LIGHTS` defined it accumulates into `directDiffuse` and
+`directSpecular`; otherwise it accumulates into `lit`. Attenuation and
+spot penumbra match three.js r188 (`1 / max(d^decay, 0.01)` times the
+cutoff window and `smoothstep(coneCos, penumbraCos, angleCos)`).
+
+### `pub const GLSL_WEB_PBR_PUNCT_FS: str`
+
+Full PBR fragment shader with shadow atlas and punctual lights, used by
+the punctual program variants. Opt-out defines strip what a frame does not
+use: `NO_PUNCTUAL`, `DIRECT_LIGHTS` (no tile masks), `NO_PSHADOW`,
+`PLAIN_POINTS` (no spots, decay 2), `NO_CSM`, `NO_DIR` and `NO_INDIRECT`.
+
+### `pub const GLSL_WEB_SIMPLE_LIT_VS: str`
+
+Simple scene vertex shader with a world-position varying for punctual lights.
+
+### `pub fn glsl_web_simple_lit_fs() -> str`
+
+Simple Lambert-like scene fragment shader with punctual lights, used only
+when the runtime has active punctual lights; the zero-light program in the
+JS bridge stays untouched.
 
 ## `pkg/cherry3d/host.web/gl/lit.blood`
 

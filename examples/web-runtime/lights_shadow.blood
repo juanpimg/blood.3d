@@ -1,0 +1,400 @@
+namespace web_runtime
+
+// Shadow atlas: one 1024x1024 depth texture (`C`, unit 8) split into four
+// 512x512 slots. Slots 0..1 hold directional cascades, slot 2 a spot shadow,
+// slot 3 a point shadow (six 256x256 cube faces). Matrices and parameters are
+// staged in `df` and uploaded with two array uniforms per frame.
+
+/// Edge size of the shared shadow atlas.
+const SHADOW_ATLAS: u32 = 1024u32
+/// Edge size of one 512x512 atlas slot.
+const SHADOW_SLOT: u32 = 512u32
+/// Edge size of one cube face inside the 3x2 point shadow grid.
+const SHADOW_FACE: u32 = 170u32
+/// Base of the 8 shadow view-projection matrices in `df`.
+const DF_SHADOW_VP: u64 = 74500u64
+/// Base of the 8 shadow parameter vec4s in `df`.
+const DF_SHADOW_PAR: u64 = 74650u64
+/// Mirror of the shadow matrices in `sf` for the simple app shadow pass.
+const F_SHADOW_VP: u64 = 11200u64
+/// Mirror of the shadow parameters in `sf`.
+const F_SHADOW_PAR: u64 = 11350u64
+/// Shadow bias used by all passes.
+const SHADOW_BIAS: f32 = 0.0015f32
+
+/// Unit direction of a cube face (0:+X, 1:-X, 2:+Y, 3:-Y, 4:+Z, 5:-Z).
+fn cube_face_dir(f: u64) -> math.Vec3 {
+    if f == 0u64 { math.Vec3.new(1.0f32, 0.0f32, 0.0f32) }
+    else if f == 1u64 { math.Vec3.new(-1.0f32, 0.0f32, 0.0f32) }
+    else if f == 2u64 { math.Vec3.new(0.0f32, 1.0f32, 0.0f32) }
+    else if f == 3u64 { math.Vec3.new(0.0f32, -1.0f32, 0.0f32) }
+    else if f == 4u64 { math.Vec3.new(0.0f32, 0.0f32, 1.0f32) }
+    else { math.Vec3.new(0.0f32, 0.0f32, -1.0f32) }
+}
+
+/// NDC z, in [0,1], that the camera's zero-to-one projection gives view depth `s`.
+fn slice_ndc_z(s: f32, near: f32, far: f32) -> f32 {
+    (far - near * far / s) / (far - near)
+}
+
+fn shadow_put_mat4(mut sf: [f32], mut df: [f32], slot: u64, m: math.Mat4) {
+    let a = DF_SHADOW_VP + slot * 16u64
+    let b = F_SHADOW_VP + slot * 16u64
+    df[a] = m.x_axis.x; df[a + 1u64] = m.x_axis.y
+    df[a + 2u64] = m.x_axis.z; df[a + 3u64] = m.x_axis.w
+    df[a + 4u64] = m.y_axis.x; df[a + 5u64] = m.y_axis.y
+    df[a + 6u64] = m.y_axis.z; df[a + 7u64] = m.y_axis.w
+    df[a + 8u64] = m.z_axis.x; df[a + 9u64] = m.z_axis.y
+    df[a + 10u64] = m.z_axis.z; df[a + 11u64] = m.z_axis.w
+    df[a + 12u64] = m.w_axis.x; df[a + 13u64] = m.w_axis.y
+    df[a + 14u64] = m.w_axis.z; df[a + 15u64] = m.w_axis.w
+    let k = 0u64
+    while k < 16u64 {
+        sf[b + k] = df[a + k]
+        k += 1u64
+    }
+}
+
+fn shadow_put_par(mut sf: [f32], mut df: [f32], slot: u64,
+                  a: f32, b: f32, c: f32, d: f32) {
+    let o = DF_SHADOW_PAR + slot * 4u64
+    let p = F_SHADOW_PAR + slot * 4u64
+    df[o] = a; df[o + 1u64] = b; df[o + 2u64] = c; df[o + 3u64] = d
+    sf[p] = a; sf[p + 1u64] = b; sf[p + 2u64] = c; sf[p + 3u64] = d
+}
+
+/// Viewport origin and size of one atlas slot.
+fn shadow_viewport(slot: u32) -> (u32, u32, u32) {
+    if slot == 0u32 { (0u32, 0u32, SHADOW_SLOT) }
+    else if slot == 1u32 { (SHADOW_SLOT, 0u32, SHADOW_SLOT) }
+    else if slot == 2u32 { (0u32, SHADOW_SLOT, SHADOW_SLOT) }
+    else { (SHADOW_SLOT, SHADOW_SLOT, SHADOW_SLOT) }
+}
+
+/// Viewport of one 256x256 cube face inside the point shadow slot.
+fn shadow_face_viewport(face: u32) -> (u32, u32, u32) {
+    (SHADOW_SLOT + (face % 3u32) * SHADOW_FACE,
+     SHADOW_SLOT + (face / 3u32) * SHADOW_FACE,
+     SHADOW_FACE)
+}
+
+/// Builds all shadow view-projection matrices and parameters in `df`.
+/// Returns a bitmask of active atlas slots (bit `s` = slot `s`).
+fn lights_shadow_prepare(mut sf: [f32], mut si: [u32], mut df: [f32],
+                             view: math.Mat4, aspect: f32) -> u32 {
+    let cascades = si[I_LIGHT_CASCADES]
+    if cascades == 0u32 && si[I_LIGHT_COUNT] == 0u32 { return 0u32 }
+    let scount = 0u32
+    let i = 0u64
+    while i < 144u64 {
+        df[DF_SHADOW_VP + i] = 0.0f32
+        sf[F_SHADOW_VP + i] = 0.0f32
+        i += 1u64
+    }
+    let j = 0u64
+    while j < 32u64 {
+        df[DF_SHADOW_PAR + j] = 0.0f32
+        sf[F_SHADOW_PAR + j] = 0.0f32
+        j += 1u64
+    }
+    let mask = 0u32
+    let ld = math.Vec3.new(sf[F_LDIR_X], sf[F_LDIR_Y], sf[F_LDIR_Z]).normalize_or_zero()
+    let near = if sf[F_NEAR] > 0.001f32 { sf[F_NEAR] } else { 0.1f32 }
+    let far = if sf[F_FAR] > near + 0.01f32 { sf[F_FAR] } else { 100.0f32 }
+    let n = if cascades > 2u32 { 2u32 } else { cascades }
+    let yaw = sf[F_CAM_YAW]
+    let pitch = sf[F_CAM_PITCH]
+    let cp_cos = std.f32.cos(pitch)
+    let fwd = math.Vec3.new(-cp_cos * std.f32.sin(yaw), -std.f32.sin(pitch),
+        -cp_cos * std.f32.cos(yaw)).normalize_or_zero()
+    let cam_pos = math.Vec3.new(sf[F_CAM_X], sf[F_CAM_Y], sf[F_CAM_Z])
+    shadow_put_par(mut sf, mut df, 4u64, fwd.x, fwd.y, fwd.z, far)
+    if n > 0u32 {
+        let proj = math.Mat4.perspective_rh_zo(sf[F_FOV], aspect, near, far)
+        let vp = math.Mat4.mul(proj, view)
+        let inv = math.Mat4.try_inverse(vp) ?? math.Mat4.IDENTITY
+        let s0 = near
+        let c = 0u32
+        while c < n {
+            let s1 = cascade_split(c + 1u32, n, near, far, 0.5f32)
+            // Frustum slice corners in world space.
+            let mn = [std.f32.INFINITY, std.f32.INFINITY, std.f32.INFINITY]
+            let mx = [-std.f32.INFINITY, -std.f32.INFINITY, -std.f32.INFINITY]
+            let z0 = slice_ndc_z(s0, near, far)
+            let z1 = slice_ndc_z(s1, near, far)
+            let k = 0u64
+            while k < 8u64 {
+                let z = if (k & 4u64) != 0u64 { z1 } else { z0 }
+                let nx = if (k & 1u64) != 0u64 { 1.0f32 } else { -1.0f32 }
+                let ny = if (k & 2u64) != 0u64 { 1.0f32 } else { -1.0f32 }
+                let p4 = math.Mat4.mul_vec4(inv, math.Vec4.new(nx, ny, z, 1.0f32))
+                let w = if std.f32.abs(p4.w) > 1.0e-6f32 { p4.w } else { 1.0f32 }
+                let p3 = [p4.x / w, p4.y / w, p4.z / w]
+                let a = 0u64
+                while a < 3u64 {
+                    if p3[a] < mn[a] { mn[a] = p3[a] }
+                    if p3[a] > mx[a] { mx[a] = p3[a] }
+                    a += 1u64
+                }
+                k += 1u64
+            }
+            let center = math.Vec3.new((mn[0u64] + mx[0u64]) * 0.5f32,
+                (mn[1u64] + mx[1u64]) * 0.5f32, (mn[2u64] + mx[2u64]) * 0.5f32)
+            let dx = mx[0u64] - mn[0u64]
+            let dy = mx[1u64] - mn[1u64]
+            let dz = mx[2u64] - mn[2u64]
+            // The sphere around the slice box; casters may sit `margin` behind it.
+            let radius = std.f32.sqrt(dx * dx + dy * dy + dz * dz) * 0.5f32
+            let margin = std.f32.max(radius, 10.0f32)
+            let eye = center.add(ld.scale(radius + margin))
+            let up = if std.f32.abs(ld.y) > 0.7f32 { math.Vec3.new(0.0f32, 0.0f32, 1.0f32) }
+                else { math.Vec3.new(0.0f32, 1.0f32, 0.0f32) }
+            let lview = math.Mat4.look_at_rh(eye, center, up)
+            let lproj = math.Mat4.orthographic_rh_zo(-radius, radius, -radius, radius,
+                0.01f32, 2.0f32 * radius + margin)
+            shadow_put_mat4(mut sf, mut df, c.to_u64(), math.Mat4.mul(lproj, lview))
+            mask |= 1u32 << c
+            s0 = s1
+            c += 1u32
+        }
+        shadow_put_par(mut sf, mut df, 0u64, SHADOW_BIAS, 1.0f32, 1.0f32, 1.0f32)
+        shadow_put_par(mut sf, mut df, 1u64,
+            cascade_split(1u32, n, near, far, 0.5f32) / far, 0.0f32, n.to_f32(), 0.0f32)
+    }
+    let _ = cam_pos
+    // Punctual shadow casters: shadow kind 1 = spot, 2 = point.
+    let li = 0u32
+    while li < si[I_LIGHT_COUNT] {
+        let s = DF_LIGHT_STATE + li.to_u64() * LIGHT_STRIDE
+        let kind = df[s + 14u64]
+        if kind > 0.5f32 {
+            scount += 1u32
+        }
+        if kind > 0.5f32 && kind < 1.5f32 {
+            let pos = math.Vec3.new(df[s], df[s + 1u64], df[s + 2u64])
+            let dir = math.Vec3.new(df[s + 8u64], df[s + 9u64], df[s + 10u64])
+                .normalize_or_zero()
+            let angle = std.f32.acos(std.f32.clamp(df[s + 12u64], -1.0f32, 1.0f32))
+            let range = if df[s + 3u64] > 0.01f32 { df[s + 3u64] } else { 10.0f32 }
+            let su = if std.f32.abs(dir.y) > 0.99f32 { math.Vec3.new(1.0f32, 0.0f32, 0.0f32) }
+                else { math.Vec3.new(0.0f32, 1.0f32, 0.0f32) }
+            let sv = math.Mat4.look_at_rh(pos, pos.sub(dir), su)
+            let sp = math.Mat4.perspective_rh_zo(angle * 2.0f32, 1.0f32, 0.1f32, range)
+            shadow_put_mat4(mut sf, mut df, 2u64, math.Mat4.mul(sp, sv))
+            shadow_put_par(mut sf, mut df, 2u64, SHADOW_BIAS, 1.0f32, 1.0f32, 1.0f32)
+            mask |= 4u32
+        } else if kind > 1.5f32 {
+            let pos = math.Vec3.new(df[s], df[s + 1u64], df[s + 2u64])
+            let range = if df[s + 3u64] > 0.01f32 { df[s + 3u64] } else { 10.0f32 }
+            let f = 0u64
+            while f < 6u64 {
+                let d = cube_face_dir(f)
+                let idx = cube_face([d.x, d.y, d.z]).to_u64()
+                let pu = if std.f32.abs(d.y) > 0.99f32 { math.Vec3.new(0.0f32, 0.0f32, 1.0f32) }
+                    else { math.Vec3.new(0.0f32, 1.0f32, 0.0f32) }
+                let pv = math.Mat4.look_at_rh(pos, pos.add(d), pu)
+                // A guard band of 1.5 texels keeps the PCF taps inside the face.
+                let fov = 2.0f32 * std.f32.atan(SHADOW_FACE.to_f32()
+                    / (SHADOW_FACE.to_f32() - 3.0f32))
+                let pp = math.Mat4.perspective_rh_zo(fov, 1.0f32, 0.05f32, range)
+                shadow_put_mat4(mut sf, mut df, 3u64 + idx, math.Mat4.mul(pp, pv))
+                f += 1u64
+            }
+            shadow_put_par(mut sf, mut df, 3u64, SHADOW_BIAS, 1.0f32, 1.0f32, 1.0f32)
+            mask |= 8u32
+        }
+        li += 1u32
+    }
+    si[I_LIGHT_SHADOWS] = scount
+    let _ = view
+    mask
+}
+
+/// Emits the shadow matrix/parameter array uniforms after a program switch.
+fn lights_shadow_uniforms(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64 {
+    if si[I_LIGHT_SHADOW_PROG] == prog { return p }
+    si[I_LIGHT_SHADOW_PROG] = prog
+    if si[I_LIGHT_FLAGS] == 0u32 { return p }
+    if prog != P_SIMPLE_LIT && prog != P_INST_LIT && prog != P_INST_LIT_LINEAR
+        && prog < P_PBR_PUNCT_BASE { return p }
+    let q = emit_cmd(mut out, p, OP_UNIFORM_MAT4_N, U_LIGHT_VP, 9u32, 1u32, DF_SHADOW_VP.to_u32())
+    emit_cmd(mut out, q, OP_UNIFORM_VEC4_N, U_SHADOW_PARAMS, 8u32, 1u32, DF_SHADOW_PAR.to_u32())
+}
+
+fn shadow_begin(mut si: [u32], mut out: [u32], p: u64) -> u64 {
+    let q = emit_cmd(mut out, p, OP_BIND_SHADOW_FBO, 1u32, 0u32, 0u32, 0u32)
+    q = emit_cmd(mut out, q, OP_GPU, 9u32, 0u32, 0u32, SHADOW_ATLAS)
+    q = emit_state_full(mut si, mut out, q, 0u32, 1u32, 1u32, 1u32)
+    q = emit_cmd(mut out, q, OP_CLEAR, 0u32, 0u32, 0u32, std.f32.to_bits(1.0f32))
+    if si[I_GL_PROGRAM] != 1u32 {
+        q = emit_cmd(mut out, q, OP_PROGRAM, 1u32, 0u32, 0u32, 0u32)
+        si[I_GL_PROGRAM] = 1u32
+    }
+    q
+}
+
+fn shadow_slot_begin(sf: [f32], mut out: [u32], p: u64,
+                     slot: u32, face: u32) -> u64 {
+    let (vx, vy, vs) = if slot == 3u32 { shadow_face_viewport(face) }
+        else { shadow_viewport(slot) }
+    let q0 = emit_cmd(mut out, p, OP_GPU, 9u32, vx, vy, vs)
+    let o = F_SHADOW_VP + (if slot == 3u32 { 3u32 + face } else { slot }).to_u64() * 16u64
+    let q = emit_cmd(mut out, q0, OP_UNIFORM_MAT4, U_VIEW_PROJ,
+        (q0 + CMD_HEADER).to_u32(), 0u32, 0u32)
+    let vals = [0.0f32; 16]
+    let i = 0u64
+    while i < 16u64 {
+        vals[i] = sf[o + i]
+        i += 1u64
+    }
+    emit_floats(mut out, q, vals)
+}
+
+fn shadow_hash(h: u64, word: u32) -> u64 {
+    std.u64.mul_wide(h ^ word.to_u64(), 0x100000001b3u64).lo
+}
+
+/// FNV-1a over everything the glTF shadow pass reads: active slots, their
+/// matrices and each draw's primitive and world transform. Buffer contents only
+/// change with an asset load or a lost context, which clear the cache.
+fn shadow_signature(sf: [f32], si: [u32], df: [f32], du: [u32], mask: u32) -> u64 {
+    let h = shadow_hash(0xcbf29ce484222325u64, mask)
+    let m = 0u64
+    while m < 9u64 {
+        let slot = if m < 3u64 { m.to_u32() } else { 3u32 }
+        if (mask & (1u32 << slot)) != 0u32 {
+            let k = 0u64
+            while k < 16u64 {
+                h = shadow_hash(h, std.f32.to_bits(sf[F_SHADOW_VP + m * 16u64 + k]))
+                k += 1u64
+            }
+        }
+        m += 1u64
+    }
+    let d = 0u64
+    while d < si[I_GLTF_DRAW_COUNT].to_u64() {
+        let doff = DU_DRAW_BASE + d * DU_DRAW_STRIDE
+        let node = du[doff].to_u64()
+        h = shadow_hash(h, du[doff + 1u64])
+        let k = 0u64
+        while k < 16u64 {
+            h = shadow_hash(h, std.f32.to_bits(df[DF_NODE_WORLD + node * 16u64 + k]))
+            k += 1u64
+        }
+        d += 1u64
+    }
+    h
+}
+
+/// Emits the depth pre-pass for the simple app scene into all active slots.
+fn lights_shadow_simple(mut sf: [f32], mut si: [u32],
+                            mut out: [u32], p: u64, mask: u32) -> u64 {
+    if mask == 0u32 { return p }
+    // The simple scene shares the atlas with the glTF path.
+    si[I_SHADOW_SIG + 2u64] = 0u32
+    let q = shadow_begin(mut si, mut out, p)
+    let slot = 0u32
+    while slot < 4u32 {
+        if (mask & (1u32 << slot)) != 0u32 {
+            let nfaces = if slot == 3u32 { 6u32 } else { 1u32 }
+            let face = 0u32
+            while face < nfaces {
+                q = shadow_slot_begin(sf, mut out, q, slot, face)
+                let mi = 0u32
+                while mi < si[I_MESH_COUNT] {
+                    if si[I_MESH_VISIBLE_BASE + mi.to_u64()] != 0u32 {
+                        let geom = si[I_MESH_BASE + mi.to_u64() * 2u64]
+                        q = emit_upload(mut sf, mut si, mut out, q, geom)
+                        let key = si[I_GEOM_ARRAY_SLOT_BASE + geom.to_u64()] * 64u32
+                            + si[I_GEOM_INDEX_SLOT_BASE + geom.to_u64()]
+                        if si[I_GL_VAO] != key {
+                            si[I_GL_VAO] = key
+                            q = emit_cmd(mut out, q, OP_BIND,
+                                si[I_GEOM_ARRAY_SLOT_BASE + geom.to_u64()],
+                                si[I_GEOM_INDEX_SLOT_BASE + geom.to_u64()], 24u32, 0u32)
+                        }
+                        let mf = F_MESH_BASE + mi.to_u64() * 16u64
+                        let m = [0.0f32; 16]
+                        let k = 0u64
+                        while k < 16u64 {
+                            m[k] = sf[mf + k]
+                            k += 1u64
+                        }
+                        q = emit_cmd(mut out, q, OP_UNIFORM_MAT4, U_MODEL,
+                            (q + CMD_HEADER).to_u32(), 0u32, 0u32)
+                        q = emit_floats(mut out, q, m)
+                        q = emit_cmd(mut out, q, OP_DRAW,
+                            si[I_GEOM_INDEX_COUNT_BASE + geom.to_u64()], 0u32, 1u32, 0u32)
+                    }
+                    mi += 1u32
+                }
+                face += 1u32
+            }
+        }
+        slot += 1u32
+    }
+    si[I_GL_VAO] = u32.MAX
+    q
+}
+
+/// Emits the depth pre-pass for the glTF scene into all active slots.
+fn lights_shadow_gltf(sf: [f32], mut si: [u32], df: [f32], du: [u32],
+                          mut out: [u32], p: u64, mask: u32) -> u64 {
+    if mask == 0u32 { return p }
+    // The atlas keeps its contents: an unchanged scene and lights need no pass.
+    let sig = shadow_signature(sf, si, df, du, mask)
+    let lo = (sig & 0xFFFFFFFFu64).to_u32()
+    let hi = (sig >> 32u64).to_u32()
+    if si[I_SHADOW_SIG + 2u64] == 1u32 && si[I_SHADOW_SIG] == lo
+        && si[I_SHADOW_SIG + 1u64] == hi {
+        // Leave the same GL cache state a redraw would have invalidated.
+        si[I_GL_VAO] = u32.MAX
+        si[I_GL_PROGRAM] = u32.MAX
+        return p
+    }
+    si[I_SHADOW_SIG] = lo
+    si[I_SHADOW_SIG + 1u64] = hi
+    si[I_SHADOW_SIG + 2u64] = 1u32
+    let q = shadow_begin(mut si, mut out, p)
+    let total = si[I_GLTF_DRAW_COUNT].to_u64()
+    let slot = 0u32
+    while slot < 4u32 {
+        if (mask & (1u32 << slot)) != 0u32 {
+            let nfaces = if slot == 3u32 { 6u32 } else { 1u32 }
+            let face = 0u32
+            while face < nfaces {
+                q = shadow_slot_begin(sf, mut out, q, slot, face)
+                let d = 0u64
+                while d < total {
+                    let doff = DU_DRAW_BASE + d * DU_DRAW_STRIDE
+                    let node = du[doff].to_u64()
+                    let prim = du[doff + 1u64].to_u64()
+                    let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
+                    let icount = du[po + 2u64]
+                    if si[I_GLTF_UPLOADED_BASE + prim] == 0u32 {
+                        q = emit_upload_ref(mut out, q, 1u32, 1000u32 + prim.to_u32() * 2u32,
+                            du[po + 1u64] * du[po + 5u64], du[po + 3u64])
+                        q = emit_upload_ref(mut out, q, 2u32, 1001u32 + prim.to_u32() * 2u32,
+                            icount * 4u32, du[po + 4u64])
+                        si[I_GLTF_UPLOADED_BASE + prim] = 1u32
+                    }
+                    let slot_a = 1000u32 + prim.to_u32() * 2u32
+                    let key = slot_a * 16u32 + du[po + 7u64]
+                    if si[I_GL_VAO] != key {
+                        si[I_GL_VAO] = key
+                        q = emit_cmd(mut out, q, OP_BIND, slot_a, slot_a + 1u32,
+                            du[po + 5u64], du[po + 7u64])
+                    }
+                    let world = df_get_mat4(df, DF_NODE_WORLD + node * 16u64)
+                    q = emit_mat4(mut out, q, U_MODEL, world)
+                    q = emit_cmd(mut out, q, OP_DRAW, icount, 0u32, 1u32, 0u32)
+                    d += 1u64
+                }
+                face += 1u32
+            }
+        }
+        slot += 1u32
+    }
+    si[I_GL_VAO] = u32.MAX
+    q
+}

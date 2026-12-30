@@ -1,0 +1,328 @@
+namespace web_runtime
+
+test "web_runtime: zero lights emit no light command" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 256u32, 256u32)
+    light_state_init(mut si)
+    let p = lights_emit_frame(si, mut out, CMD_FIRST)
+    assert p == CMD_FIRST
+}
+
+test "web_runtime: light tile geometry matches canvas pixels" {
+    assert light_tiles_x(256u32, TILE_PX) == 8u32
+    assert light_tiles_y(256u32, TILE_PX) == 8u32
+    assert light_tiles_x(640u32, TILE_PX) == 20u32
+    assert light_tiles_y(360u32, TILE_PX) == 12u32
+    assert tile_index(32u32, 64u32, TILE_PX, 20u32) == 41u32
+}
+
+test "web_runtime: one point light lands in the centre tile list" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 256u32, 256u32)
+    light_state_init(mut si)
+    sf[F_CAM_DIST] = 3.0f32
+    sf[F_FOV] = 0.9f32
+    sf[F_ASPECT] = 1.0f32
+    sf[F_NEAR] = 0.1f32
+    sf[F_FAR] = 100.0f32
+    let o = DF_LIGHT_STATE
+    df[o] = 0.0f32; df[o + 1u64] = 0.0f32; df[o + 2u64] = 2.0f32; df[o + 3u64] = 6.0f32
+    df[o + 4u64] = 1.0f32; df[o + 5u64] = 1.0f32; df[o + 6u64] = 1.0f32
+    df[o + 11u64] = 2.0f32
+    si[I_LIGHT_COUNT] = 1u32
+    let pose = cherry3d.controls.Orbit.pose(orbit_from_state(sf))
+    let view = math.Mat4.look_at_rh(pose.position, pose.target,
+        math.Vec3.new(0.0f32, 1.0f32, 0.0f32))
+    let rows = lights_prepare(mut df, mut si, view, 256u32, 256u32,
+        sf[F_FOV], sf[F_ASPECT], sf[F_NEAR], sf[F_FAR])
+    // 64 tiles of 4 texels: one tile row after the four light rows.
+    assert rows == 5u32
+    assert si[I_LIGHT_TILE_X] == 8u32
+    assert si[I_LIGHT_TILE_ROWS] == 1u32
+    assert df[DF_LIGHT_TEX + 2u64] == 2.0f32
+    // Centre tile (4,4) -> tid 36 -> row 4, texel 144; bit 0 is light 0.
+    let head = DF_LIGHT_TEX + (4u64 * 256u64 + 144u64) * 4u64
+    assert df[head] == 1.0f32
+    assert df[head + 1u64] == 0.0f32
+    let _ = lights_emit_frame(si, mut out, CMD_FIRST)
+    assert out[CMD_FIRST] == OP_GPU
+    assert out[CMD_FIRST + 1u64] == 8u32
+}
+
+test "web_runtime: punctual PBR variants are emitted with lights" {
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let du = Vec.filled<u32>(DU_LEN, 0u32)
+    let db = Vec.filled<u8>(DB_LEN, 0u8)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    let src = cherry3d.host.web.gl.GLSL_WEB_PBR_FS
+    let i = 0u64
+    while i < src.len() {
+        db[i] = src.byte(i)
+        i += 1u64
+    }
+    si[I_GLTF_VS_OFF] = 0u32
+    si[I_GLTF_VS_LEN] = 10u32
+    si[I_GLTF_FS_OFF] = 0u32
+    si[I_GLTF_FS_LEN] = src.len().to_u32()
+    si[I_GLTF_DB_USED] = align4(src.len()).to_u32()
+    du[DU_MAT_VARIANT_BASE] = 0u32
+    du[DU_MAT_VARIANT_BASE + 1u64] = src.len().to_u32()
+    si[I_PUNCT_MASK] = FEAT_PUNCT
+    si[I_GLTF_MAT_COUNT] = 1u32
+    si[I_GLTF_LOADED] = 1u32
+    si[I_LIGHT_COUNT] = 1u32
+    let p = lights_emit_pbr_variants(mut si, du, mut db, mut out, CMD_FIRST, false)
+    assert p > CMD_FIRST
+    assert out[CMD_FIRST] == OP_PROGRAM_DEF
+    assert out[CMD_FIRST + 1u64] == lit_program(FEAT_PUNCT, false, 0u32)
+    let flen = out[CMD_FIRST + CMD_HEADER].to_u64()
+    let foff = out[CMD_FIRST + 4u64].to_u64()
+    assert flen > cherry3d.host.web.gl.GLSL_WEB_PBR_PUNCT_FS.len()
+    let variant = std.text.from_utf8_slice(db[foff..foff + 220u64]) ?? ""
+    assert variant.contains("#define PUNCTUAL_LIGHTS\n")
+    // Compiled once per feature mask.
+    assert lights_emit_pbr_variants(mut si, du, mut db, mut out, p, false) == p
+}
+
+test "web_runtime: light_set appends one punctual light" {
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    light_state_init(mut si)
+    light_set(mut df, mut si, [0.0f32, 0.0f32, 2.0f32], [0.0f32, 0.0f32, 1.0f32],
+        [1.0f32, 0.5f32, 0.25f32], 6.0f32, 1.0f32, 0.8f32, 0.9f32)
+    assert si[I_LIGHT_COUNT] == 1u32
+    assert df[DF_LIGHT_STATE + 2u64] == 2.0f32
+    assert df[DF_LIGHT_STATE + 3u64] == 6.0f32
+    assert df[DF_LIGHT_STATE + 7u64] == 1.0f32
+    assert df[DF_LIGHT_STATE + 11u64] == 2.0f32
+    assert df[DF_LIGHT_STATE + 12u64] == 0.8f32
+    assert df[DF_LIGHT_STATE + 13u64] == 0.9f32
+}
+
+test "web_runtime: shadow pass emits depth draws for one spot light" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 256u32, 256u32)
+    light_state_init(mut si)
+    light_set(mut df, mut si, [0.0f32, 0.0f32, 2.0f32], [0.0f32, 0.0f32, 1.0f32],
+        [1.0f32, 1.0f32, 1.0f32], 8.0f32, 1.0f32, 0.62f32, 0.81f32)
+    df[DF_LIGHT_STATE + 14u64] = 1.0f32
+    si[I_GLTF_VS_OFF] = 0u32
+    si[I_GLTF_VS_LEN] = 10u32
+    si[I_SHADOW_FS_OFF] = 0u32
+    si[I_SHADOW_FS_LEN] = 10u32
+    let view = math.Mat4.IDENTITY
+    let mask = lights_shadow_prepare(mut sf, mut si, mut df, view, 1.0f32)
+    assert mask == 4u32
+    let p = lights_shadow_simple(mut sf, mut si, mut out, CMD_FIRST, mask)
+    assert p > CMD_FIRST
+}
+
+test "web_runtime: light uniforms are emitted once per program" {
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    si[I_LIGHT_COUNT] = 2u32
+    si[I_LIGHT_TILE_X] = 8u32
+    si[I_LIGHT_TILE_Y] = 8u32
+    si[I_LIGHT_TILE_ROWS] = 2u32
+    let a = lights_bind_uniforms(mut si, mut out, CMD_FIRST, P_SIMPLE_LIT)
+    assert a > CMD_FIRST
+    assert out[CMD_FIRST] == OP_UNIFORM_VEC4
+    assert out[CMD_FIRST + 1u64] == U_LIGHT_TILE_PARAMS
+    let b = lights_bind_uniforms(mut si, mut out, a, P_SIMPLE_LIT)
+    assert b == a
+}
+
+test "web_runtime: point shadow cube faces do not depend on the canvas aspect" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    state_init(mut sf, mut si, 1600u32, 900u32)
+    light_state_init(mut si)
+    light_set(mut df, mut si, [0.0f32, 0.0f32, 2.0f32], [0.0f32, 0.0f32, 1.0f32],
+        [1.0f32, 1.0f32, 1.0f32], 8.0f32, 0.0f32, 0.0f32, 0.0f32)
+    df[DF_LIGHT_STATE + 14u64] = 2.0f32
+    let mask = lights_shadow_prepare(mut sf, mut si, mut df, math.Mat4.IDENTITY, 1.7777778f32)
+    assert mask == 8u32
+    // +Z face of a 90 degree square frustum: |x scale| == |y scale|.
+    let face = DF_SHADOW_VP + (3u64 + 4u64) * 16u64
+    assert std.f32.abs(std.f32.abs(df[face]) - std.f32.abs(df[face + 5u64])) < 1.0e-5f32
+}
+
+test "web_runtime: cascade count reaches the shader and slices use zero-to-one depth" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    state_init(mut sf, mut si, 512u32, 512u32)
+    light_state_init(mut si)
+    si[I_LIGHT_CASCADES] = 2u32
+    sf[F_FAR] = 40.0f32
+    let mask = lights_shadow_prepare(mut sf, mut si, mut df, math.Mat4.IDENTITY, 1.0f32)
+    assert mask == 3u32
+    // The shader reads the cascade count from spar[1].z.
+    assert df[DF_SHADOW_PAR + 6u64] == 2.0f32
+    // A view depth must map to the same NDC z the camera projection produces.
+    let proj = math.Mat4.perspective_rh_zo(0.9f32, 1.0f32, 0.1f32, 40.0f32)
+    let p = math.Mat4.mul_vec4(proj, math.Vec4.new(0.0f32, 0.0f32, -11.0f32, 1.0f32))
+    assert std.f32.abs(slice_ndc_z(11.0f32, 0.1f32, 40.0f32) - p.z / p.w) < 1.0e-5f32
+}
+
+test "web_runtime: every tile of a 1600x900 buffer keeps all 256 lights" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    state_init(mut sf, mut si, 1600u32, 900u32)
+    light_state_init(mut si)
+    let i = 0u32
+    while i < 256u32 {
+        light_set(mut df, mut si, [0.0f32, 0.0f32, -3.0f32], [0.0f32, 0.0f32, 1.0f32],
+            [1.0f32, 1.0f32, 1.0f32], 50.0f32, 0.0f32, 0.0f32, 0.0f32)
+        i += 1u32
+    }
+    let rows = lights_prepare(mut df, mut si, math.Mat4.IDENTITY, 1600u32, 900u32,
+        0.9f32, 1.7777778f32, 0.1f32, 100.0f32)
+    assert si[I_LIGHT_TILE_X] == 50u32
+    assert si[I_LIGHT_TILE_Y] == 29u32
+    assert si[I_LIGHT_TILE_PX] == 32u32
+    assert DF_LIGHT_TEX + rows.to_u64() * 1024u64 <= DF_LEN
+    // The last tile, past column 32 and row 24.
+    let tid = 28u64 * 50u64 + 49u64
+    let head = DF_LIGHT_TEX + ((LIGHT_ROWS + tid / 64u64) * 256u64 + (tid % 64u64) * 4u64) * 4u64
+    let w = 0u64
+    while w < 10u64 {
+        assert df[head + w] == 16777215.0f32
+        w += 1u64
+    }
+    // 256 = 10 * 24 + 16.
+    assert df[head + 10u64] == 65535.0f32
+}
+
+test "web_runtime: huge buffers grow the tile edge instead of clipping" {
+    assert light_tile_px(1920u32, 1080u32) == 32u32
+    assert light_tile_px(3840u32, 2160u32) == 64u32
+}
+
+test "web_runtime: an off-centre light reaches every column its sphere covers" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    state_init(mut sf, mut si, 512u32, 512u32)
+    light_state_init(mut si)
+    // Far above the axis: the 3D distance is much larger than the xz distance.
+    light_set(mut df, mut si, [0.0f32, 2.0f32, -3.0f32], [0.0f32, 0.0f32, 1.0f32],
+        [1.0f32, 1.0f32, 1.0f32], 1.0f32, 0.0f32, 0.0f32, 0.0f32)
+    let _ = lights_prepare(mut df, mut si, math.Mat4.IDENTITY, 512u32, 512u32,
+        0.9f32, 1.0f32, 0.1f32, 100.0f32)
+    // Silhouette half width: tan(asin(1/3)) / tan(0.45) = 0.732 NDC -> pixel 443.
+    let tid = 15u64 * 16u64 + 13u64
+    let head = DF_LIGHT_TEX + ((LIGHT_ROWS + tid / 64u64) * 256u64 + (tid % 64u64) * 4u64) * 4u64
+    assert df[head] == 1.0f32
+}
+
+test "web_runtime: punctual variants keep the material defines" {
+    let db = Vec.filled<u8>(DB_LEN, 0u8)
+    let src = "#version 300 es\n#define MAP_BASE\n#define ALPHA_MASK\nprecision highp float;\nvoid main() {}\n"
+    let i = 0u64
+    while i < src.len() {
+        db[i] = src.byte(i)
+        i += 1u64
+    }
+    let dst = align4(src.len())
+    let n = light_variant_copy(mut db, dst, 0u64, src.len(), FEAT_PUNCT)
+    let out = std.text.from_utf8_slice(db[dst..dst + n]) ?? ""
+    assert out.contains("#define MAP_BASE\n#define ALPHA_MASK\n#define PUNCTUAL_LIGHTS\n")
+}
+
+test "web_runtime: feature mask names only what the scene uses" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    state_init(mut sf, mut si, 256u32, 256u32)
+    light_state_init(mut si)
+    sf[F_AMB_R] = 0.0f32; sf[F_AMB_G] = 0.0f32; sf[F_AMB_B] = 0.0f32
+    sf[F_LCOL_R] = 0.0f32; sf[F_LCOL_G] = 0.0f32; sf[F_LCOL_B] = 0.0f32
+    light_set(mut df, mut si, [0.0f32, 0.0f32, 2.0f32], [0.0f32, 0.0f32, 1.0f32],
+        [1.0f32, 1.0f32, 1.0f32], 8.0f32, 0.0f32, 0.0f32, 0.0f32)
+    assert light_features(sf, si, df) == FEAT_PUNCT
+    // A spot light, then a sun, ambient and shadows each add their bit.
+    df[DF_LIGHT_STATE + 7u64] = 1.0f32
+    sf[F_LCOL_G] = 0.5f32
+    sf[F_AMB_B] = 0.1f32
+    si[I_LIGHT_FLAGS] = 5u32
+    assert light_features(sf, si, df)
+        == (FEAT_PUNCT | FEAT_SHAPED | FEAT_DIR | FEAT_INDIRECT | FEAT_CSM | FEAT_PSHADOW)
+    df[DF_LIGHT_STATE + 7u64] = 0.0f32
+    df[DF_LIGHT_STATE + 11u64] = 1.0f32
+    assert (light_features(sf, si, df) & FEAT_SHAPED) != 0u32
+}
+
+test "web_runtime: variants carry an opt-out define for every unused feature" {
+    let db = Vec.filled<u8>(DB_LEN, 0u8)
+    let src = "#version 300 es\n#define MAP_BASE\nprecision highp float;\n"
+    let i = 0u64
+    while i < src.len() {
+        db[i] = src.byte(i)
+        i += 1u64
+    }
+    let dst = align4(src.len())
+    let n = light_variant_copy(mut db, dst, 0u64, src.len(), FEAT_PUNCT | FEAT_DIR)
+    let out = std.text.from_utf8_slice(db[dst..dst + 220u64]) ?? ""
+    assert n > 220u64
+    assert out.contains("#define DIRECT_LIGHTS\n#define NO_PSHADOW\n#define PLAIN_POINTS\n#define NO_CSM\n#define NO_INDIRECT\n")
+    assert !out.contains("#define NO_DIR\n")
+    assert !out.contains("#define NO_PUNCTUAL\n")
+}
+
+test "web_runtime: punctual PCF reuses its four corners and skips shaded BRDF" {
+    let fs = cherry3d.host.web.gl.GLSL_WEB_PBR_PUNCT_FS
+    // Nine integer taps in total: four corners reused on the 3x3 fallback.
+    let needle = "step(ref, texelFetch(smap,"
+    let taps = 0u64
+    let i = 0u64
+    while i + needle.len() <= fs.len() {
+        if fs[i..i + needle.len()] == needle { taps += 1u64 }
+        i += 1u64
+    }
+    assert taps == 9u64
+    assert fs.contains("corners == 0.0 || corners == 4.0")
+    assert fs.contains("irr *= punctual_shadow(")
+    assert fs.contains("if (irr == vec3(0.0)) continue;")
+    let simple = cherry3d.host.web.gl.GLSL_WEB_LIGHTS_DECL
+    assert simple.contains("corners == 0.0 || corners == 4.0")
+}
+
+test "web_runtime: full-screen lights skip the tile lists on the glTF path" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    state_init(mut sf, mut si, 512u32, 512u32)
+    light_state_init(mut si)
+    si[I_GLTF_LOADED] = 1u32
+    let i = 0u32
+    while i < 32u32 {
+        light_set(mut df, mut si, [0.0f32, 0.0f32, -3.0f32], [0.0f32, 0.0f32, 1.0f32],
+            [1.0f32, 1.0f32, 1.0f32], 50.0f32, 0.0f32, 0.0f32, 0.0f32)
+        i += 1u32
+    }
+    let rows = lights_prepare(mut df, mut si, math.Mat4.IDENTITY, 512u32, 512u32,
+        0.9f32, 1.0f32, 0.1f32, 100.0f32)
+    assert rows == 4u32
+    assert si[I_LIGHT_TILED] == 0u32
+    // Small lights leave most tiles empty, so the lists pay off.
+    let k = 0u64
+    while k < 32u64 {
+        df[DF_LIGHT_STATE + k * LIGHT_STRIDE + 3u64] = 0.1f32
+        k += 1u64
+    }
+    let rows2 = lights_prepare(mut df, mut si, math.Mat4.IDENTITY, 512u32, 512u32,
+        0.9f32, 1.0f32, 0.1f32, 100.0f32)
+    assert rows2 > 4u32
+    assert si[I_LIGHT_TILED] == 1u32
+}

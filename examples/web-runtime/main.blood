@@ -12,6 +12,8 @@ pub fn sdk_init(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
     gltf_init_shaders(mut si, mut db)
     prim_init_shaders(mut si, mut db)
     store_init_shaders(mut si, mut db)
+    light_state_init(mut si)
+    light_init_shaders(mut si, mut db)
     si[I_APP_BASE + 16u64] = width
     si[I_APP_BASE + 17u64] = height
     app_setup(mut sf, mut si)
@@ -31,6 +33,14 @@ pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
     let dt = t - sf[F_TIME]
     sf[F_DT] = if dt > 0.0f32 { if dt > 0.1f32 { 0.1f32 } else { dt } } else { 0.0f32 }
     sf[F_TIME] = t
+    if si[I_LIGHT_COUNT] != 0u32 || si[I_LIGHT_CASCADES] != 0u32 {
+        let pose = cherry3d.controls.Orbit.pose(orbit_from_state(sf))
+        let view = math.Mat4.look_at_rh(pose.position, pose.target,
+            math.Vec3.new(0.0f32, 1.0f32, 0.0f32))
+        let _ = lights_prepare(mut df, mut si, view, si[I_CANVAS_W], si[I_CANVAS_H],
+            sf[F_FOV], sf[F_ASPECT], sf[F_NEAR], sf[F_FAR])
+        si[I_LIGHT_FLAGS] = lights_shadow_prepare(mut sf, mut si, mut df, view, sf[F_ASPECT])
+    }
     let n = if si[I_GLTF_LOADED] != 0u32 {
         crowd_gltf(mut sf, mut si, df, du)
         gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db)

@@ -15,9 +15,13 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 583 items en 27 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 588 items en 27 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
+
+### `pub const CMD_CAP: u64`
+
+Header word holding the command stream capacity; 0 means `OUT_DRAWS`.
 
 ### `pub const CMD_DRAWS: u64`
 
@@ -532,6 +536,11 @@ Advances the animation with a fixed timestep.
 ### `pub const CODEC_FAILED: u32`
 
 Bridge return value when the sidecar rejected corrupt/unsupported input.
+
+### `pub const CODEC_FLAG_DEFER_KTX2: u32`
+
+Bit of `flags` asking `codec_ktx2_transcode` to reserve staging from the
+header alone, so wasm can parse the GLB while the workers transcode.
 
 ### `pub const CODEC_FLAG_HOST_PAYLOAD: u32`
 
@@ -1334,20 +1343,6 @@ Appends one glTF primitive to `db` and records its table entry in `du`.
 
 Returns `0` on success or `80` (`C3D-0080`) when a fixed table overflows.
 
-## `examples/web-runtime/gltf_load.blood`
-
-### `pub fn gltf_init_shaders(mut si: [u32], mut db: [u8])`
-
-Copies the PBR shader sources into `db` and records their ranges in `si`.
-
-### `pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32 needs { Codec }`
-
-Loads a GLB into the runtime slices; returns `0` on success, a numeric C3D
-code (40..45 from the loader, 80 when a fixed table overflows, 81/82 for
-corrupt compressed data) or an internal retry code: `70`/`71` ask the host
-to load the Draco/KTX2 sidecar and `72` asks it to grow `db` to
-`si[I_GLTF_NEED_BYTES]` bytes and retry.
-
 ## `examples/web-runtime/imports.blood`
 
 ### `pub fn replay_imports(out: [u32], draw_calls: u32) -> u32 needs { ProbeGl }`
@@ -2040,6 +2035,16 @@ Sets the visibility of `mesh_id`; unknown ids are ignored.
 
 Scene id of the mesh `store_id` of the mesh store.
 
+## `examples/web-runtime/shadows.blood`
+
+### `pub fn cascade_split(i: u32, n: u32, near: f32, far: f32, lambda: f32) -> f32`
+
+Logarithmic cascade split distance.
+
+### `pub fn cube_face(d: [f32]) -> u32`
+
+Selects a cube-map face index (0..5) from a direction.
+
 ## `examples/web-runtime/store.blood`
 
 ### `pub const I_STORE_HI: u64`
@@ -2202,6 +2207,14 @@ Program id of the instanced direct shader.
 ### `pub const P_INST_LINEAR: u32`
 
 Program id of the instanced linear shader (post-processing scene pass).
+
+### `pub const P_INST_LIT: u32`
+
+Punctual-lit instanced program (display-referred).
+
+### `pub const P_INST_LIT_LINEAR: u32`
+
+Punctual-lit instanced program for linear HDR post-processing input.
 
 ### `pub const P_INST_NORMAL: u32`
 
@@ -2438,6 +2451,10 @@ Command: textures of material `a`; image, sRGB flag and sampler per slot follow.
 
 Inline words of `WG_MATERIAL_TEX`: six images, six sRGB flags, six samplers.
 
+### `pub const WG_NO_LIGHTS: u32`
+
+Fallback reason: punctual lights or cascades are active (GL-only shader).
+
 ### `pub const WG_NO_PHYSICAL: u32`
 
 Fallback reason: a loaded material uses a KHR_materials_* extension.
@@ -2524,7 +2541,8 @@ Selects the command backend after `state_init`; anything but WebGPU is WebGL2.
 ### `pub fn wgpu_unsupported(si: [u32]) -> u32`
 
 Scene features the WebGPU backend does not draw yet, as `WG_NO_*` bits.
-The complete post chain and all KHR_materials_* extensions are native now.
+The complete post chain and all KHR_materials_* extensions are native now;
+punctual lights and cascades still move to WebGL2 with a warning.
 
 ## `examples/web-runtime/wgpu_prims.blood`
 

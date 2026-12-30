@@ -14,6 +14,10 @@ pub const P_INST: u32 = 230u32
 pub const P_INST_LINEAR: u32 = 231u32
 /// Program id of the instanced view-normal shader (SSAO pass).
 pub const P_INST_NORMAL: u32 = 232u32
+/// Punctual-lit instanced program (display-referred).
+pub const P_INST_LIT: u32 = 233u32
+/// Punctual-lit instanced program for linear HDR post-processing input.
+pub const P_INST_LIT_LINEAR: u32 = 234u32
 
 /// `si` base of the instanced shader `(offset, length)` pairs in `db`.
 pub const I_STORE_SH_BASE: u64 = 8400u64
@@ -63,7 +67,11 @@ pub fn store_init_shaders(mut si: [u32], mut db: [u8]) {
     let c3 = store_put_shader(mut si, mut db, 2u64,
         cherry3d.host.web.gl.GLSL_WEB_INST_LINEAR_FS, c2)
     let c4 = store_put_instanced_vs(mut si, mut db, c3)
-    si[I_GLTF_DB_USED] = c4.to_u32()
+    let c5 = store_put_shader(mut si, mut db, 4u64,
+        cherry3d.host.web.gl.glsl_web_inst_lit_fs(false), c4)
+    let c6 = store_put_shader(mut si, mut db, 5u64,
+        cherry3d.host.web.gl.glsl_web_inst_lit_fs(true), c5)
+    si[I_GLTF_DB_USED] = c6.to_u32()
     si[I_STORE_PROG_READY] = 0u32
 }
 
@@ -403,15 +411,19 @@ pub fn store_program(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64 {
     if (si[I_STORE_PROG_READY] & bit) == 0u32 {
         let fs = if prog == P_INST_NORMAL {
             I_POST_SH_BASE + SH_NORMAL_FS * I_POST_SH_STRIDE
-        } else {
-            I_STORE_SH_BASE + (if prog == P_INST { 2u64 } else { 4u64 })
-        }
+        } else if prog == P_INST_LIT { I_STORE_SH_BASE + 4u64 * 2u64 }
+        else if prog == P_INST_LIT_LINEAR { I_STORE_SH_BASE + 5u64 * 2u64 }
+        else { I_STORE_SH_BASE + (if prog == P_INST { 2u64 } else { 4u64 }) }
         cur = emit_program_def(mut out, cur, prog, si[I_STORE_SH_BASE],
             si[I_STORE_SH_BASE + 1u64], si[fs], si[fs + 1u64])
         si[I_STORE_PROG_READY] = si[I_STORE_PROG_READY] | bit
     }
     si[I_GL_PROGRAM] = prog
-    emit_cmd(mut out, cur, OP_PROGRAM, prog, 0u32, 0u32, 0u32)
+    let cur2 = emit_cmd(mut out, cur, OP_PROGRAM, prog, 0u32, 0u32, 0u32)
+    if prog == P_INST_LIT || prog == P_INST_LIT_LINEAR {
+        let cur3 = lights_bind_uniforms(mut si, mut out, cur2, prog)
+        lights_shadow_uniforms(mut si, mut out, cur3, prog)
+    } else { cur2 }
 }
 
 /// Sets the camera and light uniforms of the selected instanced program.

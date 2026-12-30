@@ -6,8 +6,9 @@
 // `mount` resolves to `null` when WebGPU cannot be used, so the caller falls
 // back to WebGL2 before the canvas is bound to any context.
 //
-// Post-processing runs natively with the same flags, targets and shaders as the
-// WebGL2 chain; Blood reports any remaining unsupported effect in the header.
+// Post-processing and KHR_materials_* materials run natively with the same
+// flags, targets and shaders as WebGL2. Punctual lights and cascades are still
+// declined in the frame header and move to WebGL2 with a warning.
 
 // Slice lengths in words (bytes for `db`), as in abi.blood and gltf_abi.blood.
 const SF = 12288, SI = 16384, EV = 2048, OUT = 262144, DF = 131072, DU = 65536, DB = 67108864;
@@ -17,7 +18,7 @@ const FRAME_BYTES = 512, POST_SLOT = 256, POST_UNIFORM_FLOATS = 48;
 const CMD_FALLBACK = 4, CMD_DROPPED = 5, CMD_SCENE_ERROR = 6;
 // Largest backing store edge of a canvas.
 const MAX_EDGE = 8192;
-const REASONS = ['post-processing', 'KHR_materials_* materials', 'canvas free of other contexts'];
+const REASONS = ['post-processing', 'KHR_materials_* materials', 'canvas free of other contexts', 'punctual lights'];
 const NO_CANVAS = 4;
 const OP_UPLOAD = 4, OP_UPLOAD_REF = 12, WG_FRAME = 41, WG_RECORDS = 42, WG_PASS = 43,
   WG_PIPELINE = 44, WG_BIND = 45, WG_DRAW = 46, WG_BUNDLE_BEGIN = 47, WG_BUNDLE_END = 48, WG_EXECUTE = 49,

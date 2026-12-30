@@ -1,0 +1,11 @@
+namespace web_runtime
+
+test "web_runtime: cascade split bounds" {
+    let s = cascade_split(1u32, 4u32, 0.1f32, 100.0f32, 0.5f32)
+    assert s > 0.1f32 && s < 100.0f32
+}
+
+test "web_runtime: cube face" {
+    assert cube_face([1.0f32, 0.0f32, 0.0f32]) == 0u32
+    assert cube_face([-1.0f32, 0.0f32, 0.0f32]) == 1u32
+}
