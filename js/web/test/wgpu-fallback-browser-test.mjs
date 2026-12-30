@@ -1,6 +1,6 @@
-// What WebGPU cannot draw yet moves the running scene to WebGL2, with a warning:
-// KHR_materials_* models at load time (same canvas) and effects enabled after
-// WebGPU already drew (the canvas is replaced, the wasm state is kept).
+// Every post effect and KHR_materials_* extension stays on WebGPU and matches
+// WebGL2; the remaining fallbacks are a canvas already holding another context
+// and missing WGSL shader files.
 //
 //   node js/web/test/wgpu-fallback-browser-test.mjs [repo]
 import fs from 'node:fs';
@@ -56,22 +56,9 @@ try {
   // A canvas cannot change context type: each case starts on a fresh element.
   await evalJS(`window.fresh = () => { const c = document.getElementById('gpu'); c.replaceWith(c.cloneNode()); }`);
 
-  const loaded = await evalJS(`(async () => {
-    const before = document.getElementById('gpu');
-    const opened = await open2('/fx/specular.glb');
-    const setup = v => { v.sf[3] = 0; v.sf[4] = 0; v.sf[5] = 2.8; v.sf[12] = 1; };
-    setup(views(a)); a.frame(0); setup(views(b)); b.frame(0);
-    setup(views(a)); a.frame(0); const x = grab('gl'); setup(views(b)); b.frame(0); const y = grab('gpu');
-    return { backend: opened.b, sameCanvas: document.getElementById('gpu') === before && b.canvas === before, ...compare(x, y) };
-  })()`);
-  const onLoad = drain();
-  check('unsupported KHR_materials_* model falls back on the same canvas, with a warning',
-    loaded.backend === 'webgl2' && loaded.sameCanvas && loaded.max === 0 && loaded.fg > 500
-      && onLoad.length === 1 && onLoad[0].includes('KHR_materials_* materials'), { ...loaded, warnings: onLoad });
-
-  for (const material of ['clearcoat', 'transmission', 'iridescence', 'sheen']) {
+  for (const material of ['clearcoat', 'transmission', 'iridescence', 'sheen', 'specular']) {
     const cc = await evalJS(`(async () => {
-      window.a.dispose(); window.b.dispose(); window.a = window.b = null; fresh();
+      window.a?.dispose(); window.b?.dispose(); window.a = window.b = null; fresh();
       const opened = await open2('/fx/${material}.glb');
       const setup = v => { v.sf[3] = 0; v.sf[4] = 0; v.sf[5] = 2.8; v.sf[12] = 1; };
       setup(views(a)); a.frame(0); setup(views(b)); b.frame(0);

@@ -2524,6 +2524,7 @@ Selects the command backend after `state_init`; anything but WebGPU is WebGL2.
 ### `pub fn wgpu_unsupported(si: [u32]) -> u32`
 
 Scene features the WebGPU backend does not draw yet, as `WG_NO_*` bits.
+The complete post chain and all KHR_materials_* extensions are native now.
 
 ## `examples/web-runtime/wgpu_prims.blood`
 

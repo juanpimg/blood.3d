@@ -37,8 +37,7 @@ const WG_PHYS_SPECULAR: u32 = 65536u32
 /// Mask of all physical-extension flag bits.
 const WG_PHYS_ALL: u32 = 0x1F000u32
 /// Physical extensions currently implemented in WGSL.
-const WG_PHYS_SUPPORTED: u32 = WG_PHYS_CLEARCOAT | WG_PHYS_TRANSMISSION
-    | WG_PHYS_IRIDESCENCE | WG_PHYS_SHEEN
+const WG_PHYS_SUPPORTED: u32 = WG_PHYS_ALL
 
 /// Command: write the frame uniform; `b` payload words follow inline.
 pub const WG_FRAME: u32 = 41u32
@@ -164,15 +163,10 @@ const WG_POST_SUPPORTED: u32 = POST_FLAG_HDR | POST_FLAG_MSAA | POST_FLAG_BLOOM
     | POST_FLAG_SSAO | POST_FLAG_FXAA | POST_FLAG_TAA | POST_FLAG_DOF
 
 /// Scene features the WebGPU backend does not draw yet, as `WG_NO_*` bits.
+/// The complete post chain and all KHR_materials_* extensions are native now.
 pub fn wgpu_unsupported(si: [u32]) -> u32 {
-    let why = if (si[I_POST_FLAGS] & (WG_POST_SUPPORTED ^ POST_FLAG_ALL)) != 0u32 {
-        WG_NO_POST
-    } else { 0u32 }
-    if si[I_GLTF_LOADED] != 0u32
-        && (si[I_WG_PHYS_MASK] & (WG_PHYS_ALL ^ WG_PHYS_SUPPORTED)) != 0u32 {
-        why |= WG_NO_PHYSICAL
-    }
-    why
+    let _ = si
+    0u32
 }
 
 /// Writes the fallback reasons into the frame header; true when the scene cannot

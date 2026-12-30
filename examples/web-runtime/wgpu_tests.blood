@@ -181,17 +181,14 @@ test "web_runtime: webgpu draws the whole post chain natively" {
     assert out[CMD_FALLBACK] == 0u32
     assert wg_count(out.view_of(), WG_POST_DRAW) == 19u32
     assert wg_count(out.view_of(), OP_GPU) == 0u32
-    // Physical materials are the only remaining decline reason.
+    // No post flag or KHR_materials_* bit declines WebGPU any more.
     si[I_POST_FLAGS] = 0u32
     si[I_GLTF_LOADED] = 1u32
     si[I_GLTF_HAS_PHYSICAL] = 1u32
-    si[I_WG_PHYS_MASK] = WG_PHYS_CLEARCOAT
+    si[I_WG_PHYS_MASK] = WG_PHYS_ALL
     assert wgpu_unsupported(si.view_of()) == 0u32
-    si[I_WG_PHYS_MASK] = WG_PHYS_SPECULAR
-    assert wgpu_unsupported(si.view_of()) == WG_NO_PHYSICAL
-    assert wgpu_request(mut si, BACKEND_WEBGPU) == WG_NO_PHYSICAL
-    assert si[I_BACKEND] == BACKEND_WEBGL2
-    assert wgpu_request(mut si, BACKEND_WEBGL2) == 0u32
+    assert wgpu_request(mut si, BACKEND_WEBGPU) == 0u32
+    assert si[I_BACKEND] == BACKEND_WEBGPU
 }
 
 test "web_runtime: webgpu draws lines, points and text from the primitive batches" {
