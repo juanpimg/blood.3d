@@ -36,6 +36,8 @@ addPhysical(path.join(FX, 'texture.glb'), path.join(FX, 'iridescence.glb'),
   'KHR_materials_iridescence', { iridescenceFactor: 1 });
 addPhysical(path.join(FX, 'texture.glb'), path.join(FX, 'sheen.glb'),
   'KHR_materials_sheen', { sheenColorFactor: [0.9, 0.3, 0.6] });
+addPhysical(path.join(FX, 'texture.glb'), path.join(FX, 'specular.glb'),
+  'KHR_materials_specular', { specularFactor: 0.5 });
 
 const page = await launch({ '/repo/': ROOT, '/fx/': FX }, { pages: { '/pair.html': pairPage(320, 180) } });
 const { evalJS, goto, errors } = page;
@@ -56,7 +58,7 @@ try {
 
   const loaded = await evalJS(`(async () => {
     const before = document.getElementById('gpu');
-    const opened = await open2('/fx/sheen.glb');
+    const opened = await open2('/fx/specular.glb');
     const setup = v => { v.sf[3] = 0; v.sf[4] = 0; v.sf[5] = 2.8; v.sf[12] = 1; };
     setup(views(a)); a.frame(0); setup(views(b)); b.frame(0);
     setup(views(a)); a.frame(0); const x = grab('gl'); setup(views(b)); b.frame(0); const y = grab('gpu');
@@ -67,7 +69,7 @@ try {
     loaded.backend === 'webgl2' && loaded.sameCanvas && loaded.max === 0 && loaded.fg > 500
       && onLoad.length === 1 && onLoad[0].includes('KHR_materials_* materials'), { ...loaded, warnings: onLoad });
 
-  for (const material of ['clearcoat', 'transmission', 'iridescence']) {
+  for (const material of ['clearcoat', 'transmission', 'iridescence', 'sheen']) {
     const cc = await evalJS(`(async () => {
       window.a.dispose(); window.b.dispose(); window.a = window.b = null; fresh();
       const opened = await open2('/fx/${material}.glb');

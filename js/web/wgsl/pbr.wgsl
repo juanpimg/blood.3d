@@ -14,9 +14,17 @@ struct Draw {
 struct Material {
     bc: vec4f, em: vec4f, pp: vec4f, ap: vec4f, uvx: array<vec4f, 6>, uvm: array<vec4f, 6>,
 };
+// Packed layout of the 24 physical floats per material in `du` (gltf_abi.blood).
 struct Phys {
-    x0: vec4f, x1: vec4f, x2: vec4f, x3: vec4f, x4: vec4f, x5: vec4f,
+    x0: vec4f, x1: vec4f, x2: vec4f,
+    s3r: f32, s3g: f32, s3b: f32,
+    s4r: f32, s4g: f32, s4b: f32,
+    s5r: f32, s5g: f32, s5b: f32,
+    pad: f32,
 };
+fn x3(p: Phys) -> vec3f { return vec3f(p.s3r, p.s3g, p.s3b); }
+fn x4(p: Phys) -> vec3f { return vec3f(p.s4r, p.s4g, p.s4b); }
+fn x5(p: Phys) -> vec3f { return vec3f(p.s5r, p.s5g, p.s5b); }
 override FLAGS: u32 = 0u;
 const NONE: u32 = 0xffffffffu;
 const PI: f32 = 3.141592653589793;
@@ -315,6 +323,28 @@ fn env_brdf(f0: vec3f, f90: f32, dotNV: f32, rough: f32) -> vec3f {
     let fab = textureSampleLevel(blut, env_sampler, vec2f(dotNV, rough), 0.0).rg;
     return f0 * fab.x + vec3f(f90 * fab.y);
 }
+fn d_charlie(rough: f32, dotNH: f32) -> f32 {
+    let alpha = rough * rough;
+    let invAlpha = 1.0 / alpha;
+    let sin2h = max(1.0 - dotNH * dotNH, 0.0078125);
+    return (2.0 + invAlpha) * pow(sin2h, invAlpha * 0.5) / (2.0 * PI);
+}
+fn brdf_sheen(l: vec3f, v: vec3f, n: vec3f, sheenColor: vec3f, sheenRough: f32) -> vec3f {
+    let h = normalize(l + v);
+    let dotNL = clamp(dot(n, l), 0.0, 1.0);
+    let dotNV = clamp(dot(n, v), 0.0, 1.0);
+    let dotNH = clamp(dot(n, h), 0.0, 1.0);
+    return sheenColor * (d_charlie(sheenRough, dotNH)
+        * clamp(1.0 / (4.0 * (dotNL + dotNV - dotNL * dotNV)), 0.0, 1.0));
+}
+fn ibl_sheen_brdf(n: vec3f, v: vec3f, rough: f32) -> f32 {
+    let dotNV = clamp(dot(n, v), 0.0, 1.0);
+    let r2 = rough * rough;
+    let rInv = 1.0 / (rough + 0.1);
+    let a = -1.9362 + 1.0678 * rough + 0.4573 * r2 - 0.8469 * rInv;
+    let b = -0.6014 + 0.5538 * rough - 0.4670 * r2 - 0.1255 * rInv;
+    return clamp(exp(a * dotNV + b), 0.0, 1.0);
+}
 fn brdf_ggx_clearcoat(l: vec3f, v: vec3f, n: vec3f, rough: f32) -> vec3f {
     let alpha = rough * rough;
     let h = normalize(l + v);
@@ -416,7 +446,7 @@ fn slot_uv(mat: u32, slot: u32, uv0: vec2f, uv1: vec2f) -> vec2f {
     var f90 = 1.0;
     if (FLAGS & 65536u) != 0u {
         let f0_ior = (p.x0.w - 1.0) / (p.x0.w + 1.0);
-        specular = min(vec3f(f0_ior * f0_ior) * p.x3.rgb, vec3f(1.0)) * p.x2.w;
+        specular = min(vec3f(f0_ior * f0_ior) * x3(p), vec3f(1.0)) * p.x2.w;
         specular_blended = mix(specular, diffuse.rgb, metalness);
         f90 = mix(p.x2.w, 1.0, metalness);
     }
@@ -502,7 +532,7 @@ fn slot_uv(mat: u32, slot: u32, uv0: vec2f, uv1: vec2f) -> vec2f {
             let bg = sample_trans(uvT);
             var att = vec3f(1.0);
             if p.x2.z > 0.0 && thick > 0.0 {
-                att = exp(-(-log(max(p.x5.rgb, vec3f(1e-4))) / p.x2.z) * length(ray));
+                att = exp(-(-log(max(x5(p), vec3f(1e-4))) / p.x2.z) * length(ray));
             }
             let Fenv = specular * dfg.x + vec3f(f90 * dfg.y);
             let transmitted = (vec3f(1.0) - Fenv) * diffuse.rgb * att * bg;
@@ -510,6 +540,16 @@ fn slot_uv(mat: u32, slot: u32, uv0: vec2f, uv1: vec2f) -> vec2f {
         }
     }
     var outgoing = total_diffuse + direct_specular + indirect_specular + emissive;
+    if (FLAGS & 32768u) != 0u {
+        let sheenRough = clamp(p.x1.y, 0.0001, 1.0);
+        let sheenAlbV = ibl_sheen_brdf(geometric, view, sheenRough);
+        let sheenAlbL = ibl_sheen_brdf(geometric, l, sheenRough);
+        outgoing += p.x1.x * x4(p) * (dot_nl * frame.lc.xyz * shadow(i.world, geometric, l)
+            * brdf_sheen(l, view, geometric, vec3f(1.0), sheenRough)
+            + irradiance * sheenAlbV * RECIPROCAL_PI);
+        outgoing *= 1.0 - max(x4(p).x, max(x4(p).y, x4(p).z))
+            * max(sheenAlbV, sheenAlbL);
+    }
     if (FLAGS & 4096u) != 0u {
         let ccRough = min(max(p.x0.y, 0.045) + geometry_roughness, 1.0);
         let dotNLcc = clamp(dot(geometric, l), 0.0, 1.0);

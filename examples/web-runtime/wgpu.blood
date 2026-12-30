@@ -37,7 +37,8 @@ const WG_PHYS_SPECULAR: u32 = 65536u32
 /// Mask of all physical-extension flag bits.
 const WG_PHYS_ALL: u32 = 0x1F000u32
 /// Physical extensions currently implemented in WGSL.
-const WG_PHYS_SUPPORTED: u32 = WG_PHYS_CLEARCOAT | WG_PHYS_TRANSMISSION | WG_PHYS_IRIDESCENCE
+const WG_PHYS_SUPPORTED: u32 = WG_PHYS_CLEARCOAT | WG_PHYS_TRANSMISSION
+    | WG_PHYS_IRIDESCENCE | WG_PHYS_SHEEN
 
 /// Command: write the frame uniform; `b` payload words follow inline.
 pub const WG_FRAME: u32 = 41u32
