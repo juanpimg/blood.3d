@@ -16,27 +16,31 @@ float light_pow4(float x) { float y = x * x; return y * y; }
 float shadow_pcf(vec4 sc, vec2 origin, float scale, float bias) {
     sc.xyz /= sc.w;
     if (abs(sc.x) > 1.0 || abs(sc.y) > 1.0 || sc.z < 0.0 || sc.z > 1.0) return 1.0;
-    vec2 uv = origin + (sc.xy * 0.5 + 0.5) * scale;
-    vec2 texel = scale / vec2(textureSize(smap, 0)) * max(spar[0].y, 1.0);
+    ivec2 size = textureSize(smap, 0);
+    vec2 fsize = vec2(size);
+    // Work in atlas texels: (uv +- scale/size * r) * size = uv*size +- scale*r.
+    vec2 p = (origin + (sc.xy * 0.5 + 0.5) * scale) * fsize;
+    vec2 off = vec2(scale * max(spar[0].y, 1.0));
     // Light projections are [0,1] in clip z and the depth buffer holds z * 0.5 + 0.5.
     float ref = sc.z * 0.5 + 0.5 - bias;
+    // Nearest filtering with clamped edges: an integer fetch picks the same
+    // texel as texture() for every tap.
+    ivec2 hi = size - 1;
+    float s00 = step(ref, texelFetch(smap, clamp(ivec2(p - off), ivec2(0), hi), 0).r);
+    float s10 = step(ref, texelFetch(smap, clamp(ivec2(p + vec2(off.x, -off.y)), ivec2(0), hi), 0).r);
+    float s01 = step(ref, texelFetch(smap, clamp(ivec2(p + vec2(-off.x, off.y)), ivec2(0), hi), 0).r);
+    float s11 = step(ref, texelFetch(smap, clamp(ivec2(p + off), ivec2(0), hi), 0).r);
     // Taps at most half a texel apart sit on the texels of the four corners:
     // when those agree all nine agree, without reading them.
-    if (scale * max(spar[0].y, 1.0) <= 0.5) {
-        float c = step(ref, texture(smap, uv - texel).r)
-                + step(ref, texture(smap, uv + vec2(texel.x, -texel.y)).r)
-                + step(ref, texture(smap, uv + vec2(-texel.x, texel.y)).r)
-                + step(ref, texture(smap, uv + texel).r);
-        if (c == 0.0 || c == 4.0) return c * 0.25;
+    float corners = s00 + s10 + s01 + s11;
+    if (off.x <= 0.5 && (corners == 0.0 || corners == 4.0)) {
+        return corners * 0.25;
     }
-    float sum = 0.0;
-    for (int y = -1; y <= 1; y++) {
-        for (int x = -1; x <= 1; x++) {
-            float d = texture(smap, uv + vec2(float(x), float(y)) * texel).r;
-            sum += (ref <= d) ? 1.0 : 0.0;
-        }
-    }
-    return sum / 9.0;
+    return (corners + step(ref, texelFetch(smap, clamp(ivec2(p), ivec2(0), hi), 0).r)
+                    + step(ref, texelFetch(smap, clamp(ivec2(p - vec2(off.x, 0.0)), ivec2(0), hi), 0).r)
+                    + step(ref, texelFetch(smap, clamp(ivec2(p + vec2(off.x, 0.0)), ivec2(0), hi), 0).r)
+                    + step(ref, texelFetch(smap, clamp(ivec2(p - vec2(0.0, off.y)), ivec2(0), hi), 0).r)
+                    + step(ref, texelFetch(smap, clamp(ivec2(p + vec2(0.0, off.y)), ivec2(0), hi), 0).r)) / 9.0;
 }
 float punctual_shadow(vec3 world_pos, vec3 light_pos, float kind) {
     if (kind < 0.5) return 1.0;
@@ -264,27 +268,31 @@ vec3 computeMultiBounceOcclusion(float visibility, vec3 albedo) {
 float shadow_pcf(vec4 sc, vec2 origin, float scale, float bias) {
     sc.xyz /= sc.w;
     if (abs(sc.x) > 1.0 || abs(sc.y) > 1.0 || sc.z < 0.0 || sc.z > 1.0) return 1.0;
-    vec2 uv = origin + (sc.xy * 0.5 + 0.5) * scale;
-    vec2 texel = scale / vec2(textureSize(smap, 0)) * max(spar[0].y, 1.0);
+    ivec2 size = textureSize(smap, 0);
+    vec2 fsize = vec2(size);
+    // Work in atlas texels: (uv +- scale/size * r) * size = uv*size +- scale*r.
+    vec2 p = (origin + (sc.xy * 0.5 + 0.5) * scale) * fsize;
+    vec2 off = vec2(scale * max(spar[0].y, 1.0));
     // Light projections are [0,1] in clip z and the depth buffer holds z * 0.5 + 0.5.
     float ref = sc.z * 0.5 + 0.5 - bias;
+    // Nearest filtering with clamped edges: an integer fetch picks the same
+    // texel as texture() for every tap.
+    ivec2 hi = size - 1;
+    float s00 = step(ref, texelFetch(smap, clamp(ivec2(p - off), ivec2(0), hi), 0).r);
+    float s10 = step(ref, texelFetch(smap, clamp(ivec2(p + vec2(off.x, -off.y)), ivec2(0), hi), 0).r);
+    float s01 = step(ref, texelFetch(smap, clamp(ivec2(p + vec2(-off.x, off.y)), ivec2(0), hi), 0).r);
+    float s11 = step(ref, texelFetch(smap, clamp(ivec2(p + off), ivec2(0), hi), 0).r);
     // Taps at most half a texel apart sit on the texels of the four corners:
     // when those agree all nine agree, without reading them.
-    if (scale * max(spar[0].y, 1.0) <= 0.5) {
-        float c = step(ref, texture(smap, uv - texel).r)
-                + step(ref, texture(smap, uv + vec2(texel.x, -texel.y)).r)
-                + step(ref, texture(smap, uv + vec2(-texel.x, texel.y)).r)
-                + step(ref, texture(smap, uv + texel).r);
-        if (c == 0.0 || c == 4.0) return c * 0.25;
+    float corners = s00 + s10 + s01 + s11;
+    if (off.x <= 0.5 && (corners == 0.0 || corners == 4.0)) {
+        return corners * 0.25;
     }
-    float sum = 0.0;
-    for (int y = -1; y <= 1; y++) {
-        for (int x = -1; x <= 1; x++) {
-            float d = texture(smap, uv + vec2(float(x), float(y)) * texel).r;
-            sum += (ref <= d) ? 1.0 : 0.0;
-        }
-    }
-    return sum / 9.0;
+    return (corners + step(ref, texelFetch(smap, clamp(ivec2(p), ivec2(0), hi), 0).r)
+                    + step(ref, texelFetch(smap, clamp(ivec2(p - vec2(off.x, 0.0)), ivec2(0), hi), 0).r)
+                    + step(ref, texelFetch(smap, clamp(ivec2(p + vec2(off.x, 0.0)), ivec2(0), hi), 0).r)
+                    + step(ref, texelFetch(smap, clamp(ivec2(p - vec2(0.0, off.y)), ivec2(0), hi), 0).r)
+                    + step(ref, texelFetch(smap, clamp(ivec2(p + vec2(0.0, off.y)), ivec2(0), hi), 0).r)) / 9.0;
 }
 #ifndef NO_CSM
 float cascade_sample(vec3 world_pos, vec3 n, vec3 L, int c) {
@@ -490,6 +498,7 @@ if (tpar.w > 0.5) {
         if (irr == vec3(0.0)) continue;
 #ifndef NO_PSHADOW
         irr *= punctual_shadow(v_world_pos, lp.xyz, texelFetch(lights, ivec2(li, 3), 0).z);
+        if (irr == vec3(0.0)) continue;
 #endif
         vec3 H = normalize(Lp + geometryViewDir);
         float dotNH = clamp(dot(geometryNormal, H), 0.0, 1.0);

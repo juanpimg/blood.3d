@@ -11,10 +11,11 @@ test "web_runtime: zero lights emit no light command" {
 }
 
 test "web_runtime: light tile geometry matches canvas pixels" {
-    assert light_tiles_x(256u32) == 8u32
-    assert light_tiles_y(256u32) == 8u32
-    assert light_tiles_x(640u32) == 20u32
-    assert light_tiles_y(360u32) == 12u32
+    assert light_tiles_x(256u32, TILE_PX) == 8u32
+    assert light_tiles_y(256u32, TILE_PX) == 8u32
+    assert light_tiles_x(640u32, TILE_PX) == 20u32
+    assert light_tiles_y(360u32, TILE_PX) == 12u32
+    assert tile_index(32u32, 64u32, TILE_PX, 20u32) == 41u32
 }
 
 test "web_runtime: one point light lands in the centre tile list" {
@@ -273,6 +274,24 @@ test "web_runtime: variants carry an opt-out define for every unused feature" {
     assert out.contains("#define DIRECT_LIGHTS\n#define NO_PSHADOW\n#define PLAIN_POINTS\n#define NO_CSM\n#define NO_INDIRECT\n")
     assert !out.contains("#define NO_DIR\n")
     assert !out.contains("#define NO_PUNCTUAL\n")
+}
+
+test "web_runtime: punctual PCF reuses its four corners and skips shaded BRDF" {
+    let fs = cherry3d.host.web.gl.GLSL_WEB_PBR_PUNCT_FS
+    // Nine integer taps in total: four corners reused on the 3x3 fallback.
+    let needle = "step(ref, texelFetch(smap,"
+    let taps = 0u64
+    let i = 0u64
+    while i + needle.len() <= fs.len() {
+        if fs[i..i + needle.len()] == needle { taps += 1u64 }
+        i += 1u64
+    }
+    assert taps == 9u64
+    assert fs.contains("corners == 0.0 || corners == 4.0")
+    assert fs.contains("irr *= punctual_shadow(")
+    assert fs.contains("if (irr == vec3(0.0)) continue;")
+    let simple = cherry3d.host.web.gl.GLSL_WEB_LIGHTS_DECL
+    assert simple.contains("corners == 0.0 || corners == 4.0")
 }
 
 test "web_runtime: full-screen lights skip the tile lists on the glTF path" {

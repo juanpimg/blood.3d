@@ -195,17 +195,18 @@ fn tiles_along(extent: u32, px: u32) -> u32 {
     if n < 1u32 { 1u32 } else { n }
 }
 
-/// Number of 32 px screen tile columns for a drawing buffer width.
-pub fn light_tiles_x(width: u32) -> u32 { tiles_along(width, TILE_PX) }
+/// Number of screen tile columns of edge `px` for a drawing buffer width.
+fn light_tiles_x(width: u32, px: u32) -> u32 { tiles_along(width, px) }
 
-/// Number of 32 px screen tile rows for a drawing buffer height.
-pub fn light_tiles_y(height: u32) -> u32 { tiles_along(height, TILE_PX) }
+/// Number of screen tile rows of edge `px` for a drawing buffer height.
+fn light_tiles_y(height: u32, px: u32) -> u32 { tiles_along(height, px) }
 
 /// Tile edge for a drawing buffer: the smallest power of two times 32 px whose
 /// grid fits the tile rows of the light texture.
 pub fn light_tile_px(width: u32, height: u32) -> u32 {
     let px = TILE_PX
-    while tiles_along(width, px) * tiles_along(height, px) > MAX_TILE_ROWS * TILES_PER_ROW {
+    while light_tiles_x(width, px) * light_tiles_y(height, px)
+        > MAX_TILE_ROWS * TILES_PER_ROW {
         px *= 2u32
     }
     px
@@ -220,8 +221,8 @@ fn clamp_u32(v: u32, lo: u32, hi: u32) -> u32 {
 fn light_tile_rect(df: [f32], li: u32, view: math.Mat4, width: u32, height: u32,
                    tile_px: u32, fov: f32, aspect: f32, near: f32,
                    far: f32) -> (u32, u32, u32, u32) {
-    let tx = tiles_along(width, tile_px)
-    let ty = tiles_along(height, tile_px)
+    let tx = light_tiles_x(width, tile_px)
+    let ty = light_tiles_y(height, tile_px)
     let tan_half = std.f32.tan(fov * 0.5f32)
     let half_x = std.f32.atan(tan_half * aspect)
     let tan_x = std.f32.tan(half_x)
@@ -277,8 +278,8 @@ pub fn light_build_texture(mut df: [f32], si: [u32], view: math.Mat4,
                            near: f32, far: f32) -> u32 {
     let count = clamp_u32(si[I_LIGHT_COUNT], 0u32, MAX_LIGHTS)
     let tile_px = light_tile_px(width, height)
-    let tx = tiles_along(width, tile_px)
-    let ty = tiles_along(height, tile_px)
+    let tx = light_tiles_x(width, tile_px)
+    let ty = light_tiles_y(height, tile_px)
     let tiles = tx * ty
     let trows = (tiles + TILES_PER_ROW - 1u32) / TILES_PER_ROW
     let tex = DF_LIGHT_TEX
@@ -338,7 +339,7 @@ pub fn light_build_texture(mut df: [f32], si: [u32], view: math.Mat4,
         while yy <= y1 {
             let xx = x0
             while xx <= x1 {
-                let tid = (yy * tx + xx).to_u64()
+                let tid = tile_index(xx * tile_px, yy * tile_px, tile_px, tx).to_u64()
                 let trow = LIGHT_ROWS + tid / TILES_PER_ROW.to_u64()
                 let head = tex + (trow * 256u64 + (tid % TILES_PER_ROW.to_u64()) * 4u64) * 4u64
                 df[head + word] += bit
