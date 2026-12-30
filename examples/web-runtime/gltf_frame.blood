@@ -343,7 +343,7 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
         k += 1u64
     }
     if post_on {
-        p = post_after_scene(mut si, mut out, p, sf, si[I_CANVAS_W], si[I_CANVAS_H])
+        p = post_after_scene(mut si, mut out, p, mut sf, vp, si[I_CANVAS_W], si[I_CANVAS_H])
     }
     out[CMD_WORDS] = p.to_u32()
     si[I_DRAW_CALLS] = total
@@ -359,7 +359,7 @@ pub fn gltf_build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u
     let view = math.Mat4.look_at_rh(pose.position, pose.target,
         math.Vec3.new(0.0f32, 1.0f32, 0.0f32))
     let proj = math.Mat4.perspective_rh_zo(sf[F_FOV], sf[F_ASPECT], sf[F_NEAR], sf[F_FAR])
-    let vp = math.Mat4.mul(proj, view)
+    let vp = math.Mat4.mul(post_jitter_projection(proj, si), view)
     sf[F_CAM_X] = pose.position.x
     sf[F_CAM_Y] = pose.position.y
     sf[F_CAM_Z] = pose.position.z

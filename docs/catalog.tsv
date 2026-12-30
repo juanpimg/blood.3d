@@ -836,6 +836,7 @@ const	cherry3d.host.web.gl	GLSL_WEB_POST_OUTPUT	pub const GLSL_WEB_POST_OUTPUT: 
 const	cherry3d.host.web.gl	GLSL_WEB_POST_SIMPLE_FS	pub const GLSL_WEB_POST_SIMPLE_FS: str	Linear HDR fragment shader of the simple web scene (post input).	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_SIMPLE_VS	pub const GLSL_WEB_POST_SIMPLE_VS: str	Linear HDR vertex shader of the simple (non-glTF) web scene.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_SSAO	pub const GLSL_WEB_POST_SSAO: str	Screen-space ambient occlusion from the depth texture (5x5 depth compare).	docs/llms-full/cherry3d.host.web.gl.md
+const	cherry3d.host.web.gl	GLSL_WEB_POST_TAA	pub const GLSL_WEB_POST_TAA: str	Temporal antialiasing: Halton jitter reprojection with 3x3 history clamp.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_VS	pub const GLSL_WEB_POST_VS: str	Full-screen triangle vertex shader shared by all post-processing passes.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_SHADOW_FS	pub const GLSL_WEB_SHADOW_FS: str	GLSL ES 3.00 fragment shader of the depth-only shadow pass (the PBR vertex shader supplies morph/skinning and positions).	docs/llms-full/cherry3d.host.web.gl.md
 enum	cherry3d.host.web.gl	GlBufferKind	pub enum GlBufferKind	Which resident buffer family an incremental update targets.	docs/llms-full/cherry3d.host.web.gl.md
@@ -3823,8 +3824,9 @@ fn	web_runtime	invalidate_gl_cache	pub fn invalidate_gl_cache(mut si: [u32])	Inv
 fn	web_runtime	main	pub fn main() -> u8	Entry point required by the package.	docs/llms-full/web_runtime.md
 fn	web_runtime	pick_scene	pub fn pick_scene(sf: [f32], si: [u32], origin: [f32], dir: [f32]) -> u32	Returns the closest mesh hit by `ray`, or `u32.MAX` on a miss.	docs/llms-full/web_runtime.md
 fn	web_runtime	post_active	pub fn post_active(si: [u32]) -> bool	True when any post-processing flag is active.	docs/llms-full/web_runtime.md
-fn	web_runtime	post_after_scene	pub fn post_after_scene(mut si: [u32], mut out: [u32], p: u64, sf: [f32], w: u32, h: u32) -> u64	Emits the post-processing chain after the scene was drawn and resolves MSAA.	docs/llms-full/web_runtime.md
+fn	web_runtime	post_after_scene	pub fn post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32], vp: math.Mat4, w: u32, h: u32) -> u64	Emits the post-processing chain after the scene was drawn and resolves MSAA.	docs/llms-full/web_runtime.md
 fn	web_runtime	post_init_shaders	pub fn post_init_shaders(mut si: [u32], mut db: [u8])	Copies the post-processing GLSL sources into `db` and records their ranges.	docs/llms-full/web_runtime.md
+fn	web_runtime	post_jitter_projection	pub fn post_jitter_projection(proj: math.Mat4, si: [u32]) -> math.Mat4	Applies the deterministic Halton (2, 3) subpixel jitter to a projection.	docs/llms-full/web_runtime.md
 fn	web_runtime	post_prepare	pub fn post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u64	Emits the post program definitions and render-target setup when needed.	docs/llms-full/web_runtime.md
 fn	web_runtime	post_scene_target	pub fn post_scene_target(si: [u32]) -> u32	Scene target id to bind before drawing (MSAA target or resolved HDR).	docs/llms-full/web_runtime.md
 fn	web_runtime	post_state_defaults	pub fn post_state_defaults(mut sf: [f32], mut si: [u32])	Initializes post-processing defaults (all effects off).	docs/llms-full/web_runtime.md

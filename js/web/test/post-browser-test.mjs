@@ -99,7 +99,6 @@ try {
       const o = 192; for (let i = 0; i < 16; i++) sf[o + i] = (i % 5 === 0) ? 1 : 0;
       sf[64] = linear * 4; sf[65] = linear * 4; sf[66] = linear * 4; sf[67] = 1;
       si[8230] = flags; si[8231] = tm || 0; sf[56] = 1;
-      si[8233] = 0; si[8234] = 0; si[8235] = 0; si[8238] = 0;
       si[8240] = 3; sf[57] = 1; sf[58] = 0.8; sf[59] = 0.01; sf[60] = 0.75;
       sf[61] = 0.1; sf[62] = 0.4; sf[63] = 12;
     };
@@ -181,7 +180,7 @@ try {
       const a = 0.7; sf[o] = Math.cos(a) * 1.3; sf[o + 2] = -Math.sin(a) * 1.3;
       sf[o + 8] = Math.sin(a) * 1.3; sf[o + 10] = Math.cos(a) * 1.3;
       sf[64] = 0.8; sf[65] = 0.3; sf[66] = 0.1; sf[67] = 1;
-      si[8230] = flags; si[8231] = 0; sf[56] = 1; si[8233] = 0; si[8234] = 0; si[8235] = 0; si[8238] = 0;
+      si[8230] = flags; si[8231] = 0; sf[56] = 1;
       window.bridge.frame(0); window.bridge.frame(0);
       return window.px(gl, c);
     };
@@ -223,8 +222,7 @@ try {
         sf[o] = 1; sf[o + 5] = 1; sf[o + 10] = 1; sf[o + 15] = 1;
         sf[64] = linear * 4; sf[65] = linear * 4; sf[66] = linear * 4; sf[67] = 1;
       }
-      si[8230] = 1; si[8231] = 1; sf[56] = 1; si[8233] = 0; si[8234] = 0; si[8235] = 0; si[8238] = 0;
-      si[8240] = 3; sf[57] = 1; sf[58] = 0.8; sf[59] = 0.01; sf[60] = 0.75;
+      si[8230] = 1; si[8231] = 1; sf[56] = 1; si[8240] = 3; sf[57] = 1; sf[58] = 0.8; sf[59] = 0.01; sf[60] = 0.75;
       sf[61] = 0.1; sf[62] = 0.4; sf[63] = 12;
     };
     const render = (linear, bright, flags, strength) => {
@@ -297,8 +295,7 @@ try {
       const sc = 0.14; sf[o1] = sc; sf[o1 + 5] = sc; sf[o1 + 10] = sc; sf[o1 + 15] = 1; sf[o1 + 14] = 0.5;
       sf[64] = 2; sf[65] = 2; sf[66] = 2; sf[67] = 1;
       sf[68] = 2.8; sf[69] = 2.8; sf[70] = 2.8; sf[71] = 1;
-      si[8230] = flags; si[8231] = 0; sf[56] = 1; si[8233] = 0; si[8234] = 0; si[8235] = 0; si[8238] = 0;
-      si[8240] = 3; sf[57] = 1; sf[58] = 0.8; sf[59] = 0.01; sf[60] = intensity;
+      si[8230] = flags; si[8231] = 0; sf[56] = 1; si[8240] = 3; sf[57] = 1; sf[58] = 0.8; sf[59] = 0.01; sf[60] = intensity;
       sf[61] = 0.1; sf[62] = 0.4; sf[63] = 12;
     };
     const render = (flags, intensity) => {
@@ -360,8 +357,7 @@ try {
       sf[208] = 1; sf[213] = 1; sf[218] = 1; sf[223] = 1; sf[220] = 4;
       sf[64] = 3.2; sf[65] = 3.2; sf[66] = 3.2; sf[67] = 1;
       sf[68] = 0.2; sf[69] = 0.2; sf[70] = 0.2; sf[71] = 1;
-      si[8230] = flags; si[8231] = 0; sf[56] = 1; si[8233] = 0; si[8234] = 0; si[8235] = 0; si[8238] = 0;
-      si[8240] = 3; sf[57] = 1; sf[58] = 0.8; sf[59] = 0.01; sf[60] = 0.75;
+      si[8230] = flags; si[8231] = 0; sf[56] = 1; si[8240] = 3; sf[57] = 1; sf[58] = 0.8; sf[59] = 0.01; sf[60] = 0.75;
       sf[61] = 0.1; sf[62] = 0.4; sf[63] = 12;
     };
     const render = flags => { setup(flags); window.bridge.frame(0); window.bridge.frame(0); return window.px(gl, c); };
@@ -406,6 +402,80 @@ try {
       fxaa.formulaMean > 3 || fxaa.formulaMax > 12 || fxaa.err !== 0)
     fail(`FXAA behavior wrong: ${JSON.stringify(fxaa)}`);
   console.log('ok: FXAA dominant-axis blend matches formula, flats unchanged', JSON.stringify(fxaa));
+
+  // ---- 3e. TAA jitter, temporal convergence and reprojection ----
+  const taa = await evalJS(`(async () => {
+    const c = document.getElementById('c'), gl = c.getContext('webgl2');
+    const setup = (flags, opts) => {
+      const m = window.bridge.exports.memory.buffer, s = window.bridge.state;
+      const sf = new Float32Array(m, s.sf, 12288), si = new Uint32Array(m, s.si, 16384);
+      sf[0] = 0; sf[1] = 0; sf[3] = 0; sf[4] = 0; sf[5] = 3.5; sf[6] = 0; sf[7] = 0; sf[8] = 0;
+      sf[9] = 0.9; sf[10] = 0.1; sf[11] = 100; sf[12] = c.width / c.height;
+      sf[13] = 0.25; sf[14] = 0.25; sf[15] = 0.25; sf[16] = 0; sf[17] = 0; sf[18] = 1;
+      sf[19] = 0; sf[20] = 0; sf[21] = 0; sf[22] = 0.05; sf[23] = 0.05; sf[24] = 0.05;
+      si[6] = 1; si[320] = 2; si[321] = 0; si[576] = 1; si[800] = 999;
+      const o = 192; for (let i = 0; i < 16; i++) sf[o + i] = 0;
+      const sc = opts.scale || 0.05, rot = opts.rot || 0;
+      const cr = Math.cos(rot) * sc, sr = Math.sin(rot) * sc;
+      sf[o] = cr; sf[o + 1] = sr; sf[o + 4] = -sr; sf[o + 5] = cr; sf[o + 10] = sc; sf[o + 15] = 1;
+      sf[64] = 3.2; sf[65] = 3.2; sf[66] = 3.2; sf[67] = 1;
+      si[8230] = flags; si[8231] = 0; sf[56] = 1; si[8240] = 3; sf[57] = 1; sf[58] = 0.8; sf[59] = 0.01; sf[60] = 0.75;
+      sf[61] = opts.blend === undefined ? 0.1 : opts.blend; sf[62] = 0.4; sf[63] = 12;
+      if (opts.tx !== undefined) sf[6] = opts.tx;
+    };
+    const render = (flags, opts) => { setup(flags, opts); window.bridge.frame(0); return window.px(gl, c); };
+    const w = c.width, h = c.height;
+    const diff = (a, b) => { let n = 0, sum = 0; for (let i = 0; i < a.length; i += 4) {
+      const d = Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
+      if (d > 0) { n++; sum += d; } } return { n, sum }; };
+    const mid = b => { let n = 0; for (let i = 0; i < b.length; i += 4) if (b[i] > 70 && b[i] < 220) n++; return n; };
+    const centroid = b => { let sx = 0, sy = 0, n = 0;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = ((h - 1 - y) * w + x) * 4;
+        if (b[i] > 120) { sx += x; sy += y; n++; }
+      } return n ? [Math.round(sx / n), Math.round(sy / n)] : [0, 0]; };
+    const patch = (b, cx, cy) => { let s = 0, n = 0;
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+        const x = Math.max(0, Math.min(w - 1, cx + dx)), y = Math.max(0, Math.min(h - 1, cy + dy));
+        s += b[((h - 1 - y) * w + x) * 4]; n++;
+      } return s / n; };
+
+    // A) Jitter: two consecutive raw frames (blend=1) differ only at edges.
+    setup(17, { scale: 0.3, rot: 0.5, blend: 1 });
+    window.bridge.frame(0); const j0 = window.px(gl, c);
+    window.bridge.frame(0); const j1 = window.px(gl, c);
+    const jit = diff(j0, j1);
+
+    // B) Static convergence: TAA smooths diagonal edges over time.
+    const noTaa = render(1, { scale: 0.3, rot: 0.5 });
+    setup(17, { scale: 0.3, rot: 0.5, blend: 0.35 });
+    window.bridge.frame(0);
+    for (let i = 0; i < 14; i++) window.bridge.frame(0);
+    const taaA = window.px(gl, c);
+    window.bridge.frame(0);
+    const taaB = window.px(gl, c);
+    const conv = { noMid: mid(noTaa), taaMid: mid(taaA), stepDiff: diff(taaA, taaB) };
+
+    // C) Reprojection: camera target pans so the object shifts; history follows it.
+    const cur0 = render(1, { scale: 0.05, tx: 0.0 });
+    const cur1 = render(1, { scale: 0.05, tx: 0.6 });
+    const c0 = centroid(cur0), c1 = centroid(cur1);
+    setup(17, { scale: 0.05, tx: 0.0, blend: 0.5 });
+    window.bridge.frame(0); // seed history
+    setup(17, { scale: 0.05, tx: 0.6, blend: 0.5 });
+    window.bridge.frame(0);
+    const ta = window.px(gl, c);
+    const newCur = patch(cur1, c1[0], c1[1]), newTaa = patch(ta, c1[0], c1[1]);
+    const oldCur = patch(cur1, c0[0], c0[1]), oldTaa = patch(ta, c0[0], c0[1]);
+    const newNaive = 0.5 * patch(cur1, c1[0], c1[1]) + 0.5 * patch(cur0, c1[0], c1[1]);
+    const oldNaive = 0.5 * patch(cur1, c0[0], c0[1]) + 0.5 * patch(cur0, c0[0], c0[1]);
+    return { jit, conv, c0, c1, newCur, newTaa, newNaive, oldCur, oldTaa, oldNaive, err: gl.getError() };
+  })()`);
+  if (taa.jit.n < 50 || taa.jit.n > 120000 || taa.conv.taaMid <= taa.conv.noMid * 1.3 ||
+      Math.abs(taa.newTaa - taa.newCur) > 14 || Math.abs(taa.oldTaa - taa.oldCur) > 14 ||
+      Math.abs(taa.newTaa - taa.newNaive) < 15 || taa.err !== 0)
+    fail(`TAA behavior wrong: ${JSON.stringify(taa)}`);
+  console.log('ok: TAA jitter, convergence and reprojection', JSON.stringify(taa));
 
   // ---- 4. RGBA8 fallback when EXT_color_buffer_float is missing ----
   const fallback = await evalJS(`(async () => {

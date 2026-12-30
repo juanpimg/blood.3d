@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/cherry3d/host.web/gl/AGENTS.md](../../pkg/cherry3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 98 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 99 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/cherry3d/host.web/gl/batch.blood`
 
@@ -375,6 +375,10 @@ Linear HDR vertex shader of the simple (non-glTF) web scene.
 ### `pub const GLSL_WEB_POST_SSAO: str`
 
 Screen-space ambient occlusion from the depth texture (5x5 depth compare).
+
+### `pub const GLSL_WEB_POST_TAA: str`
+
+Temporal antialiasing: Halton jitter reprojection with 3x3 history clamp.
 
 ### `pub const GLSL_WEB_POST_VS: str`
 

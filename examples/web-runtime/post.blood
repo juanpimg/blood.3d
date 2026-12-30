@@ -192,11 +192,13 @@ pub fn post_init_shaders(mut si: [u32], mut db: [u8]) {
         cherry3d.host.web.gl.GLSL_WEB_POST_SSAO, c5)
     let c7 = post_put_shader(mut si, mut db, SH_FXAA,
         cherry3d.host.web.gl.GLSL_WEB_POST_FXAA, c6)
-    let c8 = post_put_shader(mut si, mut db, SH_SIMPLE_VS,
-        cherry3d.host.web.gl.GLSL_WEB_POST_SIMPLE_VS, c7)
-    let c9 = post_put_shader(mut si, mut db, SH_SIMPLE_FS,
-        cherry3d.host.web.gl.GLSL_WEB_POST_SIMPLE_FS, c8)
-    let c3 = c9
+    let c8 = post_put_shader(mut si, mut db, SH_TAA,
+        cherry3d.host.web.gl.GLSL_WEB_POST_TAA, c7)
+    let c9 = post_put_shader(mut si, mut db, SH_SIMPLE_VS,
+        cherry3d.host.web.gl.GLSL_WEB_POST_SIMPLE_VS, c8)
+    let c10 = post_put_shader(mut si, mut db, SH_SIMPLE_FS,
+        cherry3d.host.web.gl.GLSL_WEB_POST_SIMPLE_FS, c9)
+    let c3 = c10
     si[I_GLTF_DB_USED] = c3.to_u32()
     si[I_POST_SH_READY] = 1u32
 }
@@ -248,6 +250,7 @@ pub fn post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u6
         | (if (flags & POST_FLAG_BLOOM) != 0u32 { 2u32 } else { 0u32 })
         | (if (flags & POST_FLAG_SSAO) != 0u32 { 4u32 } else { 0u32 })
         | (if (flags & POST_FLAG_FXAA) != 0u32 { 8u32 } else { 0u32 })
+        | (if (flags & POST_FLAG_TAA) != 0u32 { 16u32 } else { 0u32 })
     let mut_p = cur
     if (have & want) != want { si[I_GL_PROGRAM] = u32.MAX }
     if (have & 1u32) == 0u32 {
@@ -266,6 +269,9 @@ pub fn post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u6
     if (flags & POST_FLAG_FXAA) != 0u32 && (have & 8u32) == 0u32 {
         mut_p = post_emit_program_def(mut out, mut_p, si, P_FXAA, SH_POST_VS, SH_FXAA)
     }
+    if (flags & POST_FLAG_TAA) != 0u32 && (have & 16u32) == 0u32 {
+        mut_p = post_emit_program_def(mut out, mut_p, si, P_TAA, SH_POST_VS, SH_TAA)
+    }
     si[I_POST_PROG_READY] = have | want
     if si[I_POST_TARGETS_READY] == 0u32 {
         let mut_t = post_emit_target(mut out, mut_p, T_SCENE, w, h, 1u32)
@@ -276,6 +282,10 @@ pub fn post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u6
         if need_ping {
             mut_t = post_emit_target(mut out, mut_t, T_A, w, h, 0u32)
             mut_t = post_emit_target(mut out, mut_t, T_B, w, h, 0u32)
+        }
+        if (flags & POST_FLAG_TAA) != 0u32 {
+            mut_t = post_emit_target(mut out, mut_t, T_H0, w, h, 0u32)
+            mut_t = post_emit_target(mut out, mut_t, T_H1, w, h, 0u32)
         }
         if (flags & POST_FLAG_BLOOM) != 0u32 {
             let hw = (w / 2u32) + (w % 2u32)
@@ -319,8 +329,41 @@ fn post_emit_output(mut si: [u32], mut out: [u32], p: u64, src: u32,
     post_emit_draw(mut si, mut out, q2)
 }
 
+
+fn post_load_mat4(sf: [f32], off: u64) -> math.Mat4 {
+    let m = math.Mat4.IDENTITY
+    m.x_axis = math.Vec4.new(sf[off], sf[off + 1u64], sf[off + 2u64], sf[off + 3u64])
+    m.y_axis = math.Vec4.new(sf[off + 4u64], sf[off + 5u64], sf[off + 6u64], sf[off + 7u64])
+    m.z_axis = math.Vec4.new(sf[off + 8u64], sf[off + 9u64], sf[off + 10u64], sf[off + 11u64])
+    m.w_axis = math.Vec4.new(sf[off + 12u64], sf[off + 13u64], sf[off + 14u64], sf[off + 15u64])
+    m
+}
+
+fn post_store_mat4(mut sf: [f32], off: u64, m: math.Mat4) {
+    sf[off] = m.x_axis.x; sf[off + 1u64] = m.x_axis.y
+    sf[off + 2u64] = m.x_axis.z; sf[off + 3u64] = m.x_axis.w
+    sf[off + 4u64] = m.y_axis.x; sf[off + 5u64] = m.y_axis.y
+    sf[off + 6u64] = m.y_axis.z; sf[off + 7u64] = m.y_axis.w
+    sf[off + 8u64] = m.z_axis.x; sf[off + 9u64] = m.z_axis.y
+    sf[off + 10u64] = m.z_axis.z; sf[off + 11u64] = m.z_axis.w
+    sf[off + 12u64] = m.w_axis.x; sf[off + 13u64] = m.w_axis.y
+    sf[off + 14u64] = m.w_axis.z; sf[off + 15u64] = m.w_axis.w
+}
+
+/// Applies the deterministic Halton (2, 3) subpixel jitter to a projection.
+pub fn post_jitter_projection(proj: math.Mat4, si: [u32]) -> math.Mat4 {
+    if !post_active(si) || (si[I_POST_FLAGS] & POST_FLAG_TAA) == 0u32 { return proj }
+    let w = if si[I_CANVAS_W] == 0u32 { 1u32 } else { si[I_CANVAS_W] }
+    let h = if si[I_CANVAS_H] == 0u32 { 1u32 } else { si[I_CANVAS_H] }
+    let j = cherry3d.render.post.taa_jitter(si[I_FRAME].to_u64())
+    let p = proj
+    p.z_axis.x = p.z_axis.x + j[0u64] * 2.0f32 / w.to_f32()
+    p.z_axis.y = p.z_axis.y + j[1u64] * 2.0f32 / h.to_f32()
+    p
+}
+
 /// Emits the post-processing chain after the scene was drawn and resolves MSAA.
-pub fn post_after_scene(mut si: [u32], mut out: [u32], p: u64, sf: [f32], w: u32, h: u32) -> u64 {
+pub fn post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32], vp: math.Mat4, w: u32, h: u32) -> u64 {
     if !post_active(si) { return p }
     let flags = si[I_POST_FLAGS]
     let mut_p = p
@@ -339,6 +382,27 @@ pub fn post_after_scene(mut si: [u32], mut out: [u32], p: u64, sf: [f32], w: u32
             [w.to_f32(), h.to_f32(), sf[F_POST_SSAO_BIAS], sf[F_POST_SSAO_INTENSITY]])
         mut_p = post_emit_draw(mut si, mut out, a3)
         mut_src = mut_dst
+        mut_dst = if mut_src == T_A { T_B } else { T_A }
+    }
+    if (flags & POST_FLAG_TAA) != 0u32 {
+        let tcur = si[I_POST_TAA_CUR]
+        let tdst = if tcur == 0u32 { T_H0 } else if tcur == T_H0 { T_H1 } else { T_H0 }
+        let hist = if tcur == 0u32 { T_H1 } else { tcur }
+        let blend = if tcur == 0u32 { 1.0f32 } else { sf[F_POST_TAA_BLEND] }
+        let prev_vp = if tcur != 0u32 && si[I_POST_HAS_PREV] != 0u32 {
+            post_load_mat4(sf, F_POST_PREV_VP)
+        } else { vp }
+        let inv_vp = math.Mat4.try_inverse(vp) ?? math.Mat4.IDENTITY
+        let t0 = post_begin_pass(mut si, mut out, mut_p, P_TAA, tdst)
+        let t1 = post_emit_tex(mut out, t0, 0u32, mut_src, 0u32)
+        let t2 = post_emit_tex(mut out, t1, 1u32, T_SCENE, 1u32)
+        let t3 = post_emit_tex(mut out, t2, 2u32, hist, 0u32)
+        let t4 = emit_mat4(mut out, t3, U_VIEW_PROJ, inv_vp)
+        let t5 = emit_mat4(mut out, t4, U_MODEL, prev_vp)
+        let t6 = emit_vec4(mut out, t5, U_PBR_PARAMS, [blend, 0.0f32, 0.0f32, 0.0f32])
+        mut_p = post_emit_draw(mut si, mut out, t6)
+        si[I_POST_TAA_CUR] = tdst
+        mut_src = tdst
         mut_dst = if mut_src == T_A { T_B } else { T_A }
     }
     if (flags & POST_FLAG_BLOOM) != 0u32 && sf[F_POST_BLOOM_STRENGTH] > 0.0f32 {
@@ -376,6 +440,13 @@ pub fn post_after_scene(mut si: [u32], mut out: [u32], p: u64, sf: [f32], w: u32
         mut_p = post_emit_draw(mut si, mut out, f1)
         mut_src = mut_dst
         mut_dst = if mut_src == T_A { T_B } else { T_A }
+    }
+    if (flags & POST_FLAG_TAA) != 0u32 {
+        post_store_mat4(mut sf, F_POST_PREV_VP, vp)
+        si[I_POST_HAS_PREV] = 1u32
+    } else {
+        si[I_POST_HAS_PREV] = 0u32
+        si[I_POST_TAA_CUR] = 0u32
     }
     let exposure = sf[F_POST_EXPOSURE]
     let tonemap = si[I_POST_TONEMAP]

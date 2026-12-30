@@ -10,12 +10,12 @@
 | Target | wasm32 |
 | Runtime | geometry, controls, pick, scene, render, math |
 | Entry | `web_runtime.main` |
-| Deps | cherry3d.host.web.gl, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.render.cpu, cherry3d.material, cherry3d.geometry, cherry3d.controls, cherry3d.pick, cherry3d.scene, cherry3d.render, math |
+| Deps | cherry3d.host.web.gl, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.render.cpu, cherry3d.render.post, cherry3d.material, cherry3d.geometry, cherry3d.controls, cherry3d.pick, cherry3d.scene, cherry3d.render, math |
 | Test deps | — |
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 343 items en 15 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 344 items en 15 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -1413,13 +1413,17 @@ Render target id of the resolved HDR scene (color + depth texture).
 
 True when any post-processing flag is active.
 
-### `pub fn post_after_scene(mut si: [u32], mut out: [u32], p: u64, sf: [f32], w: u32, h: u32) -> u64`
+### `pub fn post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32], vp: math.Mat4, w: u32, h: u32) -> u64`
 
 Emits the post-processing chain after the scene was drawn and resolves MSAA.
 
 ### `pub fn post_init_shaders(mut si: [u32], mut db: [u8])`
 
 Copies the post-processing GLSL sources into `db` and records their ranges.
+
+### `pub fn post_jitter_projection(proj: math.Mat4, si: [u32]) -> math.Mat4`
+
+Applies the deterministic Halton (2, 3) subpixel jitter to a projection.
 
 ### `pub fn post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u64`
 
