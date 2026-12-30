@@ -6,13 +6,13 @@
 // `mount` resolves to `null` when WebGPU cannot be used, so the caller falls
 // back to WebGL2 before the canvas is bound to any context.
 //
-// Not drawn by this backend yet: post-processing, KHR_materials_* materials
-// and punctual lights. Blood reports them in the frame header and the same wasm
-// state moves to WebGL2.
-// Blood reports them in the frame header and the same wasm state moves to WebGL2.
+// Post-processing and KHR_materials_* materials run natively with the same
+// flags, targets and shaders as WebGL2. Punctual lights and cascades are still
+// declined in the frame header and move to WebGL2 with a warning.
 
 // Slice lengths in words (bytes for `db`), as in abi.blood and gltf_abi.blood.
 const SF = 12288, SI = 16384, EV = 2048, OUT = 262144, DF = 131072, DU = 65536, DB = 67108864;
+const FRAME_BYTES = 512, POST_SLOT = 256, POST_UNIFORM_FLOATS = 48;
 // `out` header word with the `WG_NO_*` reasons of a frame Blood declined, and
 // their names in bit order.
 const CMD_FALLBACK = 4, CMD_DROPPED = 5, CMD_SCENE_ERROR = 6;
@@ -23,12 +23,14 @@ const NO_CANVAS = 4;
 const OP_UPLOAD = 4, OP_UPLOAD_REF = 12, WG_FRAME = 41, WG_RECORDS = 42, WG_PASS = 43,
   WG_PIPELINE = 44, WG_BIND = 45, WG_DRAW = 46, WG_BUNDLE_BEGIN = 47, WG_BUNDLE_END = 48, WG_EXECUTE = 49,
   WG_ENV_CUBE = 50, WG_ENV_LUT = 51, WG_MATERIALS = 52, WG_MATERIAL_TEX = 53, WG_BONES = 54,
-  WG_SHADOW_PASS = 55, WG_MATERIAL = 56, WG_PRIM_UNIFORM = 57, WG_PRIM_TEX = 58, WG_PRIM_DRAW = 59;
-const RECORD_BYTES = 128, FRAME_BYTES = 256, MATERIAL_BYTES = 256, BONE_BYTES = 8 * 64 * 64;
-const BLEND = 1, DEPTH_WRITE = 2, CULL = 4, SHADOW = 8, VARIANT_SHIFT = 8;
-const SHADER_MESH = 0, DEPTH = 'depth24plus';
+  WG_SHADOW_PASS = 55, WG_MATERIAL = 56, WG_PRIM_UNIFORM = 57, WG_PRIM_TEX = 58, WG_PRIM_DRAW = 59,
+  WG_POST_TARGET = 60, WG_POST_PASS = 61, WG_POST_PIPELINE = 62, WG_POST_UNIFORM = 63,
+  WG_POST_DRAW = 64, WG_POST_RESOLVE = 65, WG_MATERIAL_PHYS = 66, WG_TRANS_BIND = 67;
+const RECORD_BYTES = 128, MATERIAL_BYTES = 256, BONE_BYTES = 8 * 64 * 64;
+const BLEND = 1, DEPTH_WRITE = 2, CULL = 4, SHADOW = 8, LINEAR = 16, NORMAL = 32, VARIANT_SHIFT = 8;
+const SHADER_MESH = 0, SHADER_PBR = 1, SHADER_POST = 3, DEPTH = 'depth24plus', HDR = 'rgba16float';
 // WGSL of each shader id (`WG_SHADER_*` in wgpu.blood), fetched once per bridge.
-const WGSL = ['mesh.wgsl', 'pbr.wgsl', 'prims.wgsl'];
+const WGSL = ['mesh.wgsl', 'pbr.wgsl', 'prims.wgsl', 'post.wgsl'];
 const loadShaders = () => Promise.all(WGSL.map(async name => {
   const url = new URL(`./wgsl/${name}`, import.meta.url);
   const response = await fetch(url);
@@ -65,19 +67,28 @@ async function openDevice(sources) {
   const shadowLayout = layoutOf([[V, uniform], [V, storage], [V, storage]]);
   const pbrLayout = layoutOf([[V | F, uniform], [V, storage], [V, storage], [F, storage],
     [F, { texture: { viewDimension: 'cube' } }], [F, { texture: {} }],
-    [F, { texture: { sampleType: 'depth' } }], [F, { sampler: {} }]]);
+    [F, { texture: { sampleType: 'depth' } }], [F, { sampler: {} }],
+    [F, storage], [F, { texture: {} }]]);
   const materialLayout = layoutOf([0, 1, 2, 3, 4, 5].map(() => [F, { texture: {} }])
     .concat([0, 1, 2, 3, 4, 5].map(() => [F, { sampler: {} }])));
   const primLayout = layoutOf([[V | F, uniform], [F, { texture: {} }], [F, { sampler: {} }]]);
+  const postLayout = layoutOf([[F, { buffer: { type: 'uniform', hasDynamicOffset: true } }],
+    [F, { texture: {} }], [F, { texture: {} }], [F, { texture: {} }],
+    [F, { texture: { sampleType: 'depth' } }], [F, { sampler: {} }],
+    [F, { sampler: { type: 'non-filtering' } }]]);
+  const depthResolveLayout = layoutOf([[F, { texture: { multisampled: true, sampleType: 'depth' } }]]);
   const pipelineLayout = (...bindGroupLayouts) => device.createPipelineLayout({ bindGroupLayouts });
   const gpu = {
     adapter, device, meshLayout, shadowLayout, pbrLayout, materialLayout, primLayout,
+    postLayout, depthResolveLayout,
     layouts: { mesh: pipelineLayout(meshLayout), shadow: pipelineLayout(shadowLayout),
-      pbr: pipelineLayout(pbrLayout, materialLayout), prims: pipelineLayout(primLayout) },
+      pbr: pipelineLayout(pbrLayout, materialLayout), prims: pipelineLayout(primLayout),
+      post: pipelineLayout(postLayout), depthResolve: pipelineLayout(depthResolveLayout) },
     owned: new Set(), buffers: [], pipelines: new Map(), textures: new Map(),
     samplers: new Map(), materialGroups: [], records: null, depth: null, bundle: null,
     cube: null, lut: null, shadow: null, materials: null, mipmaps: null,
     primPipelines: [], primCounts: [0, 0, 0], primAtlas: null, primUrl: '',
+    postPipelines: new Map(), postGroups: new Map(), postTargets: new Map(),
     groups: {},
   };
   gpu.shaders = sources.map(code => device.createShaderModule({ code }));
@@ -100,6 +111,38 @@ async function openDevice(sources) {
     { binding: 2, resource: gpu.primSampler }] });
   gpu.primGroup = primGroup(gpu.primWhite);
   gpu.setPrimTexture = tex => { gpu.release(gpu.primAtlas); gpu.primAtlas = tex; gpu.primGroup = primGroup(tex); };
+  gpu.phys = gpu.buffer(32 * 96, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+  gpu.trans = gpu.texture({ size: [1, 1], format: HDR,
+    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT });
+  gpu.postUniform = gpu.buffer(48 * POST_SLOT, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+  gpu.postWhite = gpu.texture({ size: [1, 1], format: HDR, usage: GPUTextureUsage.TEXTURE_BINDING });
+  gpu.postDepth = gpu.texture({ size: [1, 1], format: DEPTH, usage: GPUTextureUsage.TEXTURE_BINDING });
+  gpu.msDepthWhite = gpu.texture({ size: [1, 1], format: DEPTH, sampleCount: 4,
+    usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+  const postSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear',
+    addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
+  const depthSampler = device.createSampler({ magFilter: 'nearest', minFilter: 'nearest',
+    addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
+  let nextTexKey = 0;
+  gpu.texKey = tex => (tex._k ||= ++nextTexKey);
+  gpu.postGroup = (t0, t1, t2, td) => {
+    const key = [t0 || gpu.postWhite, t1 || gpu.postWhite, t2 || gpu.postWhite, td || gpu.postDepth]
+      .map(gpu.texKey).join(',');
+    return gpu.postGroups.get(key) || gpu.postGroups.set(key, device.createBindGroup({
+      layout: postLayout,
+      entries: [
+        { binding: 0, resource: { buffer: gpu.postUniform, size: POST_UNIFORM_FLOATS * 4 } },
+        { binding: 1, resource: (t0 || gpu.postWhite).createView() },
+        { binding: 2, resource: (t1 || gpu.postWhite).createView() },
+        { binding: 3, resource: (t2 || gpu.postWhite).createView() },
+        { binding: 4, resource: (td || gpu.postDepth).createView() },
+        { binding: 5, resource: postSampler },
+        { binding: 6, resource: depthSampler },
+      ],
+    })).get(key);
+  };
+  gpu.depthResolveGroup = tex => device.createBindGroup({ layout: depthResolveLayout,
+    entries: [{ binding: 0, resource: tex.createView() }] });
   return gpu;
 }
 
@@ -162,7 +205,8 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
       : kind === 'shadow' ? [b(gpu.frameUniform), b(gpu.records), b(gpu.bones)]
       : [b(gpu.frameUniform), b(gpu.records), b(gpu.bones), b(gpu.materials),
         gpu.cube.createView({ dimension: 'cube' }), gpu.lut.createView(), gpu.shadow.createView(),
-        sampler('env', { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' })];
+        sampler('env', { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }),
+        b(gpu.phys), gpu.trans.createView()];
     return gpu.device.createBindGroup({ layout: gpu[`${kind}Layout`],
       entries: resources.map((resource, binding) => ({ binding, resource })) });
   })();
@@ -268,8 +312,9 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     return buffers;
   };
 
-  const pipeline = (shader, flags, stride, layout) => {
-    const key = `${shader},${flags},${stride},${layout}`;
+  const pipeline = (shader, flags, stride, layout, samples = 1, targetFormat = format,
+                    withDepth = true) => {
+    const key = `${shader},${flags},${stride},${layout},${samples},${targetFormat},${withDepth}`;
     let entry = gpu.pipelines.get(key);
     if (entry) return entry;
     const kind = shader === SHADER_MESH ? 'mesh' : flags & SHADOW ? 'shadow' : 'pbr';
@@ -284,8 +329,13 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     // Mesh store records: seven vec4 per instance.
     if (kind === 'mesh' && instanced) buffers.push({ arrayStride: 112, stepMode: 'instance',
       attributes: [2, 3, 4, 5, 6, 7, 8].map(n => ({ shaderLocation: n, offset: 16 * n - 32, format: 'float32x4' })) });
-    const fragment = kind === 'shadow' ? undefined : { module, entryPoint: 'fs', targets: [{ format, blend }],
-      constants: kind === 'pbr' ? { FLAGS: flags >>> VARIANT_SHIFT } : undefined };
+    const target = flags & (LINEAR | NORMAL) ? HDR : targetFormat;
+    const fragment = kind === 'shadow' ? undefined : {
+      module,
+      entryPoint: flags & NORMAL ? 'fs_normal' : (flags & LINEAR ? 'fs_linear' : 'fs'),
+      targets: [{ format: target, blend }],
+      constants: kind === 'pbr' ? { FLAGS: flags >>> VARIANT_SHIFT } : undefined,
+    };
     const entryPoint = kind === 'mesh' ? (instanced ? 'vs_inst' : 'vs')
       : (flags & SHADOW) ? (instanced ? 'vs_inst_shadow' : 'vs_shadow')
       : (instanced ? 'vs_inst' : 'vs');
@@ -294,31 +344,79 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
       vertex: { module, entryPoint, buffers },
       fragment,
       primitive: { cullMode: flags & CULL ? 'back' : 'none' },
-      depthStencil: { format: DEPTH, depthWriteEnabled: !!(flags & DEPTH_WRITE), depthCompare: 'less-equal' } }) };
+      multisample: { count: samples },
+      ...(withDepth ? { depthStencil: { format: DEPTH,
+        depthWriteEnabled: !!(flags & DEPTH_WRITE), depthCompare: 'less-equal' } } : {}) }) };
     gpu.pipelines.set(key, entry);
     return entry;
   };
 
   const PRIM_ENTRY = [['vs_line', 'fs_line'], ['vs_point', 'fs_point'], ['vs_text', 'fs_text']];
-  const primPipeline = kind => {
-    if (gpu.primPipelines[kind]) return gpu.primPipelines[kind];
-    return gpu.primPipelines[kind] = gpu.device.createRenderPipeline({
+  const primPipeline = (kind, hdr, samples) => {
+    const key = kind * 4 + (hdr ? 2 : 0) + (samples === 4 ? 1 : 0);
+    if (gpu.primPipelines[key]) return gpu.primPipelines[key];
+    return gpu.primPipelines[key] = gpu.device.createRenderPipeline({
       layout: gpu.layouts.prims,
       vertex: { module: gpu.shaders[2], entryPoint: PRIM_ENTRY[kind][0],
         buffers: [{ arrayStride: 64, stepMode: 'instance', attributes:
           [2, 3, 4, 5].map((n, i) => ({ shaderLocation: n, offset: 16 * i, format: 'float32x4' })) }] },
       fragment: { module: gpu.shaders[2], entryPoint: PRIM_ENTRY[kind][1],
-        targets: [{ format, blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
-          alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }] },
+        targets: [{ format: hdr ? HDR : format,
+          blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
+            alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } }] },
       primitive: { topology: 'triangle-list', cullMode: 'none' },
+      multisample: { count: hdr ? samples : 1 },
       depthStencil: { format: DEPTH, depthWriteEnabled: false, depthCompare: 'less-equal' },
     });
+  };
+
+  // WGSL fragment entry point of each `P_WG_*` program, in post.blood order.
+  const POST_FS = ['fs_output', 'fs_resolve_depth', 'fs_bloom_bright', 'fs_bloom_down',
+    'fs_bloom_down_wide', 'fs_bloom_up', 'fs_bloom_comp', 'fs_ssao', 'fs_ssao_apply', 'fs_fxaa',
+    'fs_taa', 'fs_dof', 'fs_dof_comp'];
+  const postPipeline = (prog, targetFormat) => {
+    const key = `${prog},${targetFormat}`;
+    return gpu.postPipelines.get(key) || gpu.postPipelines.set(key, prog === 1
+      ? gpu.device.createRenderPipeline({
+        layout: gpu.layouts.depthResolve,
+        vertex: { module: gpu.shaders[SHADER_POST], entryPoint: 'vs' },
+        fragment: { module: gpu.shaders[SHADER_POST], entryPoint: POST_FS[prog], targets: [] },
+        depthStencil: { format: DEPTH, depthWriteEnabled: true, depthCompare: 'always' },
+      })
+      : gpu.device.createRenderPipeline({
+        layout: gpu.layouts.post,
+        vertex: { module: gpu.shaders[SHADER_POST], entryPoint: 'vs' },
+        fragment: { module: gpu.shaders[SHADER_POST], entryPoint: POST_FS[prog],
+          targets: [{ format: targetFormat }] },
+      })).get(key);
+  };
+  const postTarget = (id, w, h, flags) => {
+    const old = gpu.postTargets.get(id);
+    if (old && old.w === w && old.h === h && old.flags === flags) return old;
+    if (old) {
+      for (const k of ['color', 'depth', 'msColor', 'msDepth']) gpu.release(old[k]);
+      gpu.postGroups.clear();
+    }
+    const msaa = !!(flags & 1), depth = !!(flags & 2);
+    const t = { w, h, flags };
+    const fb = GPUTextureUsage.RENDER_ATTACHMENT;
+    const tb = GPUTextureUsage.TEXTURE_BINDING;
+    t.color = gpu.texture({ size: [w, h], format: HDR, usage: fb | (msaa ? 0 : tb) });
+    t.depth = depth ? gpu.texture({ size: [w, h], format: DEPTH, usage: fb | (msaa ? 0 : tb) }) : null;
+    if (msaa) {
+      t.msColor = gpu.texture({ size: [w, h], format: HDR, sampleCount: 4, usage: fb });
+      t.msDepth = depth ? gpu.texture({ size: [w, h], format: DEPTH, sampleCount: 4,
+        usage: fb | tb }) : null;
+    }
+    gpu.postTargets.set(id, t);
+    return t;
   };
 
   const run = () => {
     const { device, buffers } = gpu;
     const base = state.out >>> 2, end = u32[base + 1] >>> 0;
-    let encoder = null, pass = null, list = null;
+    let encoder = null, pass = null, list = null, postActive = false, postSamples = 1,
+      passSamples = 1, passDepth = true, curProg = -1, curFmt = format;
     const open = descriptor => {
       pass?.end();
       encoder ||= device.createCommandEncoder();
@@ -362,6 +460,12 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
         gpu.cube ||= gpu.texture({ size: [1, 1, 6], format: 'rgba16float', textureBindingViewDimension: 'cube',
           usage: GPUTextureUsage.TEXTURE_BINDING });
         gpu.groups = {};
+      } else if (op === WG_MATERIAL_PHYS) {
+        device.queue.writeBuffer(gpu.phys, 0, memory, state.du + 4 * a, b * 96);
+      } else if (op === WG_TRANS_BIND) {
+        // Keep the previous texel alive until dispose: earlier submits still use it.
+        gpu.trans = gpu.postTargets.get(a).color;
+        gpu.groups = {};
       } else if (op === WG_MATERIAL_TEX) {
         const slot = base + i, textures = [], samplers = [];
         for (let s = 0; s < 6; s++) {
@@ -381,18 +485,86 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
         }
         open({ colorAttachments: [], depthStencilAttachment: depthAttachment(gpu.shadow, 'store') });
       } else if (op === WG_PASS) {
-        if (!gpu.depth || gpu.depth.width !== canvas.width || gpu.depth.height !== canvas.height) {
-          gpu.release(gpu.depth);
-          gpu.depth = gpu.texture({ size: [canvas.width, canvas.height], format: DEPTH,
-            usage: GPUTextureUsage.RENDER_ATTACHMENT });
-        }
-        open({ colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store',
+        const target = d ? gpu.postTargets.get(d) : null;
+        const color = target ? (target.msColor || target.color)
+          : context.getCurrentTexture().createView();
+        const depthTex = target ? (target.msDepth || target.depth) : (() => {
+          if (!gpu.depth || gpu.depth.width !== canvas.width || gpu.depth.height !== canvas.height) {
+            gpu.release(gpu.depth);
+            gpu.depth = gpu.texture({ size: [canvas.width, canvas.height], format: DEPTH,
+              usage: GPUTextureUsage.RENDER_ATTACHMENT });
+          }
+          return gpu.depth;
+        })();
+        curFmt = target ? HDR : format;
+        postActive = !!target;
+        passSamples = target?.msColor ? 4 : 1;
+        passDepth = true;
+        open({ colorAttachments: [{ view: color, loadOp: 'clear', storeOp: 'store',
           clearValue: [fromBits(a), fromBits(b), fromBits(c), 1] }],
-        depthStencilAttachment: depthAttachment(gpu.depth, 'discard') });
+        depthStencilAttachment: depthAttachment(depthTex, 'discard') });
+      } else if (op === WG_POST_TARGET) {
+        if (a === 0) { postActive = false; postSamples = 1; }
+        else {
+          if (a === 1 || a === 2) postActive = true;
+          if (a === 2) postSamples = d & 1 ? 4 : 1;
+          postTarget(a, b, c, d);
+        }
+      } else if (op === WG_POST_PASS) {
+        const target = a ? gpu.postTargets.get(a) : null;
+        curFmt = target ? HDR : format;
+        passSamples = target?.msColor ? 4 : 1;
+        passDepth = !!target?.depth;
+        open({ colorAttachments: [{ view: target ? (target.msColor || target.color).createView()
+          : context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store',
+          clearValue: [fromBits(b), fromBits(c), fromBits(d), 1] }],
+        ...(target?.depth ? { depthStencilAttachment: depthAttachment(target.depth, 'discard') } : {}) });
+      } else if (op === WG_POST_PIPELINE) {
+        curProg = a;
+      } else if (op === WG_POST_UNIFORM) {
+        device.queue.writeBuffer(gpu.postUniform, a * POST_SLOT, memory, 4 * (base + i),
+          POST_UNIFORM_FLOATS * 4);
+        i += POST_UNIFORM_FLOATS;
+      } else if (op === WG_POST_DRAW) {
+        const t = [null, null, null], depthTex = [null, null, null];
+        for (let k = 0; k < b; k++) {
+          const unit = u32[base + i + 3 * k], id = u32[base + i + 3 * k + 1];
+          const target = gpu.postTargets.get(id);
+          if (u32[base + i + 3 * k + 2]) depthTex[unit] = target?.depth;
+          else t[unit] = target?.color;
+        }
+        pass.setPipeline(postPipeline(curProg, curFmt));
+        pass.setBindGroup(0, gpu.postGroup(t[0], t[1], t[2], depthTex.find(Boolean)), [a * POST_SLOT]);
+        pass.draw(3);
+        i += 3 * b;
+      } else if (op === WG_POST_RESOLVE) {
+        const src = gpu.postTargets.get(a), dst = gpu.postTargets.get(b);
+        pass?.end();
+        encoder ||= device.createCommandEncoder();
+        passSamples = 1;
+        pass = encoder.beginRenderPass({ colorAttachments: [{
+          view: src.msColor.createView(), resolveTarget: dst.color.createView(),
+          loadOp: 'load', storeOp: 'discard',
+        }] });
+        pass.end();
+        pass = null;
+        if (c && src.msDepth && dst.depth) {
+          pass = encoder.beginRenderPass({ colorAttachments: [], depthStencilAttachment: {
+            view: dst.depth.createView(), depthLoadOp: 'load', depthStoreOp: 'store',
+          } });
+          pass.setPipeline(postPipeline(1, HDR));
+          pass.setBindGroup(0, gpu.depthResolveGroup(src.msDepth));
+          pass.draw(3);
+          pass.end();
+          pass = null;
+        }
       } else if (op === WG_BUNDLE_BEGIN) {
-        list = device.createRenderBundleEncoder({ colorFormats: [format], depthStencilFormat: DEPTH });
+        list = device.createRenderBundleEncoder({ colorFormats: [postActive ? HDR : format],
+          depthStencilFormat: DEPTH, sampleCount: postActive ? postSamples : 1 });
       } else if (op === WG_PIPELINE) {
-        const entry = pipeline(a, b, c, d), target = list || pass;
+        const entry = pipeline(a, b, c, d, list ? postSamples : passSamples,
+          list ? (postActive ? HDR : format) : curFmt, list ? true : passDepth),
+          target = list || pass;
         target.setPipeline(entry.pipeline);
         target.setBindGroup(0, frameGroup(entry.kind));
         if (entry.zero) target.setVertexBuffer(1, gpu.zero);
@@ -440,7 +612,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
           device.queue.writeBuffer(buffers[slot], 0, memory, state.db + c, d);
           gpu.primCounts[a] = b;
         }
-        target.setPipeline(primPipeline(a));
+        target.setPipeline(primPipeline(a, curFmt === HDR, list ? postSamples : passSamples));
         target.setBindGroup(0, gpu.primGroup);
         target.setVertexBuffer(0, buffers[slot]);
         target.draw(6, b, 0, 0);

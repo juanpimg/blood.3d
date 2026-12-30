@@ -91,18 +91,20 @@ IBL, sombras, skinning y morph, líneas, puntos/sprites y texto SDF, redimension
 pérdida de dispositivo y `dispose()`, y GLB con Draco o KTX2 (las texturas KTX2
 se suben en RGBA8). `bridge.adapter` dice qué adaptador dibuja.
 
-No cubre todavía el post-proceso ni los materiales `KHR_materials_*`. En esos
-casos avisa por consola y sigue en WebGL2 con el mismo estado wasm. Si WebGPU
-aún no había dibujado, usa el mismo canvas; si ya había dibujado, lo sustituye
-por un clon (`bridge.canvas`; los `listeners` que la página pusiera en el canvas
-original no se copian) y emite `cherry3d:fallback`. Las texturas KTX2 cargadas
-por esta vía quedan en RGBA8.
+Cubre también la cadena completa de post-proceso (destino HDR, tone mapping
+neutro/ACES/AgX, MSAA 4x, bloom, SSAO, FXAA, TAA y DOF) y los materiales
+`KHR_materials_*` (clearcoat, transmission, iridescence, sheen, specular y
+unlit) con los mismos flags y parámetros que WebGL2. Solo vuelve a WebGL2 con
+un aviso si el canvas ya tiene otro contexto o faltan los ficheros WGSL; en
+ese caso mantiene el estado wasm y emite `cherry3d:fallback`. Las texturas KTX2
+cargadas por esta vía quedan en RGBA8.
 
 Pruebas píxel contra WebGL2 (Chrome headless): `test/wgpu-browser-test.mjs`,
-`test/wgpu-gltf-browser-test.mjs`, `test/store-gltf-browser-test.mjs` y
-`test/wgpu-prims-browser-test.mjs`; la vuelta a WebGL2, en
-`test/wgpu-fallback-browser-test.mjs`. Banco frente a three.js r188:
-`node test/bench-wgpu.mjs --three <three@0.188.0> --repo <raíz>`.
+`test/wgpu-gltf-browser-test.mjs`, `test/store-gltf-browser-test.mjs`,
+`test/wgpu-prims-browser-test.mjs` y `test/wgpu-fallback-browser-test.mjs`;
+paridad de cada efecto y material en `test/bench-wgpu-fx.mjs`. Bancos frente a
+three.js r188: `node test/bench-wgpu.mjs --three <three@0.188.0> --repo <raíz>`
+y `node test/bench-wgpu-three-fx.mjs --three <three@0.188.0> --repo <raíz>`.
 
 ## Puente
 

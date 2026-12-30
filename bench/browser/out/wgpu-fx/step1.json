@@ -1,0 +1,220 @@
+{
+  "adapter": {
+    "webgl2": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 4060 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)",
+    "webgpu": "nvidia/lovelace"
+  },
+  "cases": {
+    "hdr_neutral": {
+      "parity": {
+        "backend": "webgpu",
+        "w": 57600,
+        "mae": 0,
+        "max": 0,
+        "farPct": 0,
+        "fg": 5776
+      },
+      "loads": [
+        0.05,
+        0.03,
+        0.045,
+        0.035,
+        0.03
+      ],
+      "loadavg": [
+        5.93,
+        5.93,
+        5.93,
+        5.93,
+        5.93
+      ],
+      "loads_detail": [
+        {
+          "load": 0,
+          "webgl2_ms": 0.05,
+          "webgpu_ms": 0.195
+        },
+        {
+          "load": 1,
+          "webgl2_ms": 0.03,
+          "webgpu_ms": 0.22
+        },
+        {
+          "load": 2,
+          "webgl2_ms": 0.045,
+          "webgpu_ms": 0.2
+        },
+        {
+          "load": 3,
+          "webgl2_ms": 0.035,
+          "webgpu_ms": 0.22
+        },
+        {
+          "load": 4,
+          "webgl2_ms": 0.03,
+          "webgpu_ms": 0.2
+        }
+      ],
+      "webgl2_ms": 0.035,
+      "webgpu_ms": 0.2
+    },
+    "hdr_aces": {
+      "parity": {
+        "backend": "webgpu",
+        "w": 57600,
+        "mae": 0,
+        "max": 0,
+        "farPct": 0,
+        "fg": 5776
+      },
+      "loads": [
+        0.03,
+        0.04,
+        0.025,
+        0.03,
+        0.045
+      ],
+      "loadavg": [
+        5.93,
+        5.93,
+        5.93,
+        5.53,
+        5.53
+      ],
+      "loads_detail": [
+        {
+          "load": 0,
+          "webgl2_ms": 0.03,
+          "webgpu_ms": 0.21
+        },
+        {
+          "load": 1,
+          "webgl2_ms": 0.04,
+          "webgpu_ms": 0.22
+        },
+        {
+          "load": 2,
+          "webgl2_ms": 0.025,
+          "webgpu_ms": 0.235
+        },
+        {
+          "load": 3,
+          "webgl2_ms": 0.03,
+          "webgpu_ms": 0.21
+        },
+        {
+          "load": 4,
+          "webgl2_ms": 0.045,
+          "webgpu_ms": 0.22
+        }
+      ],
+      "webgl2_ms": 0.03,
+      "webgpu_ms": 0.22
+    },
+    "hdr_agx": {
+      "parity": {
+        "backend": "webgpu",
+        "w": 57600,
+        "mae": 0,
+        "max": 0,
+        "farPct": 0,
+        "fg": 5776
+      },
+      "loads": [
+        0.035,
+        0.03,
+        0.055,
+        0.025,
+        0.04
+      ],
+      "loadavg": [
+        5.53,
+        5.53,
+        5.53,
+        5.53,
+        5.53
+      ],
+      "loads_detail": [
+        {
+          "load": 0,
+          "webgl2_ms": 0.035,
+          "webgpu_ms": 0.31
+        },
+        {
+          "load": 1,
+          "webgl2_ms": 0.03,
+          "webgpu_ms": 0.225
+        },
+        {
+          "load": 2,
+          "webgl2_ms": 0.055,
+          "webgpu_ms": 0.21
+        },
+        {
+          "load": 3,
+          "webgl2_ms": 0.025,
+          "webgpu_ms": 0.225
+        },
+        {
+          "load": 4,
+          "webgl2_ms": 0.04,
+          "webgpu_ms": 0.295
+        }
+      ],
+      "webgl2_ms": 0.035,
+      "webgpu_ms": 0.225
+    },
+    "msaa": {
+      "parity": {
+        "backend": "webgpu",
+        "w": 57600,
+        "mae": 0.0271,
+        "max": 71,
+        "farPct": 0.158,
+        "fg": 13213
+      },
+      "loads": [
+        0.055,
+        0.045,
+        0.055,
+        0.05,
+        0.07
+      ],
+      "loadavg": [
+        5.53,
+        5.53,
+        5.53,
+        5.53,
+        5.53
+      ],
+      "loads_detail": [
+        {
+          "load": 0,
+          "webgl2_ms": 0.055,
+          "webgpu_ms": 0.235
+        },
+        {
+          "load": 1,
+          "webgl2_ms": 0.045,
+          "webgpu_ms": 0.23
+        },
+        {
+          "load": 2,
+          "webgl2_ms": 0.055,
+          "webgpu_ms": 0.235
+        },
+        {
+          "load": 3,
+          "webgl2_ms": 0.05,
+          "webgpu_ms": 0.24
+        },
+        {
+          "load": 4,
+          "webgl2_ms": 0.07,
+          "webgpu_ms": 0.23
+        }
+      ],
+      "webgl2_ms": 0.055,
+      "webgpu_ms": 0.235
+    }
+  }
+}

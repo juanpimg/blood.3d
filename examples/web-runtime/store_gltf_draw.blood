@@ -181,15 +181,23 @@ fn gltf_inst_opaque(sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [u3
 
 /// One instanced draw of the WebGPU stream: the shadow state or the colour one.
 fn wg_inst_batch(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
-                 batch: StoreBatch, slot: u32, first: u32, shadow: bool) -> u64 {
+                 batch: StoreBatch, slot: u32, first: u32, shadow: bool,
+                 linear: bool, normal: bool, trans_pass: bool) -> u64 {
     let d = gltf_batch_draw(batch)
     let mat = gltf_batch_mat(du, batch)
+    if trans_pass && wg_skip_trans(du, mat) { return from }
     let prim = du[DU_DRAW_BASE + d * DU_DRAW_STRIDE + 1u64].to_u64()
     let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
-    let state = wg_gltf_state(df, du, mat, shadow)
+    let mf = DF_MAT_BASE + mat * DF_MAT_STRIDE
+    let cull = if df[mf + 15u64] > 0.5f32 { 0u32 } else { WG_STATE_CULL }
+    let variant = du[DU_MAT_VARIANT_BASE + mat * DU_MAT_VARIANT_STRIDE + 2u64]
+    let state = if normal {
+        WG_STATE_NORMAL | WG_STATE_DEPTH_WRITE | cull
+            | (variant & (1u32 << 9u32)) << WG_VARIANT_SHIFT
+    } else { wg_gltf_state(df, du, mat, shadow, linear) }
     let p = emit_cmd(mut out, from, WG_PIPELINE, WG_SHADER_PBR, state, du[po + 5u64],
         du[po + 7u64] + GLTF_BIND_INSTANCED)
-    if !shadow { p = emit_cmd(mut out, p, WG_MATERIAL, mat.to_u32(), 0u32, 0u32, 0u32) }
+    if !shadow && !normal { p = emit_cmd(mut out, p, WG_MATERIAL, mat.to_u32(), 0u32, 0u32, 0u32) }
     let slot_a = 1000u32 + prim.to_u32() * 2u32
     p = emit_cmd(mut out, p, WG_BIND, slot_a, slot_a + 1u32, slot, 2u32)
     emit_cmd(mut out, p, WG_DRAW, du[po + 2u64], batch.count, first, 0u32)
@@ -240,15 +248,15 @@ fn wg_inst_uploads(mut si: [u32], du: [u32], mut out: [u32], from: u64, plan: St
 /// Instances of the shadow and colour passes of a WebGPU frame: the opaque
 /// ones. `first_trans` is the record of the first solo blended draw.
 fn wg_inst_opaque(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
-                  plan: StorePlan) -> u64 {
+                  plan: StorePlan, linear: bool, normal: bool, trans_pass: bool) -> u64 {
     let p = from
     for batch in plan.opaque {
         p = wg_inst_batch(si, df, du, mut out, p, batch,
-            GLTF_INST_SLOT + gltf_batch_draw(batch).to_u32(), 0u32, false)
+            GLTF_INST_SLOT + gltf_batch_draw(batch).to_u32(), 0u32, false, linear, normal, trans_pass)
     }
     for batch in plan.tied {
         p = wg_inst_batch(si, df, du, mut out, p, batch, STORE_SLOT_TIED,
-            ((batch.off - plan.tied[0u64].off) / STORE_RECORD).to_u32(), false)
+            ((batch.off - plan.tied[0u64].off) / STORE_RECORD).to_u32(), false, linear, normal, trans_pass)
     }
     p
 }
@@ -256,7 +264,8 @@ fn wg_inst_opaque(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
 /// The blended tail of a WebGPU colour pass: solo draws and instance runs in
 /// back-to-front order.
 fn wg_inst_glass(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
-                 plan: StorePlan, draws: [GltfDrawSort], first_trans: u64) -> u64 {
+                 plan: StorePlan, draws: [GltfDrawSort], first_trans: u64,
+                 linear: bool) -> u64 {
     let p = from
     let base = u64.MAX
     let r = 0u64
@@ -264,12 +273,13 @@ fn wg_inst_glass(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
         match plan.glass[r] {
             .Classic { index } => {
                 let at = first_trans + index
-                p = wg_gltf_pass(si, df, du, mut out, p, draws[at..at + 1u64], at, false)
+                p = wg_gltf_pass(si, df, du, mut out, p, draws[at..at + 1u64], at,
+                    false, false, linear, false)
             }
             .Run { batch } => {
                 if base == u64.MAX { base = batch.off }
                 p = wg_inst_batch(si, df, du, mut out, p, batch, STORE_SLOT_GLASS,
-                    ((batch.off - base) / STORE_RECORD).to_u32(), false)
+                    ((batch.off - base) / STORE_RECORD).to_u32(), false, linear, false, false)
             }
         }
         r += 1u64

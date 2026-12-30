@@ -313,7 +313,10 @@ pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32
         si[I_PICK_SEQ] = si[I_PICK_SEQ] + 1u32
         si[I_APP_BASE + 23u64] = 0u32
     }
-    if webgpu { return wgpu_emit_meshes(mut sf, mut si, mut out, opaques, trans, vp, plan) }
+    if webgpu {
+        return wgpu_emit_meshes(mut sf, mut si, mut out, opaques, trans, vp_post, proj_post,
+            vp, view, plan)
+    }
     out[0u64] = CMD_MAGIC
     out[CMD_DRAWS] = total.to_u32()
     out[CMD_OPAQUE] = opaques.len().to_u32()
