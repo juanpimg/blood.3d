@@ -36,6 +36,10 @@ solicita anisotropía (por defecto 1, como three.js).
 - Picking por clic (resultado en `si[I_LAST_PICK]` dentro de wasm).
 - Culling por frustum, opacos antes que transparentes y transparentes de atrás
   hacia delante con `BLEND` sin escritura de profundidad.
+- Escenas grandes: el almacén de mallas (`store.blood`, hasta 65536) agrupa
+  solo las mallas con la misma geometría en draws instanciados, descarta por
+  frustum cada instancia y conserva el orden de las transparentes; la imagen es
+  bit a bit la de un draw por malla.
 - Redimensionado con `devicePixelRatio`, recuperación de `webglcontextlost` y
   `dispose()`.
 - Post-proceso dirigido desde Blood con flags en `si[I_POST_FLAGS]`: HDR

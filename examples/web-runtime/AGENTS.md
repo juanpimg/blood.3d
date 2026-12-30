@@ -43,6 +43,18 @@ y las pasa en cada export; `abi.blood` fija los offset y `CMD_*` el protocolo.
   5 (quad instanciado), 6 (textura bajo demanda) y 7 (bind de textura);
   `bridge.whenReady()` espera la descarga del atlas. Cuentas a 0 = ningún
   comando y imagen bit-exacta.
+- `store.blood` / `store_frame.blood`: almacén de mallas para escenas grandes
+  (hasta 65536), en el heap de wasm tras un handle `std.hot` guardado en `si`
+  (`store_open` / `store_close`, sin globales mutables). Cada malla es un
+  registro de 112 B (modelo, normal y color) recalculado solo al moverla;
+  culling de frustum por instancia; un draw instanciado por geometría y tramos
+  atrás→delante para transparentes, intercalados con los clásicos (máx. 128
+  tramos por pase; el resto se agrupa por geometría). `OP_UPLOAD_DB` (12) sube
+  los registros desde `db` y `OP_BIND` con `d >= 64` enlaza el búfer de
+  instancias. Picking y GLB no incluyen el almacén.
+- `crowd.blood`: escena de estrés dirigida con `si[I_CROWD_N]` (opciones:
+  mover, camino clásico por malla, transparentes); la usan
+  `js/web/test/crowd-browser-test.mjs` y `bench-crowd.mjs`.
 - `post.blood`: pipeline de post-proceso dirigido desde Blood (`si[I_POST_FLAGS]`:
   HDR/tonemap, bloom 5 niveles con downsample gaussiano/upsample progresivo,
   SSAO 96 taps hemisferio con pase de normales + blur 5x5, FXAA 3.11, TAA con
@@ -63,4 +75,6 @@ node js/web/test/lines-browser-test.mjs .
 node js/web/test/points-browser-test.mjs .
 node js/web/test/text-browser-test.mjs .
 node js/web/test/extrude-browser-test.mjs .
+node js/web/test/crowd-browser-test.mjs .
+node js/web/test/bench-crowd.mjs --three <three@0.188.0>
 ```

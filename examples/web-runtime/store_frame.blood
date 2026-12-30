@@ -1,0 +1,256 @@
+namespace web_runtime
+
+// Per-frame work of the mesh store: frustum culling per instance, gathering
+// the visible records into `db` and emitting one instanced draw per opaque
+// geometry plus back-to-front runs for transparents. Uploads use `OP_UPLOAD_DB`
+// (bytes of `db` into a GL buffer) and `OP_DRAW` with an instance count.
+
+/// Command opcode: upload `db` bytes into a buffer slot (JS `bufferData`).
+pub const OP_UPLOAD_DB: u32 = 12u32
+
+/// Program id of the instanced direct shader.
+pub const P_INST: u32 = 230u32
+/// Program id of the instanced linear shader (post-processing scene pass).
+pub const P_INST_LINEAR: u32 = 231u32
+/// Program id of the instanced view-normal shader (SSAO pass).
+pub const P_INST_NORMAL: u32 = 232u32
+
+/// `si` base of the instanced shader `(offset, length)` pairs in `db`.
+pub const I_STORE_SH_BASE: u64 = 8400u64
+/// `si` word: bit mask of the instanced programs already defined.
+pub const I_STORE_PROG_READY: u64 = 8406u64
+
+/// First buffer slot of the per-geometry instance buffers.
+pub const STORE_SLOT_BASE: u32 = 64u32
+/// Buffer slot shared by the transparent runs.
+pub const STORE_SLOT_GLASS: u32 = 100u32
+/// Ordered transparent runs per pass before they are merged by geometry.
+pub const STORE_MAX_RUNS: u64 = 128u64
+
+/// One instanced batch: `count` records at byte `off` of `db`.
+@derive(Copy)
+pub struct StoreBatch {
+    geom: u32
+    off: u64
+    count: u32
+}
+
+/// One step of the transparent pass: a classic draw, or a store run.
+@derive(Copy)
+pub enum StoreStep {
+    Classic { index: u64 },
+    Run { batch: StoreBatch },
+}
+
+/// What the store draws this frame.
+pub struct StorePlan {
+    opaque: Vec<StoreBatch>
+    glass: Vec<StoreStep>
+    runs: u64
+}
+
+/// Copies the instanced GLSL sources into `db` after the earlier shaders.
+pub fn store_init_shaders(mut si: [u32], mut db: [u8]) {
+    let cursor = align4(si[I_GLTF_DB_USED].to_u64())
+    let c1 = store_put_shader(mut si, mut db, 0u64, cherry3d.host.web.gl.GLSL_WEB_INST_VS, cursor)
+    let c2 = store_put_shader(mut si, mut db, 1u64, cherry3d.host.web.gl.GLSL_WEB_INST_FS, c1)
+    let c3 = store_put_shader(mut si, mut db, 2u64,
+        cherry3d.host.web.gl.GLSL_WEB_INST_LINEAR_FS, c2)
+    si[I_GLTF_DB_USED] = c3.to_u32()
+    si[I_STORE_PROG_READY] = 0u32
+}
+
+fn store_put_shader(mut si: [u32], mut db: [u8], slot: u64, src: str, cursor: u64) -> u64 {
+    let off = align4(cursor)
+    let bytes: [u8] = src
+    let _ = std.slice.copy_bytes(mut db[off..off + bytes.len()], bytes)
+    si[I_STORE_SH_BASE + slot * 2u64] = off.to_u32()
+    si[I_STORE_SH_BASE + slot * 2u64 + 1u64] = bytes.len().to_u32()
+    off + bytes.len()
+}
+
+/// Start of the instance staging area of `db`: after the shader sources.
+fn store_staging(si: [u32]) -> u64 { (si[I_GLTF_DB_USED].to_u64() + 15u64) & (u64.MAX - 15u64) }
+
+fn store_sees(s: MeshStore, frustum: cherry3d.render.Frustum, slot: u64) -> bool {
+    let b = slot * 6u64
+    let cx = s.boxes[b]
+    let cy = s.boxes[b + 1u64]
+    let cz = s.boxes[b + 2u64]
+    let ex = s.boxes[b + 3u64]
+    let ey = s.boxes[b + 4u64]
+    let ez = s.boxes[b + 5u64]
+    cherry3d.render.Frustum.test_aabb(frustum, [cx - ex, cy - ey, cz - ez],
+        [cx + ex, cy + ey, cz + ez])
+}
+
+fn store_copy(s: MeshStore, mut db: [u8], at: u64, slot: u64) {
+    let from = slot * STORE_RECORD
+    let _ = std.slice.copy_bytes(mut db[at..at + STORE_RECORD],
+        s.records.view_of()[from..from + STORE_RECORD])
+}
+
+/// Culls the store and writes the visible records into the staging area of
+/// `db`. `classic_depths` and `classic_ids` describe the classic transparent
+/// draws (already back-to-front) that the store runs interleave with.
+pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8],
+                  frustum: cherry3d.render.Frustum, view: math.Mat4,
+                  classic_depths: [f32]) -> StorePlan {
+    store_sync(mut s, sf, si)
+    let plan = StorePlan { opaque: Vec.new<StoreBatch>(), glass: Vec.new<StoreStep>(), runs: 0u64 }
+    let at = store_staging(si)
+    let g = 0u64
+    while g < s.groups.len() {
+        let group = s.groups[g]
+        let start = at
+        let slot = group.start
+        while slot < group.end {
+            if s.shown[s.id_of[slot].to_u64()] != 0u32 && store_sees(s, frustum, slot) {
+                store_copy(s, mut db, at, slot)
+                at += STORE_RECORD
+            }
+            slot += 1u64
+        }
+        if at > start {
+            plan.opaque.push(StoreBatch {
+                geom: group.geom, off: start,
+                count: ((at - start) / STORE_RECORD).to_u32(),
+            })
+        }
+        g += 1u64
+    }
+    s.glass.clear()
+    let slot = s.glass_start
+    while slot < s.len() {
+        let id = s.id_of[slot]
+        if s.shown[id.to_u64()] != 0u32 && store_sees(s, frustum, slot) {
+            // The translation column of the record: floats 9, 10 and 11.
+            let rec = s.records.view_of()[slot * STORE_RECORD..(slot + 1u64) * STORE_RECORD]
+            let t = math.Vec3.new(
+                std.simd.f32x4.lane(std.simd.f32x4.load(rec, 32u64), 1u64),
+                std.simd.f32x4.lane(std.simd.f32x4.load(rec, 32u64), 2u64),
+                std.simd.f32x4.lane(std.simd.f32x4.load(rec, 32u64), 3u64))
+            let vp = math.Mat4.transform_point3(view, t)
+            s.glass.push(StoreGlass {
+                depth: -vp.z, id, slot: slot.to_u32(), geom: s.geom[id.to_u64()],
+            })
+        }
+        slot += 1u64
+    }
+    s.glass.sort_by { (a, b) -> std.Ordering =>
+        if a.depth > b.depth { std.Ordering.Less }
+        else if a.depth < b.depth { std.Ordering.Greater }
+        else if a.id < b.id { std.Ordering.Less }
+        else if a.id > b.id { std.Ordering.Greater }
+        else { std.Ordering.Equal }
+    }
+    store_interleave(s, mut plan, mut db, at, classic_depths)
+    plan
+}
+
+/// Merges the sorted store transparents with the classic ones (classic first
+/// on equal depth) and splits them into runs of equal geometry.
+fn store_interleave(s: MeshStore, mut plan: StorePlan, mut db: [u8], start: u64,
+                    classic_depths: [f32]) {
+    let at = start
+    let k = 0u64
+    let c = 0u64
+    let n = s.glass.len()
+    while k < n && plan.runs < STORE_MAX_RUNS {
+        while c < classic_depths.len() && classic_depths[c] >= s.glass[k].depth {
+            plan.glass.push(.Classic { index: c })
+            c += 1u64
+        }
+        let geom = s.glass[k].geom
+        let first = at
+        while k < n && s.glass[k].geom == geom
+            && (c >= classic_depths.len() || classic_depths[c] < s.glass[k].depth) {
+            store_copy(s, mut db, at, s.glass[k].slot.to_u64())
+            at += STORE_RECORD
+            k += 1u64
+        }
+        plan.glass.push(.Run { batch: StoreBatch {
+            geom, off: first, count: ((at - first) / STORE_RECORD).to_u32(),
+        } })
+        plan.runs += 1u64
+    }
+    // Run budget exhausted: the nearest remainder is drawn one run per
+    // geometry, back-to-front inside each, so no mesh is dropped.
+    let geom = 0u32
+    while k < n && geom < MAX_GEOMETRIES {
+        let first = at
+        let j = k
+        while j < n {
+            if s.glass[j].geom == geom {
+                store_copy(s, mut db, at, s.glass[j].slot.to_u64())
+                at += STORE_RECORD
+            }
+            j += 1u64
+        }
+        if at > first {
+            plan.glass.push(.Run { batch: StoreBatch {
+                geom, off: first, count: ((at - first) / STORE_RECORD).to_u32(),
+            } })
+            plan.runs += 1u64
+        }
+        geom += 1u32
+    }
+    while c < classic_depths.len() {
+        plan.glass.push(.Classic { index: c })
+        c += 1u64
+    }
+}
+
+/// Uploads geometry and instances of `batch` into `slot` when `upload`, then
+/// draws it with the current program and state.
+pub fn store_emit_batch(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64,
+                        batch: StoreBatch, slot: u32, upload: bool) -> u64 {
+    let g = batch.geom.to_u64()
+    let cur = emit_upload(mut sf, mut si, mut out, p, batch.geom)
+    if upload {
+        let bytes = batch.count.to_u64() * STORE_RECORD
+        cur = emit_cmd(mut out, cur, OP_UPLOAD_DB, 1u32, slot, bytes.to_u32(), batch.off.to_u32())
+    }
+    cur = emit_cmd(mut out, cur, OP_BIND, si[I_GEOM_ARRAY_SLOT_BASE + g],
+        si[I_GEOM_INDEX_SLOT_BASE + g], 24u32, slot)
+    // The next classic draw has to bind its own vertex array again.
+    si[I_GL_VAO] = u32.MAX
+    emit_cmd(mut out, cur, OP_DRAW, si[I_GEOM_INDEX_COUNT_BASE + g], 0u32, batch.count, 0u32)
+}
+
+fn store_vec3(mut out: [u32], p: u64, loc: u32, v: [f32; 4]) -> u64 {
+    let q = emit_cmd(mut out, p, OP_UNIFORM_VEC3, loc, (p + CMD_HEADER).to_u32(), 0u32, 0u32)
+    emit_floats(mut out, q, v)
+}
+
+/// Selects the instanced program `prog`, defining it on first use; `vs`, `fs`
+/// are `(offset, length)` ranges of `db`.
+pub fn store_program(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64 {
+    let cur = p
+    let bit = 1u32 << (prog - P_INST)
+    if (si[I_STORE_PROG_READY] & bit) == 0u32 {
+        let fs = if prog == P_INST_NORMAL {
+            I_POST_SH_BASE + SH_NORMAL_FS * I_POST_SH_STRIDE
+        } else {
+            I_STORE_SH_BASE + (if prog == P_INST { 2u64 } else { 4u64 })
+        }
+        cur = emit_program_def(mut out, cur, prog, si[I_STORE_SH_BASE],
+            si[I_STORE_SH_BASE + 1u64], si[fs], si[fs + 1u64])
+        si[I_STORE_PROG_READY] = si[I_STORE_PROG_READY] | bit
+    }
+    si[I_GL_PROGRAM] = prog
+    emit_cmd(mut out, cur, OP_PROGRAM, prog, 0u32, 0u32, 0u32)
+}
+
+/// Sets the camera and light uniforms of the selected instanced program.
+pub fn store_lights(mut out: [u32], p: u64, sf: [f32], vp: math.Mat4) -> u64 {
+    let ld = math.Vec3.new(sf[F_LDIR_X], sf[F_LDIR_Y], sf[F_LDIR_Z]).normalize_or_zero()
+    let cur = emit_mat4(mut out, p, U_VIEW_PROJ, vp)
+    cur = store_vec3(mut out, cur, U_LIGHT_DIR, [ld.x, ld.y, ld.z, 0.0f32])
+    cur = store_vec3(mut out, cur, U_LIGHT_COLOR,
+        [sf[F_LCOL_R], sf[F_LCOL_G], sf[F_LCOL_B], 0.0f32])
+    store_vec3(mut out, cur, U_AMBIENT, [sf[F_AMB_R], sf[F_AMB_G], sf[F_AMB_B], 0.0f32])
+}
+
+/// Draw calls of the store in this plan.
+pub fn store_calls(plan: StorePlan) -> u64 { plan.opaque.len() + plan.runs }

@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 434 items en 17 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 477 items en 20 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -523,6 +523,48 @@ Converts raw pointer, wheel, resize and context events into orbit motion.
 
 Invalidates the GL upload and state caches after a context change or resize.
 
+## `examples/web-runtime/crowd.blood`
+
+### `pub const CROWD_CLASSIC: u32`
+
+Use the classic per-mesh state (at most `MAX_MESHES`), for comparisons.
+
+### `pub const CROWD_GLASS: u32`
+
+Two of the four materials are half transparent.
+
+### `pub const CROWD_HIDE: u32`
+
+Every seventh mesh is hidden.
+
+### `pub const CROWD_MOVE: u32`
+
+Every mesh moves each frame.
+
+### `pub const I_CROWD_BUILT: u64`
+
+`si` word: number of crowd meshes already built.
+
+### `pub const I_CROWD_FLAGS: u64`
+
+`si` word: crowd option bits.
+
+### `pub const I_CROWD_GEOM: u64`
+
+`si` words: first geometry and material ids of the crowd.
+
+### `pub const I_CROWD_MAT: u64`
+
+`si` word: first material id of the crowd.
+
+### `pub const I_CROWD_N: u64`
+
+`si` word: requested number of crowd meshes (0 = no crowd).
+
+### `pub fn crowd_tick(mut sf: [f32], mut si: [u32])`
+
+Builds the requested crowd once and animates it when asked to.
+
 ## `examples/web-runtime/font_metrics.blood`
 
 ### `pub const FONT_CELL: u64`
@@ -555,9 +597,10 @@ Signed distance field spread in atlas pixels.
 
 ## `examples/web-runtime/frame.blood`
 
-### `pub fn build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) -> u32`
+### `pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut db: [u8]) -> u32`
 
-Builds the frame command stream and packed draw records; returns draw count.
+Builds the frame command stream and packed draw records; returns the draw
+count. `db` is where the mesh store stages the instance records.
 
 ## `examples/web-runtime/geometry.blood`
 
@@ -1802,3 +1845,186 @@ alignment, multi-line spacing and word wrapping.
 ### `pub fn prim_sort(mut si: [u32], mut db: [u8], sf: [f32])`
 
 Sorts all active primitive batches back-to-front before they are uploaded.
+
+## `examples/web-runtime/store.blood`
+
+### `pub const I_STORE_HI: u64`
+
+`si` word: high half of the store handle.
+
+### `pub const I_STORE_LO: u64`
+
+`si` word: low half of the store handle.
+
+### `pub const I_STORE_MAGIC: u64`
+
+`si` word: `MAGIC` when the store handle is valid.
+
+### `pub const I_STORE_VISIBLE: u64`
+
+`si` word: meshes of the store drawn in the last frame.
+
+### `pub const MAX_STORE_MESHES: u32`
+
+Capacity of the store in meshes.
+
+### `pub struct MeshStore`
+
+The large-scene mesh store. Obtain it with `store_open` and give it back
+with `store_close` before the frame is built.
+
+**Miembros:**
+
+- `geom`: 
+- `mat`: 
+- `shown`: 
+- `slot_of`: 
+- `id_of`: 
+- `records`: 
+- `boxes`: 
+- `local`: 
+- `colors`: 
+- `groups`: 
+- `glass_start`: 
+- `stale`: 
+- `glass`: 
+
+### `pub fn MeshStore.add(mut s: MeshStore, sf: [f32], si: [u32], geometry_id: u32, material_id: u32, m: math.Mat4) -> u32`
+
+Appends a mesh of `geometry_id` and `material_id` placed by the affine
+matrix `m`; returns its id, or `u32.MAX` when the store is full or an id is
+unknown.
+
+### `pub fn MeshStore.len(s: MeshStore) -> u64`
+
+Number of meshes in the store.
+
+### `pub fn MeshStore.set_matrix(mut s: MeshStore, id: u32, m: math.Mat4)`
+
+Places mesh `id` with the affine matrix `m`; unknown ids are ignored.
+
+### `pub fn MeshStore.set_visible(mut s: MeshStore, id: u32, visible: bool)`
+
+Shows or hides mesh `id`; unknown ids are ignored.
+
+### `pub const STORE_RECORD: u64`
+
+Bytes of one instance record: model (3 vec4), normal (3 vec4), colour.
+
+### `pub struct StoreGlass`
+
+One visible transparent mesh of the current frame.
+
+**Miembros:**
+
+- `depth`: 
+- `id`: 
+- `slot`: 
+- `geom`: 
+
+### `pub fn store_close(mut si: [u32], move store: MeshStore)`
+
+Puts the store back behind its handle.
+
+### `pub fn store_exists(si: [u32]) -> bool`
+
+True when `si` holds a store handle.
+
+### `pub fn store_open(mut si: [u32]) -> MeshStore`
+
+Takes the store out of its handle, creating an empty one on first use.
+
+## `examples/web-runtime/store_frame.blood`
+
+### `pub const I_STORE_PROG_READY: u64`
+
+`si` word: bit mask of the instanced programs already defined.
+
+### `pub const I_STORE_SH_BASE: u64`
+
+`si` base of the instanced shader `(offset, length)` pairs in `db`.
+
+### `pub const OP_UPLOAD_DB: u32`
+
+Command opcode: upload `db` bytes into a buffer slot (JS `bufferData`).
+
+### `pub const P_INST: u32`
+
+Program id of the instanced direct shader.
+
+### `pub const P_INST_LINEAR: u32`
+
+Program id of the instanced linear shader (post-processing scene pass).
+
+### `pub const P_INST_NORMAL: u32`
+
+Program id of the instanced view-normal shader (SSAO pass).
+
+### `pub const STORE_MAX_RUNS: u64`
+
+Ordered transparent runs per pass before they are merged by geometry.
+
+### `pub const STORE_SLOT_BASE: u32`
+
+First buffer slot of the per-geometry instance buffers.
+
+### `pub const STORE_SLOT_GLASS: u32`
+
+Buffer slot shared by the transparent runs.
+
+### `pub struct StoreBatch`
+
+One instanced batch: `count` records at byte `off` of `db`.
+
+**Miembros:**
+
+- `geom`: 
+- `off`: 
+- `count`: 
+
+### `pub struct StorePlan`
+
+What the store draws this frame.
+
+**Miembros:**
+
+- `opaque`: 
+- `glass`: 
+- `runs`: 
+
+### `pub enum StoreStep`
+
+One step of the transparent pass: a classic draw, or a store run.
+
+**Miembros:**
+
+- `Classic`: 
+- `Run`: 
+
+### `pub fn store_calls(plan: StorePlan) -> u64`
+
+Draw calls of the store in this plan.
+
+### `pub fn store_emit_batch(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64, batch: StoreBatch, slot: u32, upload: bool) -> u64`
+
+Uploads geometry and instances of `batch` into `slot` when `upload`, then
+draws it with the current program and state.
+
+### `pub fn store_init_shaders(mut si: [u32], mut db: [u8])`
+
+Copies the instanced GLSL sources into `db` after the earlier shaders.
+
+### `pub fn store_lights(mut out: [u32], p: u64, sf: [f32], vp: math.Mat4) -> u64`
+
+Sets the camera and light uniforms of the selected instanced program.
+
+### `pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8], frustum: cherry3d.render.Frustum, view: math.Mat4, classic_depths: [f32]) -> StorePlan`
+
+Culls the store and writes the visible records into the staging area of
+`db`. `classic_depths` and `classic_ids` describe the classic transparent
+draws (already back-to-front) that the store runs interleave with.
+
+### `pub fn store_program(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64`
+
+Selects the instanced program `prog`, defining it on first use; `vs`, `fs`
+are `(offset, length)` ranges of `db`.

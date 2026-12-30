@@ -11,6 +11,7 @@ pub fn sdk_init(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
     state_init(mut sf, mut si, width, height)
     gltf_init_shaders(mut si, mut db)
     prim_init_shaders(mut si, mut db)
+    store_init_shaders(mut si, mut db)
     si[I_APP_BASE + 16u64] = width
     si[I_APP_BASE + 17u64] = height
     app_setup(mut sf, mut si)
@@ -34,7 +35,8 @@ pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
         gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du)
     } else {
         app_tick(mut sf, si)
-        build_frame(mut sf, mut si, mut ev, mut out)
+        crowd_tick(mut sf, mut si)
+        build_frame_db(mut sf, mut si, mut ev, mut out, mut db)
     }
     if si[I_USE_IMPORTS] == 1u32 {
         let _ = replay_imports(out, n)

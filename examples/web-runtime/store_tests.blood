@@ -1,0 +1,165 @@
+namespace web_runtime
+
+// TDD: the large-scene mesh store groups meshes into instanced draws, culls
+// them per instance and keeps the back-to-front order of transparents.
+
+struct StoreRig {
+    sf: Vec<f32>
+    si: Vec<u32>
+    ev: Vec<u32>
+    out: Vec<u32>
+    db: Vec<u8>
+}
+
+fn store_rig() -> StoreRig {
+    let rig = StoreRig {
+        sf: Vec.filled<f32>(SF_LEN, 0.0f32),
+        si: Vec.filled<u32>(SI_LEN, 0u32),
+        ev: Vec.filled<u32>(EV_LEN, 0u32),
+        out: Vec.filled<u32>(CMD_LEN, 0u32),
+        db: Vec.filled<u8>(PRIM_LINE_DB, 0u8),
+    }
+    state_init(mut rig.sf, mut rig.si, 640u32, 360u32)
+    store_init_shaders(mut rig.si, mut rig.db)
+    state_camera(mut rig.sf, 0.0f32, 0.0f32, 12.0f32, 0.0f32, 0.0f32, 0.0f32)
+    let _ = state_add_geometry(mut rig.sf, mut rig.si, 0u32, 0.5f32, 0.5f32, 0.5f32, 0.0f32,
+        Vec.new<f32>(), 0u64, Vec.new<u32>(), 0u64)
+    let _ = state_add_geometry(mut rig.sf, mut rig.si, 1u32, 0.3f32, 8.0f32, 6.0f32, 0.0f32,
+        Vec.new<f32>(), 0u64, Vec.new<u32>(), 0u64)
+    let _ = state_add_material(mut rig.sf, mut rig.si, [1.0f32, 0.0f32, 0.0f32, 1.0f32])
+    let _ = state_add_material(mut rig.sf, mut rig.si, [0.0f32, 1.0f32, 0.0f32, 1.0f32])
+    let _ = state_add_material(mut rig.sf, mut rig.si, [0.0f32, 0.0f32, 1.0f32, 0.5f32])
+    rig
+}
+
+fn store_record(s: MeshStore, id: u32) -> Vec<u8> {
+    let at = s.slot_of[id.to_u64()].to_u64() * STORE_RECORD
+    s.records.slice(at, at + STORE_RECORD)
+}
+
+fn store_at(x: f32, y: f32, z: f32) -> math.Mat4 {
+    math.Mat4.from_translation(math.Vec3.new(x, y, z))
+}
+
+/// Instance counts of every `OP_DRAW` of the stream, in order.
+fn store_draws(out: [u32]) -> Vec<u32> {
+    let found = Vec.new<u32>()
+    let p = CMD_FIRST
+    while p < out[CMD_WORDS].to_u64() {
+        let op = out[p]
+        let c = out[p + 3u64]
+        if op == OP_DRAW { found.push(c) }
+        p += CMD_HEADER
+        if op == OP_UNIFORM_MAT4 { p += 16u64 }
+        else if op == OP_UNIFORM_MAT3 { p += 12u64 }
+        else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { p += 4u64 }
+        else if op == OP_UPLOAD { p += (c.to_u64() + 3u64) / 4u64 }
+        else if op == OP_PROGRAM_DEF { p += 1u64 }
+    }
+    found
+}
+
+fn store_frame(mut rig: StoreRig) -> u32 {
+    build_frame_db(mut rig.sf, mut rig.si, mut rig.ev, mut rig.out, mut rig.db)
+}
+
+fn store_f32(db: [u8], at: u64) -> f32 {
+    std.f32.from_bits(db[at].to_u32() | (db[at + 1u64].to_u32() << 8u32)
+        | (db[at + 2u64].to_u32() << 16u32) | (db[at + 3u64].to_u32() << 24u32))
+}
+
+test "web_runtime store: one instanced draw per geometry, off-screen meshes culled" {
+    let rig = store_rig()
+    let store = store_open(mut rig.si)
+    let i = 0u32
+    while i < 40u32 {
+        let x = (i % 8u32).to_f32() * 0.6f32 - 2.1f32
+        let y = (i / 8u32).to_f32() * 0.6f32 - 1.2f32
+        let id = store.add(rig.sf, rig.si, i % 2u32, (i / 2u32) % 2u32, store_at(x, y, 0.0f32))
+        assert id == i
+        i += 1u32
+    }
+    let far = store.add(rig.sf, rig.si, 0u32, 0u32, store_at(500.0f32, 0.0f32, 0.0f32))
+    assert far == 40u32
+    assert store.len() == 41u64
+    store_close(mut rig.si, move store)
+    let draws = store_frame(mut rig)
+    assert draws == 2u32
+    let counts = store_draws(rig.out)
+    assert counts.len() == 2u64
+    assert counts[0u64] == 20u32
+    assert counts[1u64] == 20u32
+    assert rig.si[I_STORE_VISIBLE] == 40u32
+}
+
+test "web_runtime store: records hold model, inverse-transpose normal and color" {
+    let rig = store_rig()
+    let store = store_open(mut rig.si)
+    let m = math.Mat4.mul(store_at(1.0f32, 2.0f32, 3.0f32),
+        math.Mat4.mul(math.Mat4.from_rotation_y(0.7f32), math.Mat4.from_rotation_x(0.3f32)))
+    let _ = store.add(rig.sf, rig.si, 0u32, 1u32, m)
+    let normal = math.Mat3.transpose(
+        math.Mat3.try_inverse(math.Mat3.from_mat4(m)) ?? math.Mat3.IDENTITY)
+    let rec = store_record(store, 0u32)
+    assert store_f32(rec, 0u64).to_bits() == m.x_axis.x.to_bits()
+    assert store_f32(rec, 36u64).to_bits() == m.w_axis.x.to_bits()
+    assert store_f32(rec, 44u64).to_bits() == m.w_axis.z.to_bits()
+    assert store_f32(rec, 48u64).to_bits() == normal.x_axis.x.to_bits()
+    assert store_f32(rec, 68u64).to_bits() == normal.y_axis.y.to_bits()
+    assert store_f32(rec, 88u64).to_bits() == normal.z_axis.z.to_bits()
+    assert store_f32(rec, 100u64).to_bits() == 1.0f32.to_bits()
+    store_close(mut rig.si, move store)
+}
+
+test "web_runtime store: hidden meshes and moved meshes are picked up" {
+    let rig = store_rig()
+    let store = store_open(mut rig.si)
+    let a = store.add(rig.sf, rig.si, 0u32, 0u32, store_at(-1.0f32, 0.0f32, 0.0f32))
+    let b = store.add(rig.sf, rig.si, 0u32, 0u32, store_at(1.0f32, 0.0f32, 0.0f32))
+    store.set_visible(a, false)
+    store_close(mut rig.si, move store)
+    assert store_frame(mut rig) == 1u32
+    assert rig.si[I_STORE_VISIBLE] == 1u32
+    let again = store_open(mut rig.si)
+    again.set_visible(a, true)
+    again.set_matrix(b, store_at(0.0f32, 900.0f32, 0.0f32))
+    store_close(mut rig.si, move again)
+    assert store_frame(mut rig) == 1u32
+    assert rig.si[I_STORE_VISIBLE] == 1u32
+    assert store_draws(rig.out)[0u64] == 1u32
+}
+
+test "web_runtime store: transparents stay back-to-front and merge with classic ones" {
+    let rig = store_rig()
+    // Classic glass between two store glass meshes, plus one opaque store mesh.
+    let classic = state_add_mesh(mut rig.sf, mut rig.si, 0u32, 2u32)
+    state_set_matrix(mut rig.sf, classic, store_at(0.0f32, 0.0f32, 0.0f32))
+    let store = store_open(mut rig.si)
+    let _ = store.add(rig.sf, rig.si, 0u32, 2u32, store_at(0.0f32, 0.0f32, 2.0f32))
+    let _ = store.add(rig.sf, rig.si, 1u32, 2u32, store_at(0.0f32, 0.0f32, 3.0f32))
+    let _ = store.add(rig.sf, rig.si, 0u32, 2u32, store_at(0.0f32, 0.0f32, -2.0f32))
+    let _ = store.add(rig.sf, rig.si, 0u32, 2u32, store_at(0.0f32, 0.0f32, -3.0f32))
+    let _ = store.add(rig.sf, rig.si, 0u32, 0u32, store_at(2.0f32, 0.0f32, 0.0f32))
+    store_close(mut rig.si, move store)
+    let draws = store_frame(mut rig)
+    // Opaque store group, then far run of two, classic glass, near runs by geometry.
+    let counts = store_draws(rig.out)
+    assert counts.len() == 5u64
+    assert counts[0u64] == 1u32
+    assert counts[1u64] == 2u32
+    assert counts[2u64] == 1u32
+    assert counts[3u64] == 1u32
+    assert counts[4u64] == 1u32
+    assert draws == 5u32
+}
+
+test "web_runtime store: a material change refreshes colors and blending" {
+    let rig = store_rig()
+    let store = store_open(mut rig.si)
+    let _ = store.add(rig.sf, rig.si, 0u32, 0u32, store_at(-1.0f32, 0.0f32, 0.0f32))
+    let _ = store.add(rig.sf, rig.si, 0u32, 1u32, store_at(1.0f32, 0.0f32, 0.0f32))
+    store_close(mut rig.si, move store)
+    assert store_frame(mut rig) == 1u32
+    rig.sf[F_MAT_BASE + 3u64] = 0.5f32
+    assert store_frame(mut rig) == 2u32
+}

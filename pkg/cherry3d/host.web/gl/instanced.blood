@@ -1,0 +1,64 @@
+namespace cherry3d.host.web.gl
+
+// Instanced shaders of the web runtime's mesh store. Each instance is seven
+// vec4 attributes (locations 2..8): the four columns of the affine model
+// matrix packed in three vec4, the three columns of the normal matrix and the
+// material colour. The vertex math is the one of the per-mesh shader, so both
+// paths rasterize the same image.
+
+/// Instanced vertex shader of the simple web scene.
+pub const GLSL_WEB_INST_VS: str = """
+#version 300 es
+precision highp float;
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 normal;
+layout(location = 2) in vec4 a0;
+layout(location = 3) in vec4 a1;
+layout(location = 4) in vec4 a2;
+layout(location = 5) in vec4 a3;
+layout(location = 6) in vec4 a4;
+layout(location = 7) in vec4 a5;
+layout(location = 8) in vec4 a6;
+uniform mat4 vp;
+out vec3 v_normal;
+flat out vec4 v_color;
+void main() {
+    mat4 um = mat4(vec4(a0.xyz, 0.0), vec4(a0.w, a1.xy, 0.0),
+                   vec4(a1.zw, a2.x, 0.0), vec4(a2.yzw, 1.0));
+    mat3 unm = mat3(a3.xyz, a4.xyz, a5.xyz);
+    vec4 w = um * vec4(position, 1.0);
+    v_normal = normalize(unm * normal);
+    v_color = a6;
+    gl_Position = vp * w;
+}
+"""
+
+/// Direct (display-referred) fragment shader of the instanced web scene.
+pub const GLSL_WEB_INST_FS: str = """
+#version 300 es
+precision highp float;
+in vec3 v_normal;
+flat in vec4 v_color;
+uniform vec3 ld, lc, amb;
+out vec4 out_color;
+void main() {
+    vec3 n = normalize(v_normal);
+    float d = max(dot(n, normalize(ld)), 0.0);
+    out_color = vec4(clamp(v_color.rgb * (amb + lc * d), 0.0, 1.0), v_color.a);
+}
+"""
+
+/// Linear HDR fragment shader of the instanced web scene (post input).
+pub const GLSL_WEB_INST_LINEAR_FS: str = """
+#version 300 es
+precision highp float;
+in vec3 v_normal;
+flat in vec4 v_color;
+uniform vec3 ld, lc, amb;
+out vec4 out_color;
+void main() {
+    vec3 n = normalize(v_normal);
+    float d = max(dot(n, normalize(ld)), 0.0);
+    out_color = vec4(max(v_color.rgb * (amb + lc * d), vec3(0.0)), v_color.a);
+}
+"""
