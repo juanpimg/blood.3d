@@ -182,9 +182,10 @@ fn gltf_inst_opaque(sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [u3
 /// One instanced draw of the WebGPU stream: the shadow state or the colour one.
 fn wg_inst_batch(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
                  batch: StoreBatch, slot: u32, first: u32, shadow: bool,
-                 linear: bool, normal: bool) -> u64 {
+                 linear: bool, normal: bool, trans_pass: bool) -> u64 {
     let d = gltf_batch_draw(batch)
     let mat = gltf_batch_mat(du, batch)
+    if trans_pass && wg_skip_trans(du, mat) { return from }
     let prim = du[DU_DRAW_BASE + d * DU_DRAW_STRIDE + 1u64].to_u64()
     let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
     let mf = DF_MAT_BASE + mat * DF_MAT_STRIDE
@@ -247,15 +248,15 @@ fn wg_inst_uploads(mut si: [u32], du: [u32], mut out: [u32], from: u64, plan: St
 /// Instances of the shadow and colour passes of a WebGPU frame: the opaque
 /// ones. `first_trans` is the record of the first solo blended draw.
 fn wg_inst_opaque(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
-                  plan: StorePlan, linear: bool, normal: bool) -> u64 {
+                  plan: StorePlan, linear: bool, normal: bool, trans_pass: bool) -> u64 {
     let p = from
     for batch in plan.opaque {
         p = wg_inst_batch(si, df, du, mut out, p, batch,
-            GLTF_INST_SLOT + gltf_batch_draw(batch).to_u32(), 0u32, false, linear, normal)
+            GLTF_INST_SLOT + gltf_batch_draw(batch).to_u32(), 0u32, false, linear, normal, trans_pass)
     }
     for batch in plan.tied {
         p = wg_inst_batch(si, df, du, mut out, p, batch, STORE_SLOT_TIED,
-            ((batch.off - plan.tied[0u64].off) / STORE_RECORD).to_u32(), false, linear, normal)
+            ((batch.off - plan.tied[0u64].off) / STORE_RECORD).to_u32(), false, linear, normal, trans_pass)
     }
     p
 }
@@ -273,12 +274,12 @@ fn wg_inst_glass(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
             .Classic { index } => {
                 let at = first_trans + index
                 p = wg_gltf_pass(si, df, du, mut out, p, draws[at..at + 1u64], at,
-                    false, false, linear)
+                    false, false, linear, false)
             }
             .Run { batch } => {
                 if base == u64.MAX { base = batch.off }
                 p = wg_inst_batch(si, df, du, mut out, p, batch, STORE_SLOT_GLASS,
-                    ((batch.off - base) / STORE_RECORD).to_u32(), false, linear, false)
+                    ((batch.off - base) / STORE_RECORD).to_u32(), false, linear, false, false)
             }
         }
         r += 1u64

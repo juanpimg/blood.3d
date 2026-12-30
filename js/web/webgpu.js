@@ -311,8 +311,9 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     return buffers;
   };
 
-  const pipeline = (shader, flags, stride, layout, samples = 1) => {
-    const key = `${shader},${flags},${stride},${layout},${samples}`;
+  const pipeline = (shader, flags, stride, layout, samples = 1, targetFormat = format,
+                    withDepth = true) => {
+    const key = `${shader},${flags},${stride},${layout},${samples},${targetFormat},${withDepth}`;
     let entry = gpu.pipelines.get(key);
     if (entry) return entry;
     const kind = shader === SHADER_MESH ? 'mesh' : flags & SHADOW ? 'shadow' : 'pbr';
@@ -327,7 +328,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     // Mesh store records: seven vec4 per instance.
     if (kind === 'mesh' && instanced) buffers.push({ arrayStride: 112, stepMode: 'instance',
       attributes: [2, 3, 4, 5, 6, 7, 8].map(n => ({ shaderLocation: n, offset: 16 * n - 32, format: 'float32x4' })) });
-    const target = flags & (LINEAR | NORMAL) ? HDR : format;
+    const target = flags & (LINEAR | NORMAL) ? HDR : targetFormat;
     const fragment = kind === 'shadow' ? undefined : {
       module,
       entryPoint: flags & NORMAL ? 'fs_normal' : (flags & LINEAR ? 'fs_linear' : 'fs'),
@@ -343,7 +344,8 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
       fragment,
       primitive: { cullMode: flags & CULL ? 'back' : 'none' },
       multisample: { count: samples },
-      depthStencil: { format: DEPTH, depthWriteEnabled: !!(flags & DEPTH_WRITE), depthCompare: 'less-equal' } }) };
+      ...(withDepth ? { depthStencil: { format: DEPTH,
+        depthWriteEnabled: !!(flags & DEPTH_WRITE), depthCompare: 'less-equal' } } : {}) }) };
     gpu.pipelines.set(key, entry);
     return entry;
   };
@@ -413,7 +415,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     const { device, buffers } = gpu;
     const base = state.out >>> 2, end = u32[base + 1] >>> 0;
     let encoder = null, pass = null, list = null, postActive = false, postSamples = 1,
-      passSamples = 1, curProg = -1, curFmt = format;
+      passSamples = 1, passDepth = true, curProg = -1, curFmt = format;
     const open = descriptor => {
       pass?.end();
       encoder ||= device.createCommandEncoder();
@@ -460,7 +462,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
       } else if (op === WG_MATERIAL_PHYS) {
         device.queue.writeBuffer(gpu.phys, 0, memory, state.du + 4 * a, b * 96);
       } else if (op === WG_TRANS_BIND) {
-        gpu.release(gpu.trans);
+        // Keep the previous texel alive until dispose: earlier submits still use it.
         gpu.trans = gpu.postTargets.get(a).color;
         gpu.groups = {};
       } else if (op === WG_MATERIAL_TEX) {
@@ -494,14 +496,16 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
           return gpu.depth;
         })();
         curFmt = target ? HDR : format;
+        postActive = !!target;
         passSamples = target?.msColor ? 4 : 1;
+        passDepth = true;
         open({ colorAttachments: [{ view: color, loadOp: 'clear', storeOp: 'store',
           clearValue: [fromBits(a), fromBits(b), fromBits(c), 1] }],
         depthStencilAttachment: depthAttachment(depthTex, 'discard') });
       } else if (op === WG_POST_TARGET) {
         if (a === 0) { postActive = false; postSamples = 1; }
         else {
-          postActive = true;
+          if (a === 1 || a === 2) postActive = true;
           if (a === 2) postSamples = d & 1 ? 4 : 1;
           postTarget(a, b, c, d);
         }
@@ -509,6 +513,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
         const target = a ? gpu.postTargets.get(a) : null;
         curFmt = target ? HDR : format;
         passSamples = target?.msColor ? 4 : 1;
+        passDepth = !!target?.depth;
         open({ colorAttachments: [{ view: target ? (target.msColor || target.color).createView()
           : context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store',
           clearValue: [fromBits(b), fromBits(c), fromBits(d), 1] }],
@@ -556,7 +561,9 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
         list = device.createRenderBundleEncoder({ colorFormats: [postActive ? HDR : format],
           depthStencilFormat: DEPTH, sampleCount: postActive ? postSamples : 1 });
       } else if (op === WG_PIPELINE) {
-        const entry = pipeline(a, b, c, d, list ? postSamples : passSamples), target = list || pass;
+        const entry = pipeline(a, b, c, d, list ? postSamples : passSamples,
+          list ? (postActive ? HDR : format) : curFmt, list ? true : passDepth),
+          target = list || pass;
         target.setPipeline(entry.pipeline);
         target.setBindGroup(0, frameGroup(entry.kind));
         if (entry.zero) target.setVertexBuffer(1, gpu.zero);
@@ -604,7 +611,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
           device.queue.writeBuffer(buffers[slot], 0, memory, state.db + c, d);
           gpu.primCounts[a] = b;
         }
-        target.setPipeline(primPipeline(a, postActive, list ? postSamples : passSamples));
+        target.setPipeline(primPipeline(a, curFmt === HDR, list ? postSamples : passSamples));
         target.setBindGroup(0, gpu.primGroup);
         target.setVertexBuffer(0, buffers[slot]);
         target.draw(6, b, 0, 0);

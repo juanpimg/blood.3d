@@ -281,6 +281,9 @@ fn shadow(world: vec3f, n: vec3f, l: vec3f) -> f32 {
     }
     return sum / 9.0;
 }
+fn sample_trans(uv_gl: vec2f) -> vec3f {
+    return textureSampleLevel(ts, env_sampler, vec2f(uv_gl.x, 1.0 - uv_gl.y), 0.0).rgb;
+}
 fn slot_uv(mat: u32, slot: u32, uv0: vec2f, uv1: vec2f) -> vec2f {
     if (FLAGS & 1024u) != 0u { return uv0; }
     let meta_ = materials[mat].uvm[slot];
@@ -402,7 +405,25 @@ fn slot_uv(mat: u32, slot: u32, uv0: vec2f, uv1: vec2f) -> vec2f {
         indirect_diffuse *= multi_bounce(occlusion, diffuse_contribution);
         indirect_specular *= multi_bounce(specular_occlusion(dot_nv, occlusion, rough), specular_blended);
     }
-    var outgoing = direct_diffuse + direct_specular + indirect_diffuse + indirect_specular + emissive;
+    var total_diffuse = direct_diffuse + indirect_diffuse;
+    if (FLAGS & 8192u) != 0u {
+        if p.x0.z > 0.0 {
+            let refrDir = refract(-view, normal, 1.0 / max(p.x0.w, 1.0001));
+            let thick = max(p.x2.y, 0.0);
+            let ray = normalize(refrDir) * thick;
+            let ndc = frame.vp * vec4f(i.world + ray, 1.0);
+            let uvT = ndc.xy / max(abs(ndc.w), 1e-4) * 0.5 + 0.5;
+            let bg = sample_trans(uvT);
+            var att = vec3f(1.0);
+            if p.x2.z > 0.0 && thick > 0.0 {
+                att = exp(-(-log(max(p.x5.rgb, vec3f(1e-4))) / p.x2.z) * length(ray));
+            }
+            let Fenv = specular * dfg.x + vec3f(f90 * dfg.y);
+            let transmitted = (vec3f(1.0) - Fenv) * diffuse.rgb * att * bg;
+            total_diffuse = mix(total_diffuse, transmitted, p.x0.z);
+        }
+    }
+    var outgoing = total_diffuse + direct_specular + indirect_specular + emissive;
     if (FLAGS & 4096u) != 0u {
         let ccRough = min(max(p.x0.y, 0.045) + geometry_roughness, 1.0);
         let dotNLcc = clamp(dot(geometric, l), 0.0, 1.0);

@@ -68,9 +68,13 @@ fn wg_gltf_upload_prim(mut si: [u32], du: [u32], mut out: [u32], p: u64, prim: u
 
 /// Draws every primitive of `draws` once, in order, with the shadow or the
 /// colour state; their records start at `first`.
+fn wg_skip_trans(du: [u32], mat: u64) -> bool {
+    std.f32.from_bits(du[DU_MAT_PHYS_BASE + mat * DU_MAT_PHYS_STRIDE + 2u64]) > 0.0f32
+}
+
 fn wg_gltf_pass(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
                 draws: [GltfDrawSort], first: u64, shadow: bool,
-                normal: bool, linear: bool) -> u64 {
+                normal: bool, linear: bool, trans_pass: bool) -> u64 {
     let pipeline = u32.MAX
     let layout_key = u32.MAX
     let material = u32.MAX
@@ -89,6 +93,11 @@ fn wg_gltf_pass(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
             WG_STATE_NORMAL | WG_STATE_DEPTH_WRITE | cull
                 | (variant & (1u32 << 9u32)) << WG_VARIANT_SHIFT
         } else { wg_gltf_state(df, du, mat.to_u64(), shadow, linear) }
+        if trans_pass && ((state & WG_STATE_BLEND) != 0u32
+            || wg_skip_trans(du, mat.to_u64())) {
+            k += 1u64
+            continue
+        }
         let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
         let stride = du[po + 5u64]
         let layout = du[po + 7u64]
@@ -197,16 +206,33 @@ fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [
     p = emit_floats(mut out, p, wg_m4(view))
     p = emit_cmd(mut out, p, WG_RECORDS, OUT_DRAWS.to_u32(), records.to_u32(), 0u32, 0u32)
     p = emit_cmd(mut out, p, WG_SHADOW_PASS, SHADOW_SIZE, 0u32, 0u32, 0u32)
-    p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of(), 0u64, true, false, false)
+    p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of(), 0u64, true, false, false, false)
     for batch in casters {
         p = wg_inst_batch(si, df, du, mut out, p, batch,
-            GLTF_CAST_SLOT + gltf_batch_draw(batch).to_u32(), 0u32, true, false, false)
+            GLTF_CAST_SLOT + gltf_batch_draw(batch).to_u32(), 0u32, true, false, false, false)
+    }
+    let has_trans = si[I_GLTF_HAS_TRANSMISSION] != 0u32
+    if has_trans {
+        let cfg = si[I_CANVAS_W] | (si[I_CANVAS_H] << 16u32)
+        if si[I_TRANS_CONFIG] != cfg {
+            p = wg_post_target(mut out, p, WG_T_TRANS, si[I_CANVAS_W], si[I_CANVAS_H], 0u32)
+            si[I_TRANS_CONFIG] = cfg
+        }
+        p = wg_post_pass(mut out, p, WG_T_TRANS, sf[F_CLEAR_R], sf[F_CLEAR_G], sf[F_CLEAR_B])
+        let opaque = if plan is .Some(made) { gltf_solo_opaque(df, du, draws.view_of()) }
+            else { draws.len() }
+        p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of()[0u64..opaque], 0u64,
+            false, false, true, true)
+        if plan is .Some(made) {
+            p = wg_inst_opaque(si, df, du, mut out, p, made, true, false, true)
+        }
+        p = emit_cmd(mut out, p, WG_TRANS_BIND, WG_T_TRANS, 0u32, 0u32, 0u32)
     }
     if post_on && (si[I_POST_FLAGS] & POST_FLAG_SSAO) != 0u32 {
         p = wg_post_pass(mut out, p, T_NORMAL, 0.5f32, 0.5f32, 1.0f32)
-        p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of(), 0u64, false, true, false)
+        p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of(), 0u64, false, true, false, false)
         if plan is .Some(made) {
-            p = wg_inst_opaque(si, df, du, mut out, p, made, false, true)
+            p = wg_inst_opaque(si, df, du, mut out, p, made, false, true, false)
         }
     }
     p = emit_cmd(mut out, p, WG_PASS, std.f32.to_bits(sf[F_CLEAR_R]),
@@ -216,13 +242,13 @@ fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [
     if plan is .Some(made) {
         let opaque = gltf_solo_opaque(df, du, draws.view_of())
         p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of()[0u64..opaque], 0u64,
-            false, false, post_on)
-        p = wg_inst_opaque(si, df, du, mut out, p, made, post_on, false)
+            false, false, post_on, false)
+        p = wg_inst_opaque(si, df, du, mut out, p, made, post_on, false, false)
         p = wg_inst_glass(si, df, du, mut out, p, made, draws.view_of(), opaque, post_on)
         calls += store_calls(made)
     } else {
         p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of(), 0u64,
-            false, false, post_on)
+            false, false, post_on, false)
     }
     let prims = wgpu_emit_prims(sf, mut si, mut out, p, vp)
     p = prims.0
