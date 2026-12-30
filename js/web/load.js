@@ -42,7 +42,8 @@ function compressed(data) {
  */
 export async function load(k, wasmUrl, envUrl, glbUrl) {
     const x = k.x, a = k.a;
-    let work = { draco: undefined, images: new Map(), bitmaps: new Map(), bitmap: undefined };
+    let work = { draco: undefined, images: new Map(), bitmaps: new Map(), bitmap: undefined,
+        dracoReady: Promise.resolve(), done: Promise.resolve(), ktx2: [], target: 0 };
     const bytes = () => new Uint8Array(x.memory.buffer);
     const words = () => new Uint32Array(x.memory.buffer);
     // `si` word where Blood and the codecs report the `db` size they need.
@@ -63,7 +64,7 @@ export async function load(k, wasmUrl, envUrl, glbUrl) {
     k.c = (op, input, length, output, capacity, aux) => {
         // A codec is ready when its sidecar is loaded or its work is already done.
         if (!op) return k.f | (modules[1] || work.draco !== undefined ? 8 : 0)
-            | (modules[2] || work.images.size ? 16 : 0);
+            | (modules[2] || work.images.size || work.ktx2.length ? 16 : 0);
         input >>>= 0;
         output >>>= 0;
         // Output too small: report the whole `db` size the retry needs.
@@ -97,13 +98,13 @@ export async function load(k, wasmUrl, envUrl, glbUrl) {
         return code;
     };
     const codec = async i => {
-        if (modules[i]) return;
+        if (modules[i]) return modules[i];
         const wasm = await fetched(new URL(CODECS[i], wasmUrl));
         const { instance } = await WebAssembly.instantiate(wasm, {
             wasi_snapshot_preview1: new Proxy({}, { get: () => () => 0 })
         });
         instance.exports._initialize?.();
-        modules[i] = instance.exports;
+        return modules[i] = instance.exports;
     };
     if (envUrl) {
         const data = await fetched(envUrl);
@@ -121,9 +122,12 @@ export async function load(k, wasmUrl, envUrl, glbUrl) {
     if (20 + jlen + 8 <= data.length) {
         const json = new TextDecoder().decode(data.subarray(20, 20 + jlen));
         if (/KHR_draco_mesh_compression|KHR_texture_basisu|image\/ktx2|"images"\s*:\s*\[/.test(json))
-            work = await (await import(new URL("workers.js", wasmUrl).href))
+            work = (await import(new URL("workers.js", wasmUrl).href))
                 .prepare(wasmUrl, data, json, k.f);
     }
+    // Draco runs in its worker pool while KTX2 transcodes in another; wasm
+    // parses as soon as Draco is ready (CODEC_FLAG_DEFER_KTX2 reserves staging).
+    await work.dracoReady;
     let code;
     for (;;) {
         const glb = stage(data);
@@ -137,10 +141,33 @@ export async function load(k, wasmUrl, envUrl, glbUrl) {
         const missing = words()[need()] || code - 69;
         await Promise.all([missing & 1 && codec(1), missing & 2 && codec(2)]);
     }
+    if (code === 0) await work.done;
     const images = work.bitmaps, transcoded = work.images, wrap = work.bitmap;
+    const ktx2 = work.ktx2, target = work.target;
     // `k.c` outlives the load: drop the decoded payloads it holds.
-    work = { draco: undefined, images: new Map(), bitmaps: new Map(), bitmap: undefined };
+    work = { draco: undefined, images: new Map(), bitmaps: new Map(), bitmap: undefined,
+        dracoReady: Promise.resolve(), done: Promise.resolve(), ktx2: [], target: 0 };
     if (code) throw new Error(`cherry3d: invalid GLB (C3D-00${code})`);
+    // Deferred KTX2: serve what the workers transcoded; retry rejected or
+    // data-URI images on the main-thread sidecar before reporting C3D-0082.
+    for (const { index, bytes } of ktx2) {
+        if (transcoded.get(index)) continue;
+        const m = await codec(2);
+        const at = m.c3d_alloc(bytes.length) >>> 0;
+        if (at) {
+            new Uint8Array(m.memory.buffer).set(bytes, at);
+            const r = m.c3d_decode(2, at, bytes.length, target) >>> 0;
+            m.c3d_free(at);
+            if (r) {
+                const size = new Uint32Array(m.memory.buffer, r, 1)[0];
+                if (size >= 20) transcoded.set(index,
+                    new Uint8Array(m.memory.buffer, r + 4, size).slice());
+                m.c3d_free(r);
+            }
+        }
+    }
+    if (ktx2.some(({ index }) => !transcoded.get(index)))
+        throw new Error("cherry3d: invalid GLB (C3D-0082)");
     const si = a[2] >>> 2, count = words()[si + 8198];
     for (let i = 0; i < count; i++) {
         const ready = images.get(i);
