@@ -84,4 +84,20 @@ for (const aux of [0, 1, 2, 3]) {
     cases++;
   }
 }
+// Draco: parsing the glTF JSON must be linear in its length. Copying the rest
+// of the document for every number made large assets take hundreds of ms.
+const numbers = JSON.stringify({ meshes: [], bufferViews: [], extras: new Array(120000).fill(1234567) });
+const json = Buffer.from(numbers.padEnd((numbers.length + 3) & ~3, ' '));
+const glb = Buffer.alloc(20 + json.length);
+glb.writeUInt32LE(0x46546C67, 0);
+glb.writeUInt32LE(2, 4);
+glb.writeUInt32LE(glb.length, 8);
+glb.writeUInt32LE(json.length, 12);
+glb.writeUInt32LE(0x4E4F534A, 16);
+json.copy(glb, 20);
+const began = performance.now();
+if (call(draco, 1, glb) === null) throw new Error('Draco rejected a valid JSON with many numbers');
+const spent = performance.now() - began;
+if (spent > 250) throw new Error(`Draco JSON parsing is not linear: ${spent.toFixed(0)} ms`);
+
 console.log(`ok: ${cases} corrupt/truncated/random codec inputs rejected without traps`);

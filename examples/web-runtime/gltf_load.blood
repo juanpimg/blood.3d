@@ -521,7 +521,7 @@ fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32],
         let kind = g.images[ii].kind
         let im_bytes = g.images[ii].bytes.view_of()
         if kind == 2u32 {
-            let tr = codec_ktx2_transcode(im_bytes, mut db, mut si, cursor)
+            let tr = codec_ktx2_transcode(im_bytes, ii, mut db, mut si, cursor)
             let (next, len) = match tr {
                 .Err(code) => return code,
                 .Ok(v) => v,
@@ -949,5 +949,6 @@ fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32],
     sf[F_CLEAR_R] = 0.08f32; sf[F_CLEAR_G] = 0.09f32; sf[F_CLEAR_B] = 0.12f32
     si[I_GLTF_DB_USED] = cursor.to_u32()
     si[I_GLTF_LOADED] = 1u32
+    si[I_GLTF_LOADS] += 1u32
     0u32
 }

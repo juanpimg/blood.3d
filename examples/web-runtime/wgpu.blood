@@ -20,12 +20,10 @@ pub const I_WG_MATS_SENT: u64 = 26u64
 
 /// Fallback reason: post-processing is enabled.
 pub const WG_NO_POST: u32 = 1u32
-/// Fallback reason: instanced lines, points, sprites or text are active.
-pub const WG_NO_PRIMS: u32 = 2u32
 /// Fallback reason: a loaded material uses a KHR_materials_* extension.
-pub const WG_NO_PHYSICAL: u32 = 4u32
+pub const WG_NO_PHYSICAL: u32 = 2u32
 /// Fallback reason: punctual lights or cascades are active (GL-only shader).
-pub const WG_NO_LIGHTS: u32 = 16u32
+pub const WG_NO_LIGHTS: u32 = 8u32
 
 /// Command: write the frame uniform; `b` payload words follow inline.
 pub const WG_FRAME: u32 = 41u32
@@ -61,6 +59,14 @@ pub const WG_BONES: u32 = 54u32
 pub const WG_SHADOW_PASS: u32 = 55u32
 /// Command: bind the textures of material `a`.
 pub const WG_MATERIAL: u32 = 56u32
+/// Command: write the primitive uniform; `b` payload words follow inline.
+pub const WG_PRIM_UNIFORM: u32 = 57u32
+/// Command: set the primitive atlas (`a` width, `b` height, `c` format,
+/// `d` `db` offset of the NUL-terminated URL, or 0 for a white texel).
+pub const WG_PRIM_TEX: u32 = 58u32
+/// Command: instanced primitive draw (`a` kind 0 line / 1 point / 2 text,
+/// `b` count, `c` `db` byte offset, `d` bytes).
+pub const WG_PRIM_DRAW: u32 = 59u32
 
 /// Inline words of `WG_MATERIAL_TEX`: six images, six sRGB flags, six samplers.
 pub const WG_MATERIAL_TEX_WORDS: u64 = 18u64
@@ -82,6 +88,8 @@ pub const WG_VARIANT_SHIFT: u32 = 8u32
 pub const WG_SHADER_MESH: u32 = 0u32
 /// Shader id of the GLB PBR module (colour and shadow entry points).
 pub const WG_SHADER_PBR: u32 = 1u32
+/// Shader id of the primitive module (lines, points and text).
+pub const WG_SHADER_PRIMS: u32 = 2u32
 
 /// Bit of `I_STORE_PROG_READY`: the current device holds the instance buffers.
 const WG_STORE_READY: u32 = 0x80000000u32
@@ -111,10 +119,6 @@ pub fn wgpu_request(mut si: [u32], backend: u32) -> u32 {
 /// Scene features the WebGPU backend does not draw yet, as `WG_NO_*` bits.
 pub fn wgpu_unsupported(si: [u32]) -> u32 {
     let why = if post_active(si) { WG_NO_POST } else { 0u32 }
-    if si[I_PRIM_LINE_COUNT] != 0u32 || si[I_PRIM_POINT_COUNT] != 0u32
-        || si[I_PRIM_LAST_GLYPHS] != 0u32 || si[I_PRIM_TEX_URL_LEN] != 0u32 {
-        why |= WG_NO_PRIMS
-    }
     if si[I_GLTF_LOADED] != 0u32 && si[I_GLTF_HAS_PHYSICAL] != 0u32 { why |= WG_NO_PHYSICAL }
     if si[I_LIGHT_COUNT] != 0u32 || si[I_LIGHT_CASCADES] != 0u32 { why |= WG_NO_LIGHTS }
     why
@@ -323,6 +327,8 @@ fn wgpu_emit_meshes(mut sf: [f32], mut si: [u32], mut out: [u32],
     p = emit_cmd(mut out, p, WG_PASS, std.f32.to_bits(sf[F_CLEAR_R]),
         std.f32.to_bits(sf[F_CLEAR_G]), std.f32.to_bits(sf[F_CLEAR_B]), 0u32)
     p = emit_cmd(mut out, p, WG_EXECUTE, 0u32, 0u32, 0u32, 0u32)
+    let prims = wgpu_emit_prims(sf, mut si, mut out, p, vp)
+    p = prims.0
     out[CMD_WORDS] = p.to_u32()
     si[I_DRAW_CALLS] = calls.to_u32()
     calls.to_u32()

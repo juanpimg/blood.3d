@@ -165,7 +165,7 @@ test "web_runtime store: transparents stay back-to-front and merge with classic 
     let rig = store_rig()
     // Classic glass between two store glass meshes, plus one opaque store mesh.
     let classic = state_add_mesh(mut rig.sf, mut rig.si, 0u32, 2u32)
-    state_set_matrix(mut rig.sf, classic, store_at(0.0f32, 0.0f32, 0.0f32))
+    state_set_matrix(mut rig.sf, mut rig.si, classic, store_at(0.0f32, 0.0f32, 0.0f32))
     let store = store_open(mut rig.si)
     let _ = store.add(rig.sf, rig.si, 0u32, 2u32, store_at(0.0f32, 0.0f32, 2.0f32))
     let _ = store.add(rig.sf, rig.si, 1u32, 2u32, store_at(0.0f32, 0.0f32, 3.0f32))
@@ -303,7 +303,7 @@ test "web_runtime store: instances are only uploaded when something changes" {
 test "web_runtime: depth writes are restored before the clear" {
     let rig = store_rig()
     let glass = state_add_mesh(mut rig.sf, mut rig.si, 0u32, 2u32)
-    state_set_matrix(mut rig.sf, glass, store_at(0.0f32, 0.0f32, 0.0f32))
+    state_set_matrix(mut rig.sf, mut rig.si, glass, store_at(0.0f32, 0.0f32, 0.0f32))
     let _ = store_frame(mut rig)
     let _ = store_frame(mut rig)
     // The last frame ended with depth writes off; the clear must come after

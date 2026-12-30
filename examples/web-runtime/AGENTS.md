@@ -31,19 +31,35 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
 - Comparten con GL: eventos, cámara, culling, orden, picking, animación y
   frustum de la luz.
 - Los registros de `OUT_DRAWS` se suben tal cual como storage buffer indexado
-  por `instance_index`. Sin GLB, los tramos de igual geometría y blend se
-  instancian y la lista va en un render bundle que solo se regraba si cambia.
-- Capacidad, igual en los dos backends: `MAX_MESHES = 128` en el estado clásico
-  y hasta 65536 en el almacén de mallas. No hay otra vía para escenas grandes.
-  El almacén se dibuja con `vs_inst` (registros de 112 B como atributos por
+  por `instance_index`. Sin instancias de almacén, los tramos de igual geometría
+  y blend se instancian y la lista va en un render bundle que solo se regraba si
+  cambia.
+- Capacidad, igual en los dos backends: 128 mallas en el estado clásico y hasta
+  65536 en el almacén de mallas. No hay otra vía para escenas grandes. El almacén se dibuja con `vs_inst` (registros de 112 B como atributos por
   instancia) y los tramos comparten un búfer con `first_instance`.
+- Las instancias de un GLB (misma malla PBR repetida) viven en el almacén: una
+  llamada instanciada por primitiva y pase, tanto en WebGL2 (`GLSL_WEB_PBR_VS`
+  con `INSTANCED`) como en WebGPU (`vs_inst` / `vs_inst_shadow` de `pbr.wgsl`,
+  con el índice del draw en la palabra 24 del registro). Los trazos de sombra
+  y de color comparten cámara, animación, picking y material con el modelo solo.
 - Al perder el dispositivo, `wgpu_invalidate` hace que Blood reenvíe geometría,
   texturas y entorno; el puente recompila los shaders.
-- Sin post-proceso ni primitivas instanciadas: se ignora su estado.
+- Líneas, puntos/sprites y texto SDF se dibujan en WebGPU con `prims.wgsl` y
+  `wgpu_prims.blood` (mismos 64 B/instancia que `prims.blood`). Sin
+  post-proceso ni materiales `KHR_materials_*`: `wgpu_declines` devuelve las
+  razones `WG_NO_*` y el frame cae a WebGL2 avisando en consola.
 
 ## Módulos
 
 - `abi.blood`: constantes de layout, estado y helpers de escena.
+- `scene.blood`: API de escena. `state_add_mesh` llena las 128 mallas
+  clásicas y sigue solo en el almacén, con un único espacio de ids (`id >= 128`
+  es la malla `id - 128` del almacén); `state_set_matrix` y
+  `state_set_visible` sirven para los dos. Nada se pierde en silencio: una malla
+  rechazada devuelve `u32.MAX` y el frame siguiente avisa en consola con
+  `C3D-0083` (escena llena) o `C3D-0084` (geometría o material inexistentes).
+  Para mover miles de mallas por frame, `store_open` una vez y
+  `MeshStore.set_matrix`.
 - `geometry.blood`: box/sphere/plane/custom (posición + normal, 24 B/vert).
 - `controls.blood`: eventos crudos → `cherry3d.controls.Orbit` (puntero,
   rueda, pellizco, paneo, clic).
@@ -51,9 +67,18 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
   opacos antes que transparentes (atrás→delante), caché de estado GL y
   emisión de comandos.
 - `pick.blood`: `cherry3d.pick.PickIndex` + BVH SAH sobre un `Scene` construido
-  desde el estado; `I_LAST_PICK` guarda el resultado del último clic.
-- `wgpu.blood`, `wgpu_gltf.blood`: protocolo WebGPU de mallas y de GLB.
-- `js/web/wgsl/mesh.wgsl`, `pbr.wgsl`: WGSL que `webgpu.js` descarga al montar
+  desde el estado; `I_LAST_PICK` guarda el id de escena del último clic.
+- `store_pick.blood`: picking en el almacén sin recorrerlo: el rayo cruza las
+  cotas de los trozos de cerca a lejos, luego las cajas de sus mallas y por
+  último los triángulos (un BVH por geometría, en espacio local). Si el
+  movimiento infla las cotas (área > 3× la del último reparto), `store_sync`
+  reagrupa, como mucho cada `STORE_REGROUP_FRAMES`.
+- `wgpu.blood`, `wgpu_gltf.blood`, `wgpu_prims.blood`: protocolo WebGPU de
+  mallas, GLB y primitivas.
+- `store_gltf.blood`, `store_gltf_draw.blood`: instancias de GLB en el almacén
+  (creación, sombras, pases de color, normales y picking; `I_CROWD_N` las
+  levanta en `crowd_gltf`).
+- `js/web/wgsl/mesh.wgsl`, `pbr.wgsl`, `prims.wgsl`: WGSL que `webgpu.js` descarga al montar
   (no pesa en el wasm; si falla la descarga se usa WebGL2). El PBR es un port
   literal de `web_pbr.blood` (las variantes son la constante `FLAGS`), así que
   un cambio en el GLSL se replica allí.
@@ -79,11 +104,6 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
   comando y imagen bit-exacta. Un lote solo se resube al cambiar su cuenta, al
   marcar `si[I_PRIM_DIRTY]` o al reordenarse sus transparentes; el recorrido que
   decide si hay alfa se repite solo en los dos primeros casos.
-- `lights_abi.blood`, `lights_frame.blood`, `lights_shadow.blood`: luces
-  puntuales y sombras (estado en `si` 9000..9030, textura RGBA32F en `df` y
-  atlas de 1024 px, variantes PBR por features, variantes instanciadas
-  `P_INST_LIT`/`P_INST_LIT_LINEAR` para el almacén; WebGPU declina con
-  `WG_NO_LIGHTS=16` y avisa al pasar a WebGL2).
 - `store.blood` / `store_frame.blood`: almacén de mallas para escenas grandes
   (hasta 65536), en el heap de wasm tras un handle `std.hot` guardado en `si`
   (`store_open` / `store_close`, sin globales mutables). Cada malla es un
@@ -100,12 +120,12 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
   al momento; si se mueven más, la comprobación espera a que paren. Los empates
   en líneas de intersección (sin plano común) no se cubren. `OP_UPLOAD_DB` (12) sube
   los registros desde `db` y `OP_BIND` con `d >= 64` enlaza el búfer de
-  instancias. Picking y GLB no incluyen el almacén.
+  instancias; `d >= 32768` marca las instancias de GLB (atributos 12, 14, 15).
   SIMD medido y descartado (50000 mallas en movimiento, 6 rondas): el culling
   con `f32x4` da 460 µs frente a 478 µs escalar y las cajas en `f32x4` no bajan
   `set_matrix`, así que el camino es escalar con `Frustum.test_aabb`.
 - `crowd.blood`: escena de estrés dirigida con `si[I_CROWD_N]` (opciones:
-  mover, camino clásico por malla, transparentes, solapadas); la usan
+  mover, añadir por la API de escena, transparentes, solapadas); la usan
   `js/web/test/crowd-browser-test.mjs` y `bench-crowd.mjs`.
 - `post.blood`: pipeline de post-proceso dirigido desde Blood (`si[I_POST_FLAGS]`:
   HDR/tonemap, bloom 5 niveles con downsample gaussiano/upsample progresivo,
@@ -133,9 +153,7 @@ node js/web/test/post-browser-test.mjs .
 node js/web/test/wgpu-browser-test.mjs .
 node js/web/test/wgpu-gltf-browser-test.mjs .
 node js/web/test/crowd-browser-test.mjs .
-node js/web/test/lights-browser-test.mjs .
-node js/web/test/lights-store-browser-test.mjs .
-node js/web/test/lights-parity-browser-test.mjs . <three@0.188.0>
-node js/web/test/cascades-browser-test.mjs .
+node js/web/test/store-gltf-browser-test.mjs .
+node js/web/test/wgpu-prims-browser-test.mjs .
 node js/web/test/bench-crowd.mjs --three <three@0.188.0>
 ```

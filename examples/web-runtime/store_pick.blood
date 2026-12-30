@@ -1,0 +1,132 @@
+namespace web_runtime
+
+// Picking in the mesh store. The chunks the cull already keeps are the broad
+// phase: the ray visits only the chunks it crosses, nearest first, then the
+// boxes of their meshes, and only then triangles (one BVH per geometry, in
+// local space). `store_sync` regroups the slots when movement has inflated the
+// chunk bounds, so the broad phase stays selective.
+
+/// The closest store mesh on a ray.
+@derive(Copy)
+pub struct StoreHit {
+    /// Store id, or `u32.MAX` on a miss.
+    pub id: u32
+    /// Ray parameter of the hit.
+    pub t: f32
+    /// Mesh boxes tested, the cost of the query.
+    pub tested: u32
+}
+
+/// The triangles of one geometry, ready to be traced.
+struct PickShape {
+    geom: u32
+    soup: cherry3d.pick.TriangleSoup
+    bvh: cherry3d.pick.Bvh
+}
+
+/// Index into `shapes` of the triangles of `geom`, built on first use.
+fn store_shape(mut s: MeshStore, sf: [f32], si: [u32], geom: u32) -> u64 {
+    let i = 0u64
+    while i < s.shapes.len() {
+        if s.shapes[i].geom == geom { return i }
+        i += 1u64
+    }
+    let (verts, idx, _) = geometry_data(sf, si, geom)
+    let soup = cherry3d.pick.TriangleSoup.new(soup_positions(verts.view_of()), move idx)
+    let bvh = cherry3d.pick.Bvh.build(soup)
+    s.shapes.push(PickShape { geom, soup: move soup, bvh: move bvh })
+    i
+}
+
+fn store_entry(ray: math.Ray, min: [f32; 3], max: [f32; 3]) -> f32 {
+    cherry3d.pick.intersect_box(ray, math.Aabb.new(math.Vec3.new(min[0], min[1], min[2]),
+        math.Vec3.new(max[0], max[1], max[2]))) ?? std.f32.INFINITY
+}
+
+/// Where the ray enters the box of the mesh at `slot`, slightly padded so that
+/// rounding never rejects a flat mesh.
+fn store_box_entry(s: MeshStore, ray: math.Ray, slot: u64) -> f32 {
+    let b = slot * 6u64
+    let min = [0.0f32, 0.0f32, 0.0f32]
+    let max = [0.0f32, 0.0f32, 0.0f32]
+    let a = 0u64
+    while a < 3u64 {
+        let c = s.boxes[b + a]
+        let e = s.boxes[b + 3u64 + a] + 1.0e-5f32 * (1.0f32 + std.f32.abs(c))
+        min[a] = c - e
+        max[a] = c + e
+        a += 1u64
+    }
+    store_entry(ray, min, max)
+}
+
+/// The ray parameter where `ray` meets the triangles of the mesh at `slot`
+/// within `max_t`.
+fn store_trace(mut s: MeshStore, sf: [f32], si: [u32], ray: math.Ray, slot: u64,
+               max_t: f32, mut stack: Vec<u32>) -> Option<f32> {
+    let shape = store_shape(mut s, sf, si, s.geom[s.id_of[slot].to_u64()])
+    let at = slot * STORE_RECORD
+    let a = std.simd.f32x4.to_array(std.simd.f32x4.load(s.records, at))
+    let b = std.simd.f32x4.to_array(std.simd.f32x4.load(s.records, at + 16u64))
+    let c = std.simd.f32x4.to_array(std.simd.f32x4.load(s.records, at + 32u64))
+    let m = math.Mat3.from_cols(math.Vec3.new(a[0], a[1], a[2]),
+        math.Vec3.new(a[3], b[0], b[1]), math.Vec3.new(b[2], b[3], c[0]))
+    // A mesh scaled to nothing has no triangles to hit.
+    let inv = math.Mat3.try_inverse(m)?
+    let origin = ray.origin.sub(math.Vec3.new(c[1], c[2], c[3]))
+    // The direction is not normalised: `t` means the same in both spaces.
+    let local = math.Ray.new(math.Mat3.mul_vec3(inv, origin), math.Mat3.mul_vec3(inv, ray.dir))
+    let (t, _) = cherry3d.pick.Bvh.raycast_closest(s.shapes[shape].bvh, s.shapes[shape].soup,
+        local, max_t, mut stack)?
+    .Some(t)
+}
+
+/// The closest shown mesh the ray meets before `max_t`. Of two at the same
+/// distance the later id wins, which is the one drawn on top.
+pub fn MeshStore.pick(mut s: MeshStore, sf: [f32], si: [u32], ray: math.Ray,
+                      max_t: f32) -> StoreHit {
+    if s.stale { store_sync(mut s, sf, si) }
+    let near = Vec.new<(f32, u64)>()
+    let c = 0u64
+    while c < s.chunks.len() {
+        if s.chunks[c].moved { store_bounds(mut s, c) }
+        if s.chunks[c].shown != 0u64 {
+            let entry = store_entry(ray, s.chunks[c].min, s.chunks[c].max)
+            if entry < max_t { near.push((entry, c)) }
+        }
+        c += 1u64
+    }
+    near.sort_by { (a, b) -> std.Ordering =>
+        if a.0 < b.0 { std.Ordering.Less }
+        else if a.0 > b.0 { std.Ordering.Greater }
+        else if a.1 < b.1 { std.Ordering.Less }
+        else if a.1 > b.1 { std.Ordering.Greater }
+        else { std.Ordering.Equal }
+    }
+    let best = StoreHit { id: u32.MAX, t: max_t, tested: 0u32 }
+    let stack = Vec.new<u32>()
+    let k = 0u64
+    while k < near.len() && near[k].0 <= best.t {
+        let chunk = s.chunks[near[k].1]
+        let i = 0u64
+        while i < chunk.count {
+            let slot = chunk.start + i
+            if (chunk.shown & (1u64 << i)) != 0u64
+                && store_drawable(si, s.geom[s.id_of[slot].to_u64()], si[I_GLTF_LOADED] != 0u32) {
+                best.tested += 1u32
+                if store_box_entry(s, ray, slot) <= best.t {
+                    if store_trace(mut s, sf, si, ray, slot, best.t, mut stack) is .Some(t) {
+                        let id = s.id_of[slot]
+                        if t < best.t || best.id == u32.MAX || id > best.id {
+                            best.id = id
+                            best.t = t
+                        }
+                    }
+                }
+            }
+            i += 1u64
+        }
+        k += 1u64
+    }
+    best
+}

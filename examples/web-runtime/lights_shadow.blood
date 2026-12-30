@@ -6,21 +6,21 @@ namespace web_runtime
 // staged in `df` and uploaded with two array uniforms per frame.
 
 /// Edge size of the shared shadow atlas.
-pub const SHADOW_ATLAS: u32 = 1024u32
+const SHADOW_ATLAS: u32 = 1024u32
 /// Edge size of one 512x512 atlas slot.
-pub const SHADOW_SLOT: u32 = 512u32
+const SHADOW_SLOT: u32 = 512u32
 /// Edge size of one cube face inside the 3x2 point shadow grid.
-pub const SHADOW_FACE: u32 = 170u32
+const SHADOW_FACE: u32 = 170u32
 /// Base of the 8 shadow view-projection matrices in `df`.
-pub const DF_SHADOW_VP: u64 = 74500u64
+const DF_SHADOW_VP: u64 = 74500u64
 /// Base of the 8 shadow parameter vec4s in `df`.
-pub const DF_SHADOW_PAR: u64 = 74650u64
+const DF_SHADOW_PAR: u64 = 74650u64
 /// Mirror of the shadow matrices in `sf` for the simple app shadow pass.
-pub const F_SHADOW_VP: u64 = 11200u64
+const F_SHADOW_VP: u64 = 11200u64
 /// Mirror of the shadow parameters in `sf`.
-pub const F_SHADOW_PAR: u64 = 11350u64
+const F_SHADOW_PAR: u64 = 11350u64
 /// Shadow bias used by all passes.
-pub const SHADOW_BIAS: f32 = 0.0015f32
+const SHADOW_BIAS: f32 = 0.0015f32
 
 /// Unit direction of a cube face (0:+X, 1:-X, 2:+Y, 3:-Y, 4:+Z, 5:-Z).
 fn cube_face_dir(f: u64) -> math.Vec3 {

@@ -18,22 +18,22 @@ pub fn app_setup(mut sf: [f32], mut si: [u32]) {
     let cube = state_add_mesh(mut sf, mut si, box_id, orange)
     let ball = state_add_mesh(mut sf, mut si, sphere_id, glass)
     let ground = state_add_mesh(mut sf, mut si, plane_id, floor)
-    state_set_matrix(mut sf, cube, math.Mat4.from_translation(math.Vec3.new(0.0f32, 0.6f32, 0.0f32)))
-    state_set_matrix(mut sf, ball, math.Mat4.from_translation(math.Vec3.new(0.0f32, 0.6f32, 1.4f32)))
+    state_set_matrix(mut sf, mut si, cube, math.Mat4.from_translation(math.Vec3.new(0.0f32, 0.6f32, 0.0f32)))
+    state_set_matrix(mut sf, mut si, ball, math.Mat4.from_translation(math.Vec3.new(0.0f32, 0.6f32, 1.4f32)))
     let rot_x = math.Mat4.from_rotation_x(-std.f32.PI / 2.0f32)
-    state_set_matrix(mut sf, ground,
+    state_set_matrix(mut sf, mut si, ground,
         math.Mat4.mul(math.Mat4.from_translation(math.Vec3.new(0.0f32, -0.05f32, 0.0f32)), rot_x))
     si[I_APP_BASE + 32u64] = cube
     si[I_APP_BASE + 33u64] = ball
 }
 
 /// Advances the animation with a fixed timestep.
-pub fn app_tick(mut sf: [f32], si: [u32]) {
+pub fn app_tick(mut sf: [f32], mut si: [u32]) {
     let cube = si[I_APP_BASE + 32u64]
     let angle = sf[F_TIME] * 0.9f32
     let spin = math.Mat4.mul(
         math.Mat4.from_rotation_y(angle),
         math.Mat4.from_rotation_x(angle * 0.45f32))
-    state_set_matrix(mut sf, cube,
+    state_set_matrix(mut sf, mut si, cube,
         math.Mat4.mul(math.Mat4.from_translation(math.Vec3.new(0.0f32, 0.6f32, 0.0f32)), spin))
 }

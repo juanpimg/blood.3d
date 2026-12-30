@@ -66,12 +66,36 @@ pub fn store_init_shaders(mut si: [u32], mut db: [u8]) {
     let c2 = store_put_shader(mut si, mut db, 1u64, cherry3d.host.web.gl.GLSL_WEB_INST_FS, c1)
     let c3 = store_put_shader(mut si, mut db, 2u64,
         cherry3d.host.web.gl.GLSL_WEB_INST_LINEAR_FS, c2)
-    let c4 = store_put_shader(mut si, mut db, 4u64,
-        cherry3d.host.web.gl.glsl_web_inst_lit_fs(false), c3)
-    let c5 = store_put_shader(mut si, mut db, 5u64,
-        cherry3d.host.web.gl.glsl_web_inst_lit_fs(true), c4)
-    si[I_GLTF_DB_USED] = c5.to_u32()
+    let c4 = store_put_instanced_vs(mut si, mut db, c3)
+    let c5 = store_put_shader(mut si, mut db, 4u64,
+        cherry3d.host.web.gl.glsl_web_inst_lit_fs(false), c4)
+    let c6 = store_put_shader(mut si, mut db, 5u64,
+        cherry3d.host.web.gl.glsl_web_inst_lit_fs(true), c5)
+    si[I_GLTF_DB_USED] = c6.to_u32()
     si[I_STORE_PROG_READY] = 0u32
+}
+
+/// The GLB vertex shader compiled with `INSTANCED`: the define goes right
+/// after the version line.
+fn store_put_instanced_vs(mut si: [u32], mut db: [u8], cursor: u64) -> u64 {
+    let off = align4(cursor)
+    let vs = cherry3d.host.web.gl.GLSL_WEB_PBR_VS
+    let head = "#version 300 es\n#define INSTANCED\n"
+    let skip = "#version 300 es\n".len()
+    let i = 0u64
+    while i < head.len() {
+        db[off + i] = head.byte(i)
+        i += 1u64
+    }
+    let k = skip
+    while k < vs.len() {
+        db[off + head.len() + k - skip] = vs.byte(k)
+        k += 1u64
+    }
+    let len = head.len() + vs.len() - skip
+    si[I_GLTF_INST_VS] = off.to_u32()
+    si[I_GLTF_INST_VS + 1u64] = len.to_u32()
+    off + len
 }
 
 fn store_put_shader(mut si: [u32], mut db: [u8], slot: u64, src: str, cursor: u64) -> u64 {
@@ -85,6 +109,13 @@ fn store_put_shader(mut si: [u32], mut db: [u8], slot: u64, src: str, cursor: u6
 
 /// Start of the instance staging area of `db`: after the shader sources.
 fn store_staging(si: [u32]) -> u64 { (si[I_GLTF_DB_USED].to_u64() + 15u64) & (u64.MAX - 15u64) }
+
+/// Whether this frame draws geometry `geom`: a frame of the loaded GLB draws
+/// its instances, any other frame the rest.
+fn store_drawable(si: [u32], geom: u32, gltf: bool) -> bool {
+    (geom >= STORE_GLTF_GEOM) == gltf
+        && (!gltf || geom - STORE_GLTF_GEOM < si[I_GLTF_DRAW_COUNT])
+}
 
 fn store_sees(s: MeshStore, frustum: cherry3d.render.Frustum, slot: u64) -> bool {
     let b = slot * 6u64
@@ -167,11 +198,12 @@ fn store_gather(mut s: MeshStore, mut db: [u8], at: u64, c: u64, mask: u64) -> u
     end
 }
 
-/// Culls the store and writes the visible records into the staging area of
-/// `db`. `classic_depths` and `classic_ids` describe the classic transparent
-/// draws (already back-to-front) that the store runs interleave with.
-pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8],
-                  frustum: cherry3d.render.Frustum, view: math.Mat4,
+/// Culls the store and writes the visible records into `db` from byte `stage`.
+/// Only the meshes of one kind are planned: the GLB instances (`gltf`) or the
+/// rest. `classic_depths` are the view depths of the other transparent draws
+/// (already back-to-front) that the store runs interleave with.
+pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8], stage: u64,
+                  gltf: bool, frustum: cherry3d.render.Frustum, view: math.Mat4,
                   classic_depths: [f32]) -> StorePlan {
     store_sync(mut s, sf, si)
     // No instanced program yet (first frame or lost context): the GPU buffers
@@ -181,10 +213,14 @@ pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8],
         opaque: Vec.new<StoreBatch>(), glass: Vec.new<StoreStep>(), runs: 0u64,
         tied: Vec.new<StoreBatch>(),
     }
-    let at = store_staging(si)
+    let at = stage
     let g = 0u64
     while g < s.groups.len() {
         let group = s.groups[g]
+        if !store_drawable(si, group.geom, gltf) {
+            g += 1u64
+            continue
+        }
         let fresh = lost
         let visible = 0u64
         s.masks.clear()
@@ -215,7 +251,7 @@ pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8],
         }
         g += 1u64
     }
-    at = store_tied_runs(mut s, mut plan, mut db, at, frustum)
+    at = store_tied_runs(mut s, si, mut plan, mut db, at, gltf, frustum)
     s.glass.clear()
     let c = s.glass_chunks
     while c < s.chunks.len() {
@@ -223,7 +259,8 @@ pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8],
         let chunk = s.chunks[c]
         let i = 0u64
         while i < chunk.count {
-            if (mask & (1u64 << i)) != 0u64 {
+            if (mask & (1u64 << i)) != 0u64
+                && store_drawable(si, s.geom[s.id_of[chunk.start + i].to_u64()], gltf) {
                 let slot = chunk.start + i
                 store_normal(mut s, slot)
                 let id = s.id_of[slot]
@@ -253,8 +290,8 @@ pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8],
 
 /// Gathers the visible order sensitive meshes at `start` as runs of equal
 /// geometry; returns the new end of the staging area.
-fn store_tied_runs(mut s: MeshStore, mut plan: StorePlan, mut db: [u8], start: u64,
-                   frustum: cherry3d.render.Frustum) -> u64 {
+fn store_tied_runs(mut s: MeshStore, si: [u32], mut plan: StorePlan, mut db: [u8], start: u64,
+                   gltf: bool, frustum: cherry3d.render.Frustum) -> u64 {
     let at = start
     let first = start
     let geom = u32.MAX
@@ -264,7 +301,8 @@ fn store_tied_runs(mut s: MeshStore, mut plan: StorePlan, mut db: [u8], start: u
         let chunk = s.chunks[c]
         let i = 0u64
         while i < chunk.count {
-            if (mask & (1u64 << i)) != 0u64 {
+            if (mask & (1u64 << i)) != 0u64
+                && store_drawable(si, s.geom[s.id_of[chunk.start + i].to_u64()], gltf) {
                 let slot = chunk.start + i
                 let next = s.geom[s.id_of[slot].to_u64()]
                 if next != geom && at > first {
@@ -319,7 +357,7 @@ fn store_interleave(s: MeshStore, mut plan: StorePlan, mut db: [u8], start: u64,
     // Run budget exhausted: the nearest remainder is drawn one run per
     // geometry, back-to-front inside each, so no mesh is dropped.
     let geom = 0u32
-    while k < n && geom < MAX_GEOMETRIES {
+    while k < n && geom < STORE_GEOMS {
         let first = at
         let j = k
         while j < n {

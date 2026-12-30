@@ -88,8 +88,8 @@ try {
   for (let i = 0; i < 100; i++) { if (await evalJS(`typeof window.mount === 'function'`)) break; await sleep(100); }
 
   await evalJS(`(() => {
-    const MOVE = 1, CLASSIC = 2, GLASS = 4;
-    window.F = { MOVE, CLASSIC, GLASS };
+    const MOVE = 1, SCENE = 2, GLASS = 4;
+    window.F = { MOVE, SCENE, GLASS };
     window.open = async ({ n, flags, post = 0, lines = 0, dist = 9 }) => {
       if (window.bridge) window.bridge.dispose();
       const old = document.getElementById('c'), c = old.cloneNode();
@@ -128,7 +128,7 @@ try {
       return { count, fg };
     };
     window.both = async (opts, times) => {
-      await window.open({ ...opts, flags: opts.flags | CLASSIC });
+      await window.open({ ...opts, flags: opts.flags | SCENE });
       const classic = window.shot(times);
       await window.open(opts);
       const store = window.shot(times);
@@ -188,6 +188,77 @@ try {
     await fail(`${name}: stale frame after a camera move: ${JSON.stringify(cached)}`);
   console.log(`ok: ${name} frames follow the camera with transparents`, JSON.stringify(cached));
   }
+
+  // Past 128 meshes the scene API moves on to the store by itself: same image
+  // as filling the store directly, nothing lost.
+  for (const [name, opts] of [['grown scene', { n: 400, flags: 0 }],
+    ['grown scene with transparents', { n: 200, flags: 4 }],
+    ['grown scene moving', { n: 300, flags: 1 }]]) {
+    const r = await evalJS(`window.both(${JSON.stringify({ ...opts, dist: 16 })}, [0, 0.7])`);
+    if (r.err !== 0 || r.count !== 0 || r.fg < 1500 || r.classicDraws <= r.storeDraws || r.visible <= 128)
+      await fail(`${name}: ${JSON.stringify(r)}`);
+    console.log(`ok: ${name} bit exact`, JSON.stringify(r));
+  }
+
+  const full = await evalJS(`(async () => {
+    const seen = [], warn = console.warn;
+    console.warn = (...m) => seen.push(m.join(' '));
+    await window.open({ n: 70000, flags: 2, dist: 700 });
+    window.arrays().sf[11] = 2000;
+    window.shot([0]); window.shot([0]);
+    console.warn = warn;
+    return { seen, visible: window.arrays().si[8295] };
+  })()`);
+  if (full.seen.length !== 1 || !full.seen[0].includes('C3D-0083') || full.visible !== 65536)
+    await fail(`full scene: ${JSON.stringify(full)}`);
+  console.log('ok: a full scene reports C3D-0083 once and keeps what fits', JSON.stringify(full));
+
+  // A click must find the same mesh in the store as among per-mesh draws, whose
+  // ids are 128 lower.
+  await evalJS(`window.picks = async (opts, times) => {
+    const found = [];
+    for (const flags of [opts.flags | 2, opts.flags]) {
+      await window.open({ ...opts, flags });
+      window.shot(times);
+      const c = window.gl.canvas, r = c.getBoundingClientRect(), ids = [];
+      for (let y = 0.2; y < 0.9; y += 0.1) for (let x = 0.15; x < 0.9; x += 0.075) {
+        const at = { clientX: r.left + x * r.width, clientY: r.top + y * r.height, pointerId: 1, button: 0 };
+        c.dispatchEvent(new PointerEvent('pointerdown', at));
+        c.dispatchEvent(new PointerEvent('pointerup', at));
+        window.bridge.frame(times[times.length - 1]);
+        ids.push(window.arrays().si[16]);
+      }
+      found.push(ids);
+    }
+    return found;
+  }, true`);
+  for (const [name, flags, times] of [['still', 0, [0, 0]], ['moving', 1, [0, 0.9]]]) {
+    const [classic, store] = await evalJS(`window.picks(${JSON.stringify({ n: 100, flags, dist: 9 })}, ${JSON.stringify(times)})`);
+    const hits = classic.filter(id => id !== 0xFFFFFFFF).length;
+    const same = classic.every((id, i) => store[i] === (id === 0xFFFFFFFF ? id : id + 128));
+    if (hits < 25 || !same) await fail(`picking ${name}: ${JSON.stringify({ hits, classic, store })}`);
+    console.log(`ok: picking in the store matches per-mesh picking (${name}, ${hits} hits)`);
+  }
+  const big = await evalJS(`(async () => {
+    await window.open({ n: 50000, flags: 1, dist: 60 });
+    window.arrays().sf[11] = 1000;
+    window.shot([0, 0.1]);
+    const c = window.gl.canvas, r = c.getBoundingClientRect(), ids = [], plain = [], clicked = [];
+    const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerId: 1, button: 0 };
+    for (let i = 0; i < 40; i++) {
+      let start = performance.now(); window.bridge.frame(0.2 + i * 0.01); plain.push(performance.now() - start);
+      c.dispatchEvent(new PointerEvent('pointerdown', at));
+      c.dispatchEvent(new PointerEvent('pointerup', at));
+      start = performance.now(); window.bridge.frame(0.205 + i * 0.01); clicked.push(performance.now() - start);
+      ids.push(window.arrays().si[16]);
+    }
+    const median = a => a.sort((x, y) => x - y)[a.length >> 1];
+    return { hits: ids.filter(id => id !== 0xFFFFFFFF).length, max: Math.max(...ids),
+      frameMs: +median(plain).toFixed(3), clickMs: +median(clicked).toFixed(3) };
+  })()`);
+  if (big.hits < 30 || big.clickMs > big.frameMs + 2)
+    await fail(`picking among 50000 moving meshes: ${JSON.stringify(big)}`);
+  console.log('ok: picking among 50000 moving meshes', JSON.stringify(big));
 
   const lost = await evalJS(`(async () => {
     await window.open({ n: 400, flags: 4, dist: 10 });

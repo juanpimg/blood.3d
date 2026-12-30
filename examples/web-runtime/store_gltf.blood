@@ -1,0 +1,356 @@
+namespace web_runtime
+
+// Repeating a primitive of the loaded GLB through the mesh store. An instance
+// places one GLB draw (node × primitive × material) with its own matrix; once a
+// draw has instances it is drawn only through them, as with an instanced mesh.
+// The node transform, skin and morph weights of the draw apply to every
+// instance, so the clip of the model animates them all.
+
+/// `si` word: how many GLBs this state has loaded.
+pub const I_GLTF_LOADS: u64 = 8601u64
+/// `si` words: `(offset, length)` of the instanced PBR vertex shader in `db`.
+pub const I_GLTF_INST_VS: u64 = 8602u64
+/// `si` words: bit mask of the instanced GLB programs already defined.
+pub const I_GLTF_INST_READY: u64 = 8610u64
+/// Words of the program mask.
+pub const GLTF_INST_READY_WORDS: u64 = 6u64
+
+/// Program id of the instanced view-normal pass.
+pub const P_GLTF_INST_NORMAL: u32 = 298u32
+/// Program id of the instanced shadow pass.
+pub const P_GLTF_INST_SHADOW: u32 = 299u32
+/// Instanced PBR program of material `m` is `P_GLTF_INST + m`.
+pub const P_GLTF_INST: u32 = 300u32
+/// Instanced linear PBR program of material `m` is `P_GLTF_INST_LINEAR + m`.
+pub const P_GLTF_INST_LINEAR: u32 = 400u32
+
+/// Buffer slot of the opaque instances of GLB draw `d` is this plus `d`.
+pub const GLTF_INST_SLOT: u32 = 700u32
+/// Buffer slot of the shadow-casting instances of GLB draw `d` is this plus `d`.
+pub const GLTF_CAST_SLOT: u32 = 900u32
+
+/// Vertex layout from which a primitive uses every morph attribute, leaving
+/// none for the instance matrix.
+const GLTF_FULL_LAYOUT: u32 = 5u32
+/// `WebGltfError.Capacity` (C3D-0080).
+const GLTF_NO_ROOM: u32 = 80u32
+
+/// The little-endian `u32` at byte `at` of `db`.
+fn db_u32(db: [u8], at: u64) -> u32 {
+    db[at].to_u32() | (db[at + 1u64].to_u32() << 8u32)
+        | (db[at + 2u64].to_u32() << 16u32) | (db[at + 3u64].to_u32() << 24u32)
+}
+
+/// The little-endian `f32` at byte `at` of `db`.
+fn db_f32(db: [u8], at: u64) -> f32 { std.f32.from_bits(db_u32(db, at)) }
+
+fn db_vec3(db: [u8], at: u64) -> math.Vec3 {
+    math.Vec3.new(db_f32(db, at), db_f32(db, at + 4u64), db_f32(db, at + 8u64))
+}
+
+/// True when the vertices or the node of `draw` can move after loading.
+fn gltf_moves(si: [u32], du: [u32], draw: u64) -> bool {
+    let doff = DU_DRAW_BASE + draw * DU_DRAW_STRIDE
+    let prim = du[doff + 1u64].to_u64()
+    du[doff + 2u64] != u32.MAX || du[DU_PRIM_BASE + prim * DU_PRIM_STRIDE + 7u64] > 1u32
+        || si[I_GLTF_CLIP_COUNT] > 0u32
+}
+
+/// Appends an instance of GLB draw `draw` placed by `m` over the model's own
+/// transform; returns its store id, or `u32.MAX` when it is rejected: an
+/// unknown draw, a primitive with four morph targets or a full store.
+pub fn MeshStore.add_gltf(mut s: MeshStore, sf: [f32], si: [u32], df: [f32], du: [u32],
+                          draw: u32, m: math.Mat4) -> u32 {
+    if si[I_GLTF_LOADED] == 0u32 || draw >= si[I_GLTF_DRAW_COUNT] {
+        s.rejected = C3D_MESH_UNKNOWN
+        return u32.MAX
+    }
+    let doff = DU_DRAW_BASE + draw.to_u64() * DU_DRAW_STRIDE
+    let po = DU_PRIM_BASE + du[doff + 1u64].to_u64() * DU_PRIM_STRIDE
+    if du[po + 7u64] >= GLTF_FULL_LAYOUT {
+        s.rejected = GLTF_NO_ROOM
+        return u32.MAX
+    }
+    let geom = STORE_GLTF_GEOM + draw
+    if gltf_moves(si, du, draw.to_u64()) {
+        // A moving primitive is bounded by twice the reach of the whole model.
+        let c = math.Vec3.new(sf[F_BOUNDS_CX], sf[F_BOUNDS_CY], sf[F_BOUNDS_CZ])
+        let r = sf[F_BOUNDS_R] * 2.0f32
+        store_set_local(mut s, geom, c.sub(math.Vec3.new(r, r, r)), c.add(math.Vec3.new(r, r, r)))
+    } else {
+        let local = math.Aabb.new(
+            math.Vec3.new(std.f32.from_bits(du[po + 8u64]), std.f32.from_bits(du[po + 9u64]),
+                std.f32.from_bits(du[po + 10u64])),
+            math.Vec3.new(std.f32.from_bits(du[po + 11u64]), std.f32.from_bits(du[po + 12u64]),
+                std.f32.from_bits(du[po + 13u64])))
+        let world = df_get_mat4(df, DF_NODE_WORLD + du[doff].to_u64() * 16u64)
+        let box = cherry3d.pick.world_bounds(world, local)
+        store_set_local(mut s, geom, box.min, box.max)
+    }
+    let mat = du[doff + 3u64]
+    let key = MAX_MATERIALS + mat
+    let c = key.to_u64() * 4u64
+    // Distinct per material and translucent for blending: what grouping needs.
+    s.colors[c] = mat.to_f32()
+    s.colors[c + 1u64] = 0.0f32
+    s.colors[c + 2u64] = 0.0f32
+    s.colors[c + 3u64] = if df[DF_MAT_BASE + mat.to_u64() * DF_MAT_STRIDE + 13u64] > 1.5f32 { 0.5f32 }
+        else { 1.0f32 }
+    store_push(mut s, geom, key, m, [draw.to_f32(), 0.0f32, 0.0f32, 0.0f32])
+}
+
+/// Scene API: an instance of GLB draw `draw` placed by `m`; returns its scene
+/// id, or `u32.MAX` when it is rejected (the next frame reports why).
+fn scene_add_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32], draw: u32,
+                  m: math.Mat4) -> u32 {
+    let store = store_open(mut si)
+    let id = store.add_gltf(sf, si, df, du, draw, m)
+    store_close(mut si, move store)
+    if id == u32.MAX { u32.MAX } else { store_mesh_id(id) }
+}
+
+/// What the store draws of a GLB frame.
+struct GltfInstances {
+    /// The draws without instances: opaque ones, then the blended tail.
+    solo: Vec<GltfDrawSort>
+    /// Visible instances: opaque per draw, ordered runs and the glass steps.
+    plan: StorePlan
+    /// Sphere the light has to cover.
+    center: math.Vec3
+    radius: f32
+}
+
+/// Gathers every shown instance, visible or not, into `db` at `stage`, one run
+/// per draw: the shadow set. Also records their bounds.
+fn store_gather_casters(mut s: MeshStore, si: [u32], mut db: [u8], stage: u64) {
+    let draws = MAX_GLTF_DRAWS.to_u64()
+    let counts = Vec.filled<u64>(draws, 0u64)
+    let n = s.len()
+    let slot = 0u64
+    while slot < n {
+        let id = s.id_of[slot].to_u64()
+        if s.geom[id] >= STORE_GLTF_GEOM && s.shown[id] != 0u32 {
+            counts[(s.geom[id] - STORE_GLTF_GEOM).to_u64()] += 1u64
+        }
+        slot += 1u64
+    }
+    s.casters.clear()
+    let ends = Vec.filled<u64>(draws, 0u64)
+    let at = stage
+    let d = 0u64
+    while d < draws {
+        ends[d] = at
+        if counts[d] > 0u64 && d < si[I_GLTF_DRAW_COUNT].to_u64() {
+            s.casters.push(StoreBatch {
+                geom: STORE_GLTF_GEOM + d.to_u32(), off: at, count: counts[d].to_u32(), fresh: true,
+            })
+        }
+        at += counts[d] * STORE_RECORD
+        d += 1u64
+    }
+    let min = [std.f32.INFINITY, std.f32.INFINITY, std.f32.INFINITY]
+    let max = [-std.f32.INFINITY, -std.f32.INFINITY, -std.f32.INFINITY]
+    slot = 0u64
+    while slot < n {
+        let id = s.id_of[slot].to_u64()
+        if s.geom[id] >= STORE_GLTF_GEOM && s.shown[id] != 0u32 {
+            let k = (s.geom[id] - STORE_GLTF_GEOM).to_u64()
+            store_copy(s, mut db, ends[k], slot, 1u64)
+            ends[k] += STORE_RECORD
+            let a = 0u64
+            while a < 3u64 {
+                let lo = s.boxes[slot * 6u64 + a] - s.boxes[slot * 6u64 + 3u64 + a]
+                let hi = s.boxes[slot * 6u64 + a] + s.boxes[slot * 6u64 + 3u64 + a]
+                if lo < min[a] { min[a] = lo }
+                if hi > max[a] { max[a] = hi }
+                a += 1u64
+            }
+        }
+        slot += 1u64
+    }
+    s.cast_min = min
+    s.cast_max = max
+    s.cast_stale = false
+}
+
+fn gltf_view_depth(sf: [f32], du: [u32], df: [f32], view: math.Mat4, draw: u32) -> f32 {
+    let node = du[DU_DRAW_BASE + draw.to_u64() * DU_DRAW_STRIDE].to_u64()
+    let at = DF_NODE_WORLD + node * 16u64
+    let v = math.Mat4.transform_point3(view, math.Vec3.new(df[at + 12u64], df[at + 13u64],
+        df[at + 14u64]))
+    -v.z
+}
+
+/// Splits the sorted `draws` of a frame: instanced ones leave the list and the
+/// store plans their instances. `.None` when the store holds no GLB instance.
+fn gltf_instances(mut s: MeshStore, sf: [f32], mut si: [u32], df: [f32], du: [u32],
+                  mut db: [u8], vp: math.Mat4, view: math.Mat4,
+                  draws: [GltfDrawSort]) -> Option<GltfInstances> {
+    let count = si[I_GLTF_DRAW_COUNT]
+    let instanced = false
+    let d = 0u32
+    while d < count {
+        if s.held[(STORE_GLTF_GEOM + d).to_u64()] > 0u32 { instanced = true }
+        d += 1u32
+    }
+    if !instanced { return .None }
+    // Camera set, then shadow set, at the end of `db`, clear of the model.
+    let need = 2u64 * s.len() * STORE_RECORD
+    if need + si[I_GLTF_DB_USED].to_u64() + 16u64 > db.len() {
+        si[I_SCENE_ERROR] = GLTF_NO_ROOM
+        return .None
+    }
+    let stage = (db.len() - need) & (u64.MAX - 15u64)
+    // Solo draws keep their order, except that blended ones go back-to-front by
+    // view depth, to interleave with the instances.
+    let solo = Vec.new<GltfDrawSort>()
+    let blended = Vec.new<(f32, u32)>()
+    for rec in draws {
+        if s.held[(STORE_GLTF_GEOM + rec.id).to_u64()] == 0u32 {
+            if rec.blend == 0u32 { solo.push(rec) }
+            else { blended.push((gltf_view_depth(sf, du, df, view, rec.id), rec.id)) }
+        }
+    }
+    blended.sort_by { (a, b) -> std.Ordering =>
+        if a.0 > b.0 { std.Ordering.Less }
+        else if a.0 < b.0 { std.Ordering.Greater }
+        else if a.1 < b.1 { std.Ordering.Less }
+        else if a.1 > b.1 { std.Ordering.Greater }
+        else { std.Ordering.Equal }
+    }
+    let depths = Vec.with_capacity<f32>(blended.len())
+    for entry in blended {
+        depths.push(entry.0)
+        solo.push(GltfDrawSort { id: entry.1, depth: entry.0, blend: 1u32 })
+    }
+    let lost = si[I_STORE_PROG_READY] == 0u32
+    let frustum = cherry3d.render.Frustum.from_view_proj(vp)
+    let plan = store_plan(mut s, sf, si, mut db, stage, true, frustum, view, depths.view_of())
+    if s.cast_stale || lost {
+        store_gather_casters(mut s, si, mut db, stage + s.len() * STORE_RECORD)
+    } else {
+        // The GPU still holds the casters of an earlier frame.
+        let k = 0u64
+        while k < s.casters.len() {
+            s.casters[k].fresh = false
+            k += 1u64
+        }
+    }
+    si[I_STORE_PROG_READY] = si[I_STORE_PROG_READY] | 0x40000000u32
+    // The light covers the instances and whatever of the model is drawn solo.
+    let min = [s.cast_min[0], s.cast_min[1], s.cast_min[2]]
+    let max = [s.cast_max[0], s.cast_max[1], s.cast_max[2]]
+    if !solo.is_empty() {
+        let c = [sf[F_BOUNDS_CX], sf[F_BOUNDS_CY], sf[F_BOUNDS_CZ]]
+        let a = 0u64
+        while a < 3u64 {
+            if c[a] - sf[F_BOUNDS_R] < min[a] { min[a] = c[a] - sf[F_BOUNDS_R] }
+            if c[a] + sf[F_BOUNDS_R] > max[a] { max[a] = c[a] + sf[F_BOUNDS_R] }
+            a += 1u64
+        }
+    }
+    let center = math.Vec3.new((min[0] + max[0]) * 0.5f32, (min[1] + max[1]) * 0.5f32,
+        (min[2] + max[2]) * 0.5f32)
+    let half = math.Vec3.new(max[0] - min[0], max[1] - min[1], max[2] - min[2]).scale(0.5f32)
+    .Some(GltfInstances { solo, plan, center, radius: half.length() })
+}
+
+/// The deformed, placed triangles of GLB draw `draw`, as the GPU shows them now.
+fn gltf_soup(si: [u32], df: [f32], du: [u32], db: [u8], draw: u64) -> cherry3d.pick.TriangleSoup {
+    let doff = DU_DRAW_BASE + draw * DU_DRAW_STRIDE
+    let po = DU_PRIM_BASE + du[doff + 1u64].to_u64() * DU_PRIM_STRIDE
+    let skin = du[doff + 2u64]
+    let vcount = du[po + 1u64].to_u64()
+    let icount = du[po + 2u64].to_u64()
+    let voff = du[po + 3u64].to_u64()
+    let ioff = du[po + 4u64].to_u64()
+    let stride = du[po + 5u64].to_u64()
+    let layout = du[po + 7u64]
+    let world = df_get_mat4(df, DF_NODE_WORLD + du[doff].to_u64() * 16u64)
+    let morph = DF_MORPH_CUR + draw * DF_MORPH_STRIDE
+    let positions = Vec.with_capacity<f32>(vcount * 3u64)
+    let v = 0u64
+    while v < vcount {
+        let at = voff + v * stride
+        let p = db_vec3(db, at)
+        let e = 0u32
+        while e + 1u32 < layout {
+            p = p.add(db_vec3(db, at + 72u64 + e.to_u64() * 24u64).scale(df[morph + e.to_u64()]))
+            e += 1u32
+        }
+        if skin == u32.MAX {
+            p = math.Mat4.transform_point3(world, p)
+        } else {
+            let bones = DF_SKIN_MAT + skin.to_u64() * DU_SKIN_JOINTS_STRIDE * 16u64
+            let skinned = math.Vec3.ZERO
+            let k = 0u64
+            while k < 4u64 {
+                let joint = db_f32(db, at + 32u64 + k * 4u64).to_u64()
+                let weight = db_f32(db, at + 48u64 + k * 4u64)
+                if weight != 0.0f32 {
+                    skinned = skinned.add(math.Mat4.transform_point3(
+                        df_get_mat4(df, bones + joint * 16u64), p).scale(weight))
+                }
+                k += 1u64
+            }
+            p = skinned
+        }
+        positions.push(p.x)
+        positions.push(p.y)
+        positions.push(p.z)
+        v += 1u64
+    }
+    let indices = Vec.with_capacity<u32>(icount)
+    let k = 0u64
+    while k < icount {
+        indices.push(db_u32(db, ioff + k * 4u64))
+        k += 1u64
+    }
+    cherry3d.pick.TriangleSoup.new(move positions, move indices)
+}
+
+/// Makes the pick shape of GLB draw `draw` current.
+fn store_gltf_shape(mut s: MeshStore, si: [u32], df: [f32], du: [u32], db: [u8], draw: u32) -> u64 {
+    let geom = STORE_GLTF_GEOM + draw
+    let at = 0u64
+    while at < s.shapes.len() && s.shapes[at].geom != geom { at += 1u64 }
+    if at < s.shapes.len() && !gltf_moves(si, du, draw.to_u64()) { return at }
+    let soup = gltf_soup(si, df, du, db, draw.to_u64())
+    let bvh = cherry3d.pick.Bvh.build(soup)
+    let shape = PickShape { geom, soup: move soup, bvh: move bvh }
+    if at < s.shapes.len() { s.shapes[at] = move shape }
+    else { s.shapes.push(move shape) }
+    at
+}
+
+/// The closest GLB instance on `ray`, as a store id, or `u32.MAX` on a miss.
+/// Parts of the model that are not instanced have no id but hide what is
+/// behind them.
+fn store_pick_gltf(mut s: MeshStore, sf: [f32], si: [u32], df: [f32], du: [u32], db: [u8],
+                   ray: math.Ray) -> u32 {
+    if s.shapes_load != si[I_GLTF_LOADS] {
+        s.shapes_load = si[I_GLTF_LOADS]
+        s.shapes.clear()
+    }
+    let count = si[I_GLTF_DRAW_COUNT]
+    let d = 0u32
+    while d < count {
+        let _ = store_gltf_shape(mut s, si, df, du, db, d)
+        d += 1u32
+    }
+    let hit = s.pick(sf, si, ray, std.f32.INFINITY)
+    if hit.id == u32.MAX { return u32.MAX }
+    let stack = Vec.new<u32>()
+    d = 0u32
+    while d < count {
+        if s.held[(STORE_GLTF_GEOM + d).to_u64()] == 0u32 {
+            let at = store_gltf_shape(mut s, si, df, du, db, d)
+            if cherry3d.pick.Bvh.raycast_closest(s.shapes[at].bvh, s.shapes[at].soup, ray,
+                hit.t, mut stack) is .Some((t, _)) {
+                if t < hit.t { return u32.MAX }
+            }
+        }
+        d += 1u32
+    }
+    hit.id
+}

@@ -44,6 +44,11 @@ pub fn invalidate_gl_cache(mut si: [u32]) {
     si[I_PRIM_LAST_POINT_COUNT] = 0u32
     si[I_TRANS_CONFIG] = 0u32
     si[I_STORE_PROG_READY] = 0u32
+    let w = 0u64
+    while w < GLTF_INST_READY_WORDS {
+        si[I_GLTF_INST_READY + w] = 0u32
+        w += 1u64
+    }
     si[I_GLTF_PBR_READY] = 0u32
     lit_variants_reset(mut si)
     si[I_SHADOW_SIG + 2u64] = 0u32

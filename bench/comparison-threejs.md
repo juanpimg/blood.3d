@@ -1093,3 +1093,78 @@ emparejada sí. En una ejecución previa con carga ~48–55 el total pequeño fu
   `batch` de r188 (que la hace dentro de `parse`). El frame estacionario sigue
   ganando 1,12–1,40×. No se pudo remedir en máquina ociosa por la carga
   externa sostenida (loadavg 40–95).
+
+## Carga de GLB con Draco y KTX2: 10 cargas alternas por motor (2026-12-30)
+
+Medido con `js/web/test/bench-load.mjs --states cold,warm,page --runs 10`
+sobre `Avocado-Draco.glb`, `CarConcept-Draco-KTX2.glb` y
+`FlightHelmet-KTX2.glb`, alternando `cherry` (esta rama), `base` (`6d621513`)
+y `three` (r188) en cada carga. Todas las cargas, `loadavg`, adaptador,
+formatos y niveles de mip quedan publicados en
+[`raw-web-load-final10.json`](browser/out/threejs-suite/raw-web-load-final10.json).
+Adaptador: `ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2),
+OpenGL ES 3.2)` en los tres motores; `loadavg` 1 min entre 6,4 y 13,6 durante
+la serie (otras sesiones en la máquina). `google-chrome-stable --headless=new
+--use-angle=gl`, perfil y caché Mesa nuevos por carga en `cold`.
+
+**Equivalencia comprobada:** el cronómetro arranca justo antes de `load` y para
+tras el primer frame completo (`readPixels(1,1)` tras el primer draw); se
+ocultan `WEBGL_compressed_texture_astc`, `_etc` y `_etc1` en ambas páginas para
+que los 15/14/3 KTX2 suban **BC7** (`36492`/`36493`) con los **mismos niveles
+de mip** en ambos motores (comprobado en `uploads`), y se instrumentan los
+`Worker` para contarlos. Los 9 volcados RGBA 512² (`--frames`) de `base` y
+`cherry` son byte a byte idénticos; los hashes de frame de `cherry` coinciden
+con `base` en los 9 estados.
+
+| Modelo | Estado | `base` ms | `cherry` ms | r188 ms | cherry/r188 | ratio pareada |
+|---|---|---:|---:|---:|---:|---:|
+| Avocado | fría | 510,85 | **308,05** | 304,15 | 1,01× | 1,02 |
+| Avocado | caliente | 265,55 | **143,10** | 162,95 | **0,88×** | 0,87 |
+| Avocado | página | 239,30 | **115,75** | 150,05 | **0,77×** | 0,78 |
+| CarConcept | fría | 1643,70 | **1631,15** | 1589,30 | 1,03× | 1,03 |
+| CarConcept | caliente | 472,60 | **387,55** | 310,80 | 1,25× | 1,22 |
+| CarConcept | página | 319,35 | **203,65** | 254,65 | **0,80×** | 0,80 |
+| FlightHelmet | fría | 1215,35 | 1234,45 | **1201,40** | 1,03× | 1,02 |
+| FlightHelmet | caliente | 808,85 | **696,85** | 740,85 | **0,94×** | 0,97 |
+| FlightHelmet | página | 557,30 | **460,35** | 518,80 | **0,89×** | 0,94 |
+
+(Ratio pareada: mediana de `cherry/r188` por índice de carga en el mismo
+estado. En una repetición con `loadavg` 1,5–2,9: CarConcept caliente 312,0
+frente a 262,0 ms, página 151,3 frente a 208,4; FlightHelmet página 412,0
+frente a 440,3 y caliente 449,6 frente a 483,4; Avocado página 124,9 frente a
+124,4 y caliente 131,7 frente a 146,3.)
+
+**Ruta crítica recortada:**
+1. PNG/JPEG se decodifican con `createImageBitmap` en paralelo entre sí y con
+   los workers, y se suben directamente con `texImage2D` (sin ida y vuelta por
+   canvas 2D ni `getImageData`); el backend WebGPU convierte a bytes bajo
+   demanda (`js/web/workers.js`, `js/web/load.js`).
+2. Draco se divide por primitiva en tareas de un worker (hasta 8) y se
+   reensambla en orden plano, en vez de decodificar el GLB entero en un solo
+   worker; KTX2 y Draco comparten el pool.
+3. `texStorage2D` + `compressedTexSubImage2D` sustituye a
+   `compressedTexImage2D` por nivel (evita reasignar almacenamiento por mip:
+   FlightHelmet 107,5 → 48,5 ms de subida).
+4. `CODEC_FLAG_HOST_PAYLOAD` en `examples/web-runtime/codec.blood` permite que
+   el puente conserve el blob KTX2 por índice sin copiarlo al `db` de wasm ni
+   leerlo de vuelta (antes dos copias de ~80 MiB en FlightHelmet).
+5. De los commits previos de la rama: Draco y KTX2 en paralelo, sidecars
+   compilados una vez, JSON numérico sin copias y banco por fases.
+
+**Memoria** (medición `--memory` emparejada con `base`, pico PSS del árbol de
+Chrome menos `before`, y KiB DRM): FlightHelmet página 47 frente a 104 MiB,
+caliente 246 frente a 312 MiB, GPU 230 frente a 275 MiB; CarConcept página 10
+frente a 75 MiB, caliente 93 frente a 101 MiB, GPU 109 frente a 121 MiB. No
+sube respecto a `base`; `js/web/index.js` sigue en 4 748 B brotli (≤ 5 120).
+
+**Derrotas y descartes:**
+- **CarConcept caliente**: 387,55 frente a 310,80 ms (1,25×). `three` solapa
+  el parse de `GLTFLoader` con los 8 workers de decodificación; `cherry` espera
+  a los workers y luego ejecuta `sdk_load_glb` (~41 ms) en serie, más el
+  enlazado síncrono de 30 variantes PBR (~118–152 ms, mismo coste total que
+  r188 pero concentrado antes del primer draw). Sin cambios en la imagen.
+- **Fría**: empatada o ligeramente detrás (1,01–1,03×) porque el arranque de Chrome
+  y la descarga del GLB dominan y ambos motores pagan lo mismo.
+- **SIMD en el códec KTX2** (`-msimd128`): descartado; 110,8 ms frente a
+  104,0 ms de mediana al transcodificar una imagen 2048² de FlightHelmet en
+  aislamiento, y +24 KB de wasm. El binario commiteado es idéntico al base.

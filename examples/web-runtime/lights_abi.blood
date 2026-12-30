@@ -5,88 +5,88 @@ namespace web_runtime
 // each frame and JS uploads it with a single OP_GPU sub-command.
 
 /// Maximum number of punctual lights in one frame.
-pub const MAX_LIGHTS: u32 = 256u32
+const MAX_LIGHTS: u32 = 256u32
 /// f32 words per light in the state table.
-pub const LIGHT_STRIDE: u64 = 16u64
+const LIGHT_STRIDE: u64 = 16u64
 /// Base of the light state table in `df` (16 f32 per light).
-pub const DF_LIGHT_STATE: u64 = 70000u64
+const DF_LIGHT_STATE: u64 = 70000u64
 /// Base of the RGBA32F light/tile texture data in `df`.
-pub const DF_LIGHT_TEX: u64 = 76000u64
+const DF_LIGHT_TEX: u64 = 76000u64
 /// Width of the light/tile texture in texels (one texel per light per row).
-pub const LIGHT_TEX_W: u32 = 256u32
+const LIGHT_TEX_W: u32 = 256u32
 /// Number of 256-texel rows holding light parameters.
-pub const LIGHT_ROWS: u64 = 4u64
+const LIGHT_ROWS: u64 = 4u64
 /// Maximum number of tile rows after the light parameter rows.
-pub const MAX_TILE_ROWS: u32 = 48u32
+const MAX_TILE_ROWS: u32 = 48u32
 /// Smallest screen tile edge in device pixels; it doubles for huge buffers.
-pub const TILE_PX: u32 = 32u32
+const TILE_PX: u32 = 32u32
 /// Tiles packed in one 256-texel row. A tile is 4 texels holding a bit mask of
 /// lights, 24 bits per float, so no tile ever drops a light.
-pub const TILES_PER_ROW: u32 = 64u32
+const TILES_PER_ROW: u32 = 64u32
 /// Up to this many lights the glTF shader loops over all of them: reading tile
 /// masks costs more than rejecting them.
-pub const DIRECT_LIGHT_MAX: u32 = 8u32
+const DIRECT_LIGHT_MAX: u32 = 8u32
 /// Light bits stored per float of a tile mask (exact integers in f32).
-pub const LIGHT_BITS: u32 = 24u32
+const LIGHT_BITS: u32 = 24u32
 
 /// Integer state offset: number of active punctual lights (0..256).
-pub const I_LIGHT_COUNT: u64 = 9000u64
+const I_LIGHT_COUNT: u64 = 9000u64
 /// Integer state offset: flag set once the simple lit program was defined.
-pub const I_LIGHT_PROG_READY: u64 = 9001u64
+const I_LIGHT_PROG_READY: u64 = 9001u64
 /// Integer state offset: tile columns of the last frame.
-pub const I_LIGHT_TILE_X: u64 = 9002u64
+const I_LIGHT_TILE_X: u64 = 9002u64
 /// Integer state offset: tile rows of the last frame.
-pub const I_LIGHT_TILE_Y: u64 = 9003u64
+const I_LIGHT_TILE_Y: u64 = 9003u64
 /// Integer state offset: number of tile-list texture rows of the last frame.
-pub const I_LIGHT_TILE_ROWS: u64 = 9004u64
+const I_LIGHT_TILE_ROWS: u64 = 9004u64
 /// Integer state offset: number of shadow-casting punctual lights.
-pub const I_LIGHT_SHADOWS: u64 = 9005u64
+const I_LIGHT_SHADOWS: u64 = 9005u64
 /// Integer state offset: number of directional shadow cascades.
-pub const I_LIGHT_CASCADES: u64 = 9006u64
+const I_LIGHT_CASCADES: u64 = 9006u64
 /// Integer state offset: byte offset of the simple lit vertex shader in `db`.
-pub const I_LIGHT_VS_OFF: u64 = 9010u64
+const I_LIGHT_VS_OFF: u64 = 9010u64
 /// Integer state offset: byte length of the simple lit vertex shader.
-pub const I_LIGHT_VS_LEN: u64 = 9011u64
+const I_LIGHT_VS_LEN: u64 = 9011u64
 /// Integer state offset: byte offset of the simple lit fragment shader in `db`.
-pub const I_LIGHT_FS_OFF: u64 = 9012u64
+const I_LIGHT_FS_OFF: u64 = 9012u64
 /// Integer state offset: byte length of the simple lit fragment shader.
-pub const I_LIGHT_FS_LEN: u64 = 9013u64
+const I_LIGHT_FS_LEN: u64 = 9013u64
 /// Integer state offset: feature flags of the light pipeline.
-pub const I_LIGHT_FLAGS: u64 = 9014u64
+const I_LIGHT_FLAGS: u64 = 9014u64
 /// Integer state offset: program id last bound by the light uniform helper.
-pub const I_LIGHT_PROG: u64 = 9015u64
+const I_LIGHT_PROG: u64 = 9015u64
 /// Integer state offset: program id last bound by the shadow uniform helper.
-pub const I_LIGHT_SHADOW_PROG: u64 = 9016u64
+const I_LIGHT_SHADOW_PROG: u64 = 9016u64
 /// Integer state offset: tile edge in pixels of the last frame.
-pub const I_LIGHT_TILE_PX: u64 = 9017u64
+const I_LIGHT_TILE_PX: u64 = 9017u64
 /// Base program id of punctual PBR variants; see `lit_program`.
-pub const P_PBR_PUNCT_BASE: u32 = 4096u32
+const P_PBR_PUNCT_BASE: u32 = 4096u32
 
 /// Feature bit: the frame has punctual lights.
-pub const FEAT_PUNCT: u32 = 1u32
+const FEAT_PUNCT: u32 = 1u32
 /// Feature bit: fragments read per-tile light masks.
-pub const FEAT_TILED: u32 = 2u32
+const FEAT_TILED: u32 = 2u32
 /// Feature bit: a punctual light casts shadows.
-pub const FEAT_PSHADOW: u32 = 4u32
+const FEAT_PSHADOW: u32 = 4u32
 /// Feature bit: a light is a spot or has a decay other than 2.
-pub const FEAT_SHAPED: u32 = 8u32
+const FEAT_SHAPED: u32 = 8u32
 /// Feature bit: directional shadow cascades are active.
-pub const FEAT_CSM: u32 = 16u32
+const FEAT_CSM: u32 = 16u32
 /// Feature bit: the directional light has a colour.
-pub const FEAT_DIR: u32 = 32u32
+const FEAT_DIR: u32 = 32u32
 /// Feature bit: ambient or image-based light is non-zero.
-pub const FEAT_INDIRECT: u32 = 64u32
+const FEAT_INDIRECT: u32 = 64u32
 
 /// Integer state offset: feature mask of the current lit frame.
-pub const I_PUNCT_MASK: u64 = 9018u64
+const I_PUNCT_MASK: u64 = 9018u64
 /// Integer state offset: 1 when the last light texture carries tile masks.
-pub const I_LIGHT_TILED: u64 = 9019u64
+const I_LIGHT_TILED: u64 = 9019u64
 /// Integer state base of the 8-word set of compiled lit variants.
-pub const I_PUNCT_BUILT: u64 = 9020u64
+const I_PUNCT_BUILT: u64 = 9020u64
 
 /// Integer state base of the 3-word cache of the glTF shadow atlas: a 64-bit
 /// signature of the pass inputs and a valid flag.
-pub const I_SHADOW_SIG: u64 = 9028u64
+const I_SHADOW_SIG: u64 = 9028u64
 
 /// Program id of a lit PBR variant: feature mask, HDR flag and material.
 fn lit_program(mask: u32, post_on: bool, mat: u32) -> u32 {
@@ -127,17 +127,17 @@ fn light_features(sf: [f32], si: [u32], df: [f32]) -> u32 {
 }
 
 /// Program id of the simple Lambert-like shader with punctual lights.
-pub const P_SIMPLE_LIT: u32 = 901u32
+const P_SIMPLE_LIT: u32 = 901u32
 /// Uniform location index of `tpar` (tiles_x, tiles_y, tile_rows, light_count).
 /// Indices 28..30 (`lvp`, `smap`, `spar`) and 38 (`lights`) are shared with the
 /// base bridge; `tpar` is appended at 39.
-pub const U_LIGHT_TILE_PARAMS: u32 = 39u32
+const U_LIGHT_TILE_PARAMS: u32 = 39u32
 /// Uniform location index of the shadow atlas sampler (`smap`).
-pub const U_LIGHT_SHADOW_MAP: u32 = 29u32
+const U_LIGHT_SHADOW_MAP: u32 = 29u32
 /// Uniform location index of the shadow matrix array (`lvp`).
-pub const U_LIGHT_SHADOW_VP: u32 = 28u32
+const U_LIGHT_SHADOW_VP: u32 = 28u32
 /// Uniform location index of directional cascade parameters (`spar`).
-pub const U_LIGHT_CASCADE: u32 = 30u32
+const U_LIGHT_CASCADE: u32 = 30u32
 
 /// Appends one punctual light to the state table in `df`.
 fn light_set(mut df: [f32], mut si: [u32], pos: [f32; 3], dir: [f32; 3],

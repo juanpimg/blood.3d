@@ -7,13 +7,9 @@
 name: ci
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  # Automatic triggers (push, pull_request, weekly schedule) removed on request
+  # to stop consuming GitHub Actions quota; run manually when needed.
   workflow_dispatch:
-  schedule:
-    # Weekly GPU report on a real adapter; never blocks main.
-    - cron: '0 4 * * 1'
 
 permissions:
   contents: read
@@ -65,9 +61,9 @@ jobs:
           if-no-files-found: error
 
   gpu:
-    # Scheduled or manual only: Chrome + real adapter are not guaranteed on
-    # every PR runner. GPU failures are reported, never block the release.
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    # Manual only: Chrome + real adapter are not guaranteed on every runner.
+    # GPU failures are reported, never block the release.
+    if: github.event_name == 'workflow_dispatch'
     needs: [native, wasm]
     runs-on: ubuntu-latest
     timeout-minutes: 30

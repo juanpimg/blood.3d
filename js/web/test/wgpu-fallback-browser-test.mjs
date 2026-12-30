@@ -88,19 +88,20 @@ try {
 
   const prims = await evalJS(`(async () => {
     window.a.dispose(); window.b.dispose(); window.a = window.b = null; fresh();
-    await open2();
-    await shot(null, 0);
-    views(b).si[8250] = 1; // one instanced line
-    b.frame(0.1);
-    await b.whenReady();
-    b.frame(0.2);
-    const drew = views(b).si[8255];
-    b.dispose();
-    return { backend: b.backend, drew };
+    const opened = await open2();
+    const setup = (v, br) => {
+      const f = new Float32Array(br.exports.memory.buffer, br.state.db + 10485760, 16);
+      f.set([-1, 0, 0, 12, 1, 0, 0, 0, 1, 0.1, 0.1, 1, 0, 0, 1, 0]);
+      v.si[8250] = 1;
+    };
+    await shot(setup, 0);
+    const s = await shot(setup, 0.2);
+    return { backend: opened.b, drew: [views(a).si[8255], views(b).si[8255]], ...compare(s.a, s.b) };
   })()`);
   const onPrims = drain();
-  check('instanced lines move to WebGL2 and are drawn',
-    prims.backend === 'webgl2' && prims.drew === 1 && onPrims.length === 1 && onPrims[0].includes('instanced primitives'),
+  check('instanced lines are drawn by WebGPU without falling back',
+    prims.backend === 'webgpu' && prims.drew[0] === 1 && prims.drew[1] === 1
+      && prims.mae < 0.5 && prims.fg > 100 && onPrims.length === 0,
     { ...prims, warnings: onPrims });
 
   const taken = await evalJS(`(async () => {

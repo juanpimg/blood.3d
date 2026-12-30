@@ -42,9 +42,10 @@ pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
         si[I_LIGHT_FLAGS] = lights_shadow_prepare(mut sf, mut si, mut df, view, sf[F_ASPECT])
     }
     let n = if si[I_GLTF_LOADED] != 0u32 {
+        crowd_gltf(mut sf, mut si, df, du)
         gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db)
     } else {
-        app_tick(mut sf, si)
+        app_tick(mut sf, mut si)
         crowd_tick(mut sf, mut si)
         build_frame_db(mut sf, mut si, mut ev, mut out, mut db)
     }
