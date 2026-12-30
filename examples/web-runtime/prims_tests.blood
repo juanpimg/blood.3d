@@ -39,6 +39,94 @@ test "prims: shader staging records distinct line sources" {
     let _ = (sf, si, ev, out)
 }
 
+test "prims: sort orders instances back-to-front" {
+    let (sf, si, ev, out, db) = prims_test_state()
+    let mut_si = si
+    let mut_db = db
+    prims_put_line(mut mut_db, [0.0f32, 0.0f32, -1.0f32, 8.0f32,
+        0.0f32, 0.0f32, 0.0f32, 0.0f32,
+        1.0f32, 0.0f32, 0.0f32, 1.0f32,
+        0.0f32, 0.0f32, 0.0f32, 0.0f32])
+    prims_put_at(mut mut_db, PRIM_POINT_DB, [-1.0f32, 0.0f32, 0.0f32, 8.0f32,
+        0.0f32, 0.0f32, 0.0f32, 0.0f32,
+        0.0f32, 1.0f32, 0.0f32, 1.0f32,
+        0.0f32, 0.0f32, 0.0f32, 0.0f32])
+    mut_si[I_PRIM_LINE_COUNT] = 1u32
+    mut_si[I_PRIM_POINT_COUNT] = 1u32
+    prim_sort(mut mut_si, mut mut_db, sf)
+    assert f32_from_db(mut_db.view_of(), PRIM_LINE_DB + 8u64) == -1.0f32
+    let _ = (ev, out)
+}
+
+test "prims: sort permutes eight instances without losing records" {
+    let (sf, si, ev, out, db) = prims_test_state()
+    let mut_si = si
+    let mut_db = db
+    let i = 0u64
+    while i < 8u64 {
+        prims_put_at(mut mut_db, PRIM_POINT_DB + i * 64u64,
+            [0.0f32, 0.0f32, (i.to_f32() - 4.0f32), 8.0f32,
+            0.0f32, 0.0f32, 0.0f32, 0.0f32,
+            1.0f32, 0.0f32, 0.0f32, 1.0f32,
+            0.0f32, 0.0f32, 0.0f32, 0.0f32])
+        i += 1u64
+    }
+    mut_si[I_PRIM_POINT_COUNT] = 8u32
+    prim_sort(mut mut_si, mut mut_db, sf)
+    let k = 0u64
+    while k < 8u64 {
+        assert f32_from_db(mut_db.view_of(), PRIM_POINT_DB + k * 64u64 + 8u64) == (k.to_f32() - 4.0f32)
+        k += 1u64
+    }
+    let _ = (ev, out)
+}
+
+test "prims: point batch requests its texture and emits one instanced draw" {
+    let (sf, si, ev, out, db) = prims_test_state()
+    let mut_sf = sf
+    let mut_si = si
+    let mut_ev = ev
+    let mut_out = out
+    let mut_db = db
+    prims_put_at(mut mut_db, PRIM_POINT_DB, [0.0f32, 0.0f32, 0.0f32, 40.0f32,
+        40.0f32, 0.0f32, 0.0f32, 2.0f32,
+        1.0f32, 1.0f32, 1.0f32, 1.0f32,
+        0.0f32, 0.0f32, 1.0f32, 1.0f32])
+    mut_si[I_PRIM_POINT_COUNT] = 1u32
+    mut_si[I_PRIM_TEX_W] = 32u32
+    mut_si[I_PRIM_TEX_H] = 32u32
+    mut_si[I_PRIM_TEX_FMT] = 1u32
+    mut_si[I_PRIM_TEX_URL_LEN] = 20u32
+    let _ = build_frame(mut mut_sf, mut mut_si, mut mut_ev, mut mut_out)
+    assert mut_si[I_PRIM_DRAW_CALLS] == 1u32
+    assert mut_si[I_PRIM_ATLAS_REQ] == 1u32
+    let words = mut_out[CMD_WORDS].to_u64()
+    let tex = 0u32
+    let bind = 0u32
+    let inst = 0u32
+    let i = CMD_FIRST
+    while i < words {
+        let op = mut_out[i]
+        if op == OP_GPU && mut_out[i + 1u64] == 6u32 { tex += 1u32 }
+        else if op == OP_GPU && mut_out[i + 1u64] == 7u32 { bind += 1u32 }
+        else if op == OP_GPU && mut_out[i + 1u64] == 5u32 { inst += 1u32 }
+        i += CMD_HEADER
+        if op == OP_UNIFORM_MAT4 { i += 16u64 }
+        else if op == OP_UNIFORM_MAT3 { i += 12u64 }
+        else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { i += 4u64 }
+        else if op == OP_PROGRAM_DEF || (op == OP_GPU && mut_out[i + 1u64] == 6u32) { i += 1u64 }
+    }
+    assert tex == 1u32 && bind == 1u32 && inst == 1u32
+}
+
+fn prims_put_at(mut db: [u8], base: u64, words: [f32; 16]) {
+    let i = 0u64
+    while i < 16u64 {
+        put_f32_le(mut db, base + i * 4u64, words[i])
+        i += 1u64
+    }
+}
+
 fn prims_put_line(mut db: [u8], words: [f32; 16]) {
     let i = 0u64
     while i < 16u64 {

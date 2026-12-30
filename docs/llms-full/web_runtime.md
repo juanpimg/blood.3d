@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 390 items en 16 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 401 items en 16 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -1132,7 +1132,7 @@ Replays `draw_calls` commands from `out` through the `ProbeGl` imports.
 
 Entry point required by the package.
 
-### `pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], du: [u32], time_s: f32) -> u32 needs { ProbeGl }`
+### `pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], du: [u32], mut db: [u8], time_s: f32) -> u32 needs { ProbeGl }`
 
 The single JS→wasm call per frame: clock parameter, animation, events,
 culling and GL commands.
@@ -1531,9 +1531,13 @@ Initializes post-processing defaults (all effects off).
 
 ## `examples/web-runtime/prims.blood`
 
+### `pub const F_PRIM_PERSP_SCALE: u64`
+
+Float state offset: perspective size scale `(h / (2 * tan(fov/2)))`.
+
 ### `pub const I_PRIM_ATLAS_REQ: u64`
 
-Integer state offset: atlas fetch request flag.
+Integer state offset: texture fetch request flag.
 
 ### `pub const I_PRIM_DRAW_CALLS: u64`
 
@@ -1571,6 +1575,22 @@ Integer state offset: text horizontal alignment (0 left, 1 centre, 2 right).
 
 Integer state offset: byte length of the UTF-8 text source in `db`.
 
+### `pub const I_PRIM_TEX_FMT: u64`
+
+Integer state offset: requested texture format (0 = R8, 1 = RGBA8).
+
+### `pub const I_PRIM_TEX_H: u64`
+
+Integer state offset: requested texture height in pixels.
+
+### `pub const I_PRIM_TEX_URL_LEN: u64`
+
+Integer state offset: length of the NUL-terminated texture URL in `db`.
+
+### `pub const I_PRIM_TEX_W: u64`
+
+Integer state offset: requested texture width in pixels.
+
 ### `pub const PRIM_INSTANCE_BYTES: u64`
 
 Bytes per instance.
@@ -1583,6 +1603,10 @@ Byte offset in `db` of the line instance array.
 
 Byte offset in `db` of the point/sprite instance array.
 
+### `pub const PRIM_SORT_TMP_DB: u64`
+
+Byte offset in `db` of the sorting scratch temporary instance.
+
 ### `pub const PRIM_TEXT_DB: u64`
 
 Byte offset in `db` of the text glyph instance array.
@@ -1590,6 +1614,10 @@ Byte offset in `db` of the text glyph instance array.
 ### `pub const PRIM_TEXT_SRC: u64`
 
 Byte offset in `db` of the UTF-8 text source.
+
+### `pub const PRIM_TEX_KEY: u32`
+
+Texture cache key of the primitive atlas/sprite (`bmap` sampler unit 0).
 
 ### `pub const PRIM_URL_DB: u64`
 
@@ -1599,6 +1627,10 @@ Byte offset in `db` of the NUL-terminated texture URL string.
 
 Program id: instanced pixel-width lines.
 
+### `pub const P_POINT: u32`
+
+Program id: instanced points and sprites.
+
 ### `pub const SH_LINE_FS: u64`
 
 Shader slot: instanced line fragment shader.
@@ -1606,6 +1638,14 @@ Shader slot: instanced line fragment shader.
 ### `pub const SH_LINE_VS: u64`
 
 Shader slot: instanced line vertex shader.
+
+### `pub const SH_POINT_FS: u64`
+
+Shader slot: instanced point/sprite fragment shader.
+
+### `pub const SH_POINT_VS: u64`
+
+Shader slot: instanced point/sprite vertex shader.
 
 ### `pub const U_PRIM_SDF: u32`
 
@@ -1615,10 +1655,14 @@ Uniform location index of the SDF params vec4 `(threshold, aa_scale, 0, 0)`.
 
 Uniform location index of the viewport vec4 `(w, h, perspective_scale, sdf_range)`.
 
-### `pub fn prim_emit(mut si: [u32], mut out: [u32], p: u64, vp: math.Mat4, w: u32, h: u32) -> u64`
+### `pub fn prim_emit(mut si: [u32], mut out: [u32], p: u64, vp: math.Mat4, w: u32, h: u32, fov: f32) -> u64`
 
 Emits the active primitive batches into the linear GL command stream.
 
 ### `pub fn prim_init_shaders(mut si: [u32], mut db: [u8])`
 
 Copies the primitive GLSL sources into `db` and records their ranges.
+
+### `pub fn prim_sort(mut si: [u32], mut db: [u8], sf: [f32])`
+
+Sorts all active primitive batches back-to-front before they are uploaded.

@@ -13,7 +13,7 @@ pub const I_PRIM_POINT_COUNT: u64 = 8251u64
 pub const I_PRIM_TEXT_LEN: u64 = 8252u64
 /// Integer state offset: primitive program definitions ready flag.
 pub const I_PRIM_PROG_READY: u64 = 8253u64
-/// Integer state offset: atlas fetch request flag.
+/// Integer state offset: texture fetch request flag.
 pub const I_PRIM_ATLAS_REQ: u64 = 8254u64
 /// Integer state offset: instanced draws emitted in the last frame.
 pub const I_PRIM_DRAW_CALLS: u64 = 8255u64
@@ -25,14 +25,33 @@ pub const I_PRIM_LAST_GLYPHS: u64 = 8257u64
 pub const I_PRIM_SH_BASE: u64 = 8260u64
 /// u32 words per primitive shader table entry (byte offset, byte length).
 pub const I_PRIM_SH_STRIDE: u64 = 2u64
+/// Integer state offset: requested texture width in pixels.
+pub const I_PRIM_TEX_W: u64 = 8276u64
+/// Integer state offset: requested texture height in pixels.
+pub const I_PRIM_TEX_H: u64 = 8277u64
+/// Integer state offset: requested texture format (0 = R8, 1 = RGBA8).
+pub const I_PRIM_TEX_FMT: u64 = 8278u64
+/// Integer state offset: length of the NUL-terminated texture URL in `db`.
+pub const I_PRIM_TEX_URL_LEN: u64 = 8279u64
 
 /// Shader slot: instanced line vertex shader.
 pub const SH_LINE_VS: u64 = 0u64
 /// Shader slot: instanced line fragment shader.
 pub const SH_LINE_FS: u64 = 1u64
+/// Shader slot: instanced point/sprite vertex shader.
+pub const SH_POINT_VS: u64 = 2u64
+/// Shader slot: instanced point/sprite fragment shader.
+pub const SH_POINT_FS: u64 = 3u64
 
 /// Program id: instanced pixel-width lines.
 pub const P_LINE: u32 = 220u32
+/// Program id: instanced points and sprites.
+pub const P_POINT: u32 = 221u32
+/// Texture cache key of the primitive atlas/sprite (`bmap` sampler unit 0).
+pub const PRIM_TEX_KEY: u32 = 102400u32
+
+/// Float state offset: perspective size scale `(h / (2 * tan(fov/2)))`.
+pub const F_PRIM_PERSP_SCALE: u64 = 11000u64
 
 /// Uniform location index of the viewport vec4 `(w, h, perspective_scale, sdf_range)`.
 pub const U_PRIM_VIEWPORT: u32 = 7u32
@@ -47,6 +66,8 @@ pub const PRIM_POINT_DB: u64 = 20971520u64
 pub const PRIM_TEXT_SRC: u64 = 23068672u64
 /// Byte offset in `db` of the text glyph instance array.
 pub const PRIM_TEXT_DB: u64 = 23488102u64
+/// Byte offset in `db` of the sorting scratch temporary instance.
+pub const PRIM_SORT_TMP_DB: u64 = 25090000u64
 /// Byte offset in `db` of the NUL-terminated texture URL string.
 pub const PRIM_URL_DB: u64 = 25165568u64
 /// Bytes per instance.
@@ -73,7 +94,11 @@ pub fn prim_init_shaders(mut si: [u32], mut db: [u8]) {
         cherry3d.host.web.gl.GLSL_WEB_LINE_VS, cursor)
     let c2 = prim_put_shader(mut si, mut db, SH_LINE_FS,
         cherry3d.host.web.gl.GLSL_WEB_LINE_FS, c1)
-    si[I_GLTF_DB_USED] = c2.to_u32()
+    let c3 = prim_put_shader(mut si, mut db, SH_POINT_VS,
+        cherry3d.host.web.gl.GLSL_WEB_POINT_VS, c2)
+    let c4 = prim_put_shader(mut si, mut db, SH_POINT_FS,
+        cherry3d.host.web.gl.GLSL_WEB_POINT_FS, c3)
+    si[I_GLTF_DB_USED] = c4.to_u32()
     si[I_PRIM_PROG_READY] = 0u32
 }
 
@@ -88,20 +113,161 @@ fn prim_program_def(mut out: [u32], p: u64, prog: u32, si: [u32], vs: u64, fs: u
     emit_program_def(mut out, p, prog, si[vo], si[vo + 1u64], si[fo], si[fo + 1u64])
 }
 
+fn db_le_u32(db: [u8], at: u64) -> u32 {
+    db[at].to_u32() | (db[at + 1u64].to_u32() << 8u32)
+        | (db[at + 2u64].to_u32() << 16u32) | (db[at + 3u64].to_u32() << 24u32)
+}
+
+fn db_le_u64(db: [u8], at: u64) -> u64 {
+    db_le_u32(db, at).to_u64() | (db_le_u32(db, at + 4u64).to_u64() << 32u64)
+}
+
+fn put_u64_le(mut db: [u8], at: u64, v: u64) {
+    let i = 0u64
+    while i < 8u64 {
+        db[at + i] = ((v >> (8u64 * i)) & 255u64).to_u8()
+        i += 1u64
+    }
+}
+
+fn prim_swap64(mut db: [u8], base: u64, a: u64, b: u64) {
+    if a == b { return }
+    let x = db_le_u64(db, base + a * 8u64)
+    put_u64_le(mut db, base + a * 8u64, db_le_u64(db, base + b * 8u64))
+    put_u64_le(mut db, base + b * 8u64, x)
+}
+
+fn prim_sift(mut db: [u8], base: u64, root: u64, n: u64) {
+    let r = root
+    let go = true
+    while go {
+        let c = 2u64 * r + 1u64
+        if c >= n { go = false }
+        else {
+            let best = c
+            if c + 1u64 < n && db_le_u64(db, base + (c + 1u64) * 8u64)
+                    > db_le_u64(db, base + c * 8u64) {
+                best = c + 1u64
+            }
+            if db_le_u64(db, base + best * 8u64) <= db_le_u64(db, base + r * 8u64) {
+                go = false
+            } else {
+                prim_swap64(mut db, base, r, best)
+                r = best
+            }
+        }
+    }
+}
+
+fn prim_copy16(mut db: [u8], dst: u64, src: u64) {
+    let i = 0u64
+    while i < 64u64 {
+        db[dst + i] = db[src + i]
+        i += 1u64
+    }
+}
+
+/// Sorts 64 B instance records back-to-front by camera distance, in place.
+/// All scratch lives in `db`, so no allocator is touched in the frame path.
+fn prim_sort_db(mut db: [u8], base: u64, count: u32, cam: math.Vec3, forward: math.Vec3) {
+    if count < 2u32 || PRIM_TEXT_DB + count.to_u64() * 9u64 + 64u64 > PRIM_SORT_TMP_DB { return }
+    let order = PRIM_TEXT_DB
+    let done = order + count.to_u64() * 8u64
+    let tmp = PRIM_SORT_TMP_DB
+    let i = 0u32
+    while i < count {
+        let at = base + i.to_u64() * PRIM_INSTANCE_BYTES
+        let x = std.f32.from_bits(db_le_u32(db, at)) - cam.x
+        let y = std.f32.from_bits(db_le_u32(db, at + 4u64)) - cam.y
+        let z = std.f32.from_bits(db_le_u32(db, at + 8u64)) - cam.z
+        let depth = forward.x * x + forward.y * y + forward.z * z
+        let bits = std.f32.to_bits(depth)
+        let mapped = if (bits >> 31u32) != 0u32 { 0xFFFFFFFFu32 - bits }
+            else { bits ^ 0x80000000u32 }
+        put_u64_le(mut db, order + i.to_u64() * 8u64,
+            ((0xFFFFFFFFu32 - mapped).to_u64() << 32u64) | i.to_u64())
+        db[done + i.to_u64()] = 0u8
+        i += 1u32
+    }
+    let n = count.to_u64()
+    let s = n / 2u64
+    while s > 0u64 {
+        s -= 1u64
+        prim_sift(mut db, order, s, n)
+    }
+    let end = n
+    while end > 1u64 {
+        end -= 1u64
+        prim_swap64(mut db, order, 0u64, end)
+        prim_sift(mut db, order, 0u64, end)
+    }
+    let k = 0u32
+    while k < count {
+        if db[done + k.to_u64()] == 0u8 {
+            prim_copy16(mut db, tmp, base + k.to_u64() * PRIM_INSTANCE_BYTES)
+            let cur = k
+            let nxt = (db_le_u64(db, order + cur.to_u64() * 8u64) & 0xFFFFFFFFu64).to_u32()
+            while nxt != k {
+                prim_copy16(mut db, base + cur.to_u64() * PRIM_INSTANCE_BYTES,
+                    base + nxt.to_u64() * PRIM_INSTANCE_BYTES)
+                db[done + cur.to_u64()] = 1u8
+                cur = nxt
+                nxt = (db_le_u64(db, order + cur.to_u64() * 8u64) & 0xFFFFFFFFu64).to_u32()
+            }
+            prim_copy16(mut db, base + cur.to_u64() * PRIM_INSTANCE_BYTES, tmp)
+            db[done + cur.to_u64()] = 1u8
+        }
+        k += 1u32
+    }
+}
+
+/// Sorts all active primitive batches back-to-front before they are uploaded.
+pub fn prim_sort(mut si: [u32], mut db: [u8], sf: [f32]) {
+    let lines = si[I_PRIM_LINE_COUNT]
+    let points = si[I_PRIM_POINT_COUNT]
+    if lines == 0u32 && points == 0u32 { return }
+    let pose = cherry3d.controls.Orbit.pose(orbit_from_state(sf))
+    let toward = pose.target.sub(pose.position).normalize_or_zero()
+    if lines > 0u32 {
+        prim_sort_db(mut db, PRIM_LINE_DB, lines, pose.position, toward)
+    }
+    if points > 0u32 {
+        prim_sort_db(mut db, PRIM_POINT_DB, points, pose.position, toward)
+    }
+}
+
 /// Emits the active primitive batches into the linear GL command stream.
 pub fn prim_emit(mut si: [u32], mut out: [u32], p: u64,
-                 vp: math.Mat4, w: u32, h: u32) -> u64 {
+                 vp: math.Mat4, w: u32, h: u32, fov: f32) -> u64 {
     let lines = si[I_PRIM_LINE_COUNT]
     let points = si[I_PRIM_POINT_COUNT]
     let texts = si[I_PRIM_LAST_GLYPHS]
-    if lines == 0u32 && points == 0u32 && texts == 0u32 { return p }
+    if lines == 0u32 && points == 0u32 && texts == 0u32
+        && si[I_PRIM_TEX_URL_LEN] == 0u32 { return p }
+    let need = 1u32 | (if points > 0u32 { 2u32 } else { 0u32 })
+        | (if texts > 0u32 { 4u32 } else { 0u32 })
     let cur = p
-    if si[I_PRIM_PROG_READY] == 0u32 {
-        cur = prim_program_def(mut out, cur, P_LINE, si, SH_LINE_VS, SH_LINE_FS)
-        si[I_PRIM_PROG_READY] = 1u32
+    if (si[I_PRIM_PROG_READY] & need) != need {
+        if (si[I_PRIM_PROG_READY] & 1u32) == 0u32 {
+            cur = prim_program_def(mut out, cur, P_LINE, si, SH_LINE_VS, SH_LINE_FS)
+        }
+        if points > 0u32 && (si[I_PRIM_PROG_READY] & 2u32) == 0u32 {
+            cur = prim_program_def(mut out, cur, P_POINT, si, SH_POINT_VS, SH_POINT_FS)
+        }
+        si[I_PRIM_PROG_READY] = si[I_PRIM_PROG_READY] | need
         si[I_GL_PROGRAM] = u32.MAX
         si[I_GL_VAO] = u32.MAX
     }
+    let cur = cur
+    if si[I_PRIM_TEX_URL_LEN] > 0u32 && si[I_PRIM_ATLAS_REQ] == 0u32 {
+        cur = emit_cmd(mut out, cur, OP_GPU, 6u32, si[I_PRIM_TEX_W],
+            si[I_PRIM_TEX_H], PRIM_URL_DB.to_u32())
+        out[cur] = si[I_PRIM_TEX_FMT]
+        cur += 1u64
+        si[I_PRIM_ATLAS_REQ] = 1u32
+    }
+    let persp = h.to_f32() / (2.0f32 * std.f32.tan(fov * 0.5f32))
+    let vp4 = [w.to_f32(), h.to_f32(), persp, 0.0f32]
     cur = emit_state_full(mut si, mut out, cur, 1u32, 0u32, 0u32, 1u32)
     let draws = 0u32
     if lines > 0u32 {
@@ -111,10 +277,20 @@ pub fn prim_emit(mut si: [u32], mut out: [u32], p: u64,
         }
         cur = emit_mat4(mut out, cur, U_VIEW_PROJ, vp)
         cur = prim_emit_vec4(mut out, cur, U_COLOR, [1.0f32, 1.0f32, 1.0f32, 1.0f32])
-        cur = prim_emit_vec4(mut out, cur, U_PRIM_VIEWPORT,
-            [w.to_f32(), h.to_f32(), 0.0f32, 0.0f32])
-        cur = emit_cmd(mut out, cur, OP_GPU, 5u32, PRIM_LINE_DB.to_u32(),
-            lines, 1u32)
+        cur = prim_emit_vec4(mut out, cur, U_PRIM_VIEWPORT, vp4)
+        cur = emit_cmd(mut out, cur, OP_GPU, 5u32, PRIM_LINE_DB.to_u32(), lines, 1u32)
+        draws += 1u32
+    }
+    if points > 0u32 {
+        if si[I_GL_PROGRAM] != P_POINT {
+            si[I_GL_PROGRAM] = P_POINT
+            cur = emit_cmd(mut out, cur, OP_PROGRAM, P_POINT, 0u32, 0u32, 0u32)
+        }
+        cur = emit_mat4(mut out, cur, U_VIEW_PROJ, vp)
+        cur = prim_emit_vec4(mut out, cur, U_COLOR, [1.0f32, 1.0f32, 1.0f32, 1.0f32])
+        cur = prim_emit_vec4(mut out, cur, U_PRIM_VIEWPORT, vp4)
+        cur = emit_cmd(mut out, cur, OP_GPU, 7u32, 0u32, PRIM_TEX_KEY, 0u32)
+        cur = emit_cmd(mut out, cur, OP_GPU, 5u32, PRIM_POINT_DB.to_u32(), points, 1u32)
         draws += 1u32
     }
     si[I_PRIM_DRAW_CALLS] = draws

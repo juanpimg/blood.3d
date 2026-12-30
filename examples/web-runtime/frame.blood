@@ -281,7 +281,7 @@ pub fn build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32]) 
         write_draw_record(mut out, k, d)
         k += 1u64
     }
-    cur = prim_emit(mut si, mut out, cur, vp_post, si[I_CANVAS_W], si[I_CANVAS_H])
+    cur = prim_emit(mut si, mut out, cur, vp_post, si[I_CANVAS_W], si[I_CANVAS_H], sf[F_FOV])
     if post_on {
         cur = post_after_scene(mut si, mut out, cur, mut sf, vp_post, proj_post, vp, si[I_CANVAS_W], si[I_CANVAS_H])
     }

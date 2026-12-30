@@ -412,7 +412,7 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
         p = emit_cmd(mut out, p, OP_DRAW, icount, 0u32, 1u32, 0u32)
         k += 1u64
     }
-    p = prim_emit(mut si, mut out, p, vp, si[I_CANVAS_W], si[I_CANVAS_H])
+    p = prim_emit(mut si, mut out, p, vp, si[I_CANVAS_W], si[I_CANVAS_H], sf[F_FOV])
     if post_on {
         p = post_after_scene(mut si, mut out, p, mut sf, vp, proj_post, vp_plain, si[I_CANVAS_W], si[I_CANVAS_H])
     }

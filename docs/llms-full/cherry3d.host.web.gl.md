@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/cherry3d/host.web/gl/AGENTS.md](../../pkg/cherry3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 106 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 108 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/cherry3d/host.web/gl/batch.blood`
 
@@ -415,6 +415,14 @@ Instanced line fragment shader: screen-space dashes and round caps/joins.
 ### `pub const GLSL_WEB_LINE_VS: str`
 
 Instanced line vertex shader: screen-space expansion to exact pixel width.
+
+### `pub const GLSL_WEB_POINT_FS: str`
+
+Instanced point/sprite fragment shader: textured or solid, square or round.
+
+### `pub const GLSL_WEB_POINT_VS: str`
+
+Instanced point/sprite vertex shader with perspective or screen-space size.
 
 ## `pkg/cherry3d/host.web/gl/replay.blood`
 
