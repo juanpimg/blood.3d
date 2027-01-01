@@ -183,7 +183,8 @@ async function cdpConnect(url) {
   return { ws, send, evalJs, setOnEvent: f => { onEvent = f; }, close: () => { try { ws.close(); } catch {} } };
 }
 async function iphone() {
-  const suite = opt('suite', 'quick'), name = opt('name', 'iphone'), resume = args.includes('--resume');
+  const suite = opt('suite', 'quick'), name = opt('name', 'iphone'), resume = args.includes('--resume'),
+    leave = args.includes('--leave');
   // 1. A tab of our own (never the user's): the bridge opens one from an
   // attached page (browser-level Target.createTarget), then we detach it.
   let version;
@@ -196,18 +197,21 @@ async function iphone() {
   let opener = null, targetId = null;
   try {
     const all = (await cdpList('/json/list')).filter(p => p.type === 'page');
-    // Close a bench tab left over from a previous run or a dropped bridge.
-    for (const old of all.filter(p => p.url.startsWith(ORIGIN + '/device/'))) {
+    const stale = all.filter(p => p.url.startsWith(ORIGIN + '/device/'));
+    // Use any open tab as opener (a stale bench tab is fine), create ours,
+    // then close only the stale bench tabs left over from earlier runs.
+    const pages = all.filter(p => !stale.includes(p));
+    const base = pages[0] || stale[0];
+    if (!base) throw new Error('no hay ninguna pestaña en Safari; abre Safari en el iPhone');
+    opener = await browser.send('Target.attachToTarget', { targetId: base.id });
+    targetId = (await browser.send('Target.createTarget', { url: 'about:blank' })).targetId;
+    for (const old of stale) {
       try {
         const a = await browser.send('Target.attachToTarget', { targetId: old.id });
         await browser.send('Target.closeTarget', { targetId: old.id });
         await browser.send('Target.detachFromTarget', { sessionId: a.sessionId }).catch(() => {});
       } catch {}
     }
-    const pages = all.filter(p => !p.url.startsWith(ORIGIN + '/device/'));
-    if (!pages.length) throw new Error('no hay ninguna pestaña en Safari; abre Safari en el iPhone');
-    opener = await browser.send('Target.attachToTarget', { targetId: pages[0].id });
-    targetId = (await browser.send('Target.createTarget', { url: 'about:blank' })).targetId;
   } finally {
     if (opener) await browser.send('Target.detachFromTarget', { sessionId: opener.sessionId }).catch(() => {});
   }
@@ -282,7 +286,6 @@ async function iphone() {
       await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 3, y: 3, button: 'left', clickCount: 1 });
     } catch {}
   };
-  let keepTimer = null;
   page.setOnEvent(m => {
     if (m.method === 'Fetch.requestPaused') void handlePaused(m.params);
     else if (m.method === 'Page.loadEventFired') void click();
@@ -295,20 +298,26 @@ async function iphone() {
     const url = resume
       ? `${ORIGIN}/device/index.html?resume=1`
       : `${ORIGIN}/device/index.html#suite=${encodeURIComponent(suite)}&name=${encodeURIComponent(name)}`;
-    keepTimer = setInterval(click, 10000);
     await page.send('Page.navigate', { url });
+    let hiddenSince = 0;
     for (let seen = -1, t = Date.now(); !report;) {
       await new Promise(r => setTimeout(r, 1000));
       const v = await page.evalJs(`({done: window.benchDone || null, err: window.benchError || null,
         s: document.getElementById('status')?.textContent,
-        hidden: !!document.hidden, iso: crossOriginIsolated,
+        hidden: !!document.hidden, iso: crossOriginIsolated, awake: !!window.__wake,
         n: JSON.parse(localStorage.getItem('cherry3d-device-bench') || '{}').at ?? 0})`).catch(e => {
           if (/CDP desconectado/.test(String(e?.message))) throw e;
           return null;
         });
       if (!v) { if (Date.now() - t > 300000) throw new Error('la página dejó de responder'); continue; }
       if (v.err) throw new Error(v.err);
-      if (v.n !== seen) { seen = v.n; t = Date.now(); console.log(`${v.s}${v.hidden ? ' [OCULTA]' : ''}`); }
+      if (v.hidden) {
+        if (!hiddenSince) hiddenSince = Date.now();
+        else if (Date.now() - hiddenSince > 15000)
+          throw new Error('la página está oculta (pantalla bloqueada o Safari en otra pestaña); desbloquea el iPhone y usa --resume');
+      } else hiddenSince = 0;
+      if (!v.awake) void click();
+      if (v.n !== seen) { seen = v.n; t = Date.now(); console.log(`${v.s}${v.hidden ? ' [OCULTA]' : ''}${v.awake ? '' : ' [wake pendiente]'}`); }
       else if (Date.now() - t > 300000) throw new Error('sin avance durante 5 minutos: ' + v.s);
       if (v.done) report = v.done;
     }
@@ -323,11 +332,11 @@ async function iphone() {
       : String(e?.message || e)));
     process.exitCode = lost ? 3 : 1;
   } finally {
-    if (keepTimer) clearInterval(keepTimer);
     if (fetchOn) { await page.send('Fetch.disable').catch(() => {}); fetchOn = false; }
     page.close();
-    // Close only the tab we created.
-    if (targetId) {
+    // Close only the tab we created (unless --leave keeps it as the wake lock
+    // between runs; the next run closes it as a stale bench tab).
+    if (targetId && !leave) {
       try {
         const s = await browser.send('Target.attachToTarget', { targetId });
         await browser.send('Target.closeTarget', { targetId });

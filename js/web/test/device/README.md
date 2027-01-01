@@ -31,6 +31,12 @@ node $B compare                          # tabla con lo último de cada equipo
   Si el iPhone se desconecta, la orden termina con código 3 sin perder el
   progreso: relanza el puente y ejecuta `iphone --resume` para retomar la misma
   batería desde la prueba interrumpida (se reintenta, no se marca como fallo).
+  `--leave` deja la pestaña abierta con el wake lock activo entre pasadas (la
+  siguiente la cierra); si la página queda oculta más de 15 s se aborta con un
+  aviso en vez de colgarse. El montaje (`remount`) devuelve el desglose
+  `phases` (`fetchWasmMs`, `fetchOtherMs`, `instantiateMs`, `deviceMs`,
+  `contextMs`, `frameMs`, `otherMs`): en iPhone por USB la descarga del wasm a
+  través del puente domina el total y no es coste del motor.
 - **Baterías:** `quick` (25 pruebas, unos 2 min), `full` (todas, unos 8 min),
   `soak` (1 min seguido por sistema gráfico) o una lista: `--suite capacity,pick`.
 - **Dos tipos de prueba:** las de `engine.js` usan solo el motor en un lienzo

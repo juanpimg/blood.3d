@@ -146,9 +146,14 @@ async function finish(s) {
 // Safari only grants the screen wake lock after a user gesture: the `iphone`
 // command clicks once after each load, and visibility changes retry it.
 let wake = null;
+window.__wake = false;
 async function keepAwake() {
   try {
-    if (navigator.wakeLock && (!wake || wake.released)) wake = await navigator.wakeLock.request('screen');
+    if (navigator.wakeLock && (!wake || wake.released)) {
+      wake = await navigator.wakeLock.request('screen');
+      window.__wake = !wake.released;
+      wake.addEventListener('release', () => { window.__wake = false; });
+    }
   } catch {}
 }
 addEventListener('pointerdown', keepAwake, { passive: true });

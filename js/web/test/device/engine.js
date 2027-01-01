@@ -105,12 +105,54 @@ export const ENGINE = {
     s.close(); return { problems, diff };
   },
   async remount(stage, backend) {
-    const ms = [];
-    for (let i = 0; i < 12; i++) {
-      const t = performance.now(), s = await open(stage, backend); if (s.unsupported) return s;
-      cube(s.app); s.app.frame(0); ms.push(performance.now() - t); await raf(); s.close();
+    const ms = [], phases = [];
+    const of = globalThis.fetch, oi = WebAssembly.instantiate, og = HTMLCanvasElement.prototype.getContext;
+    const rd = typeof GPUAdapter !== 'undefined' && GPUAdapter.prototype.requestDevice;
+    let cur = null;
+    const zero = () => ({ fetchWasm: 0, fetchOther: 0, instantiate: 0, device: 0, context: 0, frame: 0, total: 0 });
+    globalThis.fetch = async (...a) => {
+      const url = String(a[0]?.url ?? a[0]), isWasm = /\.wasm(?:$|[?#])/.test(url), t = performance.now();
+      const r = await of(...a);
+      const done = () => { if (cur) cur[isWasm ? 'fetchWasm' : 'fetchOther'] += performance.now() - t; };
+      if (r && typeof r.arrayBuffer === 'function') {
+        const ab = r.arrayBuffer.bind(r);
+        r.arrayBuffer = async () => { try { return await ab(); } finally { done(); } };
+        const tx = r.text.bind(r);
+        r.text = async () => { try { return await tx(); } finally { done(); } };
+      } else done();
+      return r;
+    };
+    WebAssembly.instantiate = async (...a) => {
+      const t = performance.now();
+      try { return await oi(...a); } finally { if (cur) cur.instantiate += performance.now() - t; }
+    };
+    HTMLCanvasElement.prototype.getContext = function (...a) {
+      const t = performance.now();
+      try { return og.apply(this, a); } finally { if (cur) cur.context += performance.now() - t; }
+    };
+    if (rd) GPUAdapter.prototype.requestDevice = async function (...a) {
+      const t = performance.now();
+      try { return await rd.apply(this, a); } finally { if (cur) cur.device += performance.now() - t; }
+    };
+    try {
+      for (let i = 0; i < 12; i++) {
+        cur = zero();
+        const t = performance.now(), s = await open(stage, backend); if (s.unsupported) return s;
+        cube(s.app);
+        const tf = performance.now(); s.app.frame(0); cur.frame = performance.now() - tf;
+        cur.total = performance.now() - t; ms.push(cur.total); phases.push(cur);
+        await raf(); s.close();
+      }
+    } finally {
+      globalThis.fetch = of; WebAssembly.instantiate = oi; HTMLCanvasElement.prototype.getContext = og;
+      if (rd) GPUAdapter.prototype.requestDevice = rd;
     }
-    return { problems: [], firstMs: round(ms[0]), medianMs: round(quantile(ms.slice(1), 0.5)), lastMs: round(ms.at(-1)) };
+    const med = k => round(quantile(phases.slice(1).map(p => p[k]), 0.5));
+    return { problems: [], firstMs: round(ms[0]), medianMs: round(quantile(ms.slice(1), 0.5)), lastMs: round(ms.at(-1)),
+      phases: { fetchWasmMs: med('fetchWasm'), fetchOtherMs: med('fetchOther'), instantiateMs: med('instantiate'),
+        deviceMs: med('device'), contextMs: med('context'), frameMs: med('frame'),
+        otherMs: med('total') == null ? null : round(quantile(phases.slice(1).map(p =>
+          Math.max(0, p.total - p.fetchWasm - p.fetchOther - p.instantiate - p.device - p.context - p.frame)), 0.5)) } };
   },
   async capacity(stage, backend) {
     const base = await open(stage, backend); if (base.unsupported) return base;
