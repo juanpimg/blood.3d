@@ -1,0 +1,167 @@
+{
+  "metadata": {
+    "version": 4.5,
+    "type": "Object"
+  },
+  "geometries": [
+    {
+      "uuid": "g-tri",
+      "type": "BufferGeometry",
+      "data": {
+        "attributes": {
+          "position": {
+            "itemSize": 3,
+            "type": "Float32Array",
+            "array": [
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              1,
+              0
+            ]
+          },
+          "normal": {
+            "itemSize": 3,
+            "type": "Float32Array",
+            "array": [
+              0,
+              0,
+              1,
+              0,
+              0,
+              1,
+              0,
+              0,
+              1
+            ]
+          }
+        },
+        "index": {
+          "type": "Uint16Array",
+          "array": [
+            0,
+            1,
+            2
+          ]
+        }
+      }
+    }
+  ],
+  "materials": [
+    {
+      "uuid": "m-std",
+      "type": "MeshStandardMaterial",
+      "color": 65280,
+      "roughness": 0.4,
+      "metalness": 0.25,
+      "transparent": false,
+      "opacity": 1.0
+    }
+  ],
+  "object": {
+    "uuid": "o-root",
+    "type": "Group",
+    "name": "root",
+    "matrix": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1
+    ],
+    "children": [
+      {
+        "uuid": "o-mesh",
+        "type": "Mesh",
+        "name": "tri",
+        "geometry": "g-tri",
+        "material": "m-std",
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          2,
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "uuid": "o-cam",
+        "type": "PerspectiveCamera",
+        "name": "cam",
+        "fov": 60,
+        "aspect": 1.5,
+        "near": 0.1,
+        "far": 100,
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          5,
+          1
+        ]
+      },
+      {
+        "uuid": "o-light",
+        "type": "DirectionalLight",
+        "name": "sun",
+        "color": 16777215,
+        "intensity": 2.0,
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1
+        ]
+      }
+    ]
+  }
+}
