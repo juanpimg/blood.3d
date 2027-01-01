@@ -1257,7 +1257,11 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
         description: info.description || info.device || '', isFallback: !!info.isFallbackAdapter };
     },
     get device() { return gpu.device; },
-    exports: wasm,
+    // Same wrapper as the WebGL2 bridge: the showcase and the SDK call
+    // `exports.cherry3d_sdk_dynres(si, enabled)` with the slice length hidden.
+    exports: wasm.cherry3d_sdk_dynres
+      ? { ...wasm, cherry3d_sdk_dynres: (si, enabled) => wasm.cherry3d_sdk_dynres(si, SI, enabled ? 1 : 0) }
+      : wasm,
     state,
     setImports() {},
     frame,
