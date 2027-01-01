@@ -151,7 +151,6 @@ fn lod_root(parent: [u32], x0: u32) -> u32 {
 }
 
 /// Collapses edges of `verts`/`idx` until at most `target_tris` triangles remain.
-/// Returns `(vertices, indices, max_collapse_error)`.
 fn lod_simplify(verts: [f32], idx: [u32], target_tris: u32)
     -> (Vec<f32>, Vec<u32>, f32) {
     let nv = verts.len() / 6u64

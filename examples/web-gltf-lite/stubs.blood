@@ -1,0 +1,171 @@
+namespace web_gltf_lite
+
+// Constants and inert placeholders for optional features excluded from the
+// glTF-only variant: with these returning constants, LLVM folds the optional
+// branches away and no unused shader or effect code is linked.
+
+/// `si` word: linear PBR program ready flag.
+const I_GLTF_PBR_LIN_READY: u64 = 8238u64
+/// `si` word: punctual light count.
+const I_LIGHT_COUNT: u64 = 9000u64
+/// `si` word: directional shadow / cascade flags.
+const I_LIGHT_FLAGS: u64 = 9014u64
+/// `si` word: GI probe grid enable flag.
+const I_GI_ENABLED: u64 = 11050u64
+
+/// No punctual light uniforms in the glTF variant.
+fn lights_bind_uniforms(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64 { p }
+
+/// Ignores KHR_lights_punctual definitions in the glTF variant.
+fn light_set(mut df: [f32], mut si: [u32], pos: [f32; 3], dir: [f32; 3],
+             color: [f32; 3], range: f32, spot: f32, cone_cos: f32,
+             penumbra_cos: f32) {}
+
+/// Only the base PBR program id in the glTF variant.
+fn lit_program(mask: u32, post_on: bool, mat: u32) -> u32 { 2u32 + mat }
+
+/// No lit shader variants to reset in the glTF variant.
+fn lit_variants_reset(mut si: [u32]) {}
+
+/// No large-scene mesh store in the glTF variant.
+fn store_exists(si: [u32]) -> bool { false }
+
+/// `si` word: packed punctual-light feature mask.
+const I_PUNCT_MASK: u64 = 9018u64
+/// `si` word: shadow atlas signature.
+const I_SHADOW_SIG: u64 = 9028u64
+/// GI program base ids (unused with GI off).
+const P_GI_LIN_BASE: u32 = 2000u32
+/// GI program base id (unused with GI off).
+const P_GI_BASE: u32 = 2100u32
+
+/// No shadow uniforms in the glTF variant.
+fn lights_shadow_uniforms(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64 { p }
+
+/// Placeholder store handle for unreachable GLB instance paths.
+struct MeshStore {
+    rejected: u32
+    casters: Vec<StoreBatch>
+}
+
+/// Never opened in the glTF variant.
+fn store_open(mut si: [u32]) -> MeshStore { MeshStore { rejected: 0u32, casters: Vec.new<StoreBatch>() } }
+fn store_close(mut si: [u32], move store: MeshStore) {}
+fn store_report(mut s: MeshStore, mut si: [u32]) {}
+
+/// `si` word: WebGPU physical-material feature mask.
+const I_WG_PHYS_MASK: u64 = 8243u64
+
+/// GLB instance placeholder for unreachable store paths.
+struct GltfInstances {
+    solo: Vec<GltfDrawSort>
+    plan: StorePlan
+    center: math.Vec3
+    radius: f32
+}
+
+/// No GI uniforms in the glTF variant.
+fn gi_bind_uniforms(sf: [f32], mut si: [u32], mut out: [u32], p: u64) -> u64 { p }
+
+/// No GLB instancing in the glTF variant.
+fn gltf_instances(mut s: MeshStore, sf: [f32], mut si: [u32], df: [f32], du: [u32],
+                  mut db: [u8], vp: math.Mat4, view: math.Mat4,
+                  draws: [GltfDrawSort]) -> Option<GltfInstances> { .None }
+fn gltf_inst_opaque(sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
+                    plan: StorePlan, linear: bool, trans_pass: bool, vp: math.Mat4,
+                    lvp: math.Mat4, ld: math.Vec3) -> u64 { from }
+fn store_pick_gltf(mut s: MeshStore, sf: [f32], si: [u32], df: [f32], du: [u32], db: [u8],
+                   ray: math.Ray) -> u32 { u32.MAX }
+fn gltf_inst_surface(sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [u32],
+                     from: u64, batch: StoreBatch, slot: u32, upload: bool, linear: bool,
+                     trans_pass: bool, vp: math.Mat4, lvp: math.Mat4, ld: math.Vec3) -> u64 { from }
+fn store_calls(plan: StorePlan) -> u64 { 0u64 }
+/// `si` word: GLB load generation counter.
+const I_GLTF_LOADS: u64 = 8601u64
+/// Instanced transparent buffer slot (unused with store off).
+const STORE_SLOT_GLASS: u32 = 100u32
+
+/// No post-processing in the glTF variant.
+fn post_active(si: [u32]) -> bool { false }
+/// `si` word: post flags and their SSAO/SSR bits (unused with post off).
+const I_POST_FLAGS: u64 = 8230u64
+/// SSAO post flag (unused with post off).
+const POST_FLAG_SSAO: u32 = 4u32
+/// SSR post flag (unused with post off).
+const POST_FLAG_SSR: u32 = 256u32
+/// Normal render target id (unused with post off).
+const T_NORMAL: u32 = 14u32
+/// Normal program id (unused with post off).
+const P_NORMAL: u32 = 210u32
+/// `si` word: graphics backend selector.
+const I_BACKEND: u64 = 18u64
+/// WebGPU backend id.
+const BACKEND_WEBGPU: u32 = 1u32
+
+/// No WebGPU backend in the glTF variant.
+fn wgpu_declines(mut si: [u32], mut out: [u32]) -> bool { true }
+fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [u32],
+                  draws: Vec<GltfDrawSort>, plan: Option<StorePlan>, casters: Vec<StoreBatch>,
+                  light: [f32; 3], lvp: math.Mat4, vp: math.Mat4, proj: math.Mat4,
+                  vp_plain: math.Mat4, view: math.Mat4, cam: [f32; 3]) -> u32 { 0u32 }
+
+/// `si` word: default shadow program / target flags.
+const I_GL_SHADOW_PROG: u64 = 8239u64
+
+/// No tiled punctual lights, lit shader variants or GI in the glTF variant.
+const I_LIGHT_TILED: u64 = 9019u64
+/// Tiled lights feature bit (unused in the glTF variant).
+const FEAT_TILED: u32 = 2u32
+fn light_features(sf: [f32], si: [u32], df: [f32]) -> u32 { 0u32 }
+fn lights_emit_frame(si: [u32], mut out: [u32], p: u64) -> u64 { p }
+fn lights_emit_pbr_variants(mut si: [u32], du: [u32], mut db: [u8], mut out: [u32],
+                            p: u64, post_on: bool) -> u64 { p }
+fn lights_shadow_gltf(sf: [f32], mut si: [u32], df: [f32], du: [u32],
+                      mut out: [u32], p: u64, mask: u32) -> u64 { p }
+fn gi_prepare(sf: [f32], mut df: [f32], mut si: [u32]) -> u32 { 0u32 }
+fn gi_emit_frame(si: [u32], mut out: [u32], p: u64) -> u64 { p }
+fn gi_emit_variants(mut si: [u32], du: [u32], mut db: [u8], mut out: [u32],
+                    p: u64, linear: bool) -> u64 { p }
+fn post_prepare(mut si: [u32], mut out: [u32], p: u64, w: u32, h: u32) -> u64 { p }
+fn post_scene_target(si: [u32]) -> u32 { 0u32 }
+fn post_after_scene(mut si: [u32], mut out: [u32], p: u64, mut sf: [f32], vp: math.Mat4,
+                    proj: math.Mat4, vp_plain: math.Mat4, w: u32, h: u32) -> u64 { p }
+fn gltf_inst_uploads(mut si: [u32], mut out: [u32], from: u64, plan: StorePlan,
+                     casters: [StoreBatch]) -> u64 { from }
+fn gltf_inst_shadow(mut si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
+                    casters: [StoreBatch], lvp: math.Mat4) -> u64 { from }
+fn gltf_inst_normals(mut si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
+                     plan: StorePlan, vp: math.Mat4, view: math.Mat4) -> u64 { from }
+/// No instanced primitive batches in the glTF variant.
+fn prim_emit(mut si: [u32], mut out: [u32], p: u64,
+             vp: math.Mat4, w: u32, h: u32, fov: f32) -> u64 { p }
+
+/// No post-processing shaders in the glTF variant.
+fn post_init_shaders(mut si: [u32], mut db: [u8]) {}
+
+/// No TAA jitter in the glTF variant.
+fn post_jitter_projection(proj: math.Mat4, si: [u32]) -> math.Mat4 { proj }
+
+/// Instanced batch placeholder for unreachable store paths.
+@derive(Copy)
+struct StoreBatch {
+    geom: u32
+    off: u64
+    count: u32
+    fresh: bool
+}
+
+/// Transparent step placeholder for unreachable store paths.
+@derive(Copy)
+enum StoreStep {
+    Classic { index: u64 },
+    Run { batch: StoreBatch },
+}
+
+/// Store plan placeholder for unreachable store paths.
+struct StorePlan {
+    opaque: Vec<StoreBatch>
+    glass: Vec<StoreStep>
+    runs: u64
+    tied: Vec<StoreBatch>
+}

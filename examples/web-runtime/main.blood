@@ -88,6 +88,12 @@ pub fn sdk_set_backend(mut si: [u32], backend: u32) -> u32 {
     wgpu_request(mut si, backend)
 }
 
+/// Sets the RGBA colour of an extended material (id >= `MAT_INLINE`).
+@export("cherry3d_sdk_mat_set")
+pub fn sdk_mat_set(mut si: [u32], mat: u32, r: f32, g: f32, b: f32, a: f32) -> u32 {
+    material_set_rgba(mat, mut si, [r, g, b, a])
+}
+
 /// Selects the imports command path for the buffer-vs-imports benchmark.
 @export("cherry3d_sdk_set_imports")
 pub fn sdk_set_imports(mut si: [u32], enabled: u32) -> u32 {

@@ -1,0 +1,155 @@
+namespace web_gltf_lite
+
+// Raw browser events are decoded into cherry3d.controls.ControlInput and fed
+// to cherry3d.controls.Orbit. The controller is pure state: it is reconstructed
+// from the state block at the start of each frame and stored back at the end.
+
+fn orbit_from_state(sf: [f32]) -> cherry3d.controls.Orbit {
+    let target = math.Vec3.new(sf[F_TARGET_X], sf[F_TARGET_Y], sf[F_TARGET_Z])
+    let o = cherry3d.controls.Orbit.at(target, sf[F_CAM_DIST])
+    cherry3d.controls.Orbit.rotate(mut o, sf[F_CAM_YAW], sf[F_CAM_PITCH])
+    o
+}
+
+fn store_orbit(mut sf: [f32], o: cherry3d.controls.Orbit) {
+    let t = cherry3d.controls.Orbit.target(o)
+    sf[F_CAM_YAW] = cherry3d.controls.Orbit.yaw(o)
+    sf[F_CAM_PITCH] = cherry3d.controls.Orbit.pitch(o)
+    sf[F_CAM_DIST] = cherry3d.controls.Orbit.distance(o)
+    sf[F_TARGET_X] = t.x
+    sf[F_TARGET_Y] = t.y
+    sf[F_TARGET_Z] = t.z
+}
+
+/// Invalidates the GL upload and state caches after a context change or resize.
+fn invalidate_gl_cache(mut si: [u32]) {
+    let i = 0u32
+    while i < MAX_GEOMETRIES {
+        si[I_GEOM_UPLOADED_BASE + i.to_u64()] = 0u32
+        i += 1u32
+    }
+    si[I_GL_BLEND] = u32.MAX
+    si[I_GL_DEPTH_WRITE] = u32.MAX
+    si[I_GL_CULL] = u32.MAX
+    si[I_GL_PROGRAM] = u32.MAX
+    si[I_GL_VAO] = u32.MAX
+}
+
+/// Converts raw pointer, wheel, resize and context events into orbit motion.
+fn consume_events(mut sf: [f32], mut si: [u32], mut ev: [u32]) {
+    let count = ev[0u64]
+    ev[0u64] = 0u32
+    let bindings = cherry3d.controls.Bindings {}
+    let o = orbit_from_state(sf)
+    let css_w = if si[I_APP_BASE + 16u64] == 0u32 { 640u32 } else { si[I_APP_BASE + 16u64] }
+    let css_h = if si[I_APP_BASE + 17u64] == 0u32 { 360u32 } else { si[I_APP_BASE + 17u64] }
+    let active0 = si[I_APP_BASE + 0u64]
+    let active1 = si[I_APP_BASE + 3u64]
+    let pinch = sf[F_LAST_PINCH]
+    let i = 0u64
+    while i < count.to_u64() {
+        let w = 8u64 + i * EV_WORDS
+        let kind = ev[w]
+        let a = ev[w + 1u64]
+        let b = ev[w + 2u64]
+        let x = std.f32.from_bits(ev[w + 3u64])
+        let y = std.f32.from_bits(ev[w + 4u64])
+        if kind == EV_POINTER_DOWN {
+            if active0 == 0u32 {
+                active0 = a
+                si[I_APP_BASE + 0u64] = a
+                si[I_APP_BASE + 1u64] = ev[w + 3u64]
+                si[I_APP_BASE + 2u64] = ev[w + 4u64]
+                si[I_APP_BASE + 20u64] = ev[w + 3u64]
+                si[I_APP_BASE + 21u64] = ev[w + 4u64]
+                si[I_APP_BASE + 22u64] = a
+                let btn = if b == 2u32 { 2u8 } else { 0u8 }
+                let _ = o.apply(
+                    .PointerButton { x: x / css_w.to_f32(), y: y / css_h.to_f32(), pressed: true, button: btn },
+                    bindings)
+            } else if active1 == 0u32 {
+                active1 = a
+                si[I_APP_BASE + 3u64] = a
+                si[I_APP_BASE + 4u64] = ev[w + 3u64]
+                si[I_APP_BASE + 5u64] = ev[w + 4u64]
+            }
+        } else if kind == EV_POINTER_MOVE {
+            let px0 = std.f32.from_bits(si[I_APP_BASE + 1u64])
+            let py0 = std.f32.from_bits(si[I_APP_BASE + 2u64])
+            let px1 = std.f32.from_bits(si[I_APP_BASE + 4u64])
+            let py1 = std.f32.from_bits(si[I_APP_BASE + 5u64])
+            if active1 != 0u32 && (a == active0 || a == active1) {
+                let ox = if a == active0 { px1 } else { px0 }
+                let oy = if a == active0 { py1 } else { py0 }
+                let d = std.f32.sqrt((x - ox) * (x - ox) + (y - oy) * (y - oy))
+                let mx0 = (px0 + px1) * 0.5f32
+                let my0 = (py0 + py1) * 0.5f32
+                let mx1 = if a == active0 { (x + px1) * 0.5f32 } else { (px0 + x) * 0.5f32 }
+                let my1 = if a == active0 { (y + py1) * 0.5f32 } else { (py0 + y) * 0.5f32 }
+                if pinch > 0.0f32 {
+                    let _ = o.apply(
+                        .Wheel { delta: (pinch - d) * 0.02f32 }, bindings)
+                    let _ = o.apply(
+                        .Drag { dx: (mx1 - mx0) / css_w.to_f32(),
+                                dy: (my1 - my0) / css_h.to_f32() }, bindings)
+                }
+                if a == active0 {
+                    si[I_APP_BASE + 1u64] = ev[w + 3u64]
+                    si[I_APP_BASE + 2u64] = ev[w + 4u64]
+                } else {
+                    si[I_APP_BASE + 4u64] = ev[w + 3u64]
+                    si[I_APP_BASE + 5u64] = ev[w + 4u64]
+                }
+                pinch = d
+            } else if active0 != 0u32 && a == active0 {
+                let _ = o.apply(
+                    .Drag { dx: (x - px0) / css_w.to_f32(),
+                            dy: (y - py0) / css_h.to_f32() }, bindings)
+                si[I_APP_BASE + 1u64] = ev[w + 3u64]
+                si[I_APP_BASE + 2u64] = ev[w + 4u64]
+            }
+        } else if kind == EV_POINTER_UP {
+            if active1 == a {
+                active1 = 0u32
+                si[I_APP_BASE + 3u64] = 0u32
+                pinch = 0.0f32
+            } else if active0 == a {
+                active0 = active1
+                si[I_APP_BASE + 0u64] = active1
+                si[I_APP_BASE + 1u64] = si[I_APP_BASE + 4u64]
+                si[I_APP_BASE + 2u64] = si[I_APP_BASE + 5u64]
+                active1 = 0u32
+                si[I_APP_BASE + 3u64] = 0u32
+                pinch = 0.0f32
+            }
+            if b != 2u32 && si[I_APP_BASE + 22u64] == a {
+                let dx = x - std.f32.from_bits(si[I_APP_BASE + 20u64])
+                let dy = y - std.f32.from_bits(si[I_APP_BASE + 21u64])
+                if dx * dx + dy * dy < 25.0f32 {
+                    si[I_APP_BASE + 23u64] = 1u32
+                    si[I_APP_BASE + 24u64] = ev[w + 3u64]
+                    si[I_APP_BASE + 25u64] = ev[w + 4u64]
+                }
+            }
+            si[I_APP_BASE + 22u64] = 0u32
+            let btn = if b == 2u32 { 2u8 } else { 0u8 }
+            let _ = o.apply(
+                .PointerButton { x: x / css_w.to_f32(), y: y / css_h.to_f32(), pressed: false, button: btn },
+                bindings)
+        } else if kind == EV_WHEEL {
+            let _ = o.apply( .Wheel { delta: x }, bindings)
+        } else if kind == EV_RESIZE || kind == EV_CONTEXT_RESTORED {
+            si[I_APP_BASE + 16u64] = a
+            si[I_APP_BASE + 17u64] = b
+            si[I_CANVAS_W] = x.to_u32()
+            si[I_CANVAS_H] = y.to_u32()
+            sf[F_ASPECT] = x / y
+            invalidate_gl_cache(mut si)
+        } else if kind == EV_CONTEXT_LOST {
+            invalidate_gl_cache(mut si)
+        }
+        i += 1u64
+    }
+    sf[F_LAST_PINCH] = pinch
+    store_orbit(mut sf, o)
+}

@@ -41,6 +41,8 @@
     "assets/dejavu_sdf.bin",
     "assets/sprite.bin",
     "dist/cherry3d-web.wasm",
+    "dist/cherry3d-core.wasm",
+    "dist/cherry3d-gltf.wasm",
     "dist/cherry3d-draco.wasm",
     "dist/cherry3d-ktx2.wasm",
     "dist/workers.js",

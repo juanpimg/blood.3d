@@ -178,7 +178,6 @@ fn click_ray(sf: [f32], si: [u32], vp: math.Mat4) -> math.Ray {
 }
 
 /// Builds the frame command stream and draw records; returns the draw count.
-/// `db` stages the mesh store instance records.
 pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
                       mut db: [u8]) -> u32 {
     consume_events(mut sf, mut si, mut ev)
@@ -233,8 +232,8 @@ pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32
             if cherry3d.render.Frustum.test_aabb(frustum,
                 [box_w.min.x, box_w.min.y, box_w.min.z],
                 [box_w.max.x, box_w.max.y, box_w.max.z]) {
-                let cf = F_MAT_BASE + mat.to_u64() * 4u64
-                let opacity = sf[cf + 3u64]
+                let color = material_rgba(mat, sf, si)
+                let opacity = color[3u64]
                 let blend = if opacity < 0.999f32 { 1u32 } else { 0u32 }
                 let m3 = math.Mat3.from_mat4(m)
                 let inv = math.Mat3.try_inverse(m3) ?? math.Mat3.IDENTITY
@@ -253,7 +252,7 @@ pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32
                         normal.y_axis.x, normal.y_axis.y, normal.y_axis.z,
                         normal.z_axis.x, normal.z_axis.y, normal.z_axis.z,
                     ],
-                    color: [sf[cf], sf[cf + 1u64], sf[cf + 2u64], opacity],
+                    color,
                     geom_id: geom,
                     mesh_id: i,
                     blend,

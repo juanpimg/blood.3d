@@ -1,0 +1,247 @@
+namespace web_core
+
+// Geometries are built from cherry3d.geometry and stored as interleaved
+// position + normal (6 f32 per vertex) plus u32 indices in caller-owned slices.
+
+fn emit_geometry(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64,
+                 g: cherry3d.geometry.Geometry) -> u32 {
+    let base = vlen / 6u64
+    let n = g.vertex_count().to_u64()
+    let ix = g.indices()
+    if vlen + n * 6u64 > 65536u64 || ilen + ix.len() > 65536u64 { return 0u32 }
+    let i = 0u64
+    while i < n {
+        let p = g.position(i.to_u32()) ?? math.Vec3.ZERO
+        let nr = g.normal(i.to_u32()) ?? math.Vec3.new(0.0f32, 0.0f32, 1.0f32)
+        verts[vlen] = p.x; verts[vlen + 1u64] = p.y; verts[vlen + 2u64] = p.z
+        verts[vlen + 3u64] = nr.x; verts[vlen + 4u64] = nr.y; verts[vlen + 5u64] = nr.z
+        vlen += 6u64
+        i += 1u64
+    }
+    let k = 0u64
+    while k < ix.len() {
+        idx[ilen + k] = ix[k] + base.to_u32()
+        k += 1u64
+    }
+    ilen += ix.len()
+    ix.len().to_u32()
+}
+
+/// Appends a box as interleaved position + normal and u32 indices; returns index count.
+fn geometry_box(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64,
+                    size: [f32]) -> u32 {
+    emit_geometry(mut verts, mut vlen, mut idx, mut ilen,
+        cherry3d.geometry.box(math.Vec3.new(size[0u64], size[1u64], size[2u64]), 1u32, 1u32, 1u32))
+}
+
+/// Extrudes a 2D polygon along `+Z` (pos+normal, u32 indices); returns the
+/// index count, or 0 on invalid input.
+fn geometry_extrude(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64,
+                        points: [[f32; 2]], depth: f32) -> u32 {
+    let res: Result<cherry3d.geometry.Geometry, cherry3d.geometry.GeometryError> =
+        try { .Ok(cherry3d.geometry.extrude_geometry(points, depth)?) }
+        catch { e => .Err(e) }
+    match res {
+        .Err(_) => 0u32,
+        .Ok(g) => emit_geometry(mut verts, mut vlen, mut idx, mut ilen, g),
+    }
+}
+
+/// Appends a UV sphere as interleaved position + normal and u32 indices; returns index count.
+fn geometry_sphere(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64,
+                       radius: f32, width_segments: u32, height_segments: u32) -> u32 {
+    emit_geometry(mut verts, mut vlen, mut idx, mut ilen,
+        cherry3d.geometry.sphere(radius, width_segments, height_segments))
+}
+
+/// Appends a plane in XY (normal +Z), returns index count.
+fn geometry_plane(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64,
+                      width: f32, height: f32) -> u32 {
+    emit_geometry(mut verts, mut vlen, mut idx, mut ilen,
+        cherry3d.geometry.plane(width, height, 1u32, 1u32))
+}
+
+
+
+/// Appends a cylinder, returns index count.
+fn geometry_cylinder(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64,
+                         radius_top: f32, radius_bottom: f32, height: f32,
+                         radial_segments: u32, height_segments: u32, open_ended: bool) -> u32 {
+    emit_geometry(mut verts, mut vlen, mut idx, mut ilen,
+        cherry3d.geometry.cylinder(radius_top, radius_bottom, height, radial_segments, height_segments, open_ended))
+}
+
+/// Appends a cone, returns index count.
+fn geometry_cone(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64,
+                     radius: f32, height: f32, radial_segments: u32, height_segments: u32,
+                     open_ended: bool) -> u32 {
+    emit_geometry(mut verts, mut vlen, mut idx, mut ilen,
+        cherry3d.geometry.cone(radius, height, radial_segments, height_segments, open_ended))
+}
+
+/// Appends a torus, returns index count.
+fn geometry_torus(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64,
+                      radius: f32, tube: f32, radial_segments: u32, tubular_segments: u32, arc: f32) -> u32 {
+    emit_geometry(mut verts, mut vlen, mut idx, mut ilen,
+        cherry3d.geometry.torus(radius, tube, radial_segments, tubular_segments, arc))
+}
+
+/// Appends a capsule, returns index count.
+fn geometry_capsule(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64,
+                        radius: f32, length: f32, cap_segments: u32, radial_segments: u32) -> u32 {
+    emit_geometry(mut verts, mut vlen, mut idx, mut ilen,
+        cherry3d.geometry.capsule(radius, length, cap_segments, radial_segments))
+}
+
+/// Appends custom interleaved position + normal vertices and u32 indices.
+fn geometry_custom(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64,
+                       positions: [f32], normals: [f32], indices: [u32]) -> u32 {
+    let count = positions.len() / 3u64
+    if count * 3u64 != positions.len() || count * 3u64 != normals.len() { return 0u32 }
+    if vlen + count * 6u64 > 65536u64 || ilen + indices.len() > 65536u64 { return 0u32 }
+    let base = vlen / 6u64
+    let i = 0u64
+    while i < count {
+        verts[vlen] = positions[i * 3u64]
+        verts[vlen + 1u64] = positions[i * 3u64 + 1u64]
+        verts[vlen + 2u64] = positions[i * 3u64 + 2u64]
+        verts[vlen + 3u64] = normals[i * 3u64]
+        verts[vlen + 4u64] = normals[i * 3u64 + 1u64]
+        verts[vlen + 5u64] = normals[i * 3u64 + 2u64]
+        vlen += 6u64
+        i += 1u64
+    }
+    let k = 0u64
+    while k < indices.len() {
+        idx[ilen + k] = indices[k] + base.to_u32()
+        k += 1u64
+    }
+    ilen += indices.len()
+    indices.len().to_u32()
+}
+
+/// Registers geometry `kind` (box/sphere/plane/custom) and its AABB; custom
+/// buffers are copied, builtins regenerate on upload.
+fn state_add_geometry(mut sf: [f32], mut si: [u32], kind: u32,
+                          p0: f32, p1: f32, p2: f32, p3: f32,
+                          verts: [f32], vlen: u64, idx: [u32], ilen: u64) -> u32 {
+    let n = si[I_GEOM_COUNT]
+    if n >= MAX_GEOMETRIES || kind > 3u32 { return u32.MAX }
+    let f = F_GEOM_BASE + n.to_u64() * F_GEOM_STRIDE
+    sf[f] = p0; sf[f + 1u64] = p1; sf[f + 2u64] = p2; sf[f + 3u64] = p3
+    let mn = [-1.0f32, -1.0f32, -1.0f32]
+    let mx = [1.0f32, 1.0f32, 1.0f32]
+    let count = 0u32
+    if kind == 0u32 {
+        if p0 <= 0.0f32 || p1 <= 0.0f32 || p2 <= 0.0f32 { return u32.MAX }
+        mn = [-p0 * 0.5f32, -p1 * 0.5f32, -p2 * 0.5f32]
+        mx = [p0 * 0.5f32, p1 * 0.5f32, p2 * 0.5f32]
+        count = 36u32
+    } else if kind == 1u32 {
+        if p0 <= 0.0f32 || p1.to_u32() < 3u32 || p2.to_u32() < 2u32 { return u32.MAX }
+        mn = [-p0, -p0, -p0]
+        mx = [p0, p0, p0]
+        count = p1.to_u32() * (p2.to_u32() - 1u32) * 6u32
+    } else if kind == 2u32 {
+        if p0 <= 0.0f32 || p1 <= 0.0f32 { return u32.MAX }
+        mn = [-p0 * 0.5f32, -p1 * 0.5f32, 0.0f32]
+        mx = [p0 * 0.5f32, p1 * 0.5f32, 0.0f32]
+        count = 6u32
+    } else {
+        if vlen > F_CUSTOM_CAP || ilen > I_CUSTOM_IDX_CAP || ilen == 0u64 { return u32.MAX }
+        si[I_GEOM_VERT_OFF_BASE + n.to_u64()] = F_CUSTOM_BASE.to_u32()
+        si[I_GEOM_VERT_COUNT_BASE + n.to_u64()] = (vlen / 6u64).to_u32()
+        si[I_GEOM_INDEX_OFF_BASE + n.to_u64()] = I_CUSTOM_IDX_BASE.to_u32()
+        si[I_GEOM_INDEX_COUNT_BASE + n.to_u64()] = ilen.to_u32()
+        let i = 0u64
+        while i < vlen {
+            sf[F_CUSTOM_BASE + i] = verts[i]
+            i += 1u64
+        }
+        let k = 0u64
+        while k < ilen {
+            si[I_CUSTOM_IDX_BASE + k] = idx[k]
+            k += 1u64
+        }
+        mn = [std.f32.INFINITY, std.f32.INFINITY, std.f32.INFINITY]
+        mx = [-std.f32.INFINITY, -std.f32.INFINITY, -std.f32.INFINITY]
+        let j = 0u64
+        while j < vlen {
+            let c = 0u64
+            while c < 3u64 {
+                let v = sf[F_CUSTOM_BASE + j + c]
+                if v < mn[c] { mn[c] = v }
+                if v > mx[c] { mx[c] = v }
+                c += 1u64
+            }
+            j += 6u64
+        }
+        count = ilen.to_u32()
+    }
+    sf[f + 4u64] = mn[0u64]; sf[f + 5u64] = mn[1u64]; sf[f + 6u64] = mn[2u64]
+    sf[f + 7u64] = mx[0u64]; sf[f + 8u64] = mx[1u64]; sf[f + 9u64] = mx[2u64]
+    si[I_GEOM_KIND_BASE + n.to_u64()] = kind
+    si[I_GEOM_UPLOADED_BASE + n.to_u64()] = 0u32
+    si[I_GEOM_ARRAY_SLOT_BASE + n.to_u64()] = n * 2u32
+    si[I_GEOM_INDEX_SLOT_BASE + n.to_u64()] = n * 2u32 + 1u32
+    if kind != 3u32 {
+        si[I_GEOM_VERT_OFF_BASE + n.to_u64()] = 0u32
+        si[I_GEOM_VERT_COUNT_BASE + n.to_u64()] = 0u32
+        si[I_GEOM_INDEX_OFF_BASE + n.to_u64()] = 0u32
+        si[I_GEOM_INDEX_COUNT_BASE + n.to_u64()] = count
+    }
+    si[I_GEOM_COUNT] = n + 1u32
+    n
+}
+
+/// Returns `(vertex_floats, index_words, index_count)` of geometry `id`
+/// in caller-owned slices.
+fn geometry_data(sf: [f32], si: [u32], id: u32) -> (Vec<f32>, Vec<u32>, u32) {
+    let kind = si[I_GEOM_KIND_BASE + id.to_u64()]
+    let f = F_GEOM_BASE + id.to_u64() * F_GEOM_STRIDE
+    let verts = Vec.filled<f32>(8192u64, 0.0f32)
+    let idx = Vec.filled<u32>(8192u64, 0u32)
+    let vlen = 0u64
+    let ilen = 0u64
+    let count = if kind == 0u32 {
+        geometry_box(mut verts, mut vlen, mut idx, mut ilen, [sf[f], sf[f + 1u64], sf[f + 2u64]])
+    } else if kind == 1u32 {
+        geometry_sphere(mut verts, mut vlen, mut idx, mut ilen, sf[f],
+            sf[f + 1u64].to_u32(), sf[f + 2u64].to_u32())
+    } else if kind == 2u32 {
+        geometry_plane(mut verts, mut vlen, mut idx, mut ilen, sf[f], sf[f + 1u64])
+    } else {
+        let off = si[I_GEOM_VERT_OFF_BASE + id.to_u64()].to_u64()
+        let vn = si[I_GEOM_VERT_COUNT_BASE + id.to_u64()].to_u64() * 6u64
+        let io = si[I_GEOM_INDEX_OFF_BASE + id.to_u64()].to_u64()
+        let inn = si[I_GEOM_INDEX_COUNT_BASE + id.to_u64()].to_u64()
+        let i = 0u64
+        while i < vn {
+            verts[i] = sf[off + i]
+            i += 1u64
+        }
+        let k = 0u64
+        while k < inn {
+            idx[k] = si[io + k]
+            k += 1u64
+        }
+        inn.to_u32()
+    }
+    let used_v = 144u64
+    if kind == 1u32 {
+        used_v = (sf[f + 1u64].to_u64() + 1u64) * (sf[f + 2u64].to_u64() + 1u64) * 6u64
+    } else if kind == 2u32 {
+        used_v = 24u64
+    } else if kind == 3u32 {
+        used_v = si[I_GEOM_VERT_COUNT_BASE + id.to_u64()].to_u64() * 6u64
+    }
+    (verts.slice(0u64, used_v), idx.slice(0u64, count.to_u64()), count)
+}
+
+/// Local AABB of geometry `id`.
+fn geometry_local_box(sf: [f32], id: u32) -> math.Aabb {
+    let f = F_GEOM_BASE + id.to_u64() * F_GEOM_STRIDE
+    math.Aabb.new(
+        math.Vec3.new(sf[f + 4u64], sf[f + 5u64], sf[f + 6u64]),
+        math.Vec3.new(sf[f + 7u64], sf[f + 8u64], sf[f + 9u64]))
+}

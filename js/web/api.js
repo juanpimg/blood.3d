@@ -23,7 +23,7 @@ const I_POST_FLAGS = 8230, I_POST_TONEMAP = 8231;
 const I_CROWD_N = 8293, I_CROWD_FLAGS = 8294;
 const I_LIGHT_COUNT = 9000, I_LIGHT_CASCADES = 9006;
 const DF_LIGHT_STATE = 70000, LIGHT_STRIDE = 16;
-const MAX_MESHES = 128, MAX_GEOMETRIES = 32, MAX_MATERIALS = 32;
+const MAX_MESHES = 128, MAX_GEOMETRIES = 32, MAX_MATERIALS = 4096, MAT_INLINE = 32;
 const POST_FLAGS = { hdr: 1, bloom: 2, ssao: 4, fxaa: 8, taa: 16, dof: 32, msaa: 64 };
 const TONEMAPS = { neutral: 0, aces: 1, agx: 2 };
 
@@ -52,9 +52,12 @@ function compose(sf, o, p, r, s) {
 /** Creates a cherry3d scene on `canvas` with zero bundler configuration.
  *  By default the wasm and its workers are resolved next to this module. */
 export async function createScene(canvas, options = {}) {
+  const full = options.backend === 'webgpu' || options.light || options.post
+    || options.crowd || options.onPick || options.pointLight;
+  const variant = full ? 'web' : (options.gltf || options.env) ? 'gltf' : 'core';
   const wasmUrl = options.wasmUrl
     ? new URL(options.wasmUrl, location.href)
-    : new URL('./dist/cherry3d-web.wasm', import.meta.url);
+    : new URL(`./dist/cherry3d-${variant}.wasm`, import.meta.url);
   const gltfUrl = options.gltf ? new URL(options.gltf, location.href) : undefined;
   const envUrl = options.env ? new URL(options.env, location.href) : undefined;
   if (options.backend === 'webgpu') canvas.dataset.backend = 'webgpu';
@@ -134,22 +137,28 @@ export async function createScene(canvas, options = {}) {
   }
 
   function material(color = [1, 1, 1, 1]) {
-    const f = sf(), i = si(), n = i[I_MAT_COUNT];
-    if (n >= MAX_MATERIALS) throw new Error('cherry3d: material limit (32) reached');
+    const n = si()[I_MAT_COUNT];
+    if (n >= MAX_MATERIALS) throw new Error(`cherry3d: material limit (${MAX_MATERIALS}) reached`);
     const c = color.length === 3 ? [...color, 1] : color;
-    const o = F_MAT_BASE + n * 4;
-    for (let k = 0; k < 4; k++) f[o + k] = c[k];
-    i[I_MAT_COUNT] = n + 1;
+    if (n < MAT_INLINE) {
+      const f = sf(), o = F_MAT_BASE + n * 4;
+      for (let k = 0; k < 4; k++) f[o + k] = c[k];
+    } else {
+      bridge.exports.cherry3d_sdk_mat_set(st.si, SI_LEN, n, c[0], c[1], c[2], c[3]);
+    }
+    // The export may grow wasm memory, detaching cached TypedArray views.
+    si()[I_MAT_COUNT] = n + 1;
     return n;
   }
 
   function mesh(spec = {}) {
-    const i = si(), n = i[I_MESH_COUNT];
+    const n = si()[I_MESH_COUNT];
     if (n >= MAX_MESHES) throw new Error('cherry3d: use crowd() past 128 meshes');
     const g = geometry(typeof spec.geometry === 'number' ? spec.geometry
       : (spec.geometry ?? spec));
     const m = typeof spec.material === 'number' ? spec.material
       : material(spec.color ?? [1, 1, 1, 1]);
+    const i = si();
     i[I_MESH_BASE + n * 2] = g;
     i[I_MESH_BASE + n * 2 + 1] = m;
     i[I_MESH_VISIBLE_BASE + n] = spec.visible === false ? 0 : 1;
@@ -172,9 +181,14 @@ export async function createScene(canvas, options = {}) {
       get visible() { return si()[I_MESH_VISIBLE_BASE + n] !== 0; },
       set matrix(m16) { sf().set(m16, o); },
       setColor(c) {
-        const f = sf(), mm = si()[I_MESH_BASE + n * 2 + 1] * 4 + F_MAT_BASE;
+        const m = si()[I_MESH_BASE + n * 2 + 1];
         const v = c.length === 3 ? [...c, 1] : c;
-        for (let k = 0; k < 4; k++) f[mm + k] = v[k];
+        if (m < MAT_INLINE) {
+          const f = sf(), o = F_MAT_BASE + m * 4;
+          for (let k = 0; k < 4; k++) f[o + k] = v[k];
+        } else {
+          bridge.exports.cherry3d_sdk_mat_set(st.si, SI_LEN, m, v[0], v[1], v[2], v[3]);
+        }
       },
       dispose() { si()[I_MESH_VISIBLE_BASE + n] = 0; },
     };

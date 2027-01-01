@@ -54,8 +54,8 @@ fn ssr_begin(mut si: [u32], mut out: [u32], p: u64, dst: u32) -> u64 {
     q2
 }
 
-/// Emits the hierarchical SSR pass into `dst`, reading `src` colour, the
-/// view-normal target and the scene depth texture. Returns the new cursor.
+/// Emits the hierarchical SSR pass into `dst`, reading `src` colour, the view-normal
+/// target and the scene depth texture.
 fn ssr_emit_pass(mut si: [u32], mut out: [u32], p: u64, sf: [f32],
                  proj: math.Mat4, vp_plain: math.Mat4, w: u32, h: u32,
                  src: u32, dst: u32) -> u64 {

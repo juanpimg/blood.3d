@@ -216,6 +216,46 @@ test "web_runtime: a command that does not fit is flagged and nothing follows it
     assert emit_floats_n(mut out, p, limit, [1.0f32]) == p
 }
 
+test "web_runtime: 1000 distinct materials grow on demand and keep their colours" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 320u32, 180u32)
+    let g = state_add_geometry(mut sf, mut si, 0u32, 0.2f32, 0.2f32, 0.2f32, 0.0f32,
+        Vec.new<f32>(), 0u64, Vec.new<u32>(), 0u64)
+    // First 32 materials stay inline in sf; 1000 more live in a grown table.
+    let i = 0u32
+    while i < 1000u32 {
+        let c = [i.to_f32() / 1000.0f32, 0.25f32, 0.5f32, if i % 7u32 == 0u32 { 0.5f32 } else { 1.0f32 }]
+        let id = state_add_material(mut sf, mut si, c)
+        assert id == i
+        let got = material_rgba(id, sf.view_of(), si.view_of())
+        assert got[0u64].to_bits() == c[0u64].to_bits()
+        assert got[1u64].to_bits() == c[1u64].to_bits()
+        assert got[2u64].to_bits() == c[2u64].to_bits()
+        assert got[3u64].to_bits() == c[3u64].to_bits()
+        i += 1u32
+    }
+    assert si[I_MAT_COUNT] == 1000u32
+    // Every material can drive a mesh and a frame without losing its colour.
+    let j = 0u32
+    while j < 1000u32 {
+        let mesh = state_add_mesh(mut sf, mut si, g, j)
+        assert mesh != u32.MAX
+        state_set_matrix(mut sf, mut si, mesh,
+            math.Mat4.from_translation(math.Vec3.new(j.to_f32() * 0.001f32, 0.0f32, 0.0f32)))
+        j += 1u32
+    }
+    state_camera(mut sf, 0.0f32, 0.0f32, 12.0f32, 0.5f32, 0.0f32, 0.0f32)
+    assert build_frame(mut sf, mut si, mut ev, mut out) > 0u32
+    assert out[CMD_DROPPED] == 0u32
+    // A material can be recoloured after creation.
+    material_set_rgba(999u32, mut si, [0.9f32, 0.8f32, 0.7f32, 1.0f32])
+    let last = material_rgba(999u32, sf.view_of(), si.view_of())
+    assert last[0u64].to_bits() == 0.9f32.to_bits()
+}
+
 test "web_runtime: a restored context uploads primitives and targets again" {
     let si = Vec.filled<u32>(SI_LEN, 0u32)
     let flags = [I_PRIM_PROG_READY, I_PRIM_ATLAS_REQ, I_PRIM_LAST_LINE_COUNT,

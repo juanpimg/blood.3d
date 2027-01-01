@@ -1,0 +1,319 @@
+namespace web_gltf_lite
+
+// One frame: consume raw events, advance the scene, cull, sort and emit a flat
+// GL command stream into wasm memory. All state lives in the four slices.
+
+@derive(Copy)
+struct DrawRec {
+    model: [f32; 16]
+    normal: [f32; 9]
+    color: [f32; 4]
+    geom_id: u32
+    mesh_id: u32
+    blend: u32
+    depth: f32
+    index_count: u32
+}
+
+/// End of the command stream: `OUT_DRAWS` while draw records share the buffer.
+fn cmd_cap(out: [u32]) -> u64 {
+    let c = out[CMD_CAP].to_u64()
+    if c == 0u64 { OUT_DRAWS } else { c }
+}
+
+/// Largest inline payload that can follow a command header (the GLB frame
+/// uniform of WebGPU): reserved with the header so the two never split.
+const CMD_INLINE_MAX: u64 = 64u64
+
+/// Emits one command header; if it does not fit, sets `CMD_DROPPED` and stops.
+fn emit_cmd_n(mut out: [u32], p: u64, limit: u64, op: u32, a: u32, b: u32, c: u32, d: u32) -> u64 {
+    if out[CMD_DROPPED] != 0u32 || p + CMD_HEADER + CMD_INLINE_MAX > limit {
+        out[CMD_DROPPED] = 1u32
+        return p
+    }
+    out[p] = op
+    out[p + 1u64] = a
+    out[p + 2u64] = b
+    out[p + 3u64] = c
+    out[p + 4u64] = d
+    p + CMD_HEADER
+}
+
+fn emit_bits(mut out: [u32], p: u64, words: [u32]) -> u64 {
+    if out[CMD_DROPPED] != 0u32 { return p }
+    let i = 0u64
+    while i < words.len() {
+        out[p + i] = words[i]
+        i += 1u64
+    }
+    p + words.len()
+}
+
+fn emit_floats_n(mut out: [u32], p: u64, limit: u64, values: [f32]) -> u64 {
+    if out[CMD_DROPPED] != 0u32 || p + values.len() > limit { return p }
+    let i = 0u64
+    while i < values.len() {
+        out[p + i] = std.f32.to_bits(values[i])
+        i += 1u64
+    }
+    p + values.len()
+}
+
+fn write_draw_record(mut out: [u32], index: u64, d: DrawRec) {
+    let o = OUT_DRAWS + index * DRAW_STRIDE
+    let i = 0u64
+    while i < 16u64 { out[o + i] = std.f32.to_bits(d.model[i]); i += 1u64 }
+    let k = 0u64
+    while k < 9u64 { out[o + 16u64 + k] = std.f32.to_bits(d.normal[k]); k += 1u64 }
+    let c = 0u64
+    while c < 4u64 { out[o + 25u64 + c] = std.f32.to_bits(d.color[c]); c += 1u64 }
+    out[o + 29u64] = d.mesh_id
+    out[o + 30u64] = d.blend
+    out[o + 31u64] = d.geom_id
+}
+
+/// Uploads a geometry once: interleaved pos+normal and u32 indices.
+fn emit_upload(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64, g: u32) -> u64 {
+    if si[I_GEOM_UPLOADED_BASE + g.to_u64()] != 0u32 { return p }
+    let (verts, idx, _) = geometry_data(sf, si, g)
+    // One extra vertex/index of padding keeps ANGLE's stride-based range check
+    // happy when an attribute sits at a nonzero offset in a tightly packed VBO.
+    let vbytes = (verts.len() * 4u64 + 32u64).to_u32()
+    let ibytes = (idx.len() * 4u64 + 16u64).to_u32()
+    // Both uploads or neither: a geometry half sent must not count as uploaded.
+    let total = 2u64 * (CMD_HEADER + CMD_INLINE_MAX) + ((vbytes + ibytes) / 4u32).to_u64()
+    if out[CMD_DROPPED] != 0u32 || p + total > cmd_cap(out) {
+        out[CMD_DROPPED] = 1u32
+        return p
+    }
+    let vp = p + CMD_HEADER
+    let p1 = emit_cmd_n(mut out, p, cmd_cap(out), OP_UPLOAD, 1u32, si[I_GEOM_ARRAY_SLOT_BASE + g.to_u64()], vbytes, vp.to_u32())
+    let p2 = emit_floats_n(mut out, p1, cmd_cap(out), verts.view_of())
+    let p2b = emit_floats_n(mut out, p2, cmd_cap(out), [0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32])
+    let ip = p2b + CMD_HEADER
+    let p3 = emit_cmd_n(mut out, p2b, cmd_cap(out), OP_UPLOAD, 2u32, si[I_GEOM_INDEX_SLOT_BASE + g.to_u64()], ibytes, ip.to_u32())
+    let p3b = emit_bits(mut out, p3, idx.view_of())
+    let p4 = emit_bits(mut out, p3b, [0u32, 0u32, 0u32, 0u32])
+    si[I_GEOM_UPLOADED_BASE + g.to_u64()] = 1u32
+    // Uploading unbinds the vertex array: the next draw has to bind it again.
+    si[I_GL_VAO] = u32.MAX
+    p4
+}
+
+fn emit_mat4_n(mut out: [u32], p: u64, limit: u64, loc: u32, m: math.Mat4) -> u64 {
+    let q = emit_cmd_n(mut out, p, limit, OP_UNIFORM_MAT4, loc, (p + CMD_HEADER).to_u32(), 0u32, 0u32)
+    emit_floats_n(mut out, q, limit, [
+        m.x_axis.x, m.x_axis.y, m.x_axis.z, m.x_axis.w,
+        m.y_axis.x, m.y_axis.y, m.y_axis.z, m.y_axis.w,
+        m.z_axis.x, m.z_axis.y, m.z_axis.z, m.z_axis.w,
+        m.w_axis.x, m.w_axis.y, m.w_axis.z, m.w_axis.w,
+    ])
+}
+
+fn emit_mat3_n(mut out: [u32], p: u64, limit: u64, loc: u32, m: [f32]) -> u64 {
+    let q = emit_cmd_n(mut out, p, limit, OP_UNIFORM_MAT3, loc, (p + CMD_HEADER).to_u32(), 0u32, 0u32)
+    emit_floats_n(mut out, q, limit, [
+        m[0u64], m[1u64], m[2u64],
+        m[3u64], m[4u64], m[5u64],
+        m[6u64], m[7u64], m[8u64],
+        0.0f32, 0.0f32, 0.0f32,
+    ])
+}
+
+fn emit_state_full_n(mut si: [u32], mut out: [u32], p: u64, limit: u64, blend: u32,
+                   depth_write: u32, cull: u32, depth_test: u32) -> u64 {
+    if si[I_GL_BLEND] == blend && si[I_GL_DEPTH_WRITE] == depth_write
+        && si[I_GL_CULL] == cull { return p }
+    si[I_GL_BLEND] = blend
+    si[I_GL_DEPTH_WRITE] = depth_write
+    si[I_GL_CULL] = cull
+    emit_cmd_n(mut out, p, limit, OP_STATE, blend, depth_write, cull, depth_test)
+}
+
+fn emit_state_n(mut si: [u32], mut out: [u32], p: u64, limit: u64, blend: u32, depth_write: u32) -> u64 {
+    emit_state_full_n(mut si, mut out, p, limit, blend, depth_write, 1u32, 1u32)
+}
+
+/// Writes the GL frame word count; on dropped commands, clears cached state.
+fn emit_end(mut si: [u32], mut out: [u32], p: u64) {
+    out[CMD_WORDS] = p.to_u32()
+    if out[CMD_DROPPED] != 0u32 { invalidate_gl_cache(mut si) }
+}
+
+/// Emits one classic draw (state, geometry, uniforms) and its draw record.
+fn emit_classic(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64, d: DrawRec,
+                k: u64) -> u64 {
+    let cur = emit_state(mut si, mut out, p, d.blend, if d.blend == 0u32 { 1u32 } else { 0u32 })
+    cur = emit_upload(mut sf, mut si, mut out, cur, d.geom_id)
+    let key = si[I_GEOM_ARRAY_SLOT_BASE + d.geom_id.to_u64()] * 64u32
+        + si[I_GEOM_INDEX_SLOT_BASE + d.geom_id.to_u64()]
+    if si[I_GL_VAO] != key {
+        si[I_GL_VAO] = key
+        cur = emit_cmd(mut out, cur, OP_BIND,
+            si[I_GEOM_ARRAY_SLOT_BASE + d.geom_id.to_u64()],
+            si[I_GEOM_INDEX_SLOT_BASE + d.geom_id.to_u64()], 24u32, 0u32)
+    }
+    cur = emit_cmd(mut out, cur, OP_UNIFORM_MAT4, U_MODEL, (cur + CMD_HEADER).to_u32(), 0u32, 0u32)
+    cur = emit_floats(mut out, cur, d.model)
+    cur = emit_mat3(mut out, cur, U_NORMAL, d.normal)
+    cur = emit_cmd(mut out, cur, OP_UNIFORM_VEC4, U_COLOR, (cur + CMD_HEADER).to_u32(), 0u32, 0u32)
+    cur = emit_floats(mut out, cur, d.color)
+    cur = emit_cmd(mut out, cur, OP_DRAW, d.index_count, 0u32, 1u32, 0u32)
+    write_draw_record(mut out, k, d)
+    cur
+}
+
+/// The world ray of the last click, from the near plane.
+fn click_ray(sf: [f32], si: [u32], vp: math.Mat4) -> math.Ray {
+    let cx = std.f32.from_bits(si[I_APP_BASE + 24u64])
+    let cy = std.f32.from_bits(si[I_APP_BASE + 25u64])
+    let ndc_x = cx / (if si[I_APP_BASE + 16u64] == 0u32 { 640u32 } else { si[I_APP_BASE + 16u64] }).to_f32() * 2.0f32 - 1.0f32
+    let ndc_y = 1.0f32 - cy / (if si[I_APP_BASE + 17u64] == 0u32 { 360u32 } else { si[I_APP_BASE + 17u64] }).to_f32() * 2.0f32
+    let inv = math.Mat4.try_inverse(vp) ?? math.Mat4.IDENTITY
+    let n4 = math.Mat4.mul_vec4(inv, math.Vec4.new(ndc_x, ndc_y, 0.0f32, 1.0f32))
+    let f4 = math.Mat4.mul_vec4(inv, math.Vec4.new(ndc_x, ndc_y, 1.0f32, 1.0f32))
+    let near_p = math.Vec3.new(n4.x / n4.w, n4.y / n4.w, n4.z / n4.w)
+    let far_p = math.Vec3.new(f4.x / f4.w, f4.y / f4.w, f4.z / f4.w)
+    math.Ray.new(near_p, far_p.sub(near_p).normalize_or_zero())
+}
+
+namespace web_gltf_lite
+
+fn emit_cmd(mut out: [u32], p: u64, op: u32, a: u32, b: u32, c: u32, d: u32) -> u64 {
+    emit_cmd_n(mut out, p, cmd_cap(out), op, a, b, c, d)
+}
+
+fn emit_floats(mut out: [u32], p: u64, values: [f32]) -> u64 {
+    emit_floats_n(mut out, p, cmd_cap(out), values)
+}
+
+fn emit_mat4(mut out: [u32], p: u64, loc: u32, m: math.Mat4) -> u64 {
+    emit_mat4_n(mut out, p, cmd_cap(out), loc, m)
+}
+
+fn emit_mat3(mut out: [u32], p: u64, loc: u32, m: [f32]) -> u64 {
+    emit_mat3_n(mut out, p, cmd_cap(out), loc, m)
+}
+
+fn emit_state_full(mut si: [u32], mut out: [u32], p: u64, blend: u32,
+                   depth_write: u32, cull: u32, depth_test: u32) -> u64 {
+    emit_state_full_n(mut si, mut out, p, cmd_cap(out), blend, depth_write, cull, depth_test)
+}
+
+fn emit_state(mut si: [u32], mut out: [u32], p: u64, blend: u32, depth_write: u32) -> u64 {
+    emit_state_n(mut si, mut out, p, cmd_cap(out), blend, depth_write)
+}
+
+/// Minimal frame for the core variant: camera, frustum cull, sorting and the
+/// same GL command stream as the full runtime with all optional flags at 0.
+fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
+                      mut db: [u8]) -> u32 {
+    consume_events(mut sf, mut si, mut ev)
+    sf[F_TIME] = sf[F_TIME] + sf[F_DT]
+    si[I_FRAME] = si[I_FRAME] + 1u32
+    let pose = cherry3d.controls.Orbit.pose(orbit_from_state(sf))
+    let view = math.Mat4.look_at_rh(pose.position, pose.target,
+        math.Vec3.new(0.0f32, 1.0f32, 0.0f32))
+    let proj = math.Mat4.perspective_rh_zo(sf[F_FOV], sf[F_ASPECT], sf[F_NEAR], sf[F_FAR])
+    let vp = math.Mat4.mul(proj, view)
+    sf[F_CAM_X] = pose.position.x
+    sf[F_CAM_Y] = pose.position.y
+    sf[F_CAM_Z] = pose.position.z
+    let frustum = cherry3d.render.Frustum.from_view_proj(vp)
+    let opaques = Vec.new<DrawRec>()
+    let trans = Vec.new<DrawRec>()
+    let i = 0u32
+    while i < si[I_MESH_COUNT] {
+        if si[mesh_visible_off(i)] != 0u32 {
+            let geom = si[mesh_ref_off(i)]
+            let mat = si[mesh_ref_off(i) + 1u64]
+            let mf = mesh_matrix_off(i)
+            let m = math.Mat4.IDENTITY
+            m.x_axis = math.Vec4.new(sf[mf], sf[mf + 1u64], sf[mf + 2u64], sf[mf + 3u64])
+            m.y_axis = math.Vec4.new(sf[mf + 4u64], sf[mf + 5u64], sf[mf + 6u64], sf[mf + 7u64])
+            m.z_axis = math.Vec4.new(sf[mf + 8u64], sf[mf + 9u64], sf[mf + 10u64], sf[mf + 11u64])
+            m.w_axis = math.Vec4.new(sf[mf + 12u64], sf[mf + 13u64], sf[mf + 14u64], sf[mf + 15u64])
+            let box_w = cherry3d.pick.world_bounds(m, geometry_local_box(sf, geom))
+            if cherry3d.render.Frustum.test_aabb(frustum,
+                [box_w.min.x, box_w.min.y, box_w.min.z],
+                [box_w.max.x, box_w.max.y, box_w.max.z]) {
+                let color = material_rgba(mat, sf, si)
+                let opacity = color[3u64]
+                let blend = if opacity < 0.999f32 { 1u32 } else { 0u32 }
+                let m3 = math.Mat3.from_mat4(m)
+                let inv = math.Mat3.try_inverse(m3) ?? math.Mat3.IDENTITY
+                let normal = math.Mat3.transpose(inv)
+                let vp_pos = math.Mat4.transform_point3(view,
+                    math.Vec3.new(m.w_axis.x, m.w_axis.y, m.w_axis.z))
+                let rec = DrawRec {
+                    model: [
+                        m.x_axis.x, m.x_axis.y, m.x_axis.z, m.x_axis.w,
+                        m.y_axis.x, m.y_axis.y, m.y_axis.z, m.y_axis.w,
+                        m.z_axis.x, m.z_axis.y, m.z_axis.z, m.z_axis.w,
+                        m.w_axis.x, m.w_axis.y, m.w_axis.z, m.w_axis.w,
+                    ],
+                    normal: [
+                        normal.x_axis.x, normal.x_axis.y, normal.x_axis.z,
+                        normal.y_axis.x, normal.y_axis.y, normal.y_axis.z,
+                        normal.z_axis.x, normal.z_axis.y, normal.z_axis.z,
+                    ],
+                    color,
+                    geom_id: geom,
+                    mesh_id: i,
+                    blend,
+                    depth: -vp_pos.z,
+                    index_count: geometry_index_count(si, geom),
+                }
+                if blend == 0u32 { opaques.push(rec) } else { trans.push(rec) }
+            }
+        }
+        i += 1u32
+    }
+    trans.sort_by { (a, b) -> std.Ordering =>
+        if a.depth > b.depth { std.Ordering.Less }
+        else if a.depth < b.depth { std.Ordering.Greater }
+        else if a.mesh_id < b.mesh_id { std.Ordering.Less }
+        else if a.mesh_id > b.mesh_id { std.Ordering.Greater }
+        else { std.Ordering.Equal }
+    }
+    scene_report(mut si, mut out)
+    let total = opaques.len() + trans.len()
+    out[0u64] = CMD_MAGIC
+    out[CMD_DRAWS] = total.to_u32()
+    out[CMD_OPAQUE] = opaques.len().to_u32()
+    out[CMD_DROPPED] = 0u32
+    let mut_cur = emit_state(mut si, mut out, CMD_FIRST, 0u32, 1u32)
+    let cur = emit_cmd(mut out, mut_cur, OP_CLEAR, std.f32.to_bits(sf[F_CLEAR_R]),
+        std.f32.to_bits(sf[F_CLEAR_G]), std.f32.to_bits(sf[F_CLEAR_B]), std.f32.to_bits(1.0f32))
+    if si[I_GL_PROGRAM] != 0u32 {
+        si[I_GL_PROGRAM] = 0u32
+        cur = emit_cmd_n(mut out, cur, cmd_cap(out), OP_PROGRAM, 0u32, 0u32, 0u32, 0u32)
+    }
+    cur = emit_mat4_n(mut out, cur, cmd_cap(out), U_VIEW_PROJ, vp)
+    let ld = math.Vec3.new(sf[F_LDIR_X], sf[F_LDIR_Y], sf[F_LDIR_Z]).normalize_or_zero()
+    cur = emit_cmd_n(mut out, cur, cmd_cap(out), OP_UNIFORM_VEC3, U_LIGHT_DIR,
+        (cur + CMD_HEADER).to_u32(), 0u32, 0u32)
+    cur = emit_floats_n(mut out, cur, cmd_cap(out), [ld.x, ld.y, ld.z, 0.0f32])
+    cur = emit_cmd_n(mut out, cur, cmd_cap(out), OP_UNIFORM_VEC3, U_LIGHT_COLOR,
+        (cur + CMD_HEADER).to_u32(), 0u32, 0u32)
+    cur = emit_floats_n(mut out, cur, cmd_cap(out),
+        [sf[F_LCOL_R], sf[F_LCOL_G], sf[F_LCOL_B], 0.0f32])
+    cur = emit_cmd_n(mut out, cur, cmd_cap(out), OP_UNIFORM_VEC3, U_AMBIENT,
+        (cur + CMD_HEADER).to_u32(), 0u32, 0u32)
+    cur = emit_floats_n(mut out, cur, cmd_cap(out),
+        [sf[F_AMB_R], sf[F_AMB_G], sf[F_AMB_B], 0.0f32])
+    let k = 0u64
+    while k < total {
+        let d = if k < opaques.len() { opaques[k] } else { trans[k - opaques.len()] }
+        cur = emit_classic(mut sf, mut si, mut out, cur, d, k)
+        k += 1u64
+    }
+    emit_end(mut si, mut out, cur)
+    si[I_DRAW_CALLS] = total.to_u32()
+    total.to_u32()
+}
+
+/// Index count of classic geometry `g` (LOD disabled in the core variant).
+fn geometry_index_count(si: [u32], g: u32) -> u32 {
+    si[I_GEOM_INDEX_COUNT_BASE + g.to_u64()]
+}

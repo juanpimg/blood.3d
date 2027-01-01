@@ -57,3 +57,5 @@ showcase_pt	app	nativo	render.pt, video, render.cpu, loaders.gltf
 cherry3d.render.exact	núcleo	nativo + wasm	std, math, core, render, render.cpu, geometry, material, scene, resource
 cherry3d.render.pt.gpu	núcleo	nativo + wasm	core, render, render.pt, math
 web_runtime	app	wasm32	geometry, controls, pick, scene, render, math
+web_core	app	wasm32	geometry, controls, pick, render, math
+web_gltf_lite	app	wasm32	loaders.gltf, loaders.textures, host.web.gl, geometry, controls

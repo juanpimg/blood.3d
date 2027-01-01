@@ -38,9 +38,11 @@
   provisionales) sin cambios de techo; 330/330 familias frente a three.js r188
   (43 del acta: 16 cerrados con test y 27 exclusiones en `docs/parity-gaps.json`); **83 códigos `C3D`**;
   34 layouts; `docs/llms.txt` 26 621 B (techo 32 KiB).
-- **Tamaños medidos:** `js/web/index.js` 5084 B brotli (techo 5120),
-  `js/web/api.js` 3855 B brotli, `js/web/dist/cherry3d-web.wasm` 219 876 B
-  brotli, `dist/wasm-smoke.wasm` 5744 B brotli.
+- **Tamaños medidos:** `js/web/index.js` 5119 B brotli (techo 5120),
+  `js/web/api.js` 4035 B brotli, `js/web/dist/cherry3d-web.wasm` 220 698 B
+  brotli (completo), `cherry3d-core.wasm` 30 946 B y `cherry3d-gltf.wasm`
+  111 392 B (variantes elegidas automáticamente por la página; descarga
+  mínima 36 065 B y con glTF 124 549 B), `dist/wasm-smoke.wasm` 5744 B brotli.
 
 ## v0.1.0 · integración del 30 dic 2026
 

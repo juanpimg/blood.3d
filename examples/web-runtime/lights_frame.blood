@@ -9,8 +9,8 @@ fn emit_v4(mut out: [u32], p: u64, loc: u32, v: [f32]) -> u64 {
     emit_floats(mut out, q, v)
 }
 
-/// Builds the light/tile texture into `df` and records the tile geometry in
-/// `si` for the command stream. Returns the texture height in rows.
+/// Builds the light/tile texture into `df` and records the tile geometry in `si` for
+/// the command stream.
 fn lights_prepare(mut df: [f32], mut si: [u32], view: math.Mat4,
                       width: u32, height: u32, fov: f32, aspect: f32,
                       near: f32, far: f32) -> u32 {

@@ -286,7 +286,7 @@ pub enum WebGltfError {
     Ktx2Invalid
 }
 
-/// Stable diagnostic code of `e`: `C3D-0080` .. `C3D-0082`.
+/// Stable diagnostic code of `e`: `C3D-0080` ..
 pub fn WebGltfError.c3d_id(e: WebGltfError) -> str {
     match e {
         .Capacity { .. } => "C3D-0080",

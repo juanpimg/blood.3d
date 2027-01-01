@@ -1,7 +1,7 @@
 # cherry3d
 
 [![Blood](https://img.shields.io/badge/Blood-0.0.28-6f42c1)](workspace.blood)
-[![Tests](https://img.shields.io/badge/tests-1729%20passing-brightgreen)](bench/calibration.md)
+[![Tests](https://img.shields.io/badge/tests-1730%20passing-brightgreen)](bench/calibration.md)
 [![Paridad](https://img.shields.io/badge/parity-330%2F330-brightgreen)](docs/parity-status.json)
 [![Presupuestos](https://img.shields.io/badge/budgets-51%20total%20%2B%209%20provisional-brightgreen)](bench/budgets.blood)
 [![Licencia](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -14,7 +14,7 @@ paridad funcional con three.js r188, diseñada para correr como
 GC, sin asignaciones en el camino caliente, determinismo bit-exacto y
 presupuestos de memoria, tamaño y draw calls verificados por puertas locales.
 
-Estado publicado: 54 paquetes, 1729 tests en verde, 330/330 familias de
+Estado publicado: 56 paquetes, 1730 tests en verde, 330/330 familias de
 paridad** cubiertas (43 del acta: 16 cerrados con test, 27 exclusiones), **51 presupuestos `B-*`** (31
 congelados, 11 calibrados, 9 provisionales), **83 códigos `C3D`**, 34 layouts
 congelados, 19 goldens PNG bit-exactos en `--dev`, `--release` y
@@ -62,9 +62,10 @@ tools/cherry3d qa <video> --json
 ## SDK web (`@cherry3d/web` 0.1.0)
 
 `js/web` publica un tarball local (`npm pack`, `private: true`) con LICENSE,
-NOTICE y `THIRD-PARTY-NOTICES.md`, el puente mínimo (`index.js`, 5084 B brotli
-de un techo de 5120 B), la API opcional tipada (`api.js` + `api.d.ts`, 3855 B
-brotli), el wasm base (219 876 B brotli), códecs Draco/KTX2 bajo demanda y
+NOTICE y `THIRD-PARTY-NOTICES.md`, el puente mínimo (`index.js`, 5119 B brotli
+de un techo de 5120 B), la API opcional tipada (`api.js` + `api.d.ts`, 4035 B
+brotli), el wasm completo (220 698 B brotli) y las variantes `core` (30 946 B)
+y `gltf` (111 392 B) elegidas según lo que pide la página, códecs Draco/KTX2 bajo demanda y
 shaders WGSL. Una llamada JS→wasm por frame, 0 wasm→JS.
 
 ```sh
@@ -133,7 +134,7 @@ Cifras honestas del runtime web frente a three.js r188 (actas en
 AGENTS.md            contexto para agentes de IA y humanos (≤ 300 líneas)
 README.md            portada, inicio rápido y estado
 LICENSE / NOTICE / THIRD-PARTY-NOTICES.md   MIT y licencias de terceros
-pkg/cherry3d/         54 paquetes: core, scene, geometry, material, shader, render,
+pkg/cherry3d/         56 paquetes (54 de biblioteca): core, scene, geometry, material, shader, render,
                       render.cpu, render.gpu, render.post, loaders, host.web,
                       host.native, animation, assets, controls, debug, pick, ...
 pkg/bindings/        FFI opcional (basisu, draco)
