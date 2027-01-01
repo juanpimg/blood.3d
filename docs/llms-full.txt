@@ -31,7 +31,7 @@ Un fichero por paquete con la API pública y su doc comment. El índice general 
 | `cherry3d.physics` | [`docs/llms-full/cherry3d.physics.md`](llms-full/cherry3d.physics.md) | 6 | 1974 |
 | `cherry3d.pick` | [`docs/llms-full/cherry3d.pick.md`](llms-full/cherry3d.pick.md) | 24 | 8783 |
 | `cherry3d.render` | [`docs/llms-full/cherry3d.render.md`](llms-full/cherry3d.render.md) | 179 | 38156 |
-| `cherry3d.render.cpu` | [`docs/llms-full/cherry3d.render.cpu.md`](llms-full/cherry3d.render.cpu.md) | 532 | 76316 |
+| `cherry3d.render.cpu` | [`docs/llms-full/cherry3d.render.cpu.md`](llms-full/cherry3d.render.cpu.md) | 534 | 76877 |
 | `cherry3d.render.exact` | [`docs/llms-full/cherry3d.render.exact.md`](llms-full/cherry3d.render.exact.md) | 92 | 20639 |
 | `cherry3d.render.gpu` | [`docs/llms-full/cherry3d.render.gpu.md`](llms-full/cherry3d.render.gpu.md) | 145 | 32183 |
 | `cherry3d.render.post` | [`docs/llms-full/cherry3d.render.post.md`](llms-full/cherry3d.render.post.md) | 103 | 27861 |

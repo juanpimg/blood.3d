@@ -298,10 +298,13 @@ fn catmull_rom(uv: vec2f, res: vec2f) -> vec3f {
     }
     let mu = m1 / 9.0;
     let sigma = sqrt(max(m2 / 9.0 - mu * mu, vec3f(0.0)));
-    let gamma = select(1.25, 3.0, u.pp.y > 0.5);
-    let hy = clamp(to_ycocg(hist), mu - gamma * sigma, mu + gamma * sigma);
-    hist = from_ycocg(hy);
+    // Static cameras converge to the running mean of all jittered samples;
+    // moving cameras keep the YCoCg variance clip for disocclusion rejection.
     let a = select(clamp(u.pp.x, 0.0, 1.0), 1.0, reject);
+    if (u.pp.y <= 0.5) {
+        let hy = clamp(to_ycocg(hist), mu - 1.25 * sigma, mu + 1.25 * sigma);
+        hist = from_ycocg(hy);
+    }
     return vec4f(mix(hist, cur, a), z);
 }
 

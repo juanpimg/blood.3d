@@ -463,7 +463,8 @@ pub fn encode_f16(v: f32) -> u16 {
 }
 
 /// Resamples `cube` into a new cube map of edge `size` using bilinear sampling.
-fn resample_cube_ibl(cube: CubeTexture, size: u32) -> CubeTexture {
+/// Resamples a cubemap to `size` per face by box averaging in face UV space.
+pub fn resample_cube_ibl(cube: CubeTexture, size: u32) -> CubeTexture {
     let s = if size == 0u32 { 1u32 } else { size }
     if s == cube.size { return CubeTexture { size: cube.size, data: cube.data.clone() } }
     let ratio = if s > 0u32 && cube.size >= s && cube.size % s == 0u32 {
@@ -642,6 +643,8 @@ pub fn prefilter_ggx_cube_mips(cube: CubeTexture, base_size: u32, levels: u32,
         }
         if l == 0u32 {
             out.push(resample_cube_ibl(cube, size))
+        } else if l == max_lod {
+            out.push(cherry3d.render.cpu.prefilter_cosine_irradiance_level_ibl(cube, size, samples))
         } else if l > max_lod - 3u32 {
             out.push(prefilter_integration_level_ibl(src, size, rough))
         } else {

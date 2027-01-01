@@ -1581,3 +1581,117 @@ pase único `js_field` (revertido: con claves ausentes obligaba a reescanear y
 rompía `C3D-0042`/`0043`, sin ganancia neta frente al pase único de raíz más
 `@inline` de los helpers); `prewarmShaders` en GLB sin comprimir (bimodalidad
 de +37 ms en Avocado-Binary fría, acotado a `ops.length && ops[0] !== 1`).
+
+## Verificación del método y corrección de IBL/TAA/SSAO (2026-01-01)
+
+Acta sobre `feat/taa`, sin borrar las derrotas del acta anterior ni cambiar su
+referencia. Se verificó primero la sospecha del acta anterior («la diferencia
+del PBR base»): **`bench-post-quality.mjs` comparaba ambos motores contra una
+única referencia SSAA común** (`window.ssaa('three', ...)`), no contra la
+referencia SSAA de cada motor. Por tanto la métrica anterior mezclaba error de
+antialiasing y error del PBR base. Se publican ahora tres métricas separadas:
+
+- **AA aislado** (`*_own`): error de cada motor contra **su propio** SSAA 8×8
+  estático / 4×4 por frame en movimiento.
+- **PBR base neutral** (`neutral_base`): `js/web/test/post-quality-neutral.mjs`
+  implementa la ecuación glTF 2.0 metallic-roughness en un shader GLSL
+  independiente (ni cherry3d ni three.js) con un atlas de irradiancia HDR
+  coseno-ponderada calculado por cuadratura esférica determinista en JS desde
+  el mismo `.hdr`; geometría, cámara, texturas GLB, sombras y luz direccional
+  comunes.
+- **Referencia común antigua** (sin cambios): SSAA 8×8/4×4 de three.js y AO
+  por trazado de 128 rayos/píxel de `post-quality-ref.mjs`.
+
+### Causa real del PBR base: IBL difusa, no el filtro temporal
+
+El último mip de `prefilter_ggx_cube_mips`
+(`pkg/cherry3d/render/cpu/texture.blood`) integraba tres caras plegadas con
+pesos GGX en vez de la convolución coseno del hemisferio; contra la irradiancia
+neutral exacta daba 0,797 frente a 0,831 (+Y) y 0,592 frente a 0,828 (−X).
+Se sustituyó por integración determinista ponderada por ángulo sólido
+(`prefilter_cosine_irradiance_level_ibl` en `pkg/cherry3d/render/cpu/ibl.blood`),
+sin coste por frame. Test `l3: the coarsest IBL mip is an exact
+cosine-weighted irradiance convolution`. Se comprobó también que el pase de
+sombras direccional por defecto del runtime GLB sí está activo sin luces
+puntuales (`gltf_frame.blood`), de modo que el banco mantiene sombras activadas
+en ambos motores como en el acta anterior.
+
+### Otras correcciones
+
+- **TAA estático no convergente:** `GLSL_WEB_POST_TAA` y `fs_taa` de
+  `js/web/wgsl/post.wgsl` recortaban el historial estático a la varianza YCoCg
+  3×3 del frame jittered actual, excluyendo el color convergido en bordes.
+  Con cámara estática no hay disoclusión: se desactiva el recorte y la
+  acumulación `1/(n+1)` converge a la media exacta de las 32 muestras jitter.
+- **SSAO:** el sesgo de horizonte `F_POST_SSAO_BIAS` de 0,01 excluía oclusiones
+  de contacto reales; 0,0 minimiza `affected_mae` frente al trazado en las 9
+  configuraciones sin añadir taps ni coste.
+
+### Después: SSAO (`affected_mae`, menor es mejor; `ms/frame` medido igual)
+
+| Escena · vista | antes c3d | después c3d | three r188 | ms c3d / three |
+|---|---:|---:|---:|---:|
+| helmet · v0 | 0,0846 | **0,0757** | 0,0862 | 0,630 / 0,755 |
+| helmet · v1 | 0,0746 | **0,0688** | 0,0716 | 0,905 / 1,060 |
+| helmet · moving | 0,0846 | **0,0757** | 0,0818 | 0,845 / 1,010 |
+| corner · v0 | 0,1624 | **0,0575** | 0,2447 | 1,300 / 1,295 |
+| corner · v1 | 0,1559 | **0,0656** | 0,2714 | 2,145 / 2,170 |
+| corner · moving | 0,1624 | **0,0575** | 0,2275 | 1,170 / 1,205 |
+| arch · v0 | 0,1377 | **0,0602** | 0,2482 | 1,070 / 1,065 |
+| arch · v1 | 0,1352 | **0,0692** | 0,2267 | 0,985 / 1,010 |
+| arch · moving | 0,1377 | **0,0602** | 0,2389 | 0,915 / 0,985 |
+
+SSAO gana en 9/9 configuraciones sin añadir taps (solo cambia el valor del
+sesgo), con ms/frame igual o menor que three en 8/9 y sin regresión frente al
+acta anterior.
+
+### Después: TAA estático (32 frames) y en movimiento (8 frames)
+
+`común` = referencia SSAA de three (antigua); `propio` = SSAA del mismo motor
+(aisla el filtro); `neutral` = MAE del PBR base contra la referencia glTF.
+
+| Escena · vista | edge RMSE común antes → después / three | edge RMSE propio c3d / three | MAE propio c3d / three | MAE neutral c3d / three | ms c3d / three |
+|---|---:|---:|---:|---:|---:|
+| helmet · v0 | 16,654 → 16,658 / **16,062** | 16,790 / **16,062** | 1,026 / **1,011** | 6,619 / **6,386** | 0,375 / 0,505 |
+| helmet · v1 | 17,544 → 17,518 / **16,877** | 17,824 / **16,877** | 1,235 / **1,194** | 7,999 / **7,759** | 0,530 / 0,690 |
+| corner · v0 | 8,233 → 4,699 / **2,862** | 2,924 / **2,862** | **0,451** / 0,786 | **22,304** / 25,207 | 0,410 / 0,510 |
+| corner · v1 | 6,727 → 3,604 / **1,801** | **1,473** / 1,801 | **0,385** / 0,733 | **27,745** / 30,470 | 0,475 / 0,580 |
+| arch · v0 | 8,514 → 5,954 / **4,217** | 4,394 / **4,217** | **0,399** / 0,476 | **9,466** / 11,070 | 0,350 / 0,425 |
+| arch · v1 | 7,075 → 4,322 / **2,689** | 2,898 / **2,689** | **0,342** / 0,385 | **12,652** / 14,269 | 0,380 / 0,465 |
+
+| Escena · moving | MAE medio común antes → después / three | edge RMSE común c3d / three | MAE propio c3d / three | edge RMSE propio c3d / three | ms c3d / three |
+|---|---:|---:|---:|---:|---:|
+| helmet | 1,887 → **1,857** / 3,913 | **28,111** / 47,533 | **1,778** / 3,913 | **28,114** / 47,533 | 0,385 / 0,490 |
+| corner | 6,792 → 3,107 / **1,235** | **28,291** / 39,455 | **0,862** / 1,235 | **28,127** / 39,455 | 0,440 / 0,500 |
+| arch | 4,059 → **2,302** / 4,937 | **45,706** / 74,917 | **1,229** / 4,937 | **45,335** / 74,917 | 0,350 / 0,420 |
+
+TAA es más rápido en 9/9 configuraciones, gana el AA aislado en MAE en
+corner/arch (estático y en movimiento) y en los tres escenarios en movimiento,
+y gana `edge_rmse` propio en `corner · v1`.
+
+### Derrotas que quedan (declaradas, sin borrar las anteriores)
+
+- **TAA estático absoluto frente a la SSAA común de three:** sigue perdiendo
+  en las 6 vistas (0,60–1,80 de `edge_rmse`). El filtro ya no es la causa
+  principal: el AA aislado iguala al de three (peor margen 5,7 %) y la
+  diferencia absoluta viene del ~3 sRGB de brillo entre la PMREM de three y la
+  convolución coseno exacta de cherry, más un pequeño desajuste del PCF de
+  sombras. No se hinchó artificialmente la IBL para igualar a three: la
+  referencia neutral coloca a cherry ~2–3 sRGB más cerca que a three en
+  corner/arch.
+- **Corner · moving en la referencia común:** MAE 3,107 frente a 1,235 por
+  esa misma diferencia de brillo base, aunque el AA aislado gana (0,862 frente
+  a 1,235) y `edge_rmse` gana en común y propio.
+- **Helmet · neutral:** three queda 0,23–0,24 sRGB más cerca de la referencia
+  glTF neutral porque el shader neutral no modela el multiscatter especular
+  completo de materiales metálicos/texturizados.
+
+Golden afectado (commit separado): `GLTF_OFF_HASH` en
+`js/web/test/post-browser-test.mjs` pasa de `53ef6d06…` a `7d37c52f…` por la
+corrección IBL; medido en ese frame 512×512: 25230/262144 px cambiados, máx.
+6/255, media 1,47/255 sobre canales cambiados. `tools/pictures.sh --check`
+(19/19 goldens PNG) permanece sin diff.
+
+Comandos y scripts: `js/web/test/bench-post-quality.mjs`,
+`post-quality-neutral.mjs`, `post-quality-ref.mjs`, `post-quality-scene.mjs`.
+Entrada en `bench/perf-log.jsonl`: `web-post-quality-taa-ssao-ibl-2027-01-01`.
