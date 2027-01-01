@@ -7,7 +7,7 @@
 // records are uploaded verbatim.
 struct Frame {
     vp: mat4x4f, light_dir: vec4f, light_color: vec4f, ambient: vec4f, view: mat4x4f,
-    tpar: vec4f, screen: vec4f,
+    tpar: vec4f, screen: vec4f, ssr_rough: f32, pad: vec3f,
 };
 struct Draw { model: mat4x4f, n: array<f32, 9>, color: array<f32, 4>, mesh: u32, blend: u32, geom: u32 };
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -216,10 +216,10 @@ fn lit_color(v: V, frag: vec2f) -> vec3f {
     if LIT != 0u { return vec4f(lit_color(v, v.pos.xy), v.color.a); }
     return vec4f(max(lit_rgb(v), vec3f(0.0)), v.color.a);
 }
-/// View-space normal pre-pass for SSAO (RGB = n * 0.5 + 0.5).
+/// View-space normal pre-pass for SSAO/SSR (RGB = n * 0.5 + 0.5, A = roughness).
 @fragment fn fs_normal(v: V, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     var n = normalize(mat3x3f(frame.view[0].xyz, frame.view[1].xyz, frame.view[2].xyz)
                     * normalize(v.normal));
     if !front { n = -n; }
-    return vec4f(n * 0.5 + 0.5, 1.0);
+    return vec4f(n * 0.5 + 0.5, clamp(frame.ssr_rough, 0.0, 1.0));
 }

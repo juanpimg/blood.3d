@@ -8,7 +8,7 @@
 > post-proceso completo, primitivas instanciadas, materiales `KHR_materials_*`,
 > luces puntuales/focales/direccionales con cascadas y atlas de sombras, y draw
 > dirigido por GPU (compute culling + `drawIndexedIndirect` + Hi-Z). Ya **no** es
-> cierto que WebGPU carezca de luces o post-proceso; LOD y partículas por compute son nativas; SSR y
+> cierto que WebGPU carezca de luces o post-proceso; LOD, partículas por compute y SSR son nativas; las
 > sondas GI declinan en WebGPU (`WG_NO_EFFECTS`) y vuelven a WebGL2. Estado y
 > deudas vigentes en [`state.md`](state.md).
 

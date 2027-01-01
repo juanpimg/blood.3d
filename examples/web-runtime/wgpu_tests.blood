@@ -5,9 +5,10 @@ namespace web_runtime
 /// Inline payload words that follow a command header, as the JS bridge skips them.
 fn wg_payload_words(op: u32, b: u32, c: u32) -> u64 {
     if op == OP_UPLOAD { (c.to_u64() + 3u64) / 4u64 }
-    else if op == WG_FRAME || op == WG_PRIM_UNIFORM || op == WG_POST_UNIFORM { b.to_u64() }
+    else if op == WG_FRAME || op == WG_PRIM_UNIFORM || op == WG_POST_UNIFORM
+        || op == WG_SSR_UNIFORM { b.to_u64() }
     else if op == WG_MATERIAL_TEX { WG_MATERIAL_TEX_WORDS }
-    else if op == WG_POST_DRAW { 3u64 * b.to_u64() }
+    else if op == WG_POST_DRAW || op == WG_SSR_DRAW { 3u64 * b.to_u64() }
     else { 0u64 }
 }
 
@@ -174,12 +175,13 @@ test "web_runtime: webgpu draws the whole post chain natively" {
     assert wg_count(out.view_of(), WG_POST_TARGET) == 4u32
     assert wg_count(out.view_of(), WG_POST_DRAW) == 3u32
     // The complete chain needs no GL commands and never declines for post.
-    si[I_POST_FLAGS] = POST_FLAG_ALL
-    assert WG_POST_SUPPORTED == POST_FLAG_ALL
+    si[I_POST_FLAGS] = POST_FLAG_ALL | POST_FLAG_SSR
+    assert WG_POST_SUPPORTED == POST_FLAG_ALL | POST_FLAG_SSR
     assert wgpu_unsupported(si.view_of()) == 0u32
     assert build_frame(mut sf, mut si, mut ev, mut out) == 3u32
     assert out[CMD_FALLBACK] == 0u32
     assert wg_count(out.view_of(), WG_POST_DRAW) == 19u32
+    assert wg_count(out.view_of(), WG_SSR_DRAW) == 1u32
     assert wg_count(out.view_of(), OP_GPU) == 0u32
     // No post flag or KHR_materials_* bit declines WebGPU any more.
     si[I_POST_FLAGS] = 0u32

@@ -52,7 +52,8 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
   sombras (`wgpu_lights.blood`) y el draw dirigido por GPU (`wgpu_gpu_draw.blood`:
   culling por compute shader, `drawIndexedIndirect` y pirámide Hi-Z temporal).
   LOD es nativa (usa `lod_index_count` en `WG_DRAW`) y las partículas corren
-  por compute (`particles.wgsl`, carga diferida); SSR y sondas GI declinan con
+  por compute (`particles.wgsl`, carga diferida) y SSR (`ssr.wgsl`, con
+  rugosidad por píxel en el G-buffer); las sondas GI declinan con
   `WG_NO_EFFECTS` y vuelven a WebGL2, al igual que un canvas con
   otro contexto o ficheros WGSL ausentes.
   **Derrota medida (50 000 objetos, RTX 4060):** GPU-driven 4,2 ms frente a

@@ -168,6 +168,8 @@ test "lod: WebGPU draws reduced LOD index counts natively" {
             draws += 1u32
         }
         p += 5u64
+        if out[p - 5u64] == WG_FRAME { p += 56u64 }
+        else if out[p - 5u64] == OP_UPLOAD { p += ((out[p - 2u64] + 3u32) >> 2u32).to_u64() }
     }
     assert draws > 0u32
 }

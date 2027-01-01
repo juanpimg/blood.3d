@@ -240,7 +240,7 @@ fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [
         }
         p = emit_cmd(mut out, p, WG_TRANS_BIND, WG_T_TRANS, 0u32, 0u32, 0u32)
     }
-    if post_on && (si[I_POST_FLAGS] & POST_FLAG_SSAO) != 0u32 {
+    if post_on && (si[I_POST_FLAGS] & (POST_FLAG_SSAO | POST_FLAG_SSR)) != 0u32 {
         p = wg_post_pass(mut out, p, T_NORMAL, 0.5f32, 0.5f32, 1.0f32)
         p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of(), 0u64, false, true, false, false)
         if plan is .Some(made) {

@@ -748,7 +748,8 @@ fn slot_uv(mat: u32, slot: u32, uv0: vec2f, uv1: vec2f) -> vec2f {
     return vec4f(srgb(clamp(outgoing, vec3f(0.0), vec3f(1.0))), alpha);
 }
 
-/// View-space normal pre-pass for SSAO (`GLSL_WEB_POST_NORMAL_FS`).
+/// View-space normal pre-pass for SSAO/SSR (`GLSL_WEB_POST_NORMAL_FS`):
+/// RGB = n * 0.5 + 0.5, A = per-material roughness.
 @fragment fn fs_normal(i: V, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let flat = normalize(cross(dpdx(i.world), -dpdy(i.world)));
     var n = normalize(i.normal);
@@ -756,6 +757,7 @@ fn slot_uv(mat: u32, slot: u32, uv0: vec2f, uv1: vec2f) -> vec2f {
         n = flat;
     }
     let vn = normalize(mat3x3f(frame.view[0].xyz, frame.view[1].xyz, frame.view[2].xyz) * n);
-    if !front { return vec4f(-vn * 0.5 + 0.5, 1.0); }
-    return vec4f(vn * 0.5 + 0.5, 1.0);
+    let rough = clamp(materials[i.material].pp.y, 0.0, 1.0);
+    if !front { return vec4f(-vn * 0.5 + 0.5, rough); }
+    return vec4f(vn * 0.5 + 0.5, rough);
 }

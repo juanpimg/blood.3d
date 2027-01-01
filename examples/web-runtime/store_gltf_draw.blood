@@ -100,12 +100,13 @@ fn gltf_inst_shadow(mut si: [u32], df: [f32], du: [u32], mut out: [u32], from: u
 }
 
 /// Draws the visible instances into the view-normal target of the SSAO pass.
-fn gltf_inst_normals(mut si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
+fn gltf_inst_normals(mut si: [u32], sf: [f32], df: [f32], du: [u32], mut out: [u32], from: u64,
                      plan: StorePlan, vp: math.Mat4, view: math.Mat4) -> u64 {
     let nf = I_POST_SH_BASE + SH_NORMAL_FS * I_POST_SH_STRIDE
     let p = gltf_inst_program(mut si, mut out, from, P_GLTF_INST_NORMAL, si[nf], si[nf + 1u64])
     p = emit_cmd_n(mut out, p, CMD_LEN, OP_PROGRAM, P_GLTF_INST_NORMAL, 0u32, 0u32, 0u32)
     si[I_GL_PROGRAM] = P_GLTF_INST_NORMAL
+    p = emit_vec4(mut out, p, U_PBR_PARAMS, [sf[F_POST_SSR_ROUGH], 0.0f32, 0.0f32, 0.0f32])
     p = emit_mat4_n(mut out, p, CMD_LEN, U_VIEW_PROJ, vp)
     p = emit_mat4_n(mut out, p, CMD_LEN, U_LIGHT_VP, view)
     let batches = Vec.new<(StoreBatch, u32, bool)>()
