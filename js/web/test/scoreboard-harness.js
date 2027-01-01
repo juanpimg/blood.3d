@@ -301,6 +301,9 @@ function wrapCherry(canvas, app, extra = {}) {
     },
     dispose: () => {
       try { app.dispose(); } catch {}
+      if (backend !== 'webgpu' && gl) {
+        try { gl.getExtension('WEBGL_lose_context')?.loseContext(); } catch {}
+      }
       canvas.remove();
     },
   };
@@ -377,7 +380,18 @@ function wrapThree(b, update, extra = {}) {
     step: (t) => {
       const tt = t === undefined ? f++ * DT : t;
       const prev = window.__gpuOwner;
-      if (b.backend === 'webgpu') window.__gpuOwner = 'three';
+      if (b.backend === 'webgpu') {
+        // WebGPURenderer advances NodeFrame.frameId (used by skeleton/morph
+        // per-frame caches) only from its requestAnimationFrame loop. Make
+        // every synchronous step a real frame, as WebGLRenderer's per-render
+        // frame counter already does.
+        const nodeFrame = b.renderer._nodes?.nodeFrame;
+        if (!nodeFrame || typeof nodeFrame.update !== 'function') {
+          throw new Error('three WebGPURenderer: renderer._nodes.nodeFrame.update is unavailable');
+        }
+        nodeFrame.update();
+        window.__gpuOwner = 'three';
+      }
       try {
         if (update) update(tt);
         b.renderer.info.reset();
@@ -389,9 +403,11 @@ function wrapThree(b, update, extra = {}) {
       triangles: b.renderer.info.render.triangles,
       geometries: b.renderer.info.memory.geometries, textures: b.renderer.info.memory.textures, ...extra }),
     dispose: () => {
-      try { b.renderer.dispose(); } catch {}
+      let p = null;
+      try { p = b.renderer.dispose(); } catch {}
       if (b.backend === 'webgl2') { try { b.renderer.forceContextLoss(); } catch {} }
       b.canvas.remove();
+      return p;
     },
   };
 }
@@ -869,15 +885,19 @@ const builders = {
     const sizes = [[W, H], [1280, 720], [800, 450], [960, 540]];
     const sizeAt = t => sizes[Math.floor((t || 0) * 3) % sizes.length];
     const origC = cherry.step, ct = wrapThree(b), origT = ct.step;
+    let lastC = '', lastT = '';
     cherry.step = (t) => {
-      const [w, h] = sizeAt(t);
-      cherry.canvas.style.width = w + 'px'; cherry.canvas.style.height = h + 'px';
+      const [w, h] = sizeAt(t), key = w + 'x' + h;
+      if (key !== lastC) { lastC = key; cherry.canvas.style.width = w + 'px'; cherry.canvas.style.height = h + 'px'; }
       origC(t);
     };
     ct.step = (t) => {
-      const [w, h] = sizeAt(t);
-      b.renderer.setSize(w, h, false);
-      b.cam.aspect = w / h; b.cam.updateProjectionMatrix();
+      const [w, h] = sizeAt(t), key = w + 'x' + h;
+      if (key !== lastT) {
+        lastT = key;
+        b.renderer.setSize(w, h, false);
+        b.cam.aspect = w / h; b.cam.updateProjectionMatrix();
+      }
       origT(t);
     };
     return { cherry, three: ct };
@@ -1330,4 +1350,16 @@ window.scoreEnvironment = async () => {
 };
 window.__gc = () => { if (typeof gc === 'function') gc(); };
 window.__err = [];
+// Release every engine (and its GPU device/context) before the scoreboard
+// navigates to a fresh document. Chrome keeps GPU-process memory of pages that
+// were navigated away until GC; without this, repeated loads exhaust the
+// process and WebGPU instances are dropped mid-case.
+window.scoreDispose = async () => {
+  const sc = window.score;
+  window.score = null;
+  if (sc) await Promise.all([...new Set(Object.values(sc.engines || {}))].map(async e => {
+    try { await e?.dispose?.(); } catch {}
+  }));
+  if (typeof gc === 'function') { gc(); await new Promise(r => setTimeout(r, 0)); }
+};
 window.scoreReady = true;

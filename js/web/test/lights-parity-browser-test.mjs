@@ -3,5 +3,9 @@
 // scenes of lights-bench.mjs without timing them.
 //
 // Usage: node js/web/test/lights-parity-browser-test.mjs <repo> <three-dir>
+// lights-bench reads the positional <repo> and <three-dir> from argv[2..3].
+// Fill the defaults before adding the flag so it is never taken as the repo.
+process.argv[2] ??= '.';
+process.argv[3] ??= `${process.env.TMPDIR || '/tmp'}/node_modules/three`;
 process.argv.push('--check');
 await import('./lights-bench.mjs');
