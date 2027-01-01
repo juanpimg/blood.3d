@@ -205,7 +205,8 @@ Pipeline state bit: punctual/cascade lit variant.
 ### `pub const WG_STATE_PSHADOW: u32`
 
 Pipeline state bit: a punctual light casts shadows. It sits above the
-material variant bits so the lit shader can drop the lookup otherwise.
+material variant bits (which reach bit 24) so the lit shader can drop the
+lookup otherwise.
 
 ### `pub const WG_STATE_SHADOW: u32`
 
