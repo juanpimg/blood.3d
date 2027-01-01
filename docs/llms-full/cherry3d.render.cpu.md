@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/cherry3d/render/cpu/AGENTS.md](../../pkg/cherry3d/render/cpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 532 items en 23 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 534 items en 23 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/cherry3d/render/cpu/clip.blood`
 
@@ -1097,6 +1097,12 @@ Evaluates split...
 ### `pub fn pmrem_from_cube(cube: CubeTexture) -> PmremEnv`
 
 Builds a...
+
+### `pub fn prefilter_cosine_irradiance_level_ibl(cube: CubeTexture, size: u32, samples: u32) -> CubeTexture`
+
+Exact cosine-weighted hemisphere convolution for the coarsest IBL mip
+(diffuse irradiance): integrates the solid-angle-weighted cubemap against
+max(0, dot(n, dir)) / pi for every output normal, with no Monte Carlo bias.
 
 ### `pub fn prefilter_ggx_cube(cube: CubeTexture, levels: u32, samples: u32) -> Vec<CubeTexture>`
 
@@ -2747,6 +2753,11 @@ Width of mip `level`,
 Builds a PMREM-compatible prefiltered GGX cube mip chain: level `l` has
 size `max(base_size >> l, 1)` and roughness `1 - sqrt(1 - l / (levels - 1))`,
 matching three.js r188 PMREM sampling (`roughnessToMip = maxLod*r*(2-r)`).
+
+### `pub fn resample_cube_ibl(cube: CubeTexture, size: u32) -> CubeTexture`
+
+Resamples `cube` into a new cube map of edge `size` using bilinear sampling.
+Resamples a cubemap to `size` per face by box averaging in face UV space.
 
 ### `pub fn sample(tex: view cherry3d.resource.Texture, state: SamplerState, u: f32, v: f32) -> [f32; 4]`
 

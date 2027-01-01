@@ -366,6 +366,72 @@ pub fn CubeMipChain.sample(chain: CubeMipChain, dir: [f32; 3], roughness: f32) -
      a[2u64] + (b[2u64] - a[2u64]) * t]
 }
 
+/// Exact cosine-weighted hemisphere convolution for the coarsest IBL mip
+/// (diffuse irradiance): integrates the solid-angle-weighted cubemap against
+/// max(0, dot(n, dir)) / pi for every output normal, with no Monte Carlo bias.
+pub fn prefilter_cosine_irradiance_level_ibl(cube: CubeTexture, size: u32,
+                                         samples: u32) -> CubeTexture {
+    let _ = samples
+    let src = resample_cube_ibl(cube, 64u32)
+    let s = src.size.to_u64()
+    let du = 2.0f32 / src.size.to_f32()
+    let domega = du * du
+    let n_src = 6u64 * s * s
+    let dirs: Vec<f32> = Vec.with_capacity<f32>(n_src * 4u64)
+    let ws: Vec<f32> = Vec.with_capacity<f32>(n_src)
+    let face = 0u64
+    while face < 6u64 {
+        let y = 0u64
+        while y < s {
+            let v = (y.to_f32() + 0.5f32) / src.size.to_f32() * 2.0f32 - 1.0f32
+            let x = 0u64
+            while x < s {
+                let u = (x.to_f32() + 0.5f32) / src.size.to_f32() * 2.0f32 - 1.0f32
+                let q = 1.0f32 + u * u + v * v
+                let d = face_dir_ibl(face, u, v)
+                dirs.push(d[0u64]); dirs.push(d[1u64]); dirs.push(d[2u64]); dirs.push(0.0f32)
+                ws.push(domega / (q * std.f32.sqrt(q)))
+                x += 1u64
+            }
+            y += 1u64
+        }
+        face += 1u64
+    }
+    let inv_pi = 1.0f32 / std.f32.PI
+    let data: Vec<f32> = Vec.with_capacity<f32>(6u64 * size.to_u64() * size.to_u64() * 4u64)
+    let oface = 0u64
+    while oface < 6u64 {
+        let oy = 0u64
+        while oy < size.to_u64() {
+            let v = (oy.to_f32() + 0.5f32) / size.to_f32() * 2.0f32 - 1.0f32
+            let ox = 0u64
+            while ox < size.to_u64() {
+                let u = (ox.to_f32() + 0.5f32) / size.to_f32() * 2.0f32 - 1.0f32
+                let n = face_dir_ibl(oface, u, v)
+                let acc = [0.0f32; 3]
+                let i = 0u64
+                while i < n_src {
+                    let c = n[0u64] * dirs[i * 4u64] + n[1u64] * dirs[i * 4u64 + 1u64]
+                          + n[2u64] * dirs[i * 4u64 + 2u64]
+                    if c > 0.0f32 {
+                        let w = c * ws[i] * inv_pi
+                        let at = i * 4u64
+                        acc[0u64] += src.data[at] * w
+                        acc[1u64] += src.data[at + 1u64] * w
+                        acc[2u64] += src.data[at + 2u64] * w
+                    }
+                    i += 1u64
+                }
+                data.push(acc[0u64]); data.push(acc[1u64]); data.push(acc[2u64]); data.push(1.0f32)
+                ox += 1u64
+            }
+            oy += 1u64
+        }
+        oface += 1u64
+    }
+    CubeTexture { size, data }
+}
+
 /// Projects a...
 pub fn cube_to_sh9(cube: CubeTexture) -> [f32; 27] {
     let s = cube.size.to_u64()
