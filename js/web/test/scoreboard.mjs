@@ -242,7 +242,10 @@ function threeBundle(entry, out) {
 }
 function measureDownloads() {
   const repoJs = b => br11(fs.readFileSync(path.join(REPO, b)));
-  const cMinJs = repoJs('js/web/index.js'), cWasm = repoJs('js/web/dist/cherry3d-web.wasm');
+  const cMinJs = repoJs('js/web/index.js');
+  // The variants index.js picks by itself; variants-browser-test proves they draw
+  // the same pixels as the full build.
+  const cCore = repoJs('js/web/dist/cherry3d-core.wasm'), cGltf = repoJs('js/web/dist/cherry3d-gltf.wasm');
   const cLoad = repoJs('js/web/dist/load.js'), cWorkers = repoJs('js/web/dist/workers.js');
   const srcDir = path.join(TMP, 'scoreboard-bundles'); fs.mkdirSync(srcDir, { recursive: true });
   fs.writeFileSync(path.join(srcDir, 'min.js'), `import * as THREE from '${path.join(THREE_DIR, 'build/three.module.js')}';
@@ -273,10 +276,10 @@ l.load('a.glb', g => r.render(g.scene, new THREE.PerspectiveCamera()));`);
     verdict: threeBytes / cherryBytes >= 1.05 ? 'gana' : threeBytes / cherryBytes <= 0.95 ? 'pierde' : 'empata',
   });
   return [
-    row('download_min', cMinJs + cWasm, tMin ? br11(tMin) : 0,
-      { 'index.js': cMinJs, 'cherry3d-web.wasm': cWasm }),
-    row('download_gltf', cMinJs + cWasm + cLoad + cWorkers, tGltf ? br11(tGltf) : 0,
-      { 'index.js': cMinJs, 'cherry3d-web.wasm': cWasm, 'load.js': cLoad, 'workers.js': cWorkers }),
+    row('download_min', cMinJs + cCore, tMin ? br11(tMin) : 0,
+      { 'index.js': cMinJs, 'cherry3d-core.wasm': cCore }),
+    row('download_gltf', cMinJs + cGltf + cLoad + cWorkers, tGltf ? br11(tGltf) : 0,
+      { 'index.js': cMinJs, 'cherry3d-gltf.wasm': cGltf, 'load.js': cLoad, 'workers.js': cWorkers }),
   ];
 }
 
