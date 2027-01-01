@@ -35,14 +35,14 @@ const VISIBLE_CHECK = `(n, hiz) => (async () => {
   const gpu = await yp, cull = await b.readGpuCull();
   const stageA = (views(a).si[8201] + 15) & ~15;
   const stageB = 32 * 1024 * 1024;
-  const f = new Float32Array(a.exports.memory.buffer, a.state.db + stageA, n * 28);
+  const f = new Float32Array(a.exports.memory.buffer, a.state.db + stageA, n * 16);
   const cpu = [];
   for (let r = 0; r < cpuVisible; r++) {
-    cpu.push([f[r * 28 + 9], f[r * 28 + 10], f[r * 28 + 11]].map(v => v.toFixed(2)).join(','));
+    cpu.push([f[r * 16 + 9], f[r * 16 + 10], f[r * 16 + 11]].map(v => v.toFixed(2)).join(','));
   }
-  const all = new Float32Array(b.exports.memory.buffer, b.state.db + stageB, n * 28);
+  const all = new Float32Array(b.exports.memory.buffer, b.state.db + stageB, n * 16);
   const got = cull.visible.map(s =>
-    [all[s * 28 + 9], all[s * 28 + 10], all[s * 28 + 11]].map(v => v.toFixed(2)).join(','));
+    [all[s * 16 + 9], all[s * 16 + 10], all[s * 16 + 11]].map(v => v.toFixed(2)).join(','));
   cpu.sort(); got.sort();
   let exact = got.length === cpu.length;
   for (let i = 0; exact && i < cpu.length; i++) exact = cpu[i] === got[i];

@@ -35,7 +35,7 @@ const RECORD_BYTES = 128, MATERIAL_BYTES = 256, BONE_BYTES = 8 * 64 * 64;
 const BLEND = 1, DEPTH_WRITE = 2, CULL = 4, SHADOW = 8, LINEAR = 16, NORMAL = 32,
   LIT = 64, TILED = 128, INDIRECT = 256, VARIANT_SHIFT = 8, PSHADOW = 1 << 25;
 const SHADOW_ATLAS = 1024, SHADOW_SLOTS = 9, SHADOW_STRIDE = 512;
-const INDIRECT_STRIDE = 32, STORE_RECORD = 112, ZERO_VP = new Uint32Array(16);
+const INDIRECT_STRIDE = 32, STORE_RECORD = 64, ZERO_VP = new Uint32Array(16);
 const SHADER_MESH = 0, SHADER_PBR = 1, SHADER_POST = 3, SHADER_CULL = 4, SHADER_HIZ = 5;
 const DEPTH = 'depth24plus', HDR = 'rgba16float';
 // WGSL of each shader id (`WG_SHADER_*` in wgpu.blood), fetched once per bridge.
@@ -513,12 +513,12 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     }
     const buffers = [{ arrayStride: stride, attributes: present }];
     if (absent.length) buffers.push({ arrayStride: 0, attributes: absent });
-    // Store record: 3x4 instance matrix (words 0..11), GLB draw index (word 24).
-    if (inst) buffers.push({ arrayStride: 112, stepMode: 'instance', attributes: [
+    // Store record: 3x4 instance matrix (words 0..11), GLB draw index (word 12).
+    if (inst) buffers.push({ arrayStride: 64, stepMode: 'instance', attributes: [
       { shaderLocation: 12, offset: 0, format: 'float32x4' },
       { shaderLocation: 14, offset: 16, format: 'float32x4' },
       { shaderLocation: 15, offset: 32, format: 'float32x4' },
-      { shaderLocation: 11, offset: 96, format: 'float32x4' }] });
+      { shaderLocation: 11, offset: 48, format: 'float32x4' }] });
     return buffers;
   };
 
@@ -545,7 +545,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     // attributes; the indirect path indexes `store_records` by visible slot.
     if (kind === 'mesh' && instanced && !indirect) buffers.push({ arrayStride: STORE_RECORD,
       stepMode: 'instance',
-      attributes: [2, 3, 4, 5, 6, 7, 8].map(n => ({ shaderLocation: n, offset: 16 * n - 32, format: 'float32x4' })) });
+      attributes: [2, 3, 4, 5].map(n => ({ shaderLocation: n, offset: 16 * n - 32, format: 'float32x4' })) });
     if (kind === 'mesh' && indirect) buffers.push({ arrayStride: 4, stepMode: 'instance',
       attributes: [{ shaderLocation: 9, offset: 0, format: 'uint32' }] });
     const target = flags & (LINEAR | NORMAL) ? HDR : targetFormat;
@@ -1306,7 +1306,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
         planes: await diag(gpu.cullUniform, 112),
         geoms: await diag(gpu.geoms, 160 * 48, true),
         chunks: await diag(gpu.chunkGeom, (dims[1] || 1) * 32, true),
-        rec0: await diag(gpu.storeRecords, 112) };
+        rec0: await diag(gpu.storeRecords, STORE_RECORD) };
     },
     isLost: () => lost,
     whenReady: () => Promise.all([switching, primLoad]),

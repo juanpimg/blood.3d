@@ -221,6 +221,8 @@ fn lights_shadow_uniforms(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u
 }
 
 fn shadow_begin(mut si: [u32], mut out: [u32], p: u64) -> u64 {
+    // The atlas shares the shadow target with the default directional pass.
+    si[I_GLTF_SHADOW_SIG + 2u64] = 0u32
     let q = emit_cmd(mut out, p, OP_BIND_SHADOW_FBO, 1u32, 0u32, 0u32, 0u32)
     q = emit_cmd(mut out, q, OP_GPU, 9u32, 0u32, 0u32, SHADOW_ATLAS)
     q = emit_state_full(mut si, mut out, q, 0u32, 1u32, 1u32, 1u32)

@@ -14,6 +14,30 @@ layer Codec.Fake(): Codec {
 // TDD: GLB loading, invalid-asset diagnostics, texture staging, hierarchy and
 // animation/skinning/morph sampling of the web runtime.
 
+/// Number of draw commands and of default-shadow target binds in `out`.
+fn gltf_shadow_draws(out: [u32]) -> (u32, u32) {
+    let draws = 0u32
+    let shadows = 0u32
+    let p = CMD_FIRST
+    while p < out[CMD_WORDS].to_u64() {
+        let op = out[p]
+        let a = out[p + 1u64]
+        if op == OP_DRAW { draws += 1u32 }
+        if op == OP_BIND_SHADOW_FBO && a == 1u32 { shadows += 1u32 }
+        p += CMD_HEADER
+        if op == OP_UNIFORM_MAT4 {
+            p += 16u64
+        } else if op == OP_UNIFORM_MAT3 {
+            p += 12u64
+        } else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 {
+            p += 4u64
+        } else if op == OP_PROGRAM_DEF {
+            p += 1u64
+        }
+    }
+    (shadows, draws)
+}
+
 struct GltfLoaded {
     code: u32
     sf: Vec<f32>
@@ -312,6 +336,42 @@ test "gltf: physical extensions specialize only the affected material and emit t
         }
         assert found_ext >= 6u32
         assert found_trans >= 1u32
+    }
+}
+
+test "gltf: the default directional shadow map is redrawn only when its inputs change" {
+    provide { std.sys.Host } {
+        let bytes = std.sys.Fs.read("pkg/cherry3d/loaders/gltf/corpus/multi_primitives.glb") ?? return
+        let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+        let si = Vec.filled<u32>(SI_LEN, 0u32)
+        let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+        let du = Vec.filled<u32>(DU_LEN, 0u32)
+        let db = Vec.filled<u8>(DB_LEN, 0u8)
+        let ev = Vec.filled<u32>(EV_LEN, 0u32)
+        let out = Vec.filled<u32>(CMD_LEN, 0u32)
+        state_init(mut sf, mut si, 512u32, 512u32)
+        gltf_init_shaders(mut si, mut db)
+        let code = provide { web_runtime.Codec.Fake } {
+            gltf_load(mut sf, mut si, mut df, mut du, mut db, bytes.view_of())
+        }
+        assert code == 0u32
+        let draws = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du.view_of(), mut db)
+        let first = gltf_shadow_draws(out.view_of())
+        assert first.0 == 1u32
+        assert first.1 == draws * 2u32
+        // Same poses and light: the cached shadow map needs no pass.
+        let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du.view_of(), mut db)
+        let second = gltf_shadow_draws(out.view_of())
+        assert second.0 == 0u32
+        assert second.1 == draws
+        // A moved node redraws.
+        df[DF_NODE_BASE] = 0.25f32
+        let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du.view_of(), mut db)
+        assert gltf_shadow_draws(out.view_of()).0 == 1u32
+        // A lost context recreates the target and redraws.
+        invalidate_gl_cache(mut si)
+        let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du.view_of(), mut db)
+        assert gltf_shadow_draws(out.view_of()).0 == 1u32
     }
 }
 

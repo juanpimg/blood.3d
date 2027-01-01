@@ -16,6 +16,63 @@ fn nearest_depth(du: [u32], prim: u64, mv: math.Mat4) -> f32 {
         - std.f32.abs(mv.z_axis.z) * h.z
 }
 
+fn gltf_shadow_hash(h: u64, word: u32) -> u64 {
+    std.u64.mul_wide(h ^ word.to_u64(), 0x100000001b3u64).lo
+}
+
+/// Signature of what the default directional shadow pass reads: light
+/// view-projection, draw set, node worlds, cull flags and morph weights.
+fn default_shadow_sig(si: [u32], df: [f32], du: [u32],
+                      draws: [GltfDrawSort], lvp: math.Mat4) -> u64 {
+    let hs = gltf_shadow_hash(0x9e3779b97f4a7c15u64, SHADOW_SIZE)
+    let h0 = gltf_shadow_hash(hs, si[I_GLTF_DRAW_COUNT])
+    let h1 = gltf_shadow_hash(h0, std.f32.to_bits(lvp.x_axis.x))
+    let h2 = gltf_shadow_hash(h1, std.f32.to_bits(lvp.x_axis.y))
+    let h3 = gltf_shadow_hash(h2, std.f32.to_bits(lvp.x_axis.z))
+    let h4 = gltf_shadow_hash(h3, std.f32.to_bits(lvp.x_axis.w))
+    let h5 = gltf_shadow_hash(h4, std.f32.to_bits(lvp.y_axis.x))
+    let h6 = gltf_shadow_hash(h5, std.f32.to_bits(lvp.y_axis.y))
+    let h7 = gltf_shadow_hash(h6, std.f32.to_bits(lvp.y_axis.z))
+    let h8 = gltf_shadow_hash(h7, std.f32.to_bits(lvp.y_axis.w))
+    let h9 = gltf_shadow_hash(h8, std.f32.to_bits(lvp.z_axis.x))
+    let h10 = gltf_shadow_hash(h9, std.f32.to_bits(lvp.z_axis.y))
+    let h11 = gltf_shadow_hash(h10, std.f32.to_bits(lvp.z_axis.z))
+    let h12 = gltf_shadow_hash(h11, std.f32.to_bits(lvp.z_axis.w))
+    let h13 = gltf_shadow_hash(h12, std.f32.to_bits(lvp.w_axis.x))
+    let h14 = gltf_shadow_hash(h13, std.f32.to_bits(lvp.w_axis.y))
+    let h15 = gltf_shadow_hash(h14, std.f32.to_bits(lvp.w_axis.z))
+    let h = gltf_shadow_hash(h15, std.f32.to_bits(lvp.w_axis.w))
+    let i = 0u64
+    while i < draws.len() {
+        let rec = draws[i]
+        let d = rec.id.to_u64()
+        let doff = DU_DRAW_BASE + d * DU_DRAW_STRIDE
+        let node = du[doff].to_u64()
+        let prim = du[doff + 1u64]
+        let skin = du[doff + 2u64]
+        let mat = du[doff + 3u64].to_u64()
+        let mf = DF_MAT_BASE + mat * DF_MAT_STRIDE
+        let cull = if df[mf + 15u64] > 0.5f32 { 0u32 } else { 1u32 }
+        h = gltf_shadow_hash(h, rec.id)
+        h = gltf_shadow_hash(h, prim)
+        h = gltf_shadow_hash(h, skin)
+        h = gltf_shadow_hash(h, cull)
+        let k = 0u64
+        while k < 16u64 {
+            h = gltf_shadow_hash(h, std.f32.to_bits(df[DF_NODE_WORLD + node * 16u64 + k]))
+            k += 1u64
+        }
+        let mo = DF_MORPH_CUR + d * DF_MORPH_STRIDE
+        let m = 0u64
+        while m < 4u64 {
+            h = gltf_shadow_hash(h, std.f32.to_bits(df[mo + m]))
+            m += 1u64
+        }
+        i += 1u64
+    }
+    h
+}
+
 @derive(Copy)
 struct GltfDrawSort {
     id: u32
@@ -451,6 +508,28 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
     // Default directional shadow pass: skinned and morphed vertices are already
     // in place. Lit programs never sample it (their shadows use the atlas).
     if !lit {
+    // The shadow map only depends on the light projection and the scene poses.
+    // Skinned palettes are not hashed here, so skinned scenes always redraw;
+    // instanced GLB casters draw after this block, so they always redraw too.
+    let cacheable = si[I_GLTF_SKIN_COUNT] == 0u32 && casters.is_empty()
+    let sig = if cacheable {
+        default_shadow_sig(si, df, du, draws.view_of(), lvp)
+    } else { 0u64 }
+    let lo = (sig & 0xFFFFFFFFu64).to_u32()
+    let hi = (sig >> 32u64).to_u32()
+    if cacheable && si[I_GLTF_SHADOW_SIG + 2u64] == 1u32
+        && si[I_GLTF_SHADOW_SIG] == lo && si[I_GLTF_SHADOW_SIG + 1u64] == hi {
+        // The cached target is current: leave the caches a redraw would reset.
+        si[I_GL_VAO] = u32.MAX
+        si[I_GL_PROGRAM] = u32.MAX
+    } else {
+    if cacheable {
+        si[I_GLTF_SHADOW_SIG] = lo
+        si[I_GLTF_SHADOW_SIG + 1u64] = hi
+        si[I_GLTF_SHADOW_SIG + 2u64] = 1u32
+    } else {
+        si[I_GLTF_SHADOW_SIG + 2u64] = 0u32
+    }
     p = emit_cmd_n(mut out, p, CMD_LEN, OP_BIND_SHADOW_FBO, 1u32, 0u32, 0u32, 0u32)
     p = emit_state_full_n(mut si, mut out, p, CMD_LEN, 0u32, 1u32, 1u32, 1u32)
     p = emit_cmd_n(mut out, p, CMD_LEN, OP_CLEAR, std.f32.to_bits(0.0f32), 0u32, 0u32,
@@ -517,6 +596,7 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
             df[mo + 2u64], df[mo + 3u64]])
         p = emit_cmd_n(mut out, p, CMD_LEN, OP_DRAW, icount, 0u32, 1u32, 0u32)
         sk += 1u64
+    }
     }
     }
     if plan is .Some(made) {
