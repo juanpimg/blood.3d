@@ -84,6 +84,11 @@ try {
   })()`);
   check(gi.fallback === 0 && gi.ready[0] === 1 && gi.ready[1] === 1 && gi.mae < 3.0,
     'WebGPU SH9 probe GI renders natively close to WebGL2', { base, gi });
+  const cherryFrame = await evalJS(`(async () => {
+    window.b.frame(0);
+    const px = await window.b.readPixels();
+    return { w: 320, h: 180, px: Array.from(px) };
+  })()`);
 
   // GI strength modulates WebGPU lighting natively.
   const strength = await evalJS(`(async () => {
@@ -148,10 +153,23 @@ try {
       adapter: window.b.adapter };
   })()`);
 
-  // three.js r188 WebGPURenderer + LightProbeGrid (2x2x2 grid, bake once).
+  // three.js r188 WebGPURenderer + LightProbeGrid (8x8x8, bake once), same scene.
   await goto('/three-wgpu-gi.html', 'window.ready === true');
   const three = await evalJS('window.runThree(20)');
-  const result = { base, gi, lit, inst, cherry: timing, three,
+  const threePx = three.px; delete three.px;
+  let sum = 0, max = 0, far = 0;
+  let cSum = 0, tSum = 0;
+  for (let i = 0; i < cherryFrame.px.length; i += 4) {
+    cSum += cherryFrame.px[i] + cherryFrame.px[i+1] + cherryFrame.px[i+2];
+    tSum += threePx[i] + threePx[i+1] + threePx[i+2];
+    let d = 0;
+    for (let k = 0; k < 3; k++) { const x = Math.abs(cherryFrame.px[i + k] - threePx[i + k]); sum += x; d = Math.max(d, x); }
+    max = Math.max(max, d); if (d > 2) far++;
+  }
+  const npx = cherryFrame.px.length / 4;
+  const parityThree = { mae: +(sum / (npx * 3)).toFixed(4), max, farPct: +(100 * far / npx).toFixed(3),
+    cherryAvg: +(cSum/(npx*3)).toFixed(2), threeAvg: +(tSum/(npx*3)).toFixed(2) };
+  const result = { base, gi, lit, inst, parityThree, cherry: timing, three,
     ratio_three_over_cherry: +(three.frame_ms / timing.gpu_gi_ms).toFixed(3) };
   console.log('WGPU_GI_RESULT ' + JSON.stringify(result));
   check(errors.length === 0, 'no page errors', errors.slice(0, 4));
@@ -166,22 +184,32 @@ function threeGiPage() {
 </head><body><canvas id="c" width="320" height="180"></canvas>
 <script type="module">
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { LightProbeGrid } from 'three/addons/lighting/LightProbeGrid.js';
 window.runThree = async n => {
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
   const c = document.getElementById('c');
   const renderer = new THREE.WebGPURenderer({ canvas: c, antialias: false });
   await renderer.init(); renderer.setPixelRatio(1); renderer.setSize(320, 180, false);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
   renderer.setClearColor(0x1b1e2b, 1);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(0.9 * 180 / Math.PI, 320 / 180, 0.1, 100);
   camera.position.set(0, 0, 2.8); camera.lookAt(0, 0, 0);
-  scene.add(new THREE.AmbientLight(0xffffff, 0.15));
-  const dir = new THREE.DirectionalLight(0xffffff, 1.0);
-  dir.position.set(0.3, 0.8, 0.5); scene.add(dir);
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(0.75, 16, 12),
-    new THREE.MeshStandardNodeMaterial({ color: 0x20bfe8, roughness: 0.3 })));
-  const grid = new LightProbeGrid(2, 2, 2, 2, 2, 2);
+  const [gltf, hdr] = await Promise.all([
+    new GLTFLoader().loadAsync(${JSON.stringify(MODEL)}),
+    new HDRLoader().loadAsync(${JSON.stringify(HDR)}),
+  ]);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const env = pmrem.fromEquirectangular(hdr).texture;
+  scene.environment = env;
+  hdr.dispose(); pmrem.dispose();
+  scene.add(gltf.scene);
+  // Match cherry: 8x8x8 probes over [-4,4]^3 (512 probes), same as gi.blood.
+  const grid = new LightProbeGrid(8, 8, 8, 8, 8, 8);
   grid.intensity = 0.6; scene.add(grid);
   const device = renderer.backend.device;
   const sync = async () => await device.queue.onSubmittedWorkDone();
@@ -193,7 +221,17 @@ window.runThree = async n => {
   const a = performance.now();
   for (let i = 0; i < n; i++) { renderer.render(scene, camera); await sync(); }
   const frame_ms = +((performance.now() - a) / n).toFixed(3);
-  return { bake_ms, frame_ms, probes: 8, adapter: adapter?.info ? { vendor: adapter.info.vendor,
+  renderer.render(scene, camera); await sync();
+  const rt = new THREE.RenderTarget(c.width, c.height);
+  renderer.setRenderTarget(rt);
+  renderer.render(scene, camera);
+  const buf = await renderer.readRenderTargetPixelsAsync(rt, 0, 0, c.width, c.height);
+  renderer.setRenderTarget(null);
+  const id = new Uint8Array(buf.buffer);
+  let avg = 0; for (let i = 0; i < id.length; i += 4) avg += id[i] + id[i+1] + id[i+2];
+  const px = Array.from(id);
+  return { bake_ms, frame_ms, probes: 512, px, pxAvg: +(avg/(id.length/4*3)).toFixed(2),
+    adapter: adapter?.info ? { vendor: adapter.info.vendor,
     architecture: adapter.info.architecture, description: adapter.info.description,
     isFallback: !!adapter.info.isFallbackAdapter } : null };
 };

@@ -733,14 +733,26 @@ command encoder). Fuente: `js/web/test/bench-wgpu-gpu-draw.mjs` y
 |---|---:|---:|---|
 | 50k estático GPU-driven | 3,4 ms | 27,6 ms (`InstancedMesh`) | cherry 8,1× más rápido |
 | 50k en movimiento GPU-driven | 3,7 ms | 35,7 ms (`InstancedMesh`) | cherry 9,6× más rápido |
-| LOD (lejos) | 1,28 ms | 0,74 ms | cherry más lento |
-| Partículas 10k | 3,12 ms | 2,91 ms (TSL compute) | cherry ligeramente más lento |
-| GI sondas SH9 (frame) | 3,56 ms | 0,80 ms (`LightProbeGrid`, bake 185 ms) | cherry más lento por frame |
+| LOD (lejos) | 1,28 ms | 0,74 ms | cherry más lento (geometría/simplificador distintos: quadric wasm vs `SimplifyModifier`+`THREE.LOD`) |
+| Partículas 10k | 3,12 ms | 2,91 ms (TSL compute) | casi empate (simulación distinta; misma cuenta/cámara/paso/semilla) |
+| GI sondas SH9 (frame) | 3,31 ms | 0,90 ms (`LightProbeGrid`, bake 166 ms) | **no equivalente** (MAE cherry-vs-three 25,4; ver nota) |
 
 La nota «~3,8× más lento con 50 000 objetos» ya había sido corregida en
 `13589a4` (3,5–3,7 vs 28,0 ms; la comparación de 1,1 ms era inválida porque el
 banco pasaba arrays de color como materiales a `InstancedMesh`) y reapareció en
 `2856526`; esta medición confirma la dirección de `13589a4`.
+
+Nota de equivalencia GI (2026-04, `wgpu-gi-browser-test.mjs`, nvidia/lovelace):
+la fila anterior (3,56 vs 0,80) no era equivalente (cherry:
+DamagedHelmet.glb+HDR; three: esfera lisa sin glTF/HDR, 8 sondas). Banco con
+mismos assets (`DamagedHelmet.glb` + `studio_small_09_1k.hdr`), misma
+cámara/resolución (320×180, fov 0,9, z=2,8) y 512 sondas (8³, `[-4,4]^3`): cherry
+`gpu_gi_ms` 3,305/3,300/3,320, three `frame_ms` 0,830/0,755/1,115, pero paridad
+visual cherry-vs-three MAE 25,4 (max 245, 99,6 % px lejos; cherry avg 36,0 vs
+three 10,6) => **comparación sigue no equivalente** (tonemapping/IBL/material path
+distinto). No se declara victoria ni derrota de frame. `gpu_off_ms` cherry ~3,7 ms
+sugiere coste base alto del frame glTF WebGPU (pendiente perfilar: pases, draws,
+RT, buffer writes).
 
 ## Lo que todavía NO está comparado
 

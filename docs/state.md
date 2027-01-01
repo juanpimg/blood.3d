@@ -675,10 +675,15 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   `WG_NO_EFFECTS` ya no se emite; el arnés de vídeo MCP sigue sin ofrecerlos en `scene.blood`. Derrotas
   medidas: TAA estático detrás de three.js. WebGPU (NVIDIA Lovelace, Chrome
   headless, 640×360/320×180, medición por `performance.now()` + `onSubmittedWorkDone()`):
-  LOD cherry 1,28 ms vs three.js r188 WebGPURenderer 0,74 ms (cherry más lento);
-  partículas 10k cherry 3,12 ms vs three 2,91 ms (ligeramente más lento); GI por
-  sondas SH9 cherry 3,56 ms vs three `LightProbeGrid` 0,80 ms/frame (bake 185 ms;
-  cherry más lento por frame). GPU-driven 50 000 objetos (estático/movimiento):
+  LOD cherry 1,28 ms vs three.js r188 WebGPURenderer 0,74 ms (cherry más lento;
+  geometría/simplificador no equivalentes: quadric wasm vs `SimplifyModifier`);
+  partículas 10k cherry 3,12 ms vs three 2,91 ms (casi empate; simulación distinta,
+  misma cuenta/cámara/paso/semilla); GI por sondas SH9: banco con mismos assets
+  (DamagedHelmet+HDR, 320×180, 512 sondas 8³) da cherry 3,31 ms vs three 0,90 ms/frame,
+  pero MAE visual cherry-vs-three 25,4 (no equivalente: tonemapping/IBL/material path
+  distinto) => **no se declara victoria/derrota**. La comparación anterior (3,56 vs 0,80)
+  tampoco era equivalente (three: esfera lisa sin glTF/HDR, 8 sondas). Pendiente:
+  perfilar coste base frame glTF WebGPU (~3,7 ms GI off, 320×180). GPU-driven 50 000 objetos (estático/movimiento):
   cherry 3,4/3,7 ms vs three `InstancedMesh` 27,6/35,7 ms (cherry 8,1×/9,6× más
   rápido). La nota «~3,8× más lento» ya había sido corregida en `13589a4`
   (3,5–3,7 ms vs 28,0 ms; la comparación de 1,1 ms era inválida porque el banco
