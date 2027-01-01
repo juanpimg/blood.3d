@@ -175,6 +175,9 @@ void main() {
 """
 
 
+/// Anchor in the punctual fragment shader where probe GI replaces irradiance.
+pub const GLSL_WEB_PBR_PUNCT_ANCHOR: str = "vec3 indirectDiffuse = irradiance * (diffuseContribution * RECIPROCAL_PI) * (1.0 - single - multi);"
+
 /// Full PBR fragment shader with shadow atlas and punctual lights, used by
 /// the punctual program variants. Opt-out defines strip what a frame does not
 /// use: `NO_PUNCTUAL`, `DIRECT_LIGHTS` (no tile masks), `NO_PSHADOW`,

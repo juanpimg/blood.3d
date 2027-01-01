@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 633 items en 33 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 642 items en 33 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -809,6 +809,10 @@ buffers are copied, builtins regenerate on upload.
 
 `si`: probe-grid GI enabled (0/1).
 
+### `pub fn gi_punct_body() -> str`
+
+GLSL body of the punctual PBR shader with the SH9 probe GI injection.
+
 ## `examples/web-runtime/gltf_abi.blood`
 
 ### `pub const DB_LEN: u64`
@@ -1458,11 +1462,11 @@ Selects the imports command path for the buffer-vs-imports benchmark.
 
 ### `pub fn particles_emit_begin(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64) -> u64`
 
-Emits init and fixed-step sentinels at frame start.
+Emits init and fixed-step sentinels at frame start (WebGL2 path only).
 
 ### `pub fn particles_emit_draw(si: [u32], mut out: [u32], p: u64) -> u64`
 
-Emits the point-draw sentinel into the scene pass.
+Emits the point-draw sentinel into the scene pass (WebGL2 path only).
 
 ### `pub fn particles_init_shaders(mut si: [u32], mut db: [u8])`
 
@@ -1479,6 +1483,17 @@ Sets particle count (0 disables) and resets deterministic state.
 ### `pub fn particles_state_defaults(mut sf: [f32], mut si: [u32])`
 
 Defaults: disabled, fixed step 1/60 s, seed 0x1a2b3c4d.
+
+### `pub fn wg_particles_begin(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64) -> u64`
+
+WebGPU compute path: emits INIT once and one fixed STEP per frame. The
+simulation state stays in two GPU storage buffers; only the seed, the
+integer step counter and the fixed timestep enter the compute uniform.
+
+### `pub fn wg_particles_draw(sf: [f32], si: [u32], mut out: [u32], p: u64, vp: math.Mat4) -> u64`
+
+WebGPU draw path: additive round sprites reading the current state buffer,
+with the frame view-projection as inline payload.
 
 ## `examples/web-runtime/pick.blood`
 
@@ -2530,6 +2545,10 @@ Execute the recorded bundle in the open pass.
 
 Write the frame uniform (`b` inline words).
 
+### `pub const WG_GI_UPLOAD: u32`
+
+Upload the 19-row RGBA32F SH probe atlas to a storage buffer.
+
 ### `pub const WG_LIGHTS: u32`
 
 Upload `b` 256-texel light/tile rows from `df`+`a`.
@@ -2556,7 +2575,7 @@ Textures of material `a`; image, sRGB flag and sampler per slot follow.
 
 ### `pub const WG_NO_EFFECTS: u32`
 
-Declines WebGPU when LOD, particles, SSR or probe GI is on.
+Legacy fallback reason (currently never emitted: all effects are native).
 
 ### `pub const WG_NO_LIGHTS: u32`
 
@@ -2569,6 +2588,18 @@ Fallback reason: a loaded material uses a KHR_materials_* extension.
 ### `pub const WG_NO_POST: u32`
 
 Fallback reason: post-processing is enabled.
+
+### `pub const WG_PARTICLE_DRAW: u32`
+
+Draw the current particle state as additive round point sprites.
+
+### `pub const WG_PARTICLE_INIT: u32`
+
+Compute: allocate particle buffers and generate the seed-only initial state.
+
+### `pub const WG_PARTICLE_STEP: u32`
+
+Compute: one fixed deterministic integration step.
 
 ### `pub const WG_PASS: u32`
 
@@ -2618,6 +2649,14 @@ Open the depth-only shadow pass of edge `a`.
 
 Set atlas viewport slot `a` to GL `(x, y, edge)` = `b, c, d`.
 
+### `pub const WG_SSR_DRAW: u32`
+
+Draw the hierarchical SSR pass with scene, normal, depth, cube and LUT.
+
+### `pub const WG_SSR_UNIFORM: u32`
+
+Write the 60-float SSR uniform (pp, ap, dims, inv_proj, proj, inv_view, bc).
+
 ### `pub const WG_STATE_BLEND: u32`
 
 Pipeline state bit: alpha blending.
@@ -2660,8 +2699,7 @@ Selects the command backend after `state_init`; anything but WebGPU is WebGL2.
 
 ### `pub fn wgpu_unsupported(si: [u32]) -> u32`
 
-`WG_NO_*` bits for LOD, particles, SSR and probe GI: WebGPU declines them
-and falls back to WebGL2; post, KHR_materials_* and lights are native.
+Every runtime effect is native on WebGPU now: no fallback reasons.
 
 ## `examples/web-runtime/wgpu_gpu_draw.blood`
 

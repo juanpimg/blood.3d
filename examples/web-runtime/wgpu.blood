@@ -24,7 +24,7 @@ pub const WG_NO_POST: u32 = 1u32
 pub const WG_NO_PHYSICAL: u32 = 2u32
 /// Legacy fallback reason: lights (now native).
 pub const WG_NO_LIGHTS: u32 = 8u32
-/// Declines WebGPU when LOD, particles, SSR or probe GI is on.
+/// Legacy fallback reason (currently never emitted: all effects are native).
 pub const WG_NO_EFFECTS: u32 = 16u32
 /// `si` offset of the GLB KHR_materials_* mask.
 const I_WG_PHYS_MASK: u64 = 8243u64
@@ -117,13 +117,15 @@ pub const WG_PARTICLE_DRAW: u32 = 82u32
 pub const WG_SSR_UNIFORM: u32 = 83u32
 /// Draw the hierarchical SSR pass with scene, normal, depth, cube and LUT.
 pub const WG_SSR_DRAW: u32 = 84u32
+/// Upload the 19-row RGBA32F SH probe atlas to a storage buffer.
+pub const WG_GI_UPLOAD: u32 = 85u32
 
 /// `WG_MATERIAL_TEX` inline: six images, sRGB flags and samplers.
 pub const WG_MATERIAL_TEX_WORDS: u64 = 18u64
 /// Inline floats of `WG_POST_UNIFORM`.
 const WG_POST_UNIFORM_WORDS: u64 = 48u64
-/// GLB frame uniform: three matrices, seven vec4, screen size.
-const WG_PBR_FRAME_WORDS: u64 = 80u64
+/// GLB frame uniform: three matrices, seven vec4, screen size and GI grid.
+const WG_PBR_FRAME_WORDS: u64 = 88u64
 /// Simple frame uniform: view-proj, 3 vec4, view, tpar, screen and SSR roughness.
 const WG_FRAME_WORDS: u64 = 56u64
 
@@ -181,15 +183,10 @@ pub fn wgpu_request(mut si: [u32], backend: u32) -> u32 {
 const WG_POST_SUPPORTED: u32 = POST_FLAG_HDR | POST_FLAG_MSAA | POST_FLAG_BLOOM
     | POST_FLAG_SSAO | POST_FLAG_FXAA | POST_FLAG_TAA | POST_FLAG_DOF | POST_FLAG_SSR
 
-/// `WG_NO_*` bits for effects not yet native on WebGPU: probe GI declines and
-/// falls back to WebGL2; LOD, particles, SSR, post, KHR_materials_* and lights
-/// are native.
+/// Every runtime effect is native on WebGPU now: no fallback reasons.
 pub fn wgpu_unsupported(si: [u32]) -> u32 {
-    let why = 0u32
-    if si[I_GI_ENABLED] != 0u32 {
-        why |= WG_NO_EFFECTS
-    }
-    why
+    let _ = si
+    0u32
 }
 
 /// Writes fallback reasons; true when WebGPU declined and no commands were emitted.

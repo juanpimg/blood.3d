@@ -27,9 +27,8 @@ export interface Bridge {
 
 /** Carga el wasm, opcionalmente un GLB y un HDR equirectangular, y arranca el bucle de render.
  *  `canvas.dataset.aniso` solicita anisotropía (por defecto 1, como three.js).
- *  `canvas.dataset.backend = 'webgpu'` pide WebGPU; sin adaptador, o si la escena
- *  usa efectos que WebGPU aún no dibuja (sondas GI;
- *  `WG_NO_EFFECTS`), se avisa por consola y se usa WebGL2. Post-proceso,
+ *  `canvas.dataset.backend = 'webgpu'` pide WebGPU; sin adaptador, o si el canvas ya
+ *  tiene otro contexto (`WG_NO_EFFECTS`), se avisa por consola y se usa WebGL2. Post-proceso,
  *  primitivas instanciadas, materiales `KHR_materials_*` y luces con atlas de
  *  sombras sí se dibujan en WebGPU. Si WebGPU ya había dibujado, el canvas se
  *  sustituye por un clon (`bridge.canvas`) y se emite `cherry3d:fallback`.

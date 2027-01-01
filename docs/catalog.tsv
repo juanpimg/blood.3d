@@ -835,6 +835,7 @@ const	cherry3d.host.web.gl	GLSL_WEB_LINE_VS	pub const GLSL_WEB_LINE_VS: str	Inst
 const	cherry3d.host.web.gl	GLSL_WEB_PARTICLE_DRAW_FS	pub const GLSL_WEB_PARTICLE_DRAW_FS: str	Point-sprite fragment shader: soft round additive particle.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_PARTICLE_DRAW_VS	pub const GLSL_WEB_PARTICLE_DRAW_VS: str	Point-sprite vertex shader for the simulated GPU particles.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_PBR_FS	pub const GLSL_WEB_PBR_FS: str	GLSL ES 3.00 fragment shader of the web runtime PBR pipeline: metallic- roughness GGX, split-sum IBL with prefiltered cubemap mips + BRDF LUT, hemisphere fallback, six glTF maps with per-slot UV transforms, alpha modes, double-sided normal...	docs/llms-full/cherry3d.host.web.gl.md
+const	cherry3d.host.web.gl	GLSL_WEB_PBR_PUNCT_ANCHOR	pub const GLSL_WEB_PBR_PUNCT_ANCHOR: str	Anchor in the punctual fragment shader where probe GI replaces irradiance.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_PBR_PUNCT_FS	pub const GLSL_WEB_PBR_PUNCT_FS: str	Full PBR fragment shader with shadow atlas and punctual lights, used by the punctual program variants. Opt-out defines strip what a frame does not use: `NO_PUNCTUAL`, `DIRECT_LIGHTS` (no tile masks), `NO_PSHADOW`, `PLAIN_POINTS` (no spots,...	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_PBR_VS	pub const GLSL_WEB_PBR_VS: str	GLSL ES 3.00 vertex shader of the web runtime PBR pipeline: morph targets, linear-blend skinning, normal matrix, UV0/UV1 and world-space varyings.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POINT_FS	pub const GLSL_WEB_POINT_FS: str	Instanced point/sprite fragment shader: textured or solid, square or round.	docs/llms-full/cherry3d.host.web.gl.md
@@ -847,7 +848,7 @@ const	cherry3d.host.web.gl	GLSL_WEB_POST_BLOOM_UP	pub const GLSL_WEB_POST_BLOOM_
 const	cherry3d.host.web.gl	GLSL_WEB_POST_DOF	pub const GLSL_WEB_POST_DOF: str	Half-resolution depth-of-field disk gather driven by linear depth and CoC.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_DOF_COMP	pub const GLSL_WEB_POST_DOF_COMP: str	Full-resolution DOF composition: sharp colour vs half-res blurred by CoC.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_FXAA	pub const GLSL_WEB_POST_FXAA: str	FXAA 3.11 (NVIDIA algorithm; GLSL port based on three.js FXAAShader, MIT, Copyright 2010-2026 Three.js Authors): 9-tap luma neighbourhood, dominant edge, up to 6+6 edge steps and subpixel blending.	docs/llms-full/cherry3d.host.web.gl.md
-const	cherry3d.host.web.gl	GLSL_WEB_POST_NORMAL_FS	pub const GLSL_WEB_POST_NORMAL_FS: str	View-space normal encoding for the SSAO normal pre-pass (RGB = n*0.5+0.5).	docs/llms-full/cherry3d.host.web.gl.md
+const	cherry3d.host.web.gl	GLSL_WEB_POST_NORMAL_FS	pub const GLSL_WEB_POST_NORMAL_FS: str	View-space normal encoding for the SSAO/SSR normal pre-pass: RGB = n*0.5+0.5, A = per-pixel roughness of the surface.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_OUTPUT	pub const GLSL_WEB_POST_OUTPUT: str	Final output pass: exposure, neutral/ACES/AgX tone mapping and exact sRGB.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_SIMPLE_FS	pub const GLSL_WEB_POST_SIMPLE_FS: str	Linear HDR fragment shader of the simple web scene (post input).	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_SIMPLE_VS	pub const GLSL_WEB_POST_SIMPLE_VS: str	Linear HDR vertex shader of the simple (non-glTF) web scene.	docs/llms-full/cherry3d.host.web.gl.md
@@ -924,6 +925,7 @@ const	cherry3d.host.web.gl	VERT_SHADOW	pub const VERT_SHADOW: str	El par de shad
 const	cherry3d.host.web.gl	VERT_SRC	pub const VERT_SRC: str	The shader pair the replay uses, written once as WGSL-compatible GLSL ES 3.00: one directional light, one ambient term and a flat albedo.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	bytes_of_str	pub fn bytes_of_str(s: str) -> Vec<u8>	The UTF-8 bytes of `s`, for a shader upload.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	floats_bytes	pub fn floats_bytes(xs: [f32]) -> Vec<u8>	Uploads a `[f32]` view into the module's memory and returns its pointer.	docs/llms-full/cherry3d.host.web.gl.md
+fn	cherry3d.host.web.gl	gi_lit_fn	pub fn gi_lit_fn() -> str	Variant of the probe function for the punctual-lit shader: `spar`/`tpar` belong to light shadows and tile masks there, so GI uses `x0`/`x1`.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	glsl_web_inst_lit_fs	pub fn glsl_web_inst_lit_fs(linear: bool) -> str	Builds the punctual-lit instanced fragment shader of the mesh store, from the same light declarations and loop as the classic simple lit shader.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	glsl_web_simple_lit_fs	pub fn glsl_web_simple_lit_fs() -> str	Simple Lambert-like scene fragment shader with punctual lights, used only when the runtime has active punctual lights; the zero-light program in the JS bridge stays untouched.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	mat4_floats	pub fn mat4_floats(m: math.Mat4) -> [f32; 16]	The sixteen floats of `m`, column-major, as an owned array.	docs/llms-full/cherry3d.host.web.gl.md
@@ -4040,6 +4042,7 @@ const	web_runtime	WG_ENV_CUBE	pub const WG_ENV_CUBE: u32	Upload the environment 
 const	web_runtime	WG_ENV_LUT	pub const WG_ENV_LUT: u32	Upload the BRDF LUT (`db`+`a`, edge `b`).	docs/llms-full/web_runtime.md
 const	web_runtime	WG_EXECUTE	pub const WG_EXECUTE: u32	Execute the recorded bundle in the open pass.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_FRAME	pub const WG_FRAME: u32	Write the frame uniform (`b` inline words).	docs/llms-full/web_runtime.md
+const	web_runtime	WG_GI_UPLOAD	pub const WG_GI_UPLOAD: u32	Upload the 19-row RGBA32F SH probe atlas to a storage buffer.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_GPU_CULL	pub const WG_GPU_CULL: u32	Reset and dispatch compute culling: `b` x 4-word descriptors and 6 frustum planes (24 floats) follow inline.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_GPU_DRAW	pub const WG_GPU_DRAW: u32	drawIndexedIndirect: geometry `a`, visible `b..c`, state `d`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_GPU_SETUP	pub const WG_GPU_SETUP: u32	Upload geometry descriptors and chunk map: `b` x 12 words, `c` slots, `d` chunks.	docs/llms-full/web_runtime.md
@@ -4051,10 +4054,13 @@ const	web_runtime	WG_MATERIAL	pub const WG_MATERIAL: u32	Bind the textures of ma
 const	web_runtime	WG_MATERIALS	pub const WG_MATERIALS: u32	Upload `b` materials of 64 floats from `df`+`a`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_MATERIAL_TEX	pub const WG_MATERIAL_TEX: u32	Textures of material `a`; image, sRGB flag and sampler per slot follow.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_MATERIAL_TEX_WORDS	pub const WG_MATERIAL_TEX_WORDS: u64	`WG_MATERIAL_TEX` inline: six images, sRGB flags and samplers.	docs/llms-full/web_runtime.md
-const	web_runtime	WG_NO_EFFECTS	pub const WG_NO_EFFECTS: u32	Declines WebGPU when LOD, particles, SSR or probe GI is on.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_NO_EFFECTS	pub const WG_NO_EFFECTS: u32	Legacy fallback reason (currently never emitted: all effects are native).	docs/llms-full/web_runtime.md
 const	web_runtime	WG_NO_LIGHTS	pub const WG_NO_LIGHTS: u32	Legacy fallback reason: lights (now native).	docs/llms-full/web_runtime.md
 const	web_runtime	WG_NO_PHYSICAL	pub const WG_NO_PHYSICAL: u32	Fallback reason: a loaded material uses a KHR_materials_* extension.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_NO_POST	pub const WG_NO_POST: u32	Fallback reason: post-processing is enabled.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_PARTICLE_DRAW	pub const WG_PARTICLE_DRAW: u32	Draw the current particle state as additive round point sprites.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_PARTICLE_INIT	pub const WG_PARTICLE_INIT: u32	Compute: allocate particle buffers and generate the seed-only initial state.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_PARTICLE_STEP	pub const WG_PARTICLE_STEP: u32	Compute: one fixed deterministic integration step.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_PASS	pub const WG_PASS: u32	Open frame pass, clearing to bits `a, b, c`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_PIPELINE	pub const WG_PIPELINE: u32	Set pipeline: shader `a`, state `b`, stride `c`, layout `d`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_PRIM_DRAW	pub const WG_PRIM_DRAW: u32	Primitive draw: `a` kind (line/point/text), `b` count, `c` `db` offset, `d` bytes.	docs/llms-full/web_runtime.md
@@ -4069,6 +4075,8 @@ const	web_runtime	WG_SHADER_PRIMS	pub const WG_SHADER_PRIMS: u32	Shader id of th
 const	web_runtime	WG_SHADOW_ATLAS	pub const WG_SHADOW_ATLAS: u32	Clear and open the 1024x1024 shadow atlas pass.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_SHADOW_PASS	pub const WG_SHADOW_PASS: u32	Open the depth-only shadow pass of edge `a`.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_SHADOW_VIEWPORT	pub const WG_SHADOW_VIEWPORT: u32	Set atlas viewport slot `a` to GL `(x, y, edge)` = `b, c, d`.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_SSR_DRAW	pub const WG_SSR_DRAW: u32	Draw the hierarchical SSR pass with scene, normal, depth, cube and LUT.	docs/llms-full/web_runtime.md
+const	web_runtime	WG_SSR_UNIFORM	pub const WG_SSR_UNIFORM: u32	Write the 60-float SSR uniform (pp, ap, dims, inv_proj, proj, inv_view, bc).	docs/llms-full/web_runtime.md
 const	web_runtime	WG_STATE_BLEND	pub const WG_STATE_BLEND: u32	Pipeline state bit: alpha blending.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_STATE_CULL	pub const WG_STATE_CULL: u32	Pipeline state bit: back-face culling.	docs/llms-full/web_runtime.md
 const	web_runtime	WG_STATE_DEPTH_WRITE	pub const WG_STATE_DEPTH_WRITE: u32	Pipeline state bit: depth writes.	docs/llms-full/web_runtime.md
@@ -4104,6 +4112,7 @@ fn	web_runtime	geometry_local_box	pub fn geometry_local_box(sf: [f32], id: u32) 
 fn	web_runtime	geometry_plane	pub fn geometry_plane(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, width: f32, height: f32) -> u32	Appends a plane in XY (normal +Z), returns index count.	docs/llms-full/web_runtime.md
 fn	web_runtime	geometry_sphere	pub fn geometry_sphere(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, radius: f32, width_segments: u32, height_segments: u32) -> u32	Appends a UV sphere as interleaved position + normal and u32 indices; returns index count.	docs/llms-full/web_runtime.md
 fn	web_runtime	geometry_torus	pub fn geometry_torus(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, radius: f32, tube: f32, radial_segments: u32, tubular_segments: u32, arc: f32) -> u32	Appends a torus, returns index count.	docs/llms-full/web_runtime.md
+fn	web_runtime	gi_punct_body	pub fn gi_punct_body() -> str	GLSL body of the punctual PBR shader with the SH9 probe GI injection.	docs/llms-full/web_runtime.md
 fn	web_runtime	gltf_animate	pub fn gltf_animate(sf: [f32], si: [u32], mut df: [f32], du: [u32])	Samples the active clip at `sf[F_TIME]`, updates node locals, morph weights, node world matrices and skin palette matrices.	docs/llms-full/web_runtime.md
 fn	web_runtime	gltf_build_frame	pub fn gltf_build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], du: [u32], mut db: [u8]) -> u32	Builds a GLB frame after consuming browser events and computing the camera.	docs/llms-full/web_runtime.md
 fn	web_runtime	gltf_load_env	pub fn gltf_load_env(mut si: [u32], mut db: [u8], bytes: [u8]) -> u32	Loads and prefilter an HDR environment; returns 0 or a C3D code (60..62, 80).	docs/llms-full/web_runtime.md
@@ -4113,8 +4122,8 @@ fn	web_runtime	main	pub fn main() -> u8	Entry point required by the package.	doc
 fn	web_runtime	mesh_matrix_off	pub fn mesh_matrix_off(mesh_id: u32) -> u64	`sf` offset of the 16-word model matrix of `mesh_id`.	docs/llms-full/web_runtime.md
 fn	web_runtime	mesh_ref_off	pub fn mesh_ref_off(mesh_id: u32) -> u64	`si` offset of `(geometry, material)` of `mesh_id`.	docs/llms-full/web_runtime.md
 fn	web_runtime	mesh_visible_off	pub fn mesh_visible_off(mesh_id: u32) -> u64	`si` offset of the visibility flag of `mesh_id`.	docs/llms-full/web_runtime.md
-fn	web_runtime	particles_emit_begin	pub fn particles_emit_begin(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64) -> u64	Emits init and fixed-step sentinels at frame start.	docs/llms-full/web_runtime.md
-fn	web_runtime	particles_emit_draw	pub fn particles_emit_draw(si: [u32], mut out: [u32], p: u64) -> u64	Emits the point-draw sentinel into the scene pass.	docs/llms-full/web_runtime.md
+fn	web_runtime	particles_emit_begin	pub fn particles_emit_begin(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64) -> u64	Emits init and fixed-step sentinels at frame start (WebGL2 path only).	docs/llms-full/web_runtime.md
+fn	web_runtime	particles_emit_draw	pub fn particles_emit_draw(si: [u32], mut out: [u32], p: u64) -> u64	Emits the point-draw sentinel into the scene pass (WebGL2 path only).	docs/llms-full/web_runtime.md
 fn	web_runtime	particles_init_shaders	pub fn particles_init_shaders(mut si: [u32], mut db: [u8])	Copies five particle GLSL sources into `db`, recording ranges.	docs/llms-full/web_runtime.md
 fn	web_runtime	particles_sentinel	pub fn particles_sentinel(op: u32, param: u32) -> f32	Encodes `op` and `param` in a finite positive f32.	docs/llms-full/web_runtime.md
 fn	web_runtime	particles_set_enabled	pub fn particles_set_enabled(mut si: [u32], count: u32)	Sets particle count (0 disables) and resets deterministic state.	docs/llms-full/web_runtime.md
@@ -4161,11 +4170,13 @@ fn	web_runtime	store_open	pub fn store_open(mut si: [u32]) -> MeshStore	Takes th
 fn	web_runtime	store_plan	pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8], stage: u64, gltf: bool, frustum: cherry3d.render.Frustum, view: math.Mat4, classic_depths: [f32]) -> StorePlan	Culls the store into `db` from `stage`; `gltf` plans GLB instances. `classic_depths` are depths of interleaved transparent draws.	docs/llms-full/web_runtime.md
 fn	web_runtime	store_program	pub fn store_program(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64	Selects instanced program `prog` (defines it on first use); `vs`, `fs` are `(offset, length)` in `db`.	docs/llms-full/web_runtime.md
 fn	web_runtime	wg_gpu_emit	pub fn wg_gpu_emit(mut sf: [f32], mut si: [u32], mut out: [u32], mut db: [u8], p: u64, frustum: cherry3d.render.Frustum, made: StorePlan) -> (u64, Vec<StoreGroup>, Vec<(u32, u32)>)	Emits GPU culling setup and dispatch; returns the cursor and indirect groups.	docs/llms-full/web_runtime.md
+fn	web_runtime	wg_particles_begin	pub fn wg_particles_begin(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64) -> u64	WebGPU compute path: emits INIT once and one fixed STEP per frame. The simulation state stays in two GPU storage buffers; only the seed, the integer step counter and the fixed timestep enter the compute uniform.	docs/llms-full/web_runtime.md
+fn	web_runtime	wg_particles_draw	pub fn wg_particles_draw(sf: [f32], si: [u32], mut out: [u32], p: u64, vp: math.Mat4) -> u64	WebGPU draw path: additive round sprites reading the current state buffer, with the frame view-projection as inline payload.	docs/llms-full/web_runtime.md
 fn	web_runtime	wgpu_emit_prims	pub fn wgpu_emit_prims(sf: [f32], mut si: [u32], mut out: [u32], from: u64, vp: math.Mat4) -> (u64, u32)	Emits the WebGPU primitive draws after the scene pass; returns the new end of the stream and the number of instanced draws added.	docs/llms-full/web_runtime.md
 fn	web_runtime	wgpu_invalidate	pub fn wgpu_invalidate(mut si: [u32])	Forgets what the previous device already holds.	docs/llms-full/web_runtime.md
 fn	web_runtime	wgpu_request	pub fn wgpu_request(mut si: [u32], backend: u32) -> u32	`wgpu_select` behind the feature check: 0 when `backend` is in effect.	docs/llms-full/web_runtime.md
 fn	web_runtime	wgpu_select	pub fn wgpu_select(mut si: [u32], backend: u32) -> u32	Selects the command backend after `state_init`; anything but WebGPU is WebGL2.	docs/llms-full/web_runtime.md
-fn	web_runtime	wgpu_unsupported	pub fn wgpu_unsupported(si: [u32]) -> u32	`WG_NO_*` bits for LOD, particles, SSR and probe GI: WebGPU declines them and falls back to WebGL2; post, KHR_materials_* and lights are native.	docs/llms-full/web_runtime.md
+fn	web_runtime	wgpu_unsupported	pub fn wgpu_unsupported(si: [u32]) -> u32	Every runtime effect is native on WebGPU now: no fallback reasons.	docs/llms-full/web_runtime.md
 fn	web_scene	cube_floor	pub fn cube_floor(width: u32, height: u32, session: u32) -> u32	Legacy entry point kept for `cherry3d-bench.html`: init once, then draw.	docs/llms-full/web_scene.md
 fn	web_scene	cube_floor_frame	pub fn cube_floor_frame(width: u32, height: u32, session: u32, scene: u32) -> u32	One frame of the cached scene: uniforms and draws only, no geometry work.	docs/llms-full/web_scene.md
 fn	web_scene	main	pub fn main() -> u8	Entry point: the page calls the exports, not this, but a package needs one.	docs/llms-full/web_scene.md

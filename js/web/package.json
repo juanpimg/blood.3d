@@ -32,6 +32,7 @@
     "wgsl/post.wgsl",
     "wgsl/particles.wgsl",
     "wgsl/ssr.wgsl",
+    "wgsl/gi.wgsl",
     "README.md",
     "examples/cube.html",
     "examples/api-cube.html",

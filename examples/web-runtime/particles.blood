@@ -106,9 +106,8 @@ pub fn particles_sentinel(op: u32, param: u32) -> f32 {
 
 fn particles_emit_mark(mut out: [u32], p: u64, op: u32, param: u32) -> u64 {
     let val = particles_sentinel(op, param)
-    let q = emit_cmd(mut out, p, OP_UNIFORM_1F, U_EFFECT_MARK,
+    emit_cmd(mut out, p, OP_UNIFORM_1F, U_EFFECT_MARK,
         std.f32.to_bits(val), 0u32, 0u32)
-    emit_floats(mut out, q, [val, 0.0f32, 0.0f32, 0.0f32])
 }
 
 /// Emits init and fixed-step sentinels at frame start (WebGL2 path only).

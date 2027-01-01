@@ -170,16 +170,34 @@ fn gi_prepare(sf: [f32], mut df: [f32], mut si: [u32]) -> u32 {
     row_base
 }
 
-/// Emits the RGBA32F probe atlas upload when GI is active without punctual lights.
+/// Emits the combined RGBA32F light/probe atlas upload when GI is active,
+/// including punctual light and tile rows at the head of the texture.
 fn gi_emit_frame(si: [u32], mut out: [u32], p: u64) -> u64 {
-    if si[I_GI_ENABLED] == 0u32 || si[I_GI_READY] == 0u32 || si[I_LIGHT_COUNT] != 0u32 { return p }
+    if si[I_GI_ENABLED] == 0u32 || si[I_GI_READY] == 0u32 { return p }
     emit_cmd(mut out, p, OP_GPU, 8u32, DF_LIGHT_TEX.to_u32(), GI_W, si[I_GI_ROW_BASE] + GI_ROWS)
+}
+
+/// WebGPU upload of the 8x8x8 SH probe atlas into a dedicated storage buffer.
+fn wg_gi_emit_frame(sf: [f32], si: [u32], mut out: [u32], p: u64) -> u64 {
+    if si[I_GI_ENABLED] == 0u32 || si[I_GI_READY] == 0u32 { return p }
+    emit_cmd(mut out, p, WG_GI_UPLOAD,
+        (DF_LIGHT_TEX + si[I_GI_ROW_BASE].to_u64() * GI_W.to_u64() * 4u64).to_u32(),
+        GI_W, GI_ROWS, std.f32.to_bits(sf[F_GI_STRENGTH] * 3.14159265f32))
+}
+
+/// GLSL body of the punctual PBR shader with the SH9 probe GI injection.
+pub fn gi_punct_body() -> str {
+    let src = cherry3d.host.web.gl.GLSL_WEB_PBR_PUNCT_FS
+    let fn_src = cherry3d.host.web.gl.gi_lit_fn()
+    let out = src.replace("void main()", "#define PROBE_GI\n${fn_src}\nvoid main()")
+    out.replace(cherry3d.host.web.gl.GLSL_WEB_PBR_PUNCT_ANCHOR,
+        cherry3d.host.web.gl.GLSL_WEB_PROBE_GI_APPLY)
 }
 
 /// Builds one GI PBR variant by injecting the SH9 sampler into a base variant.
 fn gi_variant_copy(mut db: [u8], dst: u64, off: u64, len: u64) -> u64 {
     let src = std.text.from_utf8_slice(db[off..off + len]) ?? ""
-    let anchor = "vec3 indirectDiffuse = irradiance * (diffuseContribution * RECIPROCAL_PI) * (1.0 - single - multi);"
+    let anchor = cherry3d.host.web.gl.GLSL_WEB_PBR_PUNCT_ANCHOR
     let out = src.replace("#version 300 es", "#version 300 es\n#define PROBE_GI")
     out = out.replace("void main()",
         "${cherry3d.host.web.gl.GLSL_WEB_PROBE_GI_FN}\nvoid main()")
@@ -193,15 +211,19 @@ fn gi_variant_copy(mut db: [u8], dst: u64, off: u64, len: u64) -> u64 {
     s
 }
 
-/// Defines the GI PBR program variants once per material and path.
+/// Defines the GI PBR variants once per material and path: solo programs when
+/// punctual lights are off (lit variants already carry GI), plus the instanced
+/// GLB store programs in both cases.
 fn gi_emit_variants(mut si: [u32], du: [u32], mut db: [u8], mut out: [u32],
                        p: u64, linear: bool) -> u64 {
-    if si[I_GI_ENABLED] == 0u32 || si[I_LIGHT_COUNT] != 0u32 { return p }
+    if si[I_GI_ENABLED] == 0u32 { return p }
     let which = if linear { 1u32 } else { 0u32 }
     let built = I_GI_VAR_BASE + MAX_GLTF_MATERIALS.to_u64() * 2u64 + which.to_u64()
-    if si[built] != 0u32 { return p }
+    let built_inst = built + 2u64
+    if si[built] != 0u32 && si[built_inst] != 0u32 { return p }
     let src = if linear { DU_MAT_LIN_VARIANT_BASE } else { DU_MAT_VARIANT_BASE }
     let pid_base = if linear { P_GI_LIN_BASE } else { P_GI_BASE }
+    let inst_base = if linear { P_GLTF_INST_LINEAR } else { P_GLTF_INST }
     let start = if si[I_GI_DB_USED].to_u64() < GI_DB_BASE { GI_DB_BASE }
         else { si[I_GI_DB_USED].to_u64() }
     let cursor = align4(start)
@@ -214,11 +236,22 @@ fn gi_emit_variants(mut si: [u32], du: [u32], mut db: [u8], mut out: [u32],
         if cursor + len + 4096u64 < db.len() {
             let n = gi_variant_copy(mut db, cursor, off, len)
             if n > 0u64 {
-                let next = emit_program_def(mut out, q, pid_base + vm.to_u32(),
-                    si[I_GLTF_VS_OFF], si[I_GLTF_VS_LEN], cursor.to_u32(), n.to_u32())
-                if next > q { q = next }
-                si[I_GI_VAR_BASE + vm * 2u64 + which.to_u64()] = cursor.to_u32()
-                si[I_GI_VAR_BASE + vm * 2u64 + which.to_u64() + 1u64] = n.to_u32()
+                if si[built] == 0u32 && si[I_LIGHT_COUNT] == 0u32 {
+                    let next = emit_program_def(mut out, q, pid_base + vm.to_u32(),
+                        si[I_GLTF_VS_OFF], si[I_GLTF_VS_LEN], cursor.to_u32(), n.to_u32())
+                    if next > q { q = next }
+                    si[I_GI_VAR_BASE + vm * 2u64 + which.to_u64()] = cursor.to_u32()
+                    si[I_GI_VAR_BASE + vm * 2u64 + which.to_u64() + 1u64] = n.to_u32()
+                }
+                if si[built_inst] == 0u32 {
+                    let next = emit_program_def(mut out, q, inst_base + vm.to_u32(),
+                        si[I_GLTF_INST_VS], si[I_GLTF_INST_VS + 1u64], cursor.to_u32(), n.to_u32())
+                    if next > q { q = next }
+                    let at = (inst_base + vm.to_u32() - P_GLTF_INST_NORMAL).to_u64()
+                    let word = I_GLTF_INST_READY + at / 32u64
+                    let bit = 1u32 << (at % 32u64).to_u32()
+                    si[word] = si[word] | bit
+                }
                 cursor = align4(cursor + n)
             }
         }
@@ -226,16 +259,25 @@ fn gi_emit_variants(mut si: [u32], du: [u32], mut db: [u8], mut out: [u32],
     }
     si[I_GI_DB_USED] = cursor.to_u32()
     si[built] = 1u32
+    si[built_inst] = 1u32
     si[I_GL_PROGRAM] = u32.MAX
     q
 }
 
+/// Uniform slots `x0`/`x1` carry the GI grid in punctual-lit variants.
+const U_GI_LIT_A: u32 = 32u32
+const U_GI_LIT_B: u32 = 33u32
+
 /// Applies the GI texture and grid uniforms whenever the active program changes.
 fn gi_bind_uniforms(sf: [f32], mut si: [u32], mut out: [u32], p: u64) -> u64 {
-    if si[I_GI_ENABLED] == 0u32 || si[I_LIGHT_COUNT] != 0u32 { return p }
+    if si[I_GI_ENABLED] == 0u32 { return p }
     si[I_GI_PROG] = si[I_GL_PROGRAM]
-    let q = emit_vec4(mut out, p, U_SHADOW_PARAMS,
-        [sf[F_GI_STRENGTH] * 3.14159265f32, sf[F_GI_MIN_X], sf[F_GI_MIN_Y], sf[F_GI_MIN_Z]])
-    emit_vec4(mut out, q, U_LIGHT_TILE_PARAMS,
-        [sf[F_GI_MAX_X], sf[F_GI_MAX_Y], sf[F_GI_MAX_Z], si[I_GI_ROW_BASE].to_f32()])
+    let a = [sf[F_GI_STRENGTH] * 3.14159265f32, sf[F_GI_MIN_X], sf[F_GI_MIN_Y], sf[F_GI_MIN_Z]]
+    let b = [sf[F_GI_MAX_X], sf[F_GI_MAX_Y], sf[F_GI_MAX_Z], si[I_GI_ROW_BASE].to_f32()]
+    if si[I_LIGHT_COUNT] != 0u32 {
+        let q = emit_vec4(mut out, p, U_GI_LIT_A, a)
+        return emit_vec4(mut out, q, U_GI_LIT_B, b)
+    }
+    let q = emit_vec4(mut out, p, U_SHADOW_PARAMS, a)
+    emit_vec4(mut out, q, U_LIGHT_TILE_PARAMS, b)
 }

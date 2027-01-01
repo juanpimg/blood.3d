@@ -123,14 +123,18 @@ fn wg_gltf_pass(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
 
 /// Emits the WebGPU stream of a GLB frame and returns the number of draws.
 /// `draws` are the solo ones; `plan` and `casters` the instanced ones.
-fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [u32],
+fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32], mut out: [u32],
                   draws: Vec<GltfDrawSort>, plan: Option<StorePlan>, casters: Vec<StoreBatch>,
                   light: [f32; 3], lvp: math.Mat4, vp: math.Mat4, proj: math.Mat4,
                   vp_plain: math.Mat4, view: math.Mat4, cam: [f32; 3]) -> u32 {
     let total = draws.len()
     let post_on = post_active(si)
     let p0 = wg_particles_begin(mut sf, mut si, mut out, CMD_FIRST)
-    let p = wg_post_prepare(mut si, mut out, p0, si[I_CANVAS_W], si[I_CANVAS_H])
+    if si[I_GI_ENABLED] != 0u32 {
+        let _ = gi_prepare(sf, mut df, mut si)
+    }
+    let p1 = wg_gi_emit_frame(sf, si, mut out, p0)
+    let p = wg_post_prepare(mut si, mut out, p1, si[I_CANVAS_W], si[I_CANVAS_H])
     if si[I_ENV_READY] != 0u32 && si[I_ENV_UPLOADED] == 0u32 {
         p = emit_cmd(mut out, p, WG_ENV_CUBE, si[I_ENV_CUBE_OFF], si[I_ENV_SIZE],
             si[I_ENV_LEVELS], 0u32)
@@ -211,6 +215,10 @@ fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [
     p = emit_floats(mut out, p, wg_m4(view))
     p = emit_floats(mut out, p, wg_tpar(si))
     p = emit_floats(mut out, p, wg_screen(si))
+    let gi_strength = if si[I_GI_ENABLED] != 0u32 { sf[F_GI_STRENGTH] * 3.14159265f32 }
+        else { 0.0f32 }
+    p = emit_floats(mut out, p, [gi_strength, sf[F_GI_MIN_X], sf[F_GI_MIN_Y], sf[F_GI_MIN_Z],
+        sf[F_GI_MAX_X], sf[F_GI_MAX_Y], sf[F_GI_MAX_Z], 0.0f32])
     p = emit_cmd(mut out, p, WG_RECORDS, OUT_DRAWS.to_u32(), records.to_u32(), 0u32, 0u32)
     if lit {
         p = wg_lit_shadows_gltf(mut sf, mut si, df, du, mut out, p, si[I_LIGHT_FLAGS],

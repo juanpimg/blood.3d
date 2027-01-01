@@ -1,7 +1,7 @@
 # cherry3d
 
 [![Blood](https://img.shields.io/badge/Blood-0.0.28-6f42c1)](workspace.blood)
-[![Tests](https://img.shields.io/badge/tests-1698%20passing-brightgreen)](bench/calibration.md)
+[![Tests](https://img.shields.io/badge/tests-1701%20passing-brightgreen)](bench/calibration.md)
 [![Paridad](https://img.shields.io/badge/parity-330%2F330-brightgreen)](docs/parity-status.json)
 [![Presupuestos](https://img.shields.io/badge/budgets-51%20total%20%2B%209%20provisional-brightgreen)](bench/budgets.blood)
 [![Licencia](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -14,7 +14,7 @@ paridad funcional con three.js r188, diseñada para correr como
 GC, sin asignaciones en el camino caliente, determinismo bit-exacto y
 presupuestos de memoria, tamaño y draw calls verificados por puertas locales.
 
-Estado publicado: 54 paquetes, 1698 tests en verde, 330/330 familias de
+Estado publicado: 54 paquetes, 1701 tests en verde, 330/330 familias de
 paridad** cubiertas (43 huecos documentados), **51 presupuestos `B-*`** (31
 congelados, 11 calibrados, 9 provisionales), **83 códigos `C3D`**, 34 layouts
 congelados, 19 goldens PNG bit-exactos en `--dev`, `--release` y

@@ -53,8 +53,8 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
   culling por compute shader, `drawIndexedIndirect` y pirámide Hi-Z temporal).
   LOD es nativa (usa `lod_index_count` en `WG_DRAW`) y las partículas corren
   por compute (`particles.wgsl`, carga diferida) y SSR (`ssr.wgsl`, con
-  rugosidad por píxel en el G-buffer); las sondas GI declinan con
-  `WG_NO_EFFECTS` y vuelven a WebGL2, al igual que un canvas con
+  rugosidad por píxel en el G-buffer) y las sondas GI (`gi.wgsl`, carga
+  diferida); `WG_NO_EFFECTS` ya no se emite. Solo declina un canvas con
   otro contexto o ficheros WGSL ausentes.
   **Derrota medida (50 000 objetos, RTX 4060):** GPU-driven 4,2 ms frente a
   1,1 ms de three.js r188 WebGPURenderer (~3,8× más lento; camino CPU 3,8 ms),

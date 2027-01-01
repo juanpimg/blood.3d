@@ -71,7 +71,7 @@ test "particles: init once, fixed step every frame, draw every frame" {
     let p1 = particles_emit_begin(mut sf, mut si, mut out, p0)
     let p2 = particles_emit_draw(si, mut out, p1)
     let init = particle_sentinel_at(out.view_of(), p0)
-    let step = particle_sentinel_at(out.view_of(), p0 + 9u64)
+    let step = particle_sentinel_at(out.view_of(), p0 + 5u64)
     let draw = particle_sentinel_at(out.view_of(), p1)
     assert particle_op(init) == PARTICLE_OP_INIT && particle_param(init) == 1000u32
     assert particle_op(step) == PARTICLE_OP_STEP && particle_param(step) == 1000u32
@@ -81,7 +81,7 @@ test "particles: init once, fixed step every frame, draw every frame" {
     assert particle_op(particle_sentinel_at(out.view_of(), p2)) == PARTICLE_OP_STEP
     let p4 = particles_emit_draw(si, mut out, p3)
     assert particle_op(particle_sentinel_at(out.view_of(), p3)) == PARTICLE_OP_DRAW
-    assert p4 == p3 + 9u64
+    assert p4 == p3 + 5u64
     assert si[I_PARTICLE_STEP] == 2u32 && sf[F_PARTICLE_STEP] == 2.0f32
     let stage = Vec.new<u8>()
     assert build_frame_db(mut sf, mut si, mut ev, mut out, mut stage) == 0u32

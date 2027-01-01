@@ -7,8 +7,8 @@
 // back to WebGL2 before the canvas is bound to any context.
 //
 // Post-processing, KHR_materials_* materials, punctual/cascade lights with
-// shadow atlas, LOD, compute particles and SSR run natively with the same flags,
-// targets and shaders as WebGL2. Probe GI declines with `WG_NO_EFFECTS`.
+// shadow atlas, LOD, compute particles, SSR and probe GI run natively with the
+// same flags, targets and shaders as WebGL2.
 
 // Slice lengths in words (bytes for `db`), as in abi.blood and gltf_abi.blood.
 const SF = 12288, SI = 16384, EV = 2048, OUT = 262144, DF = 131072, DU = 65536, DB = 67108864;
@@ -19,7 +19,7 @@ const CMD_FALLBACK = 4, CMD_DROPPED = 5, CMD_SCENE_ERROR = 6;
 // Largest backing store edge of a canvas.
 const MAX_EDGE = 8192;
 const REASONS = ['post-processing', 'KHR_materials_* materials', 'canvas free of other contexts',
-  'punctual lights', 'SSR/GI'];
+  'punctual lights'];
 const NO_CANVAS = 4;
 const OP_UPLOAD = 4, OP_UPLOAD_REF = 12, WG_FRAME = 41, WG_RECORDS = 42, WG_PASS = 43,
   WG_PIPELINE = 44, WG_BIND = 45, WG_DRAW = 46, WG_BUNDLE_BEGIN = 47, WG_BUNDLE_END = 48, WG_EXECUTE = 49,
@@ -30,7 +30,7 @@ const OP_UPLOAD = 4, OP_UPLOAD_REF = 12, WG_FRAME = 41, WG_RECORDS = 42, WG_PASS
   WG_LIGHTS = 68, WG_LIGHT_SHADOWS = 69, WG_SHADOW_ATLAS = 70, WG_SHADOW_VIEWPORT = 71,
   WG_GPU_UPLOAD = 72, WG_GPU_SETUP = 73, WG_GPU_CULL = 74, WG_GPU_DRAW = 75, WG_HIZ_BUILD = 77,
   WG_PARTICLE_INIT = 80, WG_PARTICLE_STEP = 81, WG_PARTICLE_DRAW = 82,
-  WG_SSR_UNIFORM = 83, WG_SSR_DRAW = 84;
+  WG_SSR_UNIFORM = 83, WG_SSR_DRAW = 84, WG_GI_UPLOAD = 85;
 const RECORD_BYTES = 128, MATERIAL_BYTES = 256, BONE_BYTES = 8 * 64 * 64;
 const BLEND = 1, DEPTH_WRITE = 2, CULL = 4, SHADOW = 8, LINEAR = 16, NORMAL = 32,
   LIT = 64, TILED = 128, INDIRECT = 256, VARIANT_SHIFT = 8;
@@ -76,11 +76,13 @@ async function openDevice(sources) {
     [F, storage], [F, storage], [F, { texture: { sampleType: 'depth' } }], [V, storage]]);
   const shadowLayout = layoutOf([[V, uniform], [V, storage], [V, storage]]);
   const litShadowLayout = layoutOf([[V, { buffer: { type: 'uniform', hasDynamicOffset: true,
-    minBindingSize: 320 } }], [V, storage], [V, storage]]);
-  const pbrLayout = layoutOf([[V | F, uniform], [V, storage], [V, storage], [F, storage],
+    minBindingSize: 352 } }], [V, storage], [V, storage]]);
+  const pbrEntries = [[V | F, uniform], [V, storage], [V, storage], [F, storage],
     [F, { texture: { viewDimension: 'cube' } }], [F, { texture: {} }],
     [F, { texture: { sampleType: 'depth' } }], [F, { sampler: {} }],
-    [F, storage], [F, { texture: {} }], [F, storage], [F, storage], [F, storage]]);
+    [F, storage], [F, { texture: {} }], [F, storage], [F, storage], [F, storage]];
+  const pbrLayout = layoutOf(pbrEntries);
+  const pbrGiLayout = layoutOf(pbrEntries.concat([[F, storage]]));
   const materialLayout = layoutOf([0, 1, 2, 3, 4, 5].map(() => [F, { texture: {} }])
     .concat([0, 1, 2, 3, 4, 5].map(() => [F, { sampler: {} }])));
   const primLayout = layoutOf([[V | F, uniform], [F, { texture: {} }], [F, { sampler: {} }]]);
@@ -124,11 +126,12 @@ async function openDevice(sources) {
   ]);
   const pipelineLayout = (...bindGroupLayouts) => device.createPipelineLayout({ bindGroupLayouts });
   const gpu = {
-    adapter, device, meshLayout, shadowLayout, litShadowLayout, pbrLayout, materialLayout, primLayout,
+    adapter, device, meshLayout, shadowLayout, litShadowLayout, pbrLayout, pbrGiLayout, materialLayout, primLayout,
     postLayout, depthResolveLayout, cullLayout, hizLayout0, hizLayoutN, particleLayout, ssrLayout,
     layouts: { mesh: pipelineLayout(meshLayout), shadow: pipelineLayout(shadowLayout),
       litShadow: pipelineLayout(litShadowLayout),
-      pbr: pipelineLayout(pbrLayout, materialLayout), prims: pipelineLayout(primLayout),
+      pbr: pipelineLayout(pbrLayout, materialLayout),
+      pbrGi: pipelineLayout(pbrGiLayout, materialLayout), prims: pipelineLayout(primLayout),
       post: pipelineLayout(postLayout), depthResolve: pipelineLayout(depthResolveLayout),
       cull: pipelineLayout(cullLayout), hiz0: pipelineLayout(hizLayout0),
       hizN: pipelineLayout(hizLayoutN), particles: pipelineLayout(particleLayout),
@@ -160,6 +163,7 @@ async function openDevice(sources) {
   gpu.frameUniform = gpu.buffer(FRAME_BYTES, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
   gpu.partUniform = gpu.buffer(96, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
   gpu.ssrUniform = gpu.buffer(256, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+  gpu.giProbes = gpu.buffer(256 * 19 * 16, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
   // 1x1 defaults so SSR can run in mesh-only scenes with no HDR environment.
   gpu.cube = gpu.texture({ size: [1, 1, 6], format: 'rgba16float',
     textureBindingViewDimension: 'cube', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
@@ -248,7 +252,11 @@ async function openDevice(sources) {
   // WGSL for optional effects is fetched only when the effect is enabled.
   gpu.loadEffect = name => gpu.effects[name] ||= fetch(new URL(`./wgsl/${name}.wgsl`, import.meta.url))
     .then(r => { if (!r.ok) throw new Error(`${name}.wgsl answered ${r.status}`); return r.text(); })
-    .then(code => gpu.effectModules[name] = device.createShaderModule({ code }));
+    .then(code => {
+      if (name === 'gi') code = sources[SHADER_PBR].replace(
+        'fn c3d_probe_irradiance(_wp: vec3f, _n: vec3f) -> vec3f { return vec3f(-1.0); }', code);
+      return gpu.effectModules[name] = device.createShaderModule({ code });
+    });
   return gpu;
 }
 
@@ -398,12 +406,13 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
         b(gpu.storeRecords)]
       : kind === 'shadow' || kind === 'litShadow'
         ? [kind === 'litShadow'
-            ? { buffer: gpu.shadowMatrices, size: 320 } : b(gpu.frameUniform),
+            ? { buffer: gpu.shadowMatrices, size: 352 } : b(gpu.frameUniform),
           b(gpu.records), b(gpu.bones)]
         : [b(gpu.frameUniform), b(gpu.records), b(gpu.bones), b(gpu.materials),
           gpu.cube.createView({ dimension: 'cube' }), gpu.lut.createView(), gpu.shadow.createView(),
           sampler('env', { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }),
-          b(gpu.phys), gpu.trans.createView(), ...lightResources];
+          b(gpu.phys), gpu.trans.createView(), ...lightResources,
+          ...(kind === 'pbrGi' ? [b(gpu.giProbes)] : [])];
     return gpu.device.createBindGroup({ layout: gpu[`${kind}Layout`],
       entries: resources.map((resource, binding) => ({ binding, resource })) });
   })();
@@ -512,13 +521,15 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
   const pipeline = (shader, flags, stride, layout, samples = 1, targetFormat = format,
                     withDepth = true) => {
     const indirect = (flags & INDIRECT) !== 0;
-    const key = `${shader},${flags},${stride},${layout},${samples},${targetFormat},${withDepth}`;
+    const lit = (flags & LIT) !== 0;
+    const gi = shader === SHADER_PBR && !(flags & SHADOW)
+      && u32[(state.si >>> 2) + 11050] !== 0 && !!gpu.effectModules.gi;
+    const key = `${shader},${gi ? 1 : 0},${flags},${stride},${layout},${samples},${targetFormat},${withDepth}`;
     let entry = gpu.pipelines.get(key);
     if (entry) return entry;
-    const lit = (flags & LIT) !== 0;
     const kind = shader === SHADER_MESH ? 'mesh'
-      : (flags & SHADOW) ? (lit ? 'litShadow' : 'shadow') : 'pbr';
-    const module = gpu.shaders[shader];
+      : (flags & SHADOW) ? (lit ? 'litShadow' : 'shadow') : (gi ? 'pbrGi' : 'pbr');
+    const module = gi ? gpu.effectModules.gi : gpu.shaders[shader];
     const blend = flags & BLEND ? {
       color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
       alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } : undefined;
@@ -534,7 +545,8 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     if (kind === 'mesh' && indirect) buffers.push({ arrayStride: 4, stepMode: 'instance',
       attributes: [{ shaderLocation: 9, offset: 0, format: 'uint32' }] });
     const target = flags & (LINEAR | NORMAL) ? HDR : targetFormat;
-    const constants = kind === 'pbr' ? { FLAGS: flags >>> VARIANT_SHIFT, LIT: lit ? 1 : 0 }
+    const constants = kind === 'pbr' || kind === 'pbrGi'
+      ? { FLAGS: flags >>> VARIANT_SHIFT, LIT: lit ? 1 : 0, GI: gi ? 1 : 0 }
       : (kind === 'mesh' || kind === 'litShadow') ? { LIT: lit ? 1 : 0 } : undefined;
     const fragment = kind === 'shadow' || kind === 'litShadow' ? undefined : {
       module,
@@ -959,6 +971,8 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
           cp.end();
         }
         gpu.prevVp.set(gpu.vpWords);
+      } else if (op === WG_GI_UPLOAD) {
+        device.queue.writeBuffer(gpu.giProbes, 0, memory, state.df + 4 * a, 256 * c * 16);
       } else if (op === WG_PARTICLE_INIT || op === WG_PARTICLE_STEP) {
         if (!particleCompute()) continue;
         const bytes = Math.max(1024, a) * 32;
@@ -1118,6 +1132,8 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     if (lost || disposed) return 0;
     views();
     resize();
+    if (u32[(state.si >>> 2) + 11050] && !gpu.effectModules.gi)
+      gpu.loadEffect('gi').catch(e => console.warn('cherry3d webgpu:', e));
     wasm.cherry3d_sdk_frame(...core.a, typeof time === 'number' && isFinite(time) ? time : NaN);
     views();
     const why = u32[(state.out >>> 2) + CMD_FALLBACK];
@@ -1164,6 +1180,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
   wasm.cherry3d_sdk_init(...core.a, cssW(), cssH());
   if (u32[(state.si >>> 2) + 11000]) gpu.loadEffect('particles').catch(e => console.warn('cherry3d webgpu:', e));
   if (u32[(state.si >>> 2) + 8230] & 256) gpu.loadEffect('ssr').catch(e => console.warn('cherry3d webgpu:', e));
+  if (u32[(state.si >>> 2) + 11050]) gpu.loadEffect('gi').catch(e => console.warn('cherry3d webgpu:', e));
 
   if (envUrl || gltfUrl) await (await import(new URL('load.js', url).href)).load(core, url, envUrl, gltfUrl);
   const why = request(1);
