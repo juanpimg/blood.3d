@@ -30,7 +30,7 @@ struct Indirect {
 };
 
 @group(0) @binding(0) var<uniform> cull: Cull;
-@group(0) @binding(1) var<storage, read> records: array<vec4f>;
+@group(0) @binding(1) var<storage, read_write> records: array<vec4f>;
 @group(0) @binding(2) var<storage, read> geoms: array<Geom>;
 @group(0) @binding(3) var<storage, read_write> visible: array<u32>;
 @group(0) @binding(4) var<storage, read_write> indirect: array<Indirect>;
@@ -45,7 +45,71 @@ struct Chunk {
     pad1: u32,
 };
 @group(0) @binding(5) var<storage, read> chunks: array<Chunk>;
-@group(0) @binding(9) var<storage, read> chunk_bounds: array<vec4f>;
+@group(0) @binding(9) var<storage, read_write> chunk_bounds: array<vec4f>;
+
+// Per-chunk preparation on the GPU: recompute the normal matrix stored in
+// bytes 48..96 of each 112-byte record and the world AABB of the chunk from
+// the 8 transformed corners of every instance. This replaces the CPU gather
+// (`store_plan`, `store_bounds`, `store_normal`) for GPU-driven frames.
+var<workgroup> wg_min: array<vec3f, 64>;
+var<workgroup> wg_max: array<vec3f, 64>;
+
+fn normal_cols(base: u32) -> mat3x3f {
+    let a0 = records[base];
+    let a1 = records[base + 1u];
+    let a2 = records[base + 2u];
+    let c0 = vec3f(a0.x, a0.y, a0.z);
+    let c1 = vec3f(a0.w, a1.x, a1.y);
+    let c2 = vec3f(a1.z, a1.w, a2.x);
+    let n0 = cross(c1, c2);
+    let det = dot(c0, n0);
+    if abs(det) < 1.0e-12 {
+        return mat3x3f(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), vec3f(0.0, 0.0, 1.0));
+    }
+    return mat3x3f(n0 / det, cross(c2, c0) / det, cross(c0, c1) / det);
+}
+
+@compute @workgroup_size(64)
+fn prepare(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) li: u32) {
+    if wg.x >= cull.chunks { return; }
+    let ci = chunks[wg.x];
+    let g = geoms[ci.geom];
+    var mn = vec3f(1.0e+30);
+    var mx = vec3f(-1.0e+30);
+    if li < ci.count {
+        let slot = ci.start + li;
+        let base = slot * 7u;
+        let m = model_of(slot);
+        let n = normal_cols(base);
+        records[base + 3u] = vec4f(n[0], 0.0);
+        records[base + 4u] = vec4f(n[1], 0.0);
+        records[base + 5u] = vec4f(n[2], 0.0);
+        let mn0 = g.local_min.xyz;
+        let mx0 = g.local_max.xyz;
+        for (var k = 0u; k < 8u; k++) {
+            let corner = vec3f(select(mn0.x, mx0.x, (k & 1u) != 0u),
+                               select(mn0.y, mx0.y, (k & 2u) != 0u),
+                               select(mn0.z, mx0.z, (k & 4u) != 0u));
+            let w = (m * vec4f(corner, 1.0)).xyz;
+            mn = min(mn, w);
+            mx = max(mx, w);
+        }
+    }
+    wg_min[li] = mn;
+    wg_max[li] = mx;
+    workgroupBarrier();
+    for (var stride = 32u; stride > 0u; stride >>= 1u) {
+        if li < stride {
+            wg_min[li] = min(wg_min[li], wg_min[li + stride]);
+            wg_max[li] = max(wg_max[li], wg_max[li + stride]);
+        }
+        workgroupBarrier();
+    }
+    if li == 0u {
+        chunk_bounds[wg.x * 2u] = vec4f(wg_min[0], 0.0);
+        chunk_bounds[wg.x * 2u + 1u] = vec4f(wg_max[0], 0.0);
+    }
+}
 @group(0) @binding(6) var hiz_a: texture_2d<f32>;
 struct HizParams { prev_vp: mat4x4f, params: vec4f };
 @group(0) @binding(7) var<uniform> hiz_params: HizParams;

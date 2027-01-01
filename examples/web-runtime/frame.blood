@@ -278,32 +278,48 @@ pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32
     let total = opaques.len() + trans.len()
     let plan: Option<StorePlan> = .None
     if store_exists(si) && db.len() >= PRIM_LINE_DB {
-        let depths = Vec.with_capacity<f32>(trans.len())
-        let t = 0u64
-        while t < trans.len() {
-            depths.push(trans[t].depth)
-            t += 1u64
-        }
+        // GPU-driven WebGPU frames do not walk, cull or gather meshes on the
+        // CPU: compute culling and drawIndexedIndirect decide visibility, and
+        // `I_STORE_VISIBLE` is a lazy report (only filled by the CPU plan).
+        let lazy = if webgpu {
+            let check = store_open(mut si)
+            let n = check.len()
+            let ready = wg_gpu_ready(si, check, total.to_u32())
+            store_close(mut si, move check)
+            ready && si[I_WGPU_GPU_DRAW] != WGPU_GPU_DRAW_FORCE_CPU
+                && (si[I_WGPU_GPU_DRAW] != 0u32
+                    || n >= WGPU_GPU_DRAW_THRESHOLD.to_u64())
+        } else { false }
         let store = store_open(mut si)
-        let made = store_plan(mut store, sf, si, mut db, store_staging(si), false, frustum,
-            view, depths.view_of())
+        if !lazy {
+            let depths = Vec.with_capacity<f32>(trans.len())
+            let t = 0u64
+            while t < trans.len() {
+                depths.push(trans[t].depth)
+                t += 1u64
+            }
+            let made = store_plan(mut store, sf, si, mut db, store_staging(si), false, frustum,
+                view, depths.view_of())
+            let visible = 0u32
+            let b = 0u64
+            while b < made.opaque.len() {
+                visible += made.opaque[b].count
+                b += 1u64
+            }
+            for batch in made.tied { visible += batch.count }
+            let r = 0u64
+            while r < made.glass.len() {
+                if made.glass[r] is .Run { batch } { visible += batch.count }
+                r += 1u64
+            }
+            si[I_STORE_VISIBLE] = visible
+            plan = .Some(move made)
+        } else {
+            si[I_STORE_VISIBLE] = store_visible_lazy(store, frustum)
+        }
         if click is .Some(ray) { stored = store.pick(sf, si, ray, std.f32.INFINITY) }
         store_report(mut store, mut si)
         store_close(mut si, move store)
-        let visible = 0u32
-        let b = 0u64
-        while b < made.opaque.len() {
-            visible += made.opaque[b].count
-            b += 1u64
-        }
-        for batch in made.tied { visible += batch.count }
-        let r = 0u64
-        while r < made.glass.len() {
-            if made.glass[r] is .Run { batch } { visible += batch.count }
-            r += 1u64
-        }
-        si[I_STORE_VISIBLE] = visible
-        plan = .Some(move made)
     }
     scene_report(mut si, mut out)
     if click is .Some(ray) {

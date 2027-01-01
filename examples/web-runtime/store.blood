@@ -20,10 +20,8 @@ namespace web_runtime
 pub const STORE_GLTF_GEOM: u32 = MAX_GEOMETRIES
 /// Store geometries: the classic ones and the GLB draws.
 pub const STORE_GEOMS: u32 = MAX_GEOMETRIES + MAX_GLTF_DRAWS
-/// Capacity of the store in meshes. `store_order` packs ids in 26 bits (up to
-/// 67 108 864), so the store can be raised to 1 M without changing the layout;
-/// 262 144 keeps full-store tests and browser goldens within the RAM budget.
-pub const MAX_STORE_MESHES: u32 = 262144u32
+/// Capacity in meshes; `store_order` reserves 26 bits for the id.
+pub const MAX_STORE_MESHES: u32 = 1048576u32
 /// Bits reserved for the mesh id in `store_order` and `store_morton`.
 pub const STORE_ID_BITS: u32 = 26u32
 /// Mask of the mesh id in a packed sort key.
@@ -317,8 +315,10 @@ pub fn MeshStore.set_visible(mut s: MeshStore, id: u32, visible: bool) {
     if id.to_u64() >= s.shown.len() { return }
     s.shown[id.to_u64()] = if visible { 1u32 } else { 0u32 }
     if s.geom[id.to_u64()] >= STORE_GLTF_GEOM { s.cast_stale = true }
-    if !s.stale {
-        let slot = s.slot_of[id.to_u64()].to_u64()
+    // Keeping `shown` current even when a layout is pending lets a GPU-driven
+    // frame honour visibility changes without running `store_layout` on CPU.
+    let slot = s.slot_of[id.to_u64()].to_u64()
+    if slot < s.chunk_of.len() {
         let c = s.chunk_of[slot].to_u64()
         let bit = 1u64 << (slot - s.chunks[c].start)
         s.chunks[c].shown = if visible { s.chunks[c].shown | bit }
@@ -421,10 +421,7 @@ fn store_codes(s: MeshStore) -> Vec<u64> {
     codes
 }
 
-/// Sort keys `group | Morton code of the box centre | id` of every mesh; the
-/// order sensitive group has no code, so it is sorted by id. `STORE_GEOMS` <= 256
-/// gives 8 key bits, the 30-bit Morton code takes bits 26..55 and the 26-bit
-/// id bits 0..25, so the order is bit-for-bit the same for ids < 65536.
+/// Sort keys `group(8) | Morton(30) | id(26)` of every mesh.
 fn store_order(s: MeshStore) -> Vec<u64> {
     let codes = store_codes(s)
     let order = Vec.with_capacity<u64>(s.len())

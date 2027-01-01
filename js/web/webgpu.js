@@ -89,7 +89,7 @@ async function openDevice(sources) {
   const depthResolveLayout = layoutOf([[F, { texture: { multisampled: true, sampleType: 'depth' } }]]);
   const cullLayout = layoutOf([
     [GPUShaderStage.COMPUTE, uniform],
-    [GPUShaderStage.COMPUTE, storage],
+    [GPUShaderStage.COMPUTE, { buffer: { type: 'storage' } }],
     [GPUShaderStage.COMPUTE, storage],
     [GPUShaderStage.COMPUTE, { buffer: { type: 'storage' } }],
     [GPUShaderStage.COMPUTE, { buffer: { type: 'storage' } }],
@@ -97,7 +97,7 @@ async function openDevice(sources) {
     [GPUShaderStage.COMPUTE, { texture: { sampleType: 'unfilterable-float' } }],
     [GPUShaderStage.COMPUTE, uniform],
     [GPUShaderStage.COMPUTE, { texture: { sampleType: 'unfilterable-float' } }],
-    [GPUShaderStage.COMPUTE, storage],
+    [GPUShaderStage.COMPUTE, { buffer: { type: 'storage' } }],
   ]);
   const hizLayout0 = layoutOf([
     [GPUShaderStage.COMPUTE, { texture: { sampleType: 'depth' } }],
@@ -128,6 +128,10 @@ async function openDevice(sources) {
   };
   gpu.shaders = sources.map(code => device.createShaderModule({ code }));
   const own = object => (gpu.owned.add(object), object);
+  gpu.preparePipeline = device.createComputePipeline({
+    layout: gpu.layouts.cull,
+    compute: { module: gpu.shaders[SHADER_CULL], entryPoint: 'prepare' },
+  });
   gpu.cullPipeline = device.createComputePipeline({
     layout: gpu.layouts.cull,
     compute: { module: gpu.shaders[SHADER_CULL], entryPoint: 'main' },
@@ -753,13 +757,13 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
           pass = null;
         }
       } else if (op === WG_GPU_UPLOAD) {
-        if (gpu.storeRecords.size < b) {
+        if (gpu.storeRecords.size < d + b) {
           gpu.release(gpu.storeRecords);
-          gpu.storeRecords = gpu.buffer(b, GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX
+          gpu.storeRecords = gpu.buffer(d + b, GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX
             | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC);
           gpu.cullGroup = null;
         }
-        device.queue.writeBuffer(gpu.storeRecords, 0, memory, state.db + 4 * a, b);
+        device.queue.writeBuffer(gpu.storeRecords, d, memory, state.db + 4 * a, b);
       } else if (op === WG_GPU_SETUP) {
         const gcount = b, slots = c, chunks = d;
         growCull(slots, chunks, gcount);
@@ -772,8 +776,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
         i += gcount * 12;
         device.queue.writeBuffer(gpu.chunkGeom, 0, memory, 4 * (base + i), chunks * 32);
         i += chunks * 8;
-        device.queue.writeBuffer(gpu.chunkBounds, 0, memory, 4 * (base + i), chunks * 32);
-        i += chunks * 8;
+        // `chunk_bounds` is recomputed on the GPU by the `prepare` compute pass.
         gpu.cullDims = [slots, chunks, gcount];
       } else if (op === WG_GPU_CULL) {
         const gcount = b, chunks = c, dims = gpu.cullDims || [0, chunks, gcount];
@@ -799,8 +802,10 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
         pass?.end();
         encoder ||= device.createCommandEncoder();
         const compute = encoder.beginComputePass();
-        compute.setPipeline(gpu.cullPipeline);
         compute.setBindGroup(0, gpu.cullGroup);
+        compute.setPipeline(gpu.preparePipeline);
+        compute.dispatchWorkgroups(chunks);
+        compute.setPipeline(gpu.cullPipeline);
         compute.dispatchWorkgroups(chunks);
         compute.end();
         pass = null;
