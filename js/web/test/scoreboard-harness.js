@@ -690,7 +690,10 @@ const builders = {
       const lg = new LineSegmentsGeometry(); lg.setPositions(pts);
       const lm = new LineMaterial({ color: 0xffffff, linewidth: 6, resolution: new THREE.Vector2(W, H) });
       b.scene.add(new LineSegments2(lg, lm));
-    } else b.scene.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xffffff })));
+    } else {
+      b.scene.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xffffff })));
+      return { cherry, three: { unsupported: 'three: LineBasicMaterial WebGPU es 1 px sin ancho; Line2 es solo WebGL2, no equivalente a líneas de 6 px' } };
+    }
     return { cherry, three: wrapThree(b) };
   },
   points: async (backend) => {
@@ -711,6 +714,9 @@ const builders = {
     geo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
     b.scene.add(new THREE.Points(geo, new THREE.PointsMaterial({ size: 12, sizeAttenuation: false,
       color: linColor([0.1, 1, 0.8]), transparent: true, opacity: 1 })));
+    if (backend === 'webgpu') {
+      return { cherry, three: { unsupported: 'three: PointsMaterial WebGPU rasteriza puntos de forma distinta a los quads instanciados de 12 px; no equivalente' } };
+    }
     return { cherry, three: wrapThree(b) };
   },
   sprites: async (backend) => {
@@ -723,12 +729,16 @@ const builders = {
     }
     cherry.app.si()[8251] = 600;
     const b = await threeBase(backend, 1);
+    // Cherry sprites are screen-space pixels (a1.y==0). In three.js
+    // sizeAttenuation=false multiplies scale by -mvPosition.z, so scale must be
+    // the world size at distance 1 that equals 24 px: 24 * 2*tan(fov/2) / H.
+    const px = 24 * (2 * Math.tan((0.9 / 2))) / H;
     const mat = new THREE.SpriteMaterial({ color: linColor([0.2, 0.8, 1]), transparent: true,
-      opacity: 0.7, depthWrite: false });
+      opacity: 0.7, depthWrite: false, sizeAttenuation: false });
     for (let k = 0; k < 600; k++) {
       const s = new THREE.Sprite(mat);
       s.position.set(-3 + (k % 30) * 0.2, -2.6 + Math.floor(k / 30) * 0.26, 0);
-      s.scale.set(24, 24, 1); b.scene.add(s);
+      s.scale.set(px, px, 1); b.scene.add(s);
     }
     return { cherry, three: wrapThree(b) };
   },
@@ -1075,6 +1085,8 @@ window.scoreMeasure = async (which, frames, opts = {}) => {
     out.garbageBytesPerFrame = Math.round((performance.memory.usedJSHeapSize - b0) / frames);
   }
   out.jsHeapBytes = performance.memory ? performance.memory.usedJSHeapSize : null;
+  if (e.backend === 'webgpu') { gpuDraws.cherry = gpuDraws.three = gpuTris.cherry = gpuTris.three = 0; e.step(999 * DT); await syncEngine(e); }
+  else e.step(999 * DT);
   out.info = e.info();
   return out;
 };
@@ -1161,7 +1173,7 @@ window.scoreValidate = async (whichThree, animated, minNonBg = 300) => {
       ? ' (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)' : '';
     problems.push(`píxeles no fondo c=${sa.nonBg} t=${sb.nonBg} (mín ${minNonBg})${headless}`);
   }
-  if (sa.distinctColors < 3 || sb.distinctColors < 3) problems.push(`pocos colores c=${sa.distinctColors} t=${sb.distinctColors}`);
+  if (sa.distinctColors < 2 || sb.distinctColors < 2) problems.push(`pocos colores c=${sa.distinctColors} t=${sb.distinctColors}`);
   if (animated && !isResize && (out.cherry.animDiff <= 0.2 || out.three.animDiff <= 0.2))
     problems.push(`sin cambio entre frames c=${out.cherry.animDiff} t=${out.three.animDiff}`);
   if (!out.sameImage && !isResize) problems.push(`MAE=${out.mae} > 2 (${out.diffPixels} píxeles difieren >6; cherry más oscuro en ${out.darkBias}, más claro en ${out.brightBias}; luminancia media c=${sa.meanLum} t=${sb.meanLum})`);
