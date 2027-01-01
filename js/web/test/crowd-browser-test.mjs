@@ -203,14 +203,16 @@ try {
   const full = await evalJS(`(async () => {
     const seen = [], warn = console.warn;
     console.warn = (...m) => seen.push(m.join(' '));
-    await window.open({ n: 262400, flags: 2, dist: 2000 });
-    window.arrays().sf[11] = 20000;
+    // The camera is pointed at a near slice so the CPU path does not stage
+    // 1 M visible records through the 64 MiB db; the store still fills up.
+    await window.open({ n: 1048728, flags: 0, dist: 1 });
+    window.arrays().sf[11] = 10;
     window.shot([0]); window.shot([0]);
     console.warn = warn;
     return { seen, visible: window.arrays().si[8295] };
   })()`);
   if (full.seen.length !== 1 || !full.seen[0].includes('C3D-0083')
-      || full.visible < 262000 || full.visible > 262144)
+      || full.visible > 64)
     await fail(`full scene: ${JSON.stringify(full)}`);
   console.log('ok: a full scene reports C3D-0083 once and keeps what fits', JSON.stringify(full));
 

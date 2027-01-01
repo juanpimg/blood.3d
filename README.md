@@ -1,7 +1,7 @@
 # cherry3d
 
 [![Blood](https://img.shields.io/badge/Blood-0.0.28-6f42c1)](workspace.blood)
-[![Tests](https://img.shields.io/badge/tests-1698%20passing-brightgreen)](bench/calibration.md)
+[![Tests](https://img.shields.io/badge/tests-1699%20passing-brightgreen)](bench/calibration.md)
 [![Paridad](https://img.shields.io/badge/parity-330%2F330-brightgreen)](docs/parity-status.json)
 [![Presupuestos](https://img.shields.io/badge/budgets-51%20total%20%2B%209%20provisional-brightgreen)](bench/budgets.blood)
 [![Licencia](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -14,7 +14,7 @@ paridad funcional con three.js r188, diseñada para correr como
 GC, sin asignaciones en el camino caliente, determinismo bit-exacto y
 presupuestos de memoria, tamaño y draw calls verificados por puertas locales.
 
-Estado publicado: 54 paquetes, 1698 tests en verde, 330/330 familias de
+Estado publicado: 54 paquetes, 1699 tests en verde, 330/330 familias de
 paridad** cubiertas (43 huecos documentados), **51 presupuestos `B-*`** (31
 congelados, 11 calibrados, 9 provisionales), **83 códigos `C3D`**, 34 layouts
 congelados, 19 goldens PNG bit-exactos en `--dev`, `--release` y
@@ -112,11 +112,14 @@ Cifras honestas del runtime web frente a three.js r188 (actas en
   (`corner · v0` MAE 0,1624 frente a 0,2394 de r188). **TAA estático queda
   detrás** en todas las vistas (`corner · v0` edge RMSE 8,233 frente a 2,862),
   por diferencias del PBR base; TAA es más rápido en 9/9 configuraciones.
-- **50 000 objetos en WebGPU (RTX 4060):** el camino GPU-driven
-  (compute + `drawIndexedIndirect` + Hi-Z) tarda **4,2 ms** frente a **1,1 ms**
-  de `three.js` r188 WebGPURenderer (~3,8× más lento); el camino CPU de
-  cherry3d en WebGPU tarda 3,8 ms. El conjunto visible es idéntico y sin
-  objetos perdidos.
+- **50 000 objetos en WebGPU (NVIDIA Lovelace, 640×360):** el camino GPU-driven
+  (compute + `drawIndexedIndirect`, con o sin Hi-Z, automático desde 16 000
+  mallas) tarda **3,5–3,7 ms** frente a **28,0 ms** de `three.js` r188
+  WebGPURenderer con `InstancedMesh` (97,9 ms con `Mesh` individuales), y
+  **3,7 frente a 36,1 ms** en movimiento; el conjunto visible es idéntico y sin
+  objetos perdidos. La cifra anterior de 1,1 ms de r188 era inválida (el banco
+  pasaba arrays en lugar de materiales y no dibujaba instancias). A 200 000
+  objetos: 3,8 vs 64,1 ms; a 1 048 576 objetos: 11,1 ms.
 - **Móvil:** la última build **no está probada en iPhone** y el **giro del
   dispositivo no está probado**. Una build anterior (antes de SSAO/TAA, carga, WebGPU y efectos) sí se probó en un iPhone: 9/9 demos, comparativa (3 victorias, 1 empate) y 3 min de carga a 60 fps.
 

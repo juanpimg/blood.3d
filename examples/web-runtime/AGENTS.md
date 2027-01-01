@@ -35,7 +35,7 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
   y blend se instancian y la lista va en un render bundle que solo se regraba si
   cambia.
 - Capacidad, igual en los dos backends: 128 mallas en el estado clásico y hasta
-  262144 en el almacén de mallas. No hay otra vía para escenas grandes. El almacén se dibuja con `vs_inst` (registros de 112 B como atributos por
+  1048576 en el almacén de mallas. No hay otra vía para escenas grandes. El almacén se dibuja con `vs_inst` (registros de 112 B como atributos por
   instancia) y los tramos comparten un búfer con `first_instance`.
 - Las instancias de un GLB (misma malla PBR repetida) viven en el almacén: una
   llamada instanciada por primitiva y pase, tanto en WebGL2 (`GLSL_WEB_PBR_VS`
@@ -120,7 +120,7 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
   marcar `si[I_PRIM_DIRTY]` o al reordenarse sus transparentes; el recorrido que
   decide si hay alfa se repite solo en los dos primeros casos.
 - `store.blood` / `store_frame.blood`: almacén de mallas para escenas grandes
-  (hasta 262144), en el heap de wasm tras un handle `std.hot` guardado en `si`
+  (hasta 1048576), en el heap de wasm tras un handle `std.hot` guardado en `si`
   (`store_open` / `store_close`, sin globales mutables). Cada malla es un
   registro de 112 B (modelo, normal y color) recalculado solo al moverla (la
   matriz normal, solo si además la malla se dibuja);

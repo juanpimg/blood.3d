@@ -14,7 +14,7 @@ asignaciones en el camino caliente, determinismo bit-exacto y 51 presupuestos
 
 La **primera versión pública es `0.1.0` (pre-release)**; «M28 · Release 1.0» es
 el nombre de un hito del roadmap, no una release publicada. Estado: 54 paquetes,
-1698 tests verdes, 330/330 familias de paridad cubiertas (43 huecos
+1699 tests verdes, 330/330 familias de paridad cubiertas (43 huecos
 documentados), 83 códigos `C3D`, 34 layouts, 51 presupuestos `B-*` (31
 congelados, 11 calibrados y 9 provisionales), WebGL2 y WebGPU reales desde wasm
 con draw dirigido por GPU, y comparativa por píxeles igualados frente a
@@ -217,8 +217,10 @@ Ambas devuelven 0 cuando todo se cumple o el número del primer check que falla.
 
 ## Límites conocidos (medidos en 0.1.0)
 
-- 50 000 objetos en WebGPU GPU-driven: 4,2 ms frente a 1,1 ms de three.js r188
-  WebGPURenderer (~3,8× más lento; el camino CPU de cherry3d en WebGPU: 3,8 ms).
+- 50 000 objetos en WebGPU GPU-driven: 3,5–3,7 ms frente a 28,0 ms de three.js
+  r188 WebGPURenderer con `InstancedMesh` (la cifra anterior de 1,1 ms era
+  inválida por un error de material en el banco); 3,7 vs 36,1 ms en movimiento,
+  3,8 vs 64,1 ms a 200 000 objetos y 11,1 ms a 1 048 576 objetos.
 - TAA estático detrás de three.js por la diferencia del PBR base; SSAO gana
   en 8/9 vistas frente al AO por trazado independiente.
 - Carga fría de `FlightHelmet` con Draco/KTX2: 1032,10 frente a 981,00 ms
