@@ -679,8 +679,6 @@ const builders = {
       const x = -3 + (k % 20) * 0.3, y = -2.7 + Math.floor(k / 20) * 0.27;
       pts.push(x, y, 0, x + 0.21, y + 0.15, 0);
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
     if (backend === 'webgl2') {
       // three.js core LineBasicMaterial is fixed at 1 px; Line2 is the
       // idiomatic r188 equivalent for cherry3d's 6 px instanced lines.
@@ -691,8 +689,12 @@ const builders = {
       const lm = new LineMaterial({ color: 0xffffff, linewidth: 6, resolution: new THREE.Vector2(W, H) });
       b.scene.add(new LineSegments2(lg, lm));
     } else {
-      b.scene.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xffffff })));
-      return { cherry, three: { unsupported: 'three: LineBasicMaterial WebGPU es 1 px sin ancho; Line2 es solo WebGL2, no equivalente a líneas de 6 px' } };
+      // r188 WebGPU: LineSegments2 + Line2NodeMaterial (three/webgpu).
+      const { LineSegments2 } = await import('three/addons/lines/webgpu/LineSegments2.js');
+      const { LineSegmentsGeometry } = await import('three/addons/lines/LineSegmentsGeometry.js');
+      const lg = new LineSegmentsGeometry(); lg.setPositions(pts);
+      const lm = new THREE_WGPU.Line2NodeMaterial({ color: 0xffffff, linewidth: 6 });
+      b.scene.add(new LineSegments2(lg, lm));
     }
     return { cherry, three: wrapThree(b) };
   },
@@ -710,13 +712,30 @@ const builders = {
     for (let k = 0; k < 1000; k++) {
       pts[k * 3] = -3 + (k % 40) * 0.15; pts[k * 3 + 1] = -2.7 + Math.floor(k / 40) * 0.21;
     }
+    if (backend === 'webgpu') {
+      // r188 WebGPU: sized points via instanced Sprite + PointsNodeMaterial.
+      const { instancedBufferAttribute, float } = await import('three/tsl');
+      const geo = new THREE_WGPU.BufferGeometry();
+      geo.setAttribute('position', new THREE_WGPU.InstancedBufferAttribute(pts, 3));
+      const mat = new THREE_WGPU.PointsNodeMaterial({
+        positionNode: instancedBufferAttribute(geo.getAttribute('position')),
+        sizeNode: float(12),
+        sizeAttenuation: false,
+        color: new THREE_WGPU.Color(0.1, 1, 0.8),
+        transparent: true,
+        opacity: 1,
+        depthWrite: true,
+      });
+      const sprite = new THREE_WGPU.Sprite(mat);
+      sprite.count = 1000;
+      sprite.frustumCulled = false;
+      b.scene.add(sprite);
+      return { cherry, three: wrapThree(b) };
+    }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
     b.scene.add(new THREE.Points(geo, new THREE.PointsMaterial({ size: 12, sizeAttenuation: false,
       color: linColor([0.1, 1, 0.8]), transparent: true, opacity: 1 })));
-    if (backend === 'webgpu') {
-      return { cherry, three: { unsupported: 'three: PointsMaterial WebGPU rasteriza puntos de forma distinta a los quads instanciados de 12 px; no equivalente' } };
-    }
     return { cherry, three: wrapThree(b) };
   },
   sprites: async (backend) => {
