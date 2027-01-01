@@ -26,14 +26,24 @@ float shadow_pcf(vec4 sc, vec2 origin, float scale, float bias) {
     // Nearest filtering with clamped edges: an integer fetch picks the same
     // texel as texture() for every tap.
     ivec2 hi = size - 1;
-    float s00 = step(ref, texelFetch(smap, clamp(ivec2(p - off), ivec2(0), hi), 0).r);
-    float s10 = step(ref, texelFetch(smap, clamp(ivec2(p + vec2(off.x, -off.y)), ivec2(0), hi), 0).r);
-    float s01 = step(ref, texelFetch(smap, clamp(ivec2(p + vec2(-off.x, off.y)), ivec2(0), hi), 0).r);
-    float s11 = step(ref, texelFetch(smap, clamp(ivec2(p + off), ivec2(0), hi), 0).r);
-    // Taps at most half a texel apart sit on the texels of the four corners:
-    // when those agree all nine agree, without reading them.
+    // A full 512 slot at the default radius reads the four texels around p.
+    // Point faces are smaller: a texel-wide footprint would cross faces.
+    bool linear = off.x == 0.5;
+    vec2 lo = linear ? p - 0.5 : p - off;
+    vec2 up = linear ? p + 0.5 : p + off;
+    float s00 = step(ref, texelFetch(smap, clamp(ivec2(lo), ivec2(0), hi), 0).r);
+    float s10 = step(ref, texelFetch(smap, clamp(ivec2(vec2(up.x, lo.y)), ivec2(0), hi), 0).r);
+    float s01 = step(ref, texelFetch(smap, clamp(ivec2(vec2(lo.x, up.y)), ivec2(0), hi), 0).r);
+    float s11 = step(ref, texelFetch(smap, clamp(ivec2(up), ivec2(0), hi), 0).r);
+    // Bilinear comparison: a continuous penumbra from four reads.
+    if (linear) {
+        vec2 w = fract(lo);
+        return mix(mix(s00, s10, w.x), mix(s01, s11, w.x), w.y);
+    }
     float corners = s00 + s10 + s01 + s11;
-    if (off.x <= 0.5 && (corners == 0.0 || corners == 4.0)) {
+    // Taps closer than half a texel sit on the four corners: when those agree
+    // all nine agree, without reading them.
+    if (off.x < 0.5 && (corners == 0.0 || corners == 4.0)) {
         return corners * 0.25;
     }
     return (corners + step(ref, texelFetch(smap, clamp(ivec2(p), ivec2(0), hi), 0).r)
@@ -281,14 +291,24 @@ float shadow_pcf(vec4 sc, vec2 origin, float scale, float bias) {
     // Nearest filtering with clamped edges: an integer fetch picks the same
     // texel as texture() for every tap.
     ivec2 hi = size - 1;
-    float s00 = step(ref, texelFetch(smap, clamp(ivec2(p - off), ivec2(0), hi), 0).r);
-    float s10 = step(ref, texelFetch(smap, clamp(ivec2(p + vec2(off.x, -off.y)), ivec2(0), hi), 0).r);
-    float s01 = step(ref, texelFetch(smap, clamp(ivec2(p + vec2(-off.x, off.y)), ivec2(0), hi), 0).r);
-    float s11 = step(ref, texelFetch(smap, clamp(ivec2(p + off), ivec2(0), hi), 0).r);
-    // Taps at most half a texel apart sit on the texels of the four corners:
-    // when those agree all nine agree, without reading them.
+    // A full 512 slot at the default radius reads the four texels around p.
+    // Point faces are smaller: a texel-wide footprint would cross faces.
+    bool linear = off.x == 0.5;
+    vec2 lo = linear ? p - 0.5 : p - off;
+    vec2 up = linear ? p + 0.5 : p + off;
+    float s00 = step(ref, texelFetch(smap, clamp(ivec2(lo), ivec2(0), hi), 0).r);
+    float s10 = step(ref, texelFetch(smap, clamp(ivec2(vec2(up.x, lo.y)), ivec2(0), hi), 0).r);
+    float s01 = step(ref, texelFetch(smap, clamp(ivec2(vec2(lo.x, up.y)), ivec2(0), hi), 0).r);
+    float s11 = step(ref, texelFetch(smap, clamp(ivec2(up), ivec2(0), hi), 0).r);
+    // Bilinear comparison: a continuous penumbra from four reads.
+    if (linear) {
+        vec2 w = fract(lo);
+        return mix(mix(s00, s10, w.x), mix(s01, s11, w.x), w.y);
+    }
     float corners = s00 + s10 + s01 + s11;
-    if (off.x <= 0.5 && (corners == 0.0 || corners == 4.0)) {
+    // Taps closer than half a texel sit on the four corners: when those agree
+    // all nine agree, without reading them.
+    if (off.x < 0.5 && (corners == 0.0 || corners == 4.0)) {
         return corners * 0.25;
     }
     return (corners + step(ref, texelFetch(smap, clamp(ivec2(p), ivec2(0), hi), 0).r)

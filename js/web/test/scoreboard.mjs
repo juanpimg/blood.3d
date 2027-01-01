@@ -111,7 +111,7 @@ function makeHeavyGlb() {
     }
     for (let y = 0; y < ring; y++) for (let x = 0; x < seg; x++) {
       const a = off + y * (seg + 1) + x, b = a + seg + 1;
-      idx.push(a, b, a + 1, a + 1, b, b + 1);
+      idx.push(a, a + 1, b, a + 1, b + 1, b); // counter-clockwise seen from outside
     }
   }
   const bp = Buffer.from(new Float32Array(p).buffer), bn = Buffer.from(new Float32Array(n).buffer);
@@ -227,7 +227,7 @@ function generateFixtures() {
   const files = { heavy: makeHeavyGlb(), skin: makeSkinGlb(), morph: makeMorphGlb(), bigtex: makeBigTexGlb() };
   for (const [k, v] of Object.entries(files)) {
     const p = path.join(FX, k + '.glb');
-    if (!fs.existsSync(p) || fs.readFileSync(p).length !== v.length) fs.writeFileSync(p, v);
+    if (!fs.existsSync(p) || !fs.readFileSync(p).equals(v)) fs.writeFileSync(p, v);
   }
 }
 generateFixtures();

@@ -107,12 +107,22 @@ fn lit_shadow_pcf(sp: vec4f, origin: vec2f, scale: f32, bias: f32) -> f32 {
     let off = vec2f(scale * max(shadow_par[0].y, 1.0));
     let reference = sc.z * 0.5 + 0.5 - bias;
     let hi = vec2i(size) - vec2i(1);
-    let s00 = lit_tap(vec2i(p - off), hi, reference);
-    let s10 = lit_tap(vec2i(p + vec2f(off.x, -off.y)), hi, reference);
-    let s01 = lit_tap(vec2i(p + vec2f(-off.x, off.y)), hi, reference);
-    let s11 = lit_tap(vec2i(p + off), hi, reference);
+    // A full 512 slot at the default radius reads the four texels around p.
+    // Point faces are smaller: a texel-wide footprint would cross faces.
+    let linear = off.x == 0.5;
+    let lo = select(p - off, p - vec2f(0.5), linear);
+    let up = select(p + off, p + vec2f(0.5), linear);
+    let s00 = lit_tap(vec2i(lo), hi, reference);
+    let s10 = lit_tap(vec2i(vec2f(up.x, lo.y)), hi, reference);
+    let s01 = lit_tap(vec2i(vec2f(lo.x, up.y)), hi, reference);
+    let s11 = lit_tap(vec2i(up), hi, reference);
+    // Bilinear comparison, as in the GL shader.
+    if linear {
+        let w = fract(lo);
+        return mix(mix(s00, s10, w.x), mix(s01, s11, w.x), w.y);
+    }
     let corners = s00 + s10 + s01 + s11;
-    if off.x <= 0.5 && (corners == 0.0 || corners == 4.0) { return corners * 0.25; }
+    if off.x < 0.5 && (corners == 0.0 || corners == 4.0) { return corners * 0.25; }
     return (corners + lit_tap(vec2i(p), hi, reference)
         + lit_tap(vec2i(p - vec2f(off.x, 0.0)), hi, reference)
         + lit_tap(vec2i(p + vec2f(off.x, 0.0)), hi, reference)

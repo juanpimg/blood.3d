@@ -298,6 +298,8 @@ test "web_runtime: punctual PCF reuses its four corners and skips shaded BRDF" {
     }
     assert taps == 9u64
     assert fs.contains("corners == 0.0 || corners == 4.0")
+    // A full slot returns from those four, bilinearly, before the rest.
+    assert fs.contains("return mix(mix(s00, s10, w.x), mix(s01, s11, w.x), w.y);")
     assert fs.contains("irr *= punctual_shadow(")
     assert fs.contains("if (irr == vec3(0.0)) continue;")
     let simple = cherry3d.host.web.gl.GLSL_WEB_LIGHTS_DECL

@@ -320,6 +320,27 @@ async function cherryBase(backend, opts = {}) {
   app.si()[800] = 0xFFFFFFFF; app.si()[8230] = 0;
   return wrapCherry(c, app);
 }
+function srgbOutput(b) {
+  b.renderer.outputColorSpace = THREE.SRGBColorSpace;
+  b.renderer.setClearColor(new THREE.Color().setRGB(CLEAR[0], CLEAR[1], CLEAR[2], THREE.SRGBColorSpace), 1);
+}
+// Without an environment map the glTF PBR pass lights ambient as a hemisphere
+// (sky amb*1.25, ground amb*0.45); give three.js the same light.
+function hemisphereAmbient(b) {
+  const linear = k => new THREE.Color().setRGB(AMB[0] * k, AMB[1] * k, AMB[2] * k, THREE.LinearSRGBColorSpace);
+  b.scene.remove(b.ambient);
+  b.scene.add(new THREE.HemisphereLight(linear(1.25), linear(0.45), Math.PI));
+}
+// The glTF PBR pass writes sRGB, divides punctual light by PI as three.js does
+// and, without an environment map, lights ambient as a hemisphere. Cases that
+// load a GLB give three.js exactly that.
+function gltfLighting(b) {
+  srgbOutput(b);
+  hemisphereAmbient(b);
+  b.sun.intensity = 1;
+}
+// WebGPURenderer needs its own PMREMGenerator: the WebGL one leaves it unlit.
+const pmremOf = b => new (b.backend === 'webgpu' ? THREE_WGPU : THREE).PMREMGenerator(b.renderer);
 async function threeBase(backend, n = 1, far = 4000) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   let renderer;
@@ -564,7 +585,7 @@ const builders = {
     b.scene.add(g0); matchShadowPass(b, g0);
     if (spec.env) {
       const hdr = await new HDRLoader().loadAsync(spec.env);
-      const pm = new THREE.PMREMGenerator(b.renderer);
+      const pm = pmremOf(b);
       b.scene.environment = pm.fromEquirectangular(hdr).texture;
       b.scene.environmentIntensity = 1; hdr.dispose(); pm.dispose();
     }
@@ -611,7 +632,7 @@ const builders = {
     const cherry = await cherryBase(backend, { n: 1, gltf: spec.morphGltf });
     const b = await threeBase(backend, 1);
     const g = await loadGltfScene(spec.morphGltf);
-    b.scene.add(g.scene); matchShadowPass(b, g.scene);
+    b.scene.add(g.scene); matchShadowPass(b, g.scene); gltfLighting(b);
     const mixer = g.animations?.length ? new THREE.AnimationMixer(g.scene) : null;
     if (mixer) mixer.clipAction(g.animations[0]).play();
     return { cherry, three: wrapThree(b, t => { if (mixer) mixer.setTime(t); }) };
@@ -623,6 +644,10 @@ const builders = {
     cherry.app.light({ cascades: 1 });
     const b = await threeBase(backend, 1, 40);
     b.renderer.shadowMap.enabled = true; b.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // Static scene: cherry keeps its atlas until something changes, so three.js
+    // renders its shadow map once too.
+    b.renderer.shadowMap.autoUpdate = false; b.renderer.shadowMap.needsUpdate = true;
+    gltfLighting(b);
     const g = await loadGltfScene(spec.gltf);
     g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     b.scene.add(g.scene);
@@ -647,8 +672,9 @@ const builders = {
     const ldir = new THREE.Vector3(...LDIR).normalize();
     const eye = center.clone().addScaledVector(ldir, radius + margin);
     b.sun.position.copy(eye); b.sun.target.position.copy(center); b.scene.add(b.sun.target);
-    b.sun.castShadow = true; b.sun.shadow.mapSize.set(1024, 1024);
-    b.sun.shadow.bias = 0.0015; b.sun.shadow.normalBias = 0;
+    b.sun.castShadow = true; b.sun.shadow.mapSize.set(512, 512); // cherry: one 512 atlas slot
+    b.sun.shadow.bias = -0.0015; // three adds the bias, cherry subtracts it
+    b.sun.shadow.normalBias = 0;
     const sc = b.sun.shadow.camera;
     sc.left = -radius; sc.right = radius; sc.top = radius; sc.bottom = -radius;
     sc.near = 0.01; sc.far = 2 * radius + margin; sc.updateProjectionMatrix();
@@ -825,7 +851,7 @@ const builders = {
     const cherry = await cherryBase(backend, { n: 1, gltf: spec.bigtexGltf });
     const b = await threeBase(backend, 1);
     const gt = (await loadGltfScene(spec.bigtexGltf)).scene;
-    b.scene.add(gt); matchShadowPass(b, gt);
+    b.scene.add(gt); matchShadowPass(b, gt); gltfLighting(b);
     return { cherry, three: wrapThree(b) };
   },
   resize: async (backend) => {
@@ -897,7 +923,7 @@ const builders = {
     b.renderer.outputColorSpace = THREE.SRGBColorSpace;
     b.renderer.setClearColor(new THREE.Color().setRGB(CLEAR[0], CLEAR[1], CLEAR[2], THREE.SRGBColorSpace), 1);
     const hdr = await new HDRLoader().loadAsync(spec.env);
-    const pm = new THREE.PMREMGenerator(b.renderer);
+    const pm = pmremOf(b);
     b.scene.environment = pm.fromEquirectangular(hdr).texture;
     b.scene.environmentIntensity = 1; hdr.dispose(); pm.dispose();
     const gpbr = (await loadGltfScene(spec.gltf)).scene;
@@ -933,7 +959,7 @@ async function skinningCase(backend, spec, count) {
     root.add(clone);
     if (clip) { const mixer = new THREE.AnimationMixer(clone); mixer.clipAction(clip).play(); mixers.push(mixer); }
   }
-  b.scene.add(root); matchShadowPass(b, root);
+  b.scene.add(root); matchShadowPass(b, root); gltfLighting(b);
   const sf = cherry.app.sf(), d = sf[5], cp = Math.cos(sf[4]);
   b.cam.position.set(d * cp * Math.sin(sf[3]), d * Math.sin(sf[4]), d * cp * Math.cos(sf[3]));
   b.cam.lookAt(sf[6], sf[7], sf[8]); b.cam.updateMatrixWorld();
