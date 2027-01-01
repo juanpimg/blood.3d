@@ -153,8 +153,14 @@ const cdpList = async (what = '/json/list') => {
 async function cdpConnect(url) {
   const ws = new WebSocket(url);
   await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error('CDP: no se pudo abrir ' + url)); });
-  let id = 0, onEvent = null;
+  let id = 0, onEvent = null, closed = false;
   const pending = new Map();
+  const fail = msg => {
+    closed = true;
+    const err = new Error(msg);
+    for (const p of pending.values()) p.reject(err);
+    pending.clear();
+  };
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.id) {
@@ -162,8 +168,10 @@ async function cdpConnect(url) {
       if (p) { pending.delete(m.id); m.error ? p.reject(new Error(JSON.stringify(m.error))) : p.resolve(m.result); }
     } else if (onEvent) void onEvent(m);
   };
+  ws.onclose = () => fail('CDP desconectado');
+  ws.onerror = () => fail('CDP desconectado');
   const send = (method, params = {}) => new Promise((resolve, reject) => {
-    if (ws.readyState !== WebSocket.OPEN) return reject(new Error('CDP cerrado: ' + method));
+    if (closed || ws.readyState !== WebSocket.OPEN) return reject(new Error('CDP desconectado: ' + method));
     const n = ++id; pending.set(n, { resolve, reject });
     ws.send(JSON.stringify({ id: n, method, params }));
   });
@@ -175,14 +183,28 @@ async function cdpConnect(url) {
   return { ws, send, evalJs, setOnEvent: f => { onEvent = f; }, close: () => { try { ws.close(); } catch {} } };
 }
 async function iphone() {
-  const suite = opt('suite', 'quick'), name = opt('name', 'iphone');
+  const suite = opt('suite', 'quick'), name = opt('name', 'iphone'), resume = args.includes('--resume');
   // 1. A tab of our own (never the user's): the bridge opens one from an
   // attached page (browser-level Target.createTarget), then we detach it.
-  const version = await cdpList('/json/version');
+  let version;
+  try { version = await cdpList('/json/version'); }
+  catch (e) {
+    die(`puente CDP no responde en 127.0.0.1:${CDP_PORT} (${e.message}); ` +
+      'relanza "pymobiledevice3 webinspector cdp --port 9333" con Safari abierto');
+  }
   const browser = await cdpConnect(version.webSocketDebuggerUrl);
   let opener = null, targetId = null;
   try {
-    const pages = (await cdpList('/json/list')).filter(p => p.type === 'page');
+    const all = (await cdpList('/json/list')).filter(p => p.type === 'page');
+    // Close a bench tab left over from a previous run or a dropped bridge.
+    for (const old of all.filter(p => p.url.startsWith(ORIGIN + '/device/'))) {
+      try {
+        const a = await browser.send('Target.attachToTarget', { targetId: old.id });
+        await browser.send('Target.closeTarget', { targetId: old.id });
+        await browser.send('Target.detachFromTarget', { sessionId: a.sessionId }).catch(() => {});
+      } catch {}
+    }
+    const pages = all.filter(p => !p.url.startsWith(ORIGIN + '/device/'));
     if (!pages.length) throw new Error('no hay ninguna pestaña en Safari; abre Safari en el iPhone');
     opener = await browser.send('Target.attachToTarget', { targetId: pages[0].id });
     targetId = (await browser.send('Target.createTarget', { url: 'about:blank' })).targetId;
@@ -270,16 +292,22 @@ async function iphone() {
     for (const m of ['Page.enable', 'Runtime.enable', 'Log.enable', 'Network.enable']) await page.send(m);
     await page.send('Fetch.enable', { patterns: [{ urlPattern: `${ORIGIN}/*` }] });
     fetchOn = true;
-    const url = `${ORIGIN}/device/index.html#suite=${encodeURIComponent(suite)}&name=${encodeURIComponent(name)}`;
+    const url = resume
+      ? `${ORIGIN}/device/index.html?resume=1`
+      : `${ORIGIN}/device/index.html#suite=${encodeURIComponent(suite)}&name=${encodeURIComponent(name)}`;
     keepTimer = setInterval(click, 10000);
     await page.send('Page.navigate', { url });
     for (let seen = -1, t = Date.now(); !report;) {
       await new Promise(r => setTimeout(r, 1000));
-      const v = await page.evalJs(`({done: window.benchDone || null,
+      const v = await page.evalJs(`({done: window.benchDone || null, err: window.benchError || null,
         s: document.getElementById('status')?.textContent,
         hidden: !!document.hidden, iso: crossOriginIsolated,
-        n: JSON.parse(localStorage.getItem('cherry3d-device-bench') || '{}').at ?? 0})`).catch(() => null);
+        n: JSON.parse(localStorage.getItem('cherry3d-device-bench') || '{}').at ?? 0})`).catch(e => {
+          if (/CDP desconectado/.test(String(e?.message))) throw e;
+          return null;
+        });
       if (!v) { if (Date.now() - t > 300000) throw new Error('la página dejó de responder'); continue; }
+      if (v.err) throw new Error(v.err);
       if (v.n !== seen) { seen = v.n; t = Date.now(); console.log(`${v.s}${v.hidden ? ' [OCULTA]' : ''}`); }
       else if (Date.now() - t > 300000) throw new Error('sin avance durante 5 minutos: ' + v.s);
       if (v.done) report = v.done;
@@ -287,6 +315,13 @@ async function iphone() {
     report.isolated = report.machine?.isolated;
     console.log(`crossOriginIsolated: ${report.machine?.isolated} · archivos servidos: ${[...served.values()].reduce((a, b) => a + b, 0)}` +
       (missed.length ? ` · faltan: ${[...new Set(missed)].join(', ')}` : ''));
+  } catch (e) {
+    const lost = /CDP desconectado/.test(String(e?.message));
+    console.error('bench: ' + (lost
+      ? 'iPhone desconectado o puente CDP caído; el progreso queda en localStorage. ' +
+        'Relanza el puente y ejecuta "bench.mjs iphone --resume"'
+      : String(e?.message || e)));
+    process.exitCode = lost ? 3 : 1;
   } finally {
     if (keepTimer) clearInterval(keepTimer);
     if (fetchOn) { await page.send('Fetch.disable').catch(() => {}); fetchOn = false; }
@@ -303,7 +338,7 @@ async function iphone() {
     try { hold?.kill('SIGTERM'); } catch {}
     process.off('exit', hardCleanup); process.off('SIGTERM', onSignal); process.off('SIGINT', onSignal);
   }
-  if (!report) die('sin resultado');
+  if (!report) { if (!process.exitCode) die('sin resultado'); return; }
   console.log('guardado ' + saveResult(report));
   console.log(table([report]));
   process.exitCode = report.results.some(r => r.status === 'falla') ? 1 : 0;

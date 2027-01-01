@@ -28,6 +28,9 @@ node $B compare                          # tabla con lo último de cada equipo
   resultado como cualquier equipo. Siempre ejecuta `Fetch.disable` y cierra solo
   su pestaña, también al recibir SIGTERM. `--no-assert` omite la aserción de
   energía; `--port` y `--origin` cambian el puente o el origen interceptado.
+  Si el iPhone se desconecta, la orden termina con código 3 sin perder el
+  progreso: relanza el puente y ejecuta `iphone --resume` para retomar la misma
+  batería desde la prueba interrumpida (se reintenta, no se marca como fallo).
 - **Baterías:** `quick` (25 pruebas, unos 2 min), `full` (todas, unos 8 min),
   `soak` (1 min seguido por sistema gráfico) o una lista: `--suite capacity,pick`.
 - **Dos tipos de prueba:** las de `engine.js` usan solo el motor en un lienzo

@@ -177,7 +177,16 @@ async function start(suite, name) {
 
 for (const b of document.querySelectorAll('button[data-suite]')) b.onclick = () => start(b.dataset.suite, $('name').value);
 $('stop').onclick = () => { localStorage.removeItem(KEY); location.reload(); };
-const auto = new URLSearchParams(location.hash.slice(1)), s = load();
-if (auto.has('suite')) start(auto.get('suite'), auto.get('name') || '');
+const auto = new URLSearchParams(location.hash.slice(1)), query = new URLSearchParams(location.search), s = load();
+if (query.has('resume')) {
+  if (!s) {
+    $('status').textContent = 'No hay ejecución guardada que reanudar';
+    window.benchError = 'no hay ejecución guardada que reanudar';
+  } else if (s.at >= s.plan.length) finish(s);
+  else {
+    // Retry the case that was running when the bridge or device went away.
+    s.busy = false; save(s); advance(s);
+  }
+} else if (auto.has('suite')) start(auto.get('suite'), auto.get('name') || '');
 else if (s && s.at < s.plan.length) advance(s);
 else if (s) finish(s);
