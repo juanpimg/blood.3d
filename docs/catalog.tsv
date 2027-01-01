@@ -4150,6 +4150,7 @@ const	web_runtime	WG_STATE_CULL	pub const WG_STATE_CULL: u32	Pipeline state bit:
 const	web_runtime	WG_STATE_DEPTH_WRITE	pub const WG_STATE_DEPTH_WRITE: u32	Pipeline state bit: depth writes.	docs/llms-full/web_runtime.part2.md
 const	web_runtime	WG_STATE_INDIRECT	pub const WG_STATE_INDIRECT: u32	Pipeline state bit: indirect visible slot list.	docs/llms-full/web_runtime.part2.md
 const	web_runtime	WG_STATE_LIT	pub const WG_STATE_LIT: u32	Pipeline state bit: punctual/cascade lit variant.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_STATE_PSHADOW	pub const WG_STATE_PSHADOW: u32	Pipeline state bit: a punctual light casts shadows. It sits above the material variant bits so the lit shader can drop the lookup otherwise.	docs/llms-full/web_runtime.part2.md
 const	web_runtime	WG_STATE_SHADOW	pub const WG_STATE_SHADOW: u32	Pipeline state bit: depth-only shadow pipeline.	docs/llms-full/web_runtime.part2.md
 const	web_runtime	WG_STATE_TILED	pub const WG_STATE_TILED: u32	Pipeline state bit: fragments read per-tile light masks.	docs/llms-full/web_runtime.part2.md
 const	web_runtime	WG_VARIANT_SHIFT	pub const WG_VARIANT_SHIFT: u32	Bit offset of the material variant flags inside the pipeline state.	docs/llms-full/web_runtime.part2.md

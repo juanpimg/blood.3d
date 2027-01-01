@@ -673,8 +673,15 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   `pkg/cherry3d/host.web.gl` y se activan por flags (off por defecto). En
   WebGPU, LOD, partículas por compute, SSR y sondas GI son nativas;
   `WG_NO_EFFECTS` ya no se emite; el arnés de vídeo MCP sigue sin ofrecerlos en `scene.blood`. Derrotas
-  medidas arriba: TAA estático detrás de three.js y WebGPU GPU-driven ~3,8×
-  más lento con 50 000 objetos.
+  medidas: TAA estático detrás de three.js. WebGPU (NVIDIA Lovelace, Chrome
+  headless, 640×360/320×180, medición por `performance.now()` + `onSubmittedWorkDone()`):
+  LOD cherry 1,28 ms vs three.js r188 WebGPURenderer 0,74 ms (cherry más lento);
+  partículas 10k cherry 3,12 ms vs three 2,91 ms (ligeramente más lento); GI por
+  sondas SH9 cherry 3,56 ms vs three `LightProbeGrid` 0,80 ms/frame (bake 185 ms;
+  cherry más lento por frame). GPU-driven 50 000 objetos (estático/movimiento):
+  cherry 3,4/3,7 ms vs three `InstancedMesh` 27,6/35,7 ms (cherry 8,1×/9,6× más
+  rápido; la nota previa «~3,8× más lento» era errónea por cronometraje por
+  command encoder en el arnés).
 - **Móvil no verificado al completo:** última build sin probar en iPhone y giro
   del dispositivo sin probar.
 - La evaluación T1–T6 y el delta T6↔T1 siguen sin ejecutarse:
