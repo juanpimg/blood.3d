@@ -11,8 +11,7 @@ import { launch } from './wgpu-harness.mjs';
 const ROOT = path.resolve(process.argv[2] || '.');
 const THREE = path.resolve(process.argv[3] || (process.env.TMPDIR || '/tmp') + '/node_modules/three');
 const countArg = process.argv.find(a => a.startsWith('--counts='));
-// 200000 is blocked by the engine's 16-bit mesh id packing in store_order;
-// the largest valid store size is 65536.
+// Store capacity is 262144 meshes (26-bit id packing in store_order).
 const COUNTS = (countArg ? countArg.slice(9) : '50000').split(',').map(Number);
 const W = 640, H = 360, DT = 1 / 60, FRAMES = 12, WARMUP = 3;
 
@@ -86,8 +85,9 @@ window.setupThree = async (n, cameraPos) => {
   scene.add(dir);
   const box = new THREE.BoxGeometry(0.8, 0.8, 0.8);
   const sphere = new THREE.SphereGeometry(0.45, 8, 6);
-  const mats = COLORS.map(c => new THREE.MeshLambertMaterial({ color: c }));
-  const meshes = [box, sphere].map(g => COLORS.map(mat => {
+  const mats = COLORS.map(c => new THREE.MeshLambertMaterial({
+    color: new THREE.Color().setRGB(c[0], c[1], c[2]) }));
+  const meshes = [box, sphere].map(g => mats.map(mat => {
     const im = new THREE.InstancedMesh(g, mat, n);
     im.frustumCulled = false;
     im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

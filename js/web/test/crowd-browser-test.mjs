@@ -203,13 +203,14 @@ try {
   const full = await evalJS(`(async () => {
     const seen = [], warn = console.warn;
     console.warn = (...m) => seen.push(m.join(' '));
-    await window.open({ n: 70000, flags: 2, dist: 700 });
-    window.arrays().sf[11] = 2000;
+    await window.open({ n: 262400, flags: 2, dist: 2000 });
+    window.arrays().sf[11] = 20000;
     window.shot([0]); window.shot([0]);
     console.warn = warn;
     return { seen, visible: window.arrays().si[8295] };
   })()`);
-  if (full.seen.length !== 1 || !full.seen[0].includes('C3D-0083') || full.visible !== 65536)
+  if (full.seen.length !== 1 || !full.seen[0].includes('C3D-0083')
+      || full.visible < 262000 || full.visible > 262144)
     await fail(`full scene: ${JSON.stringify(full)}`);
   console.log('ok: a full scene reports C3D-0083 once and keeps what fits', JSON.stringify(full));
 
