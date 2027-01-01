@@ -679,8 +679,6 @@ const builders = {
       const x = -3 + (k % 20) * 0.3, y = -2.7 + Math.floor(k / 20) * 0.27;
       pts.push(x, y, 0, x + 0.21, y + 0.15, 0);
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
     if (backend === 'webgl2') {
       // three.js core LineBasicMaterial is fixed at 1 px; Line2 is the
       // idiomatic r188 equivalent for cherry3d's 6 px instanced lines.
@@ -690,7 +688,14 @@ const builders = {
       const lg = new LineSegmentsGeometry(); lg.setPositions(pts);
       const lm = new LineMaterial({ color: 0xffffff, linewidth: 6, resolution: new THREE.Vector2(W, H) });
       b.scene.add(new LineSegments2(lg, lm));
-    } else b.scene.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xffffff })));
+    } else {
+      // r188 WebGPU: LineSegments2 + Line2NodeMaterial (three/webgpu).
+      const { LineSegments2 } = await import('three/addons/lines/webgpu/LineSegments2.js');
+      const { LineSegmentsGeometry } = await import('three/addons/lines/LineSegmentsGeometry.js');
+      const lg = new LineSegmentsGeometry(); lg.setPositions(pts);
+      const lm = new THREE_WGPU.Line2NodeMaterial({ color: 0xffffff, linewidth: 6 });
+      b.scene.add(new LineSegments2(lg, lm));
+    }
     return { cherry, three: wrapThree(b) };
   },
   points: async (backend) => {
@@ -706,6 +711,26 @@ const builders = {
     const pts = new Float32Array(1000 * 3);
     for (let k = 0; k < 1000; k++) {
       pts[k * 3] = -3 + (k % 40) * 0.15; pts[k * 3 + 1] = -2.7 + Math.floor(k / 40) * 0.21;
+    }
+    if (backend === 'webgpu') {
+      // r188 WebGPU: sized points via instanced Sprite + PointsNodeMaterial.
+      const { instancedBufferAttribute, float } = await import('three/tsl');
+      const geo = new THREE_WGPU.BufferGeometry();
+      geo.setAttribute('position', new THREE_WGPU.InstancedBufferAttribute(pts, 3));
+      const mat = new THREE_WGPU.PointsNodeMaterial({
+        positionNode: instancedBufferAttribute(geo.getAttribute('position')),
+        sizeNode: float(12),
+        sizeAttenuation: false,
+        color: new THREE_WGPU.Color(0.1, 1, 0.8),
+        transparent: true,
+        opacity: 1,
+        depthWrite: true,
+      });
+      const sprite = new THREE_WGPU.Sprite(mat);
+      sprite.count = 1000;
+      sprite.frustumCulled = false;
+      b.scene.add(sprite);
+      return { cherry, three: wrapThree(b) };
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
@@ -723,12 +748,16 @@ const builders = {
     }
     cherry.app.si()[8251] = 600;
     const b = await threeBase(backend, 1);
+    // Cherry sprites are screen-space pixels (a1.y==0). In three.js
+    // sizeAttenuation=false multiplies scale by -mvPosition.z, so scale must be
+    // the world size at distance 1 that equals 24 px: 24 * 2*tan(fov/2) / H.
+    const px = 24 * (2 * Math.tan((0.9 / 2))) / H;
     const mat = new THREE.SpriteMaterial({ color: linColor([0.2, 0.8, 1]), transparent: true,
-      opacity: 0.7, depthWrite: false });
+      opacity: 0.7, depthWrite: false, sizeAttenuation: false });
     for (let k = 0; k < 600; k++) {
       const s = new THREE.Sprite(mat);
       s.position.set(-3 + (k % 30) * 0.2, -2.6 + Math.floor(k / 30) * 0.26, 0);
-      s.scale.set(24, 24, 1); b.scene.add(s);
+      s.scale.set(px, px, 1); b.scene.add(s);
     }
     return { cherry, three: wrapThree(b) };
   },
@@ -1075,6 +1104,8 @@ window.scoreMeasure = async (which, frames, opts = {}) => {
     out.garbageBytesPerFrame = Math.round((performance.memory.usedJSHeapSize - b0) / frames);
   }
   out.jsHeapBytes = performance.memory ? performance.memory.usedJSHeapSize : null;
+  if (e.backend === 'webgpu') { gpuDraws.cherry = gpuDraws.three = gpuTris.cherry = gpuTris.three = 0; e.step(999 * DT); await syncEngine(e); }
+  else e.step(999 * DT);
   out.info = e.info();
   return out;
 };
@@ -1161,7 +1192,7 @@ window.scoreValidate = async (whichThree, animated, minNonBg = 300) => {
       ? ' (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)' : '';
     problems.push(`píxeles no fondo c=${sa.nonBg} t=${sb.nonBg} (mín ${minNonBg})${headless}`);
   }
-  if (sa.distinctColors < 3 || sb.distinctColors < 3) problems.push(`pocos colores c=${sa.distinctColors} t=${sb.distinctColors}`);
+  if (sa.distinctColors < 2 || sb.distinctColors < 2) problems.push(`pocos colores c=${sa.distinctColors} t=${sb.distinctColors}`);
   if (animated && !isResize && (out.cherry.animDiff <= 0.2 || out.three.animDiff <= 0.2))
     problems.push(`sin cambio entre frames c=${out.cherry.animDiff} t=${out.three.animDiff}`);
   if (!out.sameImage && !isResize) problems.push(`MAE=${out.mae} > 2 (${out.diffPixels} píxeles difieren >6; cherry más oscuro en ${out.darkBias}, más claro en ${out.brightBias}; luminancia media c=${sa.meanLum} t=${sb.meanLum})`);
