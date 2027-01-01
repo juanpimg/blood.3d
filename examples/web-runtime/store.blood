@@ -20,8 +20,12 @@ namespace web_runtime
 pub const STORE_GLTF_GEOM: u32 = MAX_GEOMETRIES
 /// Store geometries: the classic ones and the GLB draws.
 pub const STORE_GEOMS: u32 = MAX_GEOMETRIES + MAX_GLTF_DRAWS
-/// Capacity of the store in meshes.
-pub const MAX_STORE_MESHES: u32 = 65536u32
+/// Capacity in meshes; `store_order` reserves 26 bits for the id.
+pub const MAX_STORE_MESHES: u32 = 1048576u32
+/// Bits reserved for the mesh id in `store_order` and `store_morton`.
+pub const STORE_ID_BITS: u32 = 26u32
+/// Mask of the mesh id in a packed sort key.
+pub const STORE_ID_MASK: u64 = 0x3FFFFFFu64
 /// Bytes of one instance record: model (3 vec4), normal (3 vec4), colour.
 pub const STORE_RECORD: u64 = 112u64
 /// Meshes per culling chunk (one visibility bit each).
@@ -311,8 +315,10 @@ pub fn MeshStore.set_visible(mut s: MeshStore, id: u32, visible: bool) {
     if id.to_u64() >= s.shown.len() { return }
     s.shown[id.to_u64()] = if visible { 1u32 } else { 0u32 }
     if s.geom[id.to_u64()] >= STORE_GLTF_GEOM { s.cast_stale = true }
-    if !s.stale {
-        let slot = s.slot_of[id.to_u64()].to_u64()
+    // Keeping `shown` current even when a layout is pending lets a GPU-driven
+    // frame honour visibility changes without running `store_layout` on CPU.
+    let slot = s.slot_of[id.to_u64()].to_u64()
+    if slot < s.chunk_of.len() {
         let c = s.chunk_of[slot].to_u64()
         let bit = 1u64 << (slot - s.chunks[c].start)
         s.chunks[c].shown = if visible { s.chunks[c].shown | bit }
@@ -415,8 +421,7 @@ fn store_codes(s: MeshStore) -> Vec<u64> {
     codes
 }
 
-/// Sort keys `group | Morton code of the box centre | id` of every mesh; the
-/// order sensitive group has no code, so it is sorted by id.
+/// Sort keys `group(8) | Morton(30) | id(26)` of every mesh.
 fn store_order(s: MeshStore) -> Vec<u64> {
     let codes = store_codes(s)
     let order = Vec.with_capacity<u64>(s.len())
@@ -424,7 +429,7 @@ fn store_order(s: MeshStore) -> Vec<u64> {
     while id < s.len() {
         let key = store_key(s, id)
         let code = if key == store_tied_key() { 0u64 } else { codes[id] }
-        order.push((key << 48u64) | (code << 16u64) | id)
+        order.push((key << 56u64) | (code << STORE_ID_BITS.to_u64()) | id)
         id += 1u64
     }
     order.sort()
@@ -437,13 +442,13 @@ fn store_morton(s: MeshStore) -> Vec<u64> {
     let order = Vec.with_capacity<u64>(s.len())
     let id = 0u64
     while id < s.len() {
-        if !store_glass_id(s, id) { order.push((codes[id] << 16u64) | id) }
+        if !store_glass_id(s, id) { order.push((codes[id] << STORE_ID_BITS.to_u64()) | id) }
         id += 1u64
     }
     order.sort()
     let i = 0u64
     while i < order.len() {
-        order[i] = order[i] & 0xFFFFu64
+        order[i] = order[i] & STORE_ID_MASK
         i += 1u64
     }
     order
@@ -457,7 +462,7 @@ fn store_layout(mut s: MeshStore) {
     let unlit = Vec.filled<u8>(n, 0u8)
     let slot = 0u64
     while slot < n {
-        let id = order[slot] & 0xFFFFu64
+        let id = order[slot] & STORE_ID_MASK
         let from = s.slot_of[id].to_u64()
         records.copy_from_slice(slot * STORE_RECORD, s.records, from * STORE_RECORD,
             STORE_RECORD)
@@ -481,7 +486,7 @@ fn store_layout(mut s: MeshStore) {
     }
     slot = 0u64
     while slot < n {
-        let id = order[slot] & 0xFFFFu64
+        let id = order[slot] & STORE_ID_MASK
         s.slot_of[id] = slot.to_u32()
         s.id_of[slot] = id.to_u32()
         slot += 1u64
@@ -498,15 +503,15 @@ fn store_layout(mut s: MeshStore) {
     s.glass_chunks = u64.MAX
     let start = 0u64
     while start < n {
-        let key = order[start] >> 48u64
+        let key = order[start] >> 56u64
         let first = s.chunks.len()
         if key == store_tied_key() { s.tied_chunks = first }
         if key == store_glass_key() { s.glass_chunks = first }
-        while start < n && (order[start] >> 48u64) == key {
+        while start < n && (order[start] >> 56u64) == key {
             let count = 0u64
             let shown = 0u64
             while count < STORE_CHUNK && start + count < n
-                && (order[start + count] >> 48u64) == key {
+                && (order[start + count] >> 56u64) == key {
                 if s.shown[s.id_of[start + count].to_u64()] != 0u32 {
                     shown = shown | (1u64 << count)
                 }

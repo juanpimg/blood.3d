@@ -389,3 +389,32 @@ test "web_runtime store: after a mass move the order check runs once it settles"
     assert s.tied[0u64] == 1u8 && s.tied[299u64] == 1u8
     store_close(mut rig.si, move s)
 }
+
+test "web_runtime store: sort keys keep ids past 65536 intact" {
+    let rig = store_rig()
+    let store = store_open(mut rig.si)
+    let i = 0u32
+    while i < 70000u32 {
+        let x = (i % 280u32).to_f32() * 0.4f32 - 56.0f32
+        let y = (i / 280u32).to_f32() * 0.4f32 - 50.0f32
+        let _ = store.add(rig.sf, rig.si, i % 2u32, i % 2u32, store_at(x, y, 0.0f32))
+        i += 1u32
+    }
+    store_close(mut rig.si, move store)
+    let _ = store_frame(mut rig)
+    let s = store_open(mut rig.si)
+    assert s.len() == 70000u64
+    let seen = Vec.filled<u8>(70000u64, 0u8)
+    let slot = 0u64
+    while slot < s.len() {
+        let id = s.id_of[slot].to_u64()
+        assert id < 70000u64 && seen[id] == 0u8
+        seen[id] = 1u8
+        assert s.slot_of[id].to_u64() == slot
+        slot += 1u64
+    }
+    store_close(mut rig.si, move s)
+    let visible = rig.si[I_STORE_VISIBLE]
+    assert visible > 100u32 && visible < 70000u32
+    assert visible == store_brute_force(mut rig)
+}

@@ -11,7 +11,7 @@ pub const STORE_TIE_EPS: f32 = 0.001f32
 /// Moves per frame that are checked one by one; more wait for a full check.
 pub const STORE_TIE_MOVES: u64 = 256u64
 /// Mesh pairs a full check may compare before every mesh keeps its order.
-pub const STORE_TIE_BUDGET: u64 = 8388608u64
+pub const STORE_TIE_BUDGET: u64 = 33554432u64
 
 /// Bounds of up to `STORE_CHUNK` meshes that are close in space.
 @derive(Copy)
@@ -86,9 +86,7 @@ fn store_box_block(s: MeshStore, id: u64) -> StoreBlock {
     }
 }
 
-/// Marks every order sensitive mesh again; true when the marks changed. Meshes
-/// are compared inside blocks of neighbours, whatever their geometry. Past
-/// `STORE_TIE_BUDGET` pairs every opaque mesh keeps its order.
+/// Re-marks order-sensitive meshes; true when the marks changed.
 fn store_retie(mut s: MeshStore) -> bool {
     let tied = Vec.filled<u8>(s.len(), 0u8)
     let ids = store_morton(s)
@@ -153,9 +151,7 @@ fn store_retie(mut s: MeshStore) -> bool {
     changed
 }
 
-/// Checks the meshes moved since the last frame against their neighbours in the
-/// current layout; true when some mesh has to start keeping its order. Marks
-/// are only removed by a full check.
+/// Checks moved meshes against neighbours; true when one must keep order.
 fn store_check_moved(mut s: MeshStore) -> bool {
     let c = 0u64
     while c < s.chunks.len() {

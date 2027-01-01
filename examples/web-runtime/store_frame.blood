@@ -173,6 +173,44 @@ fn store_mask(mut s: MeshStore, frustum: cherry3d.render.Frustum, c: u64) -> u64
     mask
 }
 
+/// Mask of chunk `c` from cached bounds; cut chunks test their slots.
+fn store_mask_bounds(s: MeshStore, frustum: cherry3d.render.Frustum, c: u64) -> u64 {
+    let chunk = s.chunks[c]
+    let cut = false
+    for plane in frustum.planes {
+        let px = if plane.n[0] >= 0.0f32 { chunk.max[0] } else { chunk.min[0] }
+        let py = if plane.n[1] >= 0.0f32 { chunk.max[1] } else { chunk.min[1] }
+        let pz = if plane.n[2] >= 0.0f32 { chunk.max[2] } else { chunk.min[2] }
+        if plane.distance([px, py, pz]) < 0.0f32 { return 0u64 }
+        let nx = if plane.n[0] >= 0.0f32 { chunk.min[0] } else { chunk.max[0] }
+        let ny = if plane.n[1] >= 0.0f32 { chunk.min[1] } else { chunk.max[1] }
+        let nz = if plane.n[2] >= 0.0f32 { chunk.min[2] } else { chunk.max[2] }
+        if plane.distance([nx, ny, nz]) < 0.0f32 { cut = true }
+    }
+    if !cut || chunk.shown == 0u64 { return chunk.shown }
+    let mask = chunk.shown
+    let i = 0u64
+    while i < chunk.count {
+        let bit = 1u64 << i
+        if (mask & bit) != 0u64 && !store_sees(s, frustum, chunk.start + i) {
+            mask = mask ^ bit
+        }
+        i += 1u64
+    }
+    mask
+}
+
+/// Visible count for GPU-driven frames, without gathering instances.
+pub fn store_visible_lazy(s: MeshStore, frustum: cherry3d.render.Frustum) -> u32 {
+    let visible = 0u32
+    let c = 0u64
+    while c < s.chunks.len() {
+        visible += store_bits(store_mask_bounds(s, frustum, c)).to_u32()
+        c += 1u64
+    }
+    visible
+}
+
 /// Writes the meshes of `mask` of chunk `c` at `at`; returns the new end.
 fn store_gather(mut s: MeshStore, mut db: [u8], at: u64, c: u64, mask: u64) -> u64 {
     let chunk = s.chunks[c]
@@ -199,7 +237,6 @@ fn store_gather(mut s: MeshStore, mut db: [u8], at: u64, c: u64, mask: u64) -> u
 }
 
 /// Culls the store into `db` from `stage`; `gltf` plans GLB instances.
-/// `classic_depths` are depths of interleaved transparent draws.
 pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8], stage: u64,
                   gltf: bool, frustum: cherry3d.render.Frustum, view: math.Mat4,
                   classic_depths: [f32]) -> StorePlan {

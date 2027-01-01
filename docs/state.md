@@ -67,11 +67,17 @@ determinismo del PT showcase y limpieza de actas a `docs/history/`.
   0,2394 de r188); **TAA estático queda detrás** en todas las vistas (`corner ·
   v0` edge RMSE 8,233 frente a 2,862) por la diferencia del PBR base, aunque
   TAA es más rápido en 9/9 configuraciones.
-- **WebGPU (50 000 objetos, RTX 4060):** compute culling + `drawIndexedIndirect`
-  + Hi-Z temporal dan conjunto visible idéntico sin objetos perdidos, pero
-  **4,2 ms frente a 1,1 ms de `three.js` r188 WebGPURenderer (~3,8× más lento)**;
-  el camino CPU de cherry3d en WebGPU es 3,8 ms. `store_order`/`store_morton`
-  empaquetan el id en 16 bits (`MAX_STORE_MESHES = 65536`).
+- **WebGPU (50 000 objetos, NVIDIA Lovelace, 640×360):** compute culling +
+  `drawIndexedIndirect` (con o sin Hi-Z temporal, activado automáticamente desde
+  16 000 mallas) da conjunto visible idéntico sin objetos perdidos y **3,5–3,7 ms
+  frente a 28,0 ms de `three.js` r188 WebGPURenderer con `InstancedMesh`**
+  (97,9 ms con `Mesh` individuales); en movimiento, 3,7 frente a 36,1 ms.
+  La comparación anterior de 1,1 ms era inválida: el banco pasaba arrays de
+  color como materiales a `InstancedMesh` y r188 no dibujaba ninguna instancia.
+  A 200 000 objetos: 3,8 vs 64,1 ms (estáticos) y 3,7 vs 98,9 ms (en movimiento);
+  a 1 048 576 objetos, 11,1 ms estáticos y 11,2 ms en movimiento.
+  `store_order`/`store_morton` empaquetan el id en 26 bits
+  (`MAX_STORE_MESHES = 1048576`).
 - **Móvil:** controlador de resolución dinámica determinista en Blood (EMA,
   histéresis 14,5–24 ms, pasos del 10 %, suelo 60 %, cooldown 30 frames; off
   por defecto y nunca activo en la comparativa). La última build **no está

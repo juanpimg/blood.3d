@@ -20,8 +20,7 @@ const LIGHT_ROWS: u64 = 4u64
 const MAX_TILE_ROWS: u32 = 48u32
 /// Smallest screen tile edge in device pixels; it doubles for huge buffers.
 const TILE_PX: u32 = 32u32
-/// Tiles packed in one 256-texel row. A tile is 4 texels holding a bit mask of
-/// lights, 24 bits per float, so no tile ever drops a light.
+/// Tiles packed in one 256-texel row.
 const TILES_PER_ROW: u32 = 64u32
 /// Up to this many lights the glTF shader loops over all of them: reading tile
 /// masks costs more than rejecting them.
@@ -102,8 +101,7 @@ fn lit_variants_reset(mut si: [u32]) {
     }
 }
 
-/// Features the current frame needs from the lit shader. `FEAT_TILED` is not
-/// part of it: it follows the light texture built for the frame.
+/// Features the current frame needs from the lit shader.
 fn light_features(sf: [f32], si: [u32], df: [f32]) -> u32 {
     let mask = 0u32
     let count = si[I_LIGHT_COUNT]
@@ -128,9 +126,7 @@ fn light_features(sf: [f32], si: [u32], df: [f32]) -> u32 {
 
 /// Program id of the simple Lambert-like shader with punctual lights.
 const P_SIMPLE_LIT: u32 = 901u32
-/// Uniform location index of `tpar` (tiles_x, tiles_y, tile_rows, light_count).
-/// Indices 28..30 (`lvp`, `smap`, `spar`) and 38 (`lights`) are shared with the
-/// base bridge; `tpar` is appended at 39.
+/// Uniform location index of `tpar` (tiles_x, tiles_y, rows, light_count).
 const U_LIGHT_TILE_PARAMS: u32 = 39u32
 /// Uniform location index of the shadow atlas sampler (`smap`).
 const U_LIGHT_SHADOW_MAP: u32 = 29u32
@@ -274,7 +270,6 @@ fn light_tile_rect(df: [f32], li: u32, view: math.Mat4, width: u32, height: u32,
 }
 
 /// Builds the RGBA32F light/tile texture in `df` for the current frame.
-/// Returns the number of texture rows (4 light rows + tile-list rows).
 fn light_build_texture(mut df: [f32], si: [u32], view: math.Mat4,
                            width: u32, height: u32, fov: f32, aspect: f32,
                            near: f32, far: f32) -> u32 {

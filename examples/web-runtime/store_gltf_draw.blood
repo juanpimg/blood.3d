@@ -134,8 +134,7 @@ fn gltf_inst_normals(mut si: [u32], df: [f32], du: [u32], mut out: [u32], from: 
     p
 }
 
-/// The PBR draw of one instance batch. The transmission pass leaves out
-/// blended and transmissive materials, like the solo draws.
+/// The PBR draw of one instance batch.
 fn gltf_inst_surface(sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [u32],
                      from: u64, batch: StoreBatch, slot: u32, upload: bool, linear: bool,
                      trans_pass: bool, vp: math.Mat4, lvp: math.Mat4, ld: math.Vec3) -> u64 {
@@ -245,8 +244,7 @@ fn wg_inst_uploads(mut si: [u32], du: [u32], mut out: [u32], from: u64, plan: St
     wg_inst_shared(mut si, mut out, p, STORE_SLOT_GLASS, runs.view_of())
 }
 
-/// Instances of the shadow and colour passes of a WebGPU frame: the opaque
-/// ones. `first_trans` is the record of the first solo blended draw.
+/// Instances of the shadow and colour passes of a WebGPU frame: the opaque ones.
 fn wg_inst_opaque(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
                   plan: StorePlan, linear: bool, normal: bool, trans_pass: bool) -> u64 {
     let p = from

@@ -122,7 +122,6 @@ fn wg_gltf_pass(si: [u32], df: [f32], du: [u32], mut out: [u32], from: u64,
 }
 
 /// Emits the WebGPU stream of a GLB frame and returns the number of draws.
-/// `draws` are the solo ones; `plan` and `casters` the instanced ones.
 fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [u32],
                   draws: Vec<GltfDrawSort>, plan: Option<StorePlan>, casters: Vec<StoreBatch>,
                   light: [f32; 3], lvp: math.Mat4, vp: math.Mat4, proj: math.Mat4,

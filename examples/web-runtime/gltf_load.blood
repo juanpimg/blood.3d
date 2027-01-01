@@ -457,11 +457,7 @@ fn gltf_load_lights(mut df: [f32], mut si: [u32],
     }
 }
 
-/// Planning phase for compressed GLBs: parses the glTF JSON chunk and writes
-/// the specialized PBR fragment shaders of every material into `plan` (a compact
-/// header of `[count, (voff, vlen, lvoff, lvlen) * count]` followed by the GLSL
-/// strings), so the host can compile them while codec workers are still running.
-/// Does not alter the loaded scene's counts, uploads or image table.
+/// Writes material shaders of a compressed GLB to `plan` to compile early.
 pub fn gltf_plan(mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8],
                  json: [u8], mut plan: [u8]) -> u32 {
     if json.len() == 0u64 { return 40u32 }
@@ -528,11 +524,9 @@ pub fn gltf_plan(mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8],
     0u32
 }
 
-/// Loads a GLB into the runtime slices; returns `0` on success, a numeric C3D
-/// code (40..45 from the loader, 80 when a fixed table overflows, 81/82 for
-/// corrupt compressed data) or an internal retry code: `70`/`71` ask the host
-/// to load the Draco/KTX2 sidecar and `72` asks it to grow `db` to
-/// `si[I_GLTF_NEED_BYTES]` bytes and retry.
+/// Loads a GLB; returns 0, a C3D code (40..45, 80 table overflow, 81/82 corrupt
+/// data) or a retry code: 70/71 load Draco/KTX2, 72 grow `db` to
+/// `si[I_GLTF_NEED_BYTES]`.
 fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32],
                  mut db: [u8], bytes: [u8]) -> u32 needs { Codec } {
     if bytes.len() == 0u64 { return 40u32 }

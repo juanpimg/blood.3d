@@ -79,7 +79,6 @@ fn shadow_face_viewport(face: u32) -> (u32, u32, u32) {
 }
 
 /// Builds all shadow view-projection matrices and parameters in `df`.
-/// Returns a bitmask of active atlas slots (bit `s` = slot `s`).
 fn lights_shadow_prepare(mut sf: [f32], mut si: [u32], mut df: [f32],
                              view: math.Mat4, aspect: f32) -> u32 {
     let cascades = si[I_LIGHT_CASCADES]
@@ -254,9 +253,7 @@ fn shadow_hash(h: u64, word: u32) -> u64 {
     std.u64.mul_wide(h ^ word.to_u64(), 0x100000001b3u64).lo
 }
 
-/// FNV-1a over everything the glTF shadow pass reads: active slots, their
-/// matrices and each draw's primitive and world transform. Buffer contents only
-/// change with an asset load or a lost context, which clear the cache.
+/// FNV-1a of what the glTF shadow pass reads, to reuse the cached atlas.
 fn shadow_signature(sf: [f32], si: [u32], df: [f32], du: [u32], mask: u32) -> u64 {
     let h = shadow_hash(0xcbf29ce484222325u64, mask)
     let m = 0u64

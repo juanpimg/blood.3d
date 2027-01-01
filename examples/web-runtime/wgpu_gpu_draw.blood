@@ -6,12 +6,20 @@ namespace web_runtime
 // records are uploaded once per change and a compute pass culls every instance
 // against the frustum, compacting visible slot indices for drawIndexedIndirect.
 
-/// `si` word: 1 selects compute culling + indirect draws.
+/// `si` word: 0 auto, 1 force GPU draws, 2 force CPU instanced.
 pub const I_WGPU_GPU_DRAW: u64 = 27u64
+/// `I_WGPU_GPU_DRAW` value that forces the CPU path.
+pub const WGPU_GPU_DRAW_FORCE_CPU: u32 = 2u32
 /// `si` word: signature of the GPU instance records.
 pub const I_WGPU_GPU_SIG: u64 = 28u64
 /// `si` word: 1 adds temporal Hi-Z occlusion.
 pub const I_WGPU_HIZ: u64 = 29u64
+/// `si` word: signature of the chunk geometry descriptors (`WG_GPU_SETUP`).
+pub const I_WGPU_GPU_SETUP_SIG: u64 = 30u64
+/// `si` word: 1 animates the disjoint stress lattice every frame.
+pub const I_STRESS_MOVE: u64 = 31u64
+/// Measured crossover for automatic GPU draws.
+pub const WGPU_GPU_DRAW_THRESHOLD: u32 = 16000u32
 
 /// Upload `b` bytes of `db`+`a` as store instance records.
 pub const WG_GPU_UPLOAD: u32 = 72u32
@@ -36,8 +44,9 @@ fn wg_gpu_stage(db: [u8]) -> u64 { db.len() - 32u64 * 1024u64 * 1024u64 }
 
 /// Record signature: store handle, build count and virtual clock when moving.
 fn wg_gpu_sig(sf: [f32], si: [u32], store: MeshStore) -> u32 {
-    let moving = if (si[I_CROWD_FLAGS] & CROWD_MOVE) != 0u32 { std.f32.to_bits(sf[F_TIME]) }
-        else { 0u32 }
+    let moving = if si[I_STRESS_MOVE] != 0u32 || (si[I_CROWD_FLAGS] & CROWD_MOVE) != 0u32 {
+        std.f32.to_bits(sf[F_TIME])
+    } else { 0u32 }
     si[I_STORE_LO] ^ si[I_STORE_HI].wrapping_mul(3u32)
         ^ si[I_CROWD_BUILT].wrapping_mul(5u32) ^ moving
         ^ store.layout_ver.wrapping_mul(7u32)
@@ -51,72 +60,87 @@ fn wg_chunk_range(store: MeshStore, cf: u64, cl: u64, slots: u64) -> (u32, u32) 
     (first, last.to_u32())
 }
 
-/// Emits GPU culling setup and dispatch; returns the cursor and indirect groups.
+/// Signature of the layout-dependent descriptors of `WG_GPU_SETUP`.
+fn wg_gpu_setup_sig(si: [u32], store: MeshStore) -> u32 {
+    si[I_STORE_LO] ^ si[I_STORE_HI].wrapping_mul(3u32)
+        ^ store.layout_ver.wrapping_mul(5u32)
+        ^ store.chunks.len().to_u32().wrapping_mul(7u32)
+        ^ store.geom.len().to_u32().wrapping_mul(11u32)
+        ^ si[I_CROWD_BUILT].wrapping_mul(13u32)
+}
+
+/// True when no tied, transparent or classic meshes block the GPU path.
+pub fn wg_gpu_ready(si: [u32], store: MeshStore, classic: u32) -> bool {
+    classic == 0u32 && store.chunks.len() > 0u64
+        && store.tied_chunks == store.glass_chunks
+        && store.glass_chunks == store.chunks.len()
+}
+
+/// Emits GPU culling setup/dispatch without walking meshes on the CPU;
+/// returns the cursor and indirect groups.
 pub fn wg_gpu_emit(mut sf: [f32], mut si: [u32], mut out: [u32], mut db: [u8],
-                   p: u64, frustum: cherry3d.render.Frustum,
-                   made: StorePlan) -> (u64, Vec<StoreGroup>, Vec<(u32, u32)>) {
+                   p: u64, frustum: cherry3d.render.Frustum) -> (u64, Vec<StoreGroup>, Vec<(u32, u32)>) {
     let store = store_open(mut si)
     let slots = store.geom.len()
     let chunks = store.chunks.len()
     let groups = Vec.new<StoreGroup>()
     let ranges = Vec.new<(u32, u32)>()
     for g in store.groups {
-        let visible = false
-        for batch in made.opaque {
-            if batch.geom == g.geom && batch.count > 0u32 { visible = true }
-        }
-        if visible && store_drawable(si, g.geom, false) && g.last > g.first {
+        if store_drawable(si, g.geom, false) && g.last > g.first {
             groups.push(g)
             ranges.push(wg_chunk_range(store, g.first, g.last, slots))
         }
     }
     let gcount = groups.len()
-    let signature = wg_gpu_sig(sf, si, store)
     let cur = p
+    let signature = wg_gpu_sig(sf, si, store)
+    let staged = wg_gpu_stage(db)
+    let capacity = db.len() - staged
     if si[I_WGPU_GPU_SIG] != signature || si[I_WGPU_GPU_SIG] == 0u32 {
-        store_copy(store, mut db, wg_gpu_stage(db), 0u64, slots)
-        let staged = wg_gpu_stage(db)
-        let bytes = slots * STORE_RECORD
-        cur = emit_cmd(mut out, cur, WG_GPU_UPLOAD, (staged / 4u64).to_u32(),
-            bytes.to_u32(), 0u32, 0u32)
+        let total = slots * STORE_RECORD
+        let chunk = (capacity / STORE_RECORD) * STORE_RECORD
+        let off = 0u64
+        while off < total {
+            let bytes = if total - off < chunk { total - off } else { chunk }
+            store_copy(store, mut db, staged, off / STORE_RECORD, bytes / STORE_RECORD)
+            cur = emit_cmd(mut out, cur, WG_GPU_UPLOAD, (staged / 4u64).to_u32(),
+                bytes.to_u32(), 0u32, off.to_u32())
+            off += bytes
+        }
         si[I_WGPU_GPU_SIG] = signature
     }
-    for g in groups {
-        cur = wg_geometry(mut sf, mut si, mut out, cur, g.geom)
-    }
-    // Geometry descriptors: one 48-byte entry per group, then 16-byte chunk
-    // descriptors `(start, count, geom, 0)`.
-    cur = emit_cmd(mut out, cur, WG_GPU_SETUP, 0u32, gcount.to_u32(),
-        slots.to_u32(), chunks.to_u32())
-    for g in groups {
-        let geom = g.geom.to_u64()
-        let f = F_GEOM_BASE + geom * F_GEOM_STRIDE
-        let (first, last) = wg_chunk_range(store, g.first, g.last, slots)
-        cur = emit_bits(mut out, cur, [
-            g.geom, first, last, 0u32,
-            std.f32.to_bits(sf[f + 4u64]), std.f32.to_bits(sf[f + 5u64]),
-            std.f32.to_bits(sf[f + 6u64]), 0u32,
-            std.f32.to_bits(sf[f + 7u64]), std.f32.to_bits(sf[f + 8u64]),
-            std.f32.to_bits(sf[f + 9u64]), 0u32,
-        ])
-    }
-    let c = 0u64
-    while c < chunks {
-        let chunk = store.chunks[c]
-        let slot = chunk.start
-        let id = store.id_of[slot].to_u64()
-        cur = emit_bits(mut out, cur, [chunk.start.to_u32(), chunk.count.to_u32(),
-            store.geom[id], 0u32,
-            (chunk.shown & 0xFFFFFFFFu64).to_u32(), (chunk.shown >> 32u64).to_u32(), 0u32, 0u32])
-        c += 1u64
-    }
-    c = 0u64
-    while c < chunks {
-        let chunk = store.chunks[c]
-        cur = emit_floats(mut out, cur, [
-            chunk.min[0u64], chunk.min[1u64], chunk.min[2u64], 0.0f32,
-            chunk.max[0u64], chunk.max[1u64], chunk.max[2u64], 0.0f32])
-        c += 1u64
+    let setup_sig = wg_gpu_setup_sig(si, store)
+    if si[I_WGPU_GPU_SETUP_SIG] != setup_sig || si[I_WGPU_GPU_SETUP_SIG] == 0u32 {
+        for g in groups {
+            cur = wg_geometry(mut sf, mut si, mut out, cur, g.geom)
+        }
+        // Geometry descriptors: one 48-byte entry per group, then 16-byte
+        // chunk descriptors `(start, count, geom, shown_lo, shown_hi)`.
+        cur = emit_cmd(mut out, cur, WG_GPU_SETUP, 0u32, gcount.to_u32(),
+            slots.to_u32(), chunks.to_u32())
+        for g in groups {
+            let geom = g.geom.to_u64()
+            let f = F_GEOM_BASE + geom * F_GEOM_STRIDE
+            let (first, last) = wg_chunk_range(store, g.first, g.last, slots)
+            cur = emit_bits(mut out, cur, [
+                g.geom, first, last, 0u32,
+                std.f32.to_bits(sf[f + 4u64]), std.f32.to_bits(sf[f + 5u64]),
+                std.f32.to_bits(sf[f + 6u64]), 0u32,
+                std.f32.to_bits(sf[f + 7u64]), std.f32.to_bits(sf[f + 8u64]),
+                std.f32.to_bits(sf[f + 9u64]), 0u32,
+            ])
+        }
+        let c = 0u64
+        while c < chunks {
+            let chunk = store.chunks[c]
+            let slot = chunk.start
+            let id = store.id_of[slot].to_u64()
+            cur = emit_bits(mut out, cur, [chunk.start.to_u32(), chunk.count.to_u32(),
+                store.geom[id], 0u32,
+                (chunk.shown & 0xFFFFFFFFu64).to_u32(), (chunk.shown >> 32u64).to_u32(), 0u32, 0u32])
+            c += 1u64
+        }
+        si[I_WGPU_GPU_SETUP_SIG] = setup_sig
     }
     // Indirect counts are reset and the frustum planes uploaded before dispatch.
     cur = emit_cmd(mut out, cur, WG_GPU_CULL, 0u32, gcount.to_u32(),
@@ -133,8 +157,33 @@ pub fn wg_gpu_emit(mut sf: [f32], mut si: [u32], mut out: [u32], mut db: [u8],
     (cur, groups, ranges)
 }
 
-/// Stress scene for `bench-wgpu-gpu-draw.mjs`: `count` boxes and spheres on a
-/// 2D lattice (no depth ties); `count` <= MAX_STORE_MESHES (65536).
+/// Animates the disjoint stress lattice; no depth ties arise.
+pub fn stress_tick(mut sf: [f32], mut si: [u32]) {
+    if si[I_STRESS_MOVE] == 0u32 || si[I_STORE_MAGIC] != MAGIC { return }
+    let store = store_open(mut si)
+    let n = store.geom.len()
+    let side = 1u64
+    while side * side < n { side += 1u64 }
+    let half = (side - 1u64).to_f32() * 0.5f32
+    let t = sf[F_TIME]
+    let i = 0u64
+    while i < n {
+        let x = (i % side).to_f32() - half
+        let z = (i / side).to_f32() - half
+        let y = 0.4f32 * std.f32.sin(t * 2.0f32 + i.to_f32() * 0.37f32)
+        let spin = (i % 628u64).to_f32() * 0.01f32 + t
+        let mat = math.Mat4.mul(math.Mat4.from_translation(math.Vec3.new(x * 2.0f32, y, z * 2.0f32)),
+            math.Mat4.from_rotation_y(spin))
+        store.set_matrix(i.to_u32(), mat)
+        i += 1u64
+    }
+    store.retie = false
+    store.touched = false
+    store.moved.clear()
+    store_close(mut si, move store)
+}
+
+/// Disjoint box/sphere lattice for `bench-wgpu-gpu-draw.mjs`.
 @export("cherry3d_sdk_gpu_stress")
 pub fn sdk_gpu_stress(mut sf: [f32], mut si: [u32], mut db: [u8], count: u32) -> u32 {
     let _ = db
@@ -172,8 +221,7 @@ pub fn sdk_gpu_stress(mut sf: [f32], mut si: [u32], mut db: [u8], count: u32) ->
     store.touched = false
     store.moved.clear()
     store_close(mut si, move store)
-    si[I_CROWD_N] = count
-    si[I_CROWD_BUILT] = count
+    si[I_STRESS_MOVE] = 0u32
     sf[F_CAM_YAW] = 0.6f32
     sf[F_CAM_PITCH] = 0.55f32
     sf[F_CAM_DIST] = side.to_f32() * step * 0.25f32

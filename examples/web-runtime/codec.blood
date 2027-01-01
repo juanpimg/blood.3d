@@ -128,7 +128,6 @@ fn glb_codec_needs(bytes: [u8]) -> u32 {
 }
 
 /// Decodes every `KHR_draco_mesh_compression` primitive through the sidecar.
-/// Returns an empty vector when the GLB has no Draco primitive.
 fn codec_draco_decode(bytes: [u8], mut db: [u8], mut si: [u32], scratch: u64, needs: u32)
     -> Result<Vec<Option<cherry3d.loaders.gltf.DracoDecoded>>, u32> needs { Codec } {
     if (needs & 1u32) == 0u32 { return .Ok(Vec.new()) }
@@ -256,11 +255,8 @@ fn ktx2_output_size(bytes: [u8], target: u32) -> u64 {
     total
 }
 
-/// Transcodes one KTX2 image through the sidecar directly into `db` at
-/// `cursor`, choosing ASTC, BC7, ETC2 or the RGBA8 fallback from host caps.
-/// `image` travels in the high bits of `aux`, so the bridge can serve the
-/// payload its workers already transcoded. Returns the new cursor and the
-/// staged blob length.
+/// Transcodes one KTX2 image (`image` in the high bits of `aux`) into `db` at
+/// `cursor` as ASTC, BC7, ETC2 or RGBA8; returns new cursor and blob length.
 fn codec_ktx2_transcode(bytes: [u8], image: u64, mut db: [u8], mut si: [u32], cursor: u64,
     flags: u32 = 0u32) -> Result<(u64, u32), u32> needs { Codec } {
     if !is_ktx2(bytes) { return .Err(CODE_KTX2_INVALID) }

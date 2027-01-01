@@ -30,7 +30,6 @@ fn lights_prepare(mut df: [f32], mut si: [u32], view: math.Mat4,
 }
 
 /// Uploads the prepared light/tile texture into GPU texture unit 9.
-/// Returns `p` unchanged when the frame has no punctual lights.
 fn lights_emit_frame(si: [u32], mut out: [u32], p: u64) -> u64 {
     if si[I_LIGHT_COUNT] == 0u32 { return p }
     // Sub-op 8 of OP_GPU uploads the RGBA32F light/tile texture to unit 10.
@@ -47,10 +46,8 @@ fn put_bytes(mut db: [u8], at: u64, text: str) -> u64 {
     at + text.len()
 }
 
-/// Builds a punctual-enabled PBR variant: the `#version` and material `#define`
-/// lines of a base variant, one opt-out `#define` per feature missing from
-/// `mask`, and the punctual body. Without opt-outs the body is the general
-/// shader. Byte-only, no string decoding in wasm. Returns the new byte length.
+/// Copies a PBR variant adding opt-out `#define`s for features missing from
+/// `mask` plus the punctual body; returns the new byte length.
 fn light_variant_copy(mut db: [u8], dst: u64, off: u64, len: u64, mask: u32) -> u64 {
     // Every leading `#` line belongs to the prefix: dropping the material
     // defines would silently untexture lit materials.
@@ -78,10 +75,8 @@ fn light_variant_copy(mut db: [u8], dst: u64, off: u64, len: u64, mask: u32) -> 
     at - dst
 }
 
-/// Defines the punctual PBR programs of the frame's feature mask the first time
-/// it appears. Sources are composed past the used part of `db`, which the host
-/// reads while replaying this frame. The zero-light path keeps the original
-/// variants so its image stays bit-exact.
+/// Defines the punctual PBR programs the first time a feature mask appears,
+/// composing past the used part of `db`; zero lights stays bit-exact.
 fn lights_emit_pbr_variants(mut si: [u32], du: [u32], mut db: [u8], mut out: [u32],
                                 p: u64, post_on: bool) -> u64 {
     let q = p

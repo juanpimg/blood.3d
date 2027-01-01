@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 635 items en 34 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 644 items en 34 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -1403,11 +1403,7 @@ or `80` (`C3D-0080`) when a fixed table overflows.
 
 ### `pub fn gltf_plan(mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], json: [u8], mut plan: [u8]) -> u32`
 
-Planning phase for compressed GLBs: parses the glTF JSON chunk and writes
-the specialized PBR fragment shaders of every material into `plan` (a compact
-header of `[count, (voff, vlen, lvoff, lvlen) * count]` followed by the GLSL
-strings), so the host can compile them while codec workers are still running.
-Does not alter the loaded scene's counts, uploads or image table.
+Writes material shaders of a compressed GLB to `plan` to compile early.
 
 ## `examples/web-runtime/imports.blood`
 
@@ -2136,7 +2132,6 @@ id, or `u32.MAX` on rejection.
 ### `pub fn state_set_matrix(mut sf: [f32], mut si: [u32], mesh_id: u32, m: math.Mat4)`
 
 Sets the column-major model matrix of `mesh_id`; unknown ids are ignored.
-For bulk moves, use `store_open` / `MeshStore.set_matrix`.
 
 ### `pub fn state_set_visible(mut si: [u32], mesh_id: u32, visible: bool)`
 
@@ -2182,7 +2177,7 @@ Post flag: hierarchical SSR.
 
 ### `pub const MAX_STORE_MESHES: u32`
 
-Capacity of the store in meshes.
+Capacity in meshes; `store_order` reserves 26 bits for the id.
 
 ### `pub struct MeshStore`
 
@@ -2254,6 +2249,14 @@ Store geometries: the classic ones and the GLB draws.
 
 GLB draw `d` uses geometry `STORE_GLTF_GEOM + d` and material
 `MAX_MATERIALS` + the GLB material.
+
+### `pub const STORE_ID_BITS: u32`
+
+Bits reserved for the mesh id in `store_order` and `store_morton`.
+
+### `pub const STORE_ID_MASK: u64`
+
+Mask of the mesh id in a packed sort key.
 
 ### `pub const STORE_RECORD: u64`
 
@@ -2403,12 +2406,15 @@ Sets the camera and light uniforms of the selected instanced program.
 ### `pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8], stage: u64, gltf: bool, frustum: cherry3d.render.Frustum, view: math.Mat4, classic_depths: [f32]) -> StorePlan`
 
 Culls the store into `db` from `stage`; `gltf` plans GLB instances.
-`classic_depths` are depths of interleaved transparent draws.
 
 ### `pub fn store_program(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64`
 
 Selects instanced program `prog` (defines it on first use); `vs`, `fs`
 are `(offset, length)` in `db`.
+
+### `pub fn store_visible_lazy(s: MeshStore, frustum: cherry3d.render.Frustum) -> u32`
+
+Visible count for GPU-driven frames, without gathering instances.
 
 ## `examples/web-runtime/store_gltf.blood`
 
@@ -2680,9 +2686,17 @@ and falls back to WebGL2; post, KHR_materials_* and lights are native.
 
 ## `examples/web-runtime/wgpu_gpu_draw.blood`
 
+### `pub const I_STRESS_MOVE: u64`
+
+`si` word: 1 animates the disjoint stress lattice every frame.
+
 ### `pub const I_WGPU_GPU_DRAW: u64`
 
-`si` word: 1 selects compute culling + indirect draws.
+`si` word: 0 auto, 1 force GPU draws, 2 force CPU instanced.
+
+### `pub const I_WGPU_GPU_SETUP_SIG: u64`
+
+`si` word: signature of the chunk geometry descriptors (`WG_GPU_SETUP`).
 
 ### `pub const I_WGPU_GPU_SIG: u64`
 
@@ -2691,6 +2705,14 @@ and falls back to WebGL2; post, KHR_materials_* and lights are native.
 ### `pub const I_WGPU_HIZ: u64`
 
 `si` word: 1 adds temporal Hi-Z occlusion.
+
+### `pub const WGPU_GPU_DRAW_FORCE_CPU: u32`
+
+`I_WGPU_GPU_DRAW` value that forces the CPU path.
+
+### `pub const WGPU_GPU_DRAW_THRESHOLD: u32`
+
+Measured crossover for automatic GPU draws.
 
 ### `pub const WG_GPU_CULL: u32`
 
@@ -2723,12 +2745,20 @@ Pipeline state bit: indirect visible slot list.
 
 ### `pub fn sdk_gpu_stress(mut sf: [f32], mut si: [u32], mut db: [u8], count: u32) -> u32`
 
-Stress scene for `bench-wgpu-gpu-draw.mjs`: `count` boxes and spheres on a
-2D lattice (no depth ties); `count` <= MAX_STORE_MESHES (65536).
+Disjoint box/sphere lattice for `bench-wgpu-gpu-draw.mjs`.
 
-### `pub fn wg_gpu_emit(mut sf: [f32], mut si: [u32], mut out: [u32], mut db: [u8], p: u64, frustum: cherry3d.render.Frustum, made: StorePlan) -> (u64, Vec<StoreGroup>, Vec<(u32, u32)>)`
+### `pub fn stress_tick(mut sf: [f32], mut si: [u32])`
 
-Emits GPU culling setup and dispatch; returns the cursor and indirect groups.
+Animates the disjoint stress lattice; no depth ties arise.
+
+### `pub fn wg_gpu_emit(mut sf: [f32], mut si: [u32], mut out: [u32], mut db: [u8], p: u64, frustum: cherry3d.render.Frustum) -> (u64, Vec<StoreGroup>, Vec<(u32, u32)>)`
+
+Emits GPU culling setup/dispatch without walking meshes on the CPU;
+returns the cursor and indirect groups.
+
+### `pub fn wg_gpu_ready(si: [u32], store: MeshStore, classic: u32) -> bool`
+
+True when no tied, transparent or classic meshes block the GPU path.
 
 ## `examples/web-runtime/wgpu_prims.blood`
 

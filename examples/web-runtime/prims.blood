@@ -229,9 +229,7 @@ fn prim_has_alpha(db: [u8], base: u64, count: u32) -> bool {
     false
 }
 
-/// Whether the batch has to be sorted. The instances are only scanned when the
-/// batch is going to be uploaded again (new count or dirty `bit`): otherwise
-/// the GPU keeps what was scanned last time.
+/// Whether the batch needs sorting; rescans only on count or dirty change.
 fn prim_transparent(mut si: [u32], db: [u8], base: u64, count: u32, last: u64, bit: u32) -> bool {
     if count != si[last] || (si[I_PRIM_DIRTY] & bit) != 0u32 {
         let found = if prim_has_alpha(db, base, count) { bit } else { 0u32 }
@@ -241,7 +239,6 @@ fn prim_transparent(mut si: [u32], db: [u8], base: u64, count: u32, last: u64, b
 }
 
 /// Sorts 64 B instance records back-to-front in place; true if any moved.
-/// All scratch lives in `db` (no allocator in the frame path).
 fn prim_sort_db(mut db: [u8], base: u64, count: u32, cam: math.Vec3, forward: math.Vec3) -> bool {
     if count < 2u32 || PRIM_TEXT_DB + count.to_u64() * 9u64 + 64u64 > PRIM_SORT_TMP_DB {
         return false

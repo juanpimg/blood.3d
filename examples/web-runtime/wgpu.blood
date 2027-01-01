@@ -202,6 +202,7 @@ pub fn wgpu_invalidate(mut si: [u32]) {
     si[I_WG_MATS_SENT] = 0u32
     si[I_POST_TARGETS_READY] = 0u32
     si[I_WGPU_GPU_SIG] = 0u32
+    si[I_WGPU_GPU_SETUP_SIG] = 0u32
 }
 
 /// One instanced draw of classic (`layout` 0) or store (`layout` 1) records.
@@ -322,19 +323,38 @@ fn wgpu_emit_meshes(mut sf: [f32], mut si: [u32], mut out: [u32], mut db: [u8],
     out[CMD_OPAQUE] = opaques.len().to_u32()
     let post_on = post_active(si)
     let frustum = cherry3d.render.Frustum.from_view_proj(vp)
-    let gpu_draw = si[I_WGPU_GPU_DRAW] != 0u32 && plan is .Some(made)
-        && made.tied.is_empty() && made.glass.is_empty()
+    // With an explicit `I_WGPU_GPU_DRAW` request, always use the GPU path when
+    // the store has no order-sensitive or transparent meshes; otherwise enable
+    // it automatically above the measured CPU/GPU crossover.
+    let auto_gpu = if store_exists(si) {
+        let s = store_open(mut si)
+        let n = s.len()
+        store_close(mut si, move s)
+        n >= WGPU_GPU_DRAW_THRESHOLD.to_u64()
+    } else { false }
+    let eligible = if store_exists(si) {
+        let s = store_open(mut si)
+        let ok = wg_gpu_ready(si, s, total.to_u32())
+        store_close(mut si, move s)
+        ok
+    } else { false }
+    let gpu_draw = eligible && si[I_WGPU_GPU_DRAW] != WGPU_GPU_DRAW_FORCE_CPU
+        && (si[I_WGPU_GPU_DRAW] != 0u32 || auto_gpu)
+    // A GPU-driven frame writes no classic draw records into `out`, so it can
+    // use the whole command buffer for chunk descriptors (1 M meshes = 16384
+    // chunks = 131072 descriptor words).
+    out[CMD_CAP] = if gpu_draw { CMD_LEN.to_u32() } else { 0u32 }
     let p = wg_post_prepare(mut si, mut out, CMD_FIRST, si[I_CANVAS_W], si[I_CANVAS_H])
     let runs = Vec.new<WgRun>()
     let gpu_groups = Vec.new<StoreGroup>()
     let gpu_ranges = Vec.new<(u32, u32)>()
     let calls = total
-    if gpu_draw && plan is .Some(made) {
-        let emitted = wg_gpu_emit(mut sf, mut si, mut out, mut db, p, frustum, made)
+    if gpu_draw {
+        let emitted = wg_gpu_emit(mut sf, mut si, mut out, mut db, p, frustum)
         p = emitted.0
         gpu_groups = emitted.1
         gpu_ranges = emitted.2
-        calls += store_calls(made)
+        calls += gpu_groups.len()
     } else {
         let k = 0u64
         while k < total {

@@ -24,8 +24,7 @@ const F_LOD_ERR_PX: u64 = 12000u64
 /// `sf` offset: hysteresis band as a fraction of the threshold (default 0.2).
 const F_LOD_HYSTERESIS: u64 = 12001u64
 
-/// Enables or disables automatic LOD (0 or 1). The error table recomputes on
-/// the next frame and all geometries return to level 0.
+/// Enables or disables automatic LOD (0 or 1).
 fn lod_set_enabled(mut si: [u32], enabled: u32) {
     si[I_LOD_ENABLED] = if enabled == 0u32 { 0u32 } else { 1u32 }
     si[I_LOD_BUILT] = 0u32
@@ -358,9 +357,7 @@ fn lod_target(tris: u64, lv: u64) -> u64 {
     else if lv == 2u64 { tris / 2u64 } else { (tris * 5u64) / 16u64 }
 }
 
-/// Precomputes the cumulative quadric error and index count of every LOD level
-/// of every classic geometry into `si` (once after enabling LOD or adding a
-/// geometry). Returns the number of geometries processed.
+/// Precomputes error and index count per LOD level of each geometry in `si`.
 fn lod_ensure(mut sf: [f32], mut si: [u32]) -> u32 {
     if si[I_LOD_ENABLED] == 0u32 || si[I_LOD_BUILT] != 0u32 { return 0u32 }
     si[I_LOD_BUILT] = 1u32
@@ -396,7 +393,6 @@ fn lod_ensure(mut sf: [f32], mut si: [u32]) -> u32 {
 }
 
 /// Materializes the selected LOD of geometry `id` into caller-owned slices.
-/// Deterministically regenerates the reduction on upload (only on level change).
 fn lod_geometry_data(sf: [f32], si: [u32], id: u32) -> (Vec<f32>, Vec<u32>, u32) {
     let (verts, idx, _) = geometry_data(sf, si, id)
     if !lod_active(si) { return (verts, idx, idx.len().to_u32()) }

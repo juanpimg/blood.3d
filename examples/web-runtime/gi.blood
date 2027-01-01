@@ -82,9 +82,8 @@ fn gi_ray_box(o: [f32; 3], d: [f32; 3], mn: [f32; 3], mx: [f32; 3]) -> f32 {
     if tmax > tmin && tmin > 0.0f32 { tmin } else { -1.0f32 }
 }
 
-/// Precomputes the SH9 irradiance atlas into `df` once, using a deterministic
-/// Fibonacci sphere per probe and visibility-aware occlusion against a ground
-/// plane and a central box. Returns the first atlas row of the probe grid.
+/// Precomputes the deterministic SH9 irradiance atlas into `df`; returns the
+/// first atlas row of the probe grid.
 fn gi_prepare(sf: [f32], mut df: [f32], mut si: [u32]) -> u32 {
     let row_base = LIGHT_ROWS.to_u32() + si[I_LIGHT_TILE_ROWS]
     if si[I_GI_READY] != 0u32 && si[I_GI_ROW_BASE] == row_base { return row_base }
