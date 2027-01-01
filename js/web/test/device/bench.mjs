@@ -291,9 +291,10 @@ async function iphone() {
     for (const m of ['Page.enable', 'Runtime.enable', 'Log.enable', 'Network.enable']) await page.send(m);
     await page.send('Fetch.enable', { patterns: [{ urlPattern: `${ORIGIN}/*` }] });
     fetchOn = true;
+    const stamp = Date.now();
     const url = resume
-      ? `${ORIGIN}/device/index.html?resume=1`
-      : `${ORIGIN}/device/index.html#suite=${encodeURIComponent(suite)}&name=${encodeURIComponent(name)}`;
+      ? `${ORIGIN}/device/index.html?resume=1&t=${stamp}`
+      : `${ORIGIN}/device/index.html?t=${stamp}#suite=${encodeURIComponent(suite)}&name=${encodeURIComponent(name)}`;
     await page.send('Page.navigate', { url });
     let hiddenSince = 0;
     for (let seen = -1, t = Date.now(); !report;) {
