@@ -8,8 +8,8 @@
 > post-proceso completo, primitivas instanciadas, materiales `KHR_materials_*`,
 > luces puntuales/focales/direccionales con cascadas y atlas de sombras, y draw
 > dirigido por GPU (compute culling + `drawIndexedIndirect` + Hi-Z). Ya **no** es
-> cierto que WebGPU carezca de luces o post-proceso; LOD, partículas, SSR y
-> sondas GI declinan en WebGPU (`WG_NO_EFFECTS`) y vuelven a WebGL2. Estado y
+> cierto que WebGPU carezca de luces o post-proceso; LOD, partículas por compute, SSR y sondas GI son nativas en
+> WebGPU; `WG_NO_EFFECTS` ya no se emite. Estado y
 > deudas vigentes en [`state.md`](state.md).
 
 Qué necesita `cherry3d` de la capa GPU, qué ofrece hoy `pkg/gpu` 0.0.19 y qué

@@ -82,7 +82,7 @@ def api_rows():
     if not FULL_DIR.is_dir():
         die("missing %s" % FULL_DIR.as_posix())
     for path in sorted(FULL_DIR.glob("*.md")):
-        package = path.stem
+        package = re.sub(r"\.part\d+$", "", path.stem)
         source = "docs/llms-full/" + path.name
         lines = path.read_text(encoding="utf-8").splitlines()
         i = 0

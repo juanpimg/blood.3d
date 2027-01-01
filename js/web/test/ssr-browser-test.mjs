@@ -1,7 +1,7 @@
 // Headless pixel + cost checks of Blood-driven hierarchical SSR in the web
 // runtime, including roughness blend and IBL cubemap fallback.
-// three.js r188 has no WebGL2 SSRPass (only the TSL SSRNode), so no direct
-// like-for-like comparison is made.
+// three.js r188 has no WebGL2 SSRPass; the like-for-like WebGPU SSRNode
+// comparison lives in wgpu-ssr-browser-test.mjs.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -137,7 +137,7 @@ try {
     const hdrMs = bench();
     fresh().si[8230] = 257;
     const ssrMs = bench();
-    // WebGPU must decline SSR with WG_NO_EFFECTS=16.
+    // WebGPU SSR is native: no WG_NO_EFFECTS decline.
     const why = bridge.exports.cherry3d_sdk_set_backend(
       bridge.state.si >>> 0, 16384, 1) >>> 0;
     return { offHash, hdrHash, ssrHash, smoothHash, roughHash, envHash,
@@ -150,7 +150,7 @@ try {
   if (result.offHash === result.ssrHash) fail('SSR did not change pixels');
   if (result.smoothHash === result.roughHash) fail('roughness did not blend the reflection');
   if (result.code !== 0) fail('HDR env load failed: ' + result.code);
-  if (result.why !== 16) fail('WebGPU did not decline SSR: ' + result.why);
+  if (result.why !== 0) fail('WebGPU declined SSR: ' + result.why);
   console.log('SSR_RESULT ' + JSON.stringify(result));
   if (errors.length) fail('page errors: ' + errors.slice(0, 4).join(' | '));
 } finally {

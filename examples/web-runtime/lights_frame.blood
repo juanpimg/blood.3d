@@ -31,7 +31,7 @@ fn lights_prepare(mut df: [f32], mut si: [u32], view: math.Mat4,
 
 /// Uploads the prepared light/tile texture into GPU texture unit 9.
 fn lights_emit_frame(si: [u32], mut out: [u32], p: u64) -> u64 {
-    if si[I_LIGHT_COUNT] == 0u32 { return p }
+    if si[I_LIGHT_COUNT] == 0u32 || si[I_GI_ENABLED] != 0u32 { return p }
     // Sub-op 8 of OP_GPU uploads the RGBA32F light/tile texture to unit 10.
     emit_cmd(mut out, p, OP_GPU, 8u32, DF_LIGHT_TEX.to_u32(), LIGHT_TEX_W,
         LIGHT_ROWS.to_u32() + si[I_LIGHT_TILE_ROWS])
@@ -48,7 +48,7 @@ fn put_bytes(mut db: [u8], at: u64, text: str) -> u64 {
 
 /// Copies a PBR variant adding opt-out `#define`s for features missing from
 /// `mask` plus the punctual body; returns the new byte length.
-fn light_variant_copy(mut db: [u8], dst: u64, off: u64, len: u64, mask: u32) -> u64 {
+fn light_variant_copy(si: [u32], mut db: [u8], dst: u64, off: u64, len: u64, mask: u32) -> u64 {
     // Every leading `#` line belongs to the prefix: dropping the material
     // defines would silently untexture lit materials.
     let p = 0u64
@@ -71,7 +71,9 @@ fn light_variant_copy(mut db: [u8], dst: u64, off: u64, len: u64, mask: u32) -> 
     if (mask & FEAT_CSM) == 0u32 { at = put_bytes(mut db, at, "#define NO_CSM\n") }
     if (mask & FEAT_DIR) == 0u32 { at = put_bytes(mut db, at, "#define NO_DIR\n") }
     if (mask & FEAT_INDIRECT) == 0u32 { at = put_bytes(mut db, at, "#define NO_INDIRECT\n") }
-    at = put_bytes(mut db, at, cherry3d.host.web.gl.GLSL_WEB_PBR_PUNCT_FS)
+    let body = if si[I_GI_ENABLED] != 0u32 { gi_punct_body() }
+        else { cherry3d.host.web.gl.GLSL_WEB_PBR_PUNCT_FS }
+    at = put_bytes(mut db, at, body)
     at - dst
 }
 
@@ -95,7 +97,7 @@ fn lights_emit_pbr_variants(mut si: [u32], du: [u32], mut db: [u8], mut out: [u3
     while vm < si[I_GLTF_MAT_COUNT].to_u64() {
         let vo = src + vm * DU_MAT_VARIANT_STRIDE
         if at + du[vo + 1u64].to_u64() + body + 512u64 > db.len() { return q }
-        let len = light_variant_copy(mut db, at, du[vo].to_u64(), du[vo + 1u64].to_u64(), mask)
+        let len = light_variant_copy(si, mut db, at, du[vo].to_u64(), du[vo + 1u64].to_u64(), mask)
         let next = emit_program_def(mut out, q, lit_program(mask, post_on, vm.to_u32()),
             si[I_GLTF_VS_OFF], si[I_GLTF_VS_LEN], at.to_u32(), len.to_u32())
         if next > q { q = next }

@@ -671,8 +671,8 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
 - **Efectos del runtime web (0.1.0):** LOD, partículas GPU, SSR, GI por sondas
   SH9, GTAO y TAA están implementados en `examples/web-runtime` /
   `pkg/cherry3d/host.web.gl` y se activan por flags (off por defecto). En
-  WebGPU, LOD/partículas/SSR/GI declinan con `WG_NO_EFFECTS` y vuelven a
-  WebGL2; el arnés de vídeo MCP sigue sin ofrecerlos en `scene.blood`. Derrotas
+  WebGPU, LOD, partículas por compute, SSR y sondas GI son nativas;
+  `WG_NO_EFFECTS` ya no se emite; el arnés de vídeo MCP sigue sin ofrecerlos en `scene.blood`. Derrotas
   medidas arriba: TAA estático detrás de three.js y WebGPU GPU-driven ~3,8×
   más lento con 50 000 objetos.
 - **Móvil no verificado al completo:** última build sin probar en iPhone y giro

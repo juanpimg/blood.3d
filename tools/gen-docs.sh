@@ -287,7 +287,7 @@ def render_doc(text):
     return text.strip("\n")
 
 
-def render_package(package, api, compact=False):
+def render_package(package, api):
     files = sorted({item["file"] for item in api})
     deps = ", ".join(package["deps"]) if package["deps"] else "—"
     test_deps = ", ".join(package["test_deps"]) if package["test_deps"] else "—"
@@ -321,15 +321,7 @@ def render_package(package, api, compact=False):
         for item in api:
             if item["file"] != path:
                 continue
-            sig = item["sig"]
-            if compact and sig.startswith("pub const ") and not item["members"]:
-                # paquetes grandes: una línea por constante para caber en el presupuesto
-                doc = " ".join((item["doc"] or "").split())
-                lines += ["- `%s`: %s" % (sig, doc)]
-                continue
-            if compact and lines[-1].startswith("- `pub const "):
-                lines += [""]
-            lines += ["### `%s`" % sig, ""]
+            lines += ["### `%s`" % item["sig"], ""]
             if item["doc"]:
                 lines += [render_doc(item["doc"]), ""]
             if item["members"]:
@@ -340,10 +332,28 @@ def render_package(package, api, compact=False):
                 lines.append("")
     while lines and lines[-1] == "":
         lines.pop()
-    text = "\n".join(lines) + "\n"
-    if not compact and len(text.encode()) > 60000:
-        return render_package(package, api, True)
-    return text
+    return "\n".join(lines) + "\n"
+
+
+def split_parts(name, body, limit=60000):
+    """A package that does not fit one context budget is split at file
+    boundaries into `<name>.md`, `<name>.part2.md`, …; nothing is dropped."""
+    if len(body.encode("utf-8")) <= limit:
+        return [(name + ".md", body)]
+    head, *sections = re.split(r"(?m)^(?=## `)", body)
+    chunks = [head]
+    for section in sections:
+        if len((chunks[-1] + section).encode("utf-8")) > limit and "\n## `" in chunks[-1]:
+            chunks.append("# %s (continuación)\n\n%s\n\n" % (name, HEADER))
+        chunks[-1] += section
+    names = ["%s.md" % name] + ["%s.part%d.md" % (name, i) for i in range(2, len(chunks) + 1)]
+    parts = []
+    for i, chunk in enumerate(chunks):
+        chunk = chunk.rstrip("\n") + "\n"
+        if i + 1 < len(chunks):
+            chunk += "\nContinúa en [%s](%s).\n" % (names[i + 1], names[i + 1])
+        parts.append((names[i], chunk))
+    return parts
 
 
 def milestone():
@@ -558,8 +568,10 @@ def main():
     sizes = {}
     for package in packages:
         body = render_package(package, apis[package["name"]])
-        sizes[package["name"]] = budget("docs/llms-full/%s.md" % package["name"], body, PACKAGE_MAX)
-        generated[FULL_DIR / ("%s.md" % package["name"])] = body
+        sizes[package["name"]] = 0
+        for file_name, part in split_parts(package["name"], body):
+            sizes[package["name"]] += budget("docs/llms-full/%s" % file_name, part, PACKAGE_MAX)
+            generated[FULL_DIR / file_name] = part
 
     full_index = render_full_index(packages, apis, sizes)
     budget("docs/llms-full.txt", full_index, FULL_INDEX_MAX)

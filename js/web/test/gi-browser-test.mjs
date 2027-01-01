@@ -134,8 +134,7 @@ try {
     fail('GL error: ' + JSON.stringify(result));
   if (result.offHash === result.onHash) fail('probe GI did not change pixels');
   if (result.onHash === result.weakHash) fail('GI strength did not modulate lighting');
-  if (result.why !== 16) fail('WebGPU did not decline GI: ' + result.why);
-  console.log('GI_RESULT ' + JSON.stringify(result));
+  if (result.why !== 0) fail('WebGPU declined GI: ' + result.why);
   if (errors.length) fail('page errors: ' + errors.slice(0, 4).join(' | '));
 } finally {
   cleanup();

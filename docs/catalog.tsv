@@ -835,6 +835,7 @@ const	cherry3d.host.web.gl	GLSL_WEB_LINE_VS	pub const GLSL_WEB_LINE_VS: str	Inst
 const	cherry3d.host.web.gl	GLSL_WEB_PARTICLE_DRAW_FS	pub const GLSL_WEB_PARTICLE_DRAW_FS: str	Point-sprite fragment shader: soft round additive particle.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_PARTICLE_DRAW_VS	pub const GLSL_WEB_PARTICLE_DRAW_VS: str	Point-sprite vertex shader for the simulated GPU particles.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_PBR_FS	pub const GLSL_WEB_PBR_FS: str	GLSL ES 3.00 fragment shader of the web runtime PBR pipeline: metallic- roughness GGX, split-sum IBL with prefiltered cubemap mips + BRDF LUT, hemisphere fallback, six glTF maps with per-slot UV transforms, alpha modes, double-sided normal...	docs/llms-full/cherry3d.host.web.gl.md
+const	cherry3d.host.web.gl	GLSL_WEB_PBR_PUNCT_ANCHOR	pub const GLSL_WEB_PBR_PUNCT_ANCHOR: str	Anchor in the punctual fragment shader where probe GI replaces irradiance.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_PBR_PUNCT_FS	pub const GLSL_WEB_PBR_PUNCT_FS: str	Full PBR fragment shader with shadow atlas and punctual lights, used by the punctual program variants. Opt-out defines strip what a frame does not use: `NO_PUNCTUAL`, `DIRECT_LIGHTS` (no tile masks), `NO_PSHADOW`, `PLAIN_POINTS` (no spots,...	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_PBR_VS	pub const GLSL_WEB_PBR_VS: str	GLSL ES 3.00 vertex shader of the web runtime PBR pipeline: morph targets, linear-blend skinning, normal matrix, UV0/UV1 and world-space varyings.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POINT_FS	pub const GLSL_WEB_POINT_FS: str	Instanced point/sprite fragment shader: textured or solid, square or round.	docs/llms-full/cherry3d.host.web.gl.md
@@ -847,7 +848,7 @@ const	cherry3d.host.web.gl	GLSL_WEB_POST_BLOOM_UP	pub const GLSL_WEB_POST_BLOOM_
 const	cherry3d.host.web.gl	GLSL_WEB_POST_DOF	pub const GLSL_WEB_POST_DOF: str	Half-resolution depth-of-field disk gather driven by linear depth and CoC.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_DOF_COMP	pub const GLSL_WEB_POST_DOF_COMP: str	Full-resolution DOF composition: sharp colour vs half-res blurred by CoC.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_FXAA	pub const GLSL_WEB_POST_FXAA: str	FXAA 3.11 (NVIDIA algorithm; GLSL port based on three.js FXAAShader, MIT, Copyright 2010-2026 Three.js Authors): 9-tap luma neighbourhood, dominant edge, up to 6+6 edge steps and subpixel blending.	docs/llms-full/cherry3d.host.web.gl.md
-const	cherry3d.host.web.gl	GLSL_WEB_POST_NORMAL_FS	pub const GLSL_WEB_POST_NORMAL_FS: str	View-space normal encoding for the SSAO normal pre-pass (RGB = n*0.5+0.5).	docs/llms-full/cherry3d.host.web.gl.md
+const	cherry3d.host.web.gl	GLSL_WEB_POST_NORMAL_FS	pub const GLSL_WEB_POST_NORMAL_FS: str	View-space normal encoding for the SSAO/SSR normal pre-pass: RGB = n*0.5+0.5, A = per-pixel roughness of the surface.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_OUTPUT	pub const GLSL_WEB_POST_OUTPUT: str	Final output pass: exposure, neutral/ACES/AgX tone mapping and exact sRGB.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_SIMPLE_FS	pub const GLSL_WEB_POST_SIMPLE_FS: str	Linear HDR fragment shader of the simple web scene (post input).	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_POST_SIMPLE_VS	pub const GLSL_WEB_POST_SIMPLE_VS: str	Linear HDR vertex shader of the simple (non-glTF) web scene.	docs/llms-full/cherry3d.host.web.gl.md
@@ -924,6 +925,7 @@ const	cherry3d.host.web.gl	VERT_SHADOW	pub const VERT_SHADOW: str	El par de shad
 const	cherry3d.host.web.gl	VERT_SRC	pub const VERT_SRC: str	The shader pair the replay uses, written once as WGSL-compatible GLSL ES 3.00: one directional light, one ambient term and a flat albedo.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	bytes_of_str	pub fn bytes_of_str(s: str) -> Vec<u8>	The UTF-8 bytes of `s`, for a shader upload.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	floats_bytes	pub fn floats_bytes(xs: [f32]) -> Vec<u8>	Uploads a `[f32]` view into the module's memory and returns its pointer.	docs/llms-full/cherry3d.host.web.gl.md
+fn	cherry3d.host.web.gl	gi_lit_fn	pub fn gi_lit_fn() -> str	Variant of the probe function for the punctual-lit shader: `spar`/`tpar` belong to light shadows and tile masks there, so GI uses `x0`/`x1`.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	glsl_web_inst_lit_fs	pub fn glsl_web_inst_lit_fs(linear: bool) -> str	Builds the punctual-lit instanced fragment shader of the mesh store, from the same light declarations and loop as the classic simple lit shader.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	glsl_web_simple_lit_fs	pub fn glsl_web_simple_lit_fs() -> str	Simple Lambert-like scene fragment shader with punctual lights, used only when the runtime has active punctual lights; the zero-light program in the JS bridge stays untouched.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	mat4_floats	pub fn mat4_floats(m: math.Mat4) -> [f32; 16]	The sixteen floats of `m`, column-major, as an owned array.	docs/llms-full/cherry3d.host.web.gl.md
@@ -1626,18 +1628,26 @@ fn	cherry3d.render	key_geometry	pub fn key_geometry(key: u64) -> u32	The `[geome
 fn	cherry3d.render	key_material	pub fn key_material(key: u64) -> u32	The `[material:20]` field of `key`.	docs/llms-full/cherry3d.render.md
 fn	cherry3d.render	key_pack	pub fn key_pack(material: u32, geometry: u32, depth: u32) -> u64	Packs the three key fields into the 64-bit sort key.	docs/llms-full/cherry3d.render.md
 fn	cherry3d.render	sphere_hits_aabb	pub fn sphere_hits_aabb(center: [f32; 3], radius: f32, min: [f32; 3], max: [f32; 3]) -> bool	True when the sphere touches the box `[min, max]`.	docs/llms-full/cherry3d.render.md
-struct	cherry3d.render.cpu	AnisoFootprint	pub struct AnisoFootprint	One resolved...	docs/llms-full/cherry3d.render.cpu.md
-struct	cherry3d.render.cpu	AtlasGrid	pub struct AtlasGrid	A regular grid of	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	ATTR_COLOR	pub const ATTR_COLOR: u32	Vertex color.	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	ATTR_NORMAL	pub const ATTR_NORMAL: u32	Object-space normal.	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	ATTR_TANGENT	pub const ATTR_TANGENT: u32	Vertex tangent...	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	ATTR_UV0	pub const ATTR_UV0: u32	First UV set,	docs/llms-full/cherry3d.render.cpu.md
+struct	cherry3d.render.cpu	AnisoFootprint	pub struct AnisoFootprint	One resolved...	docs/llms-full/cherry3d.render.cpu.part2.md
+struct	cherry3d.render.cpu	AtlasGrid	pub struct AtlasGrid	A regular grid of	docs/llms-full/cherry3d.render.cpu.part2.md
 struct	cherry3d.render.cpu	AtlasRect	pub struct AtlasRect	One non-overlapping...	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.cpu	Atmosphere	pub struct Atmosphere	Analytical sky,	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	Atmosphere.day	pub fn Atmosphere.day() -> Atmosphere	Clear daytime...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	Atmosphere.night	pub fn Atmosphere.night() -> Atmosphere	Moonlit clear night...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	Atmosphere.validate	pub fn Atmosphere.validate(a: Atmosphere) -> bool	True when every...	docs/llms-full/cherry3d.render.cpu.md
-struct	cherry3d.render.cpu	BandSlot	pub struct BandSlot	One band of a...	docs/llms-full/cherry3d.render.cpu.md
+struct	cherry3d.render.cpu	BandSlot	pub struct BandSlot	One band of a...	docs/llms-full/cherry3d.render.cpu.part2.md
 struct	cherry3d.render.cpu	BaseColorMap	pub struct BaseColorMap	Points sampled...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	BaseColorMap.none	pub fn BaseColorMap.none() -> BaseColorMap	No base-color texture.	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.cpu	BrdfLut	pub struct BrdfLut	2D split-sum GGX...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	BrdfLut.sample	pub fn BrdfLut.sample(lut: BrdfLut, ndotv: f32, roughness: f32) -> [f32; 2]	Bilinear-free...	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	CLIP_PLANES	pub const CLIP_PLANES: [ClipSide; 6]	Every clip plane,	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	CLUSTER_MAX_LIGHTS	pub const CLUSTER_MAX_LIGHTS: u64	Hard cap on lights...	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	CLUSTER_TILE_SIZE	pub const CLUSTER_TILE_SIZE: u32	Canonical tile...	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	CSM_MAX_CASCADES	pub const CSM_MAX_CASCADES: u32	Hard ceiling on...	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.cpu	ClipPolygon	pub struct ClipPolygon	A clipped polygon:...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	ClipPolygon.empty	pub fn ClipPolygon.empty() -> ClipPolygon	An empty polygon.	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.cpu	ClipScratch	pub struct ClipScratch	Caller-owned...	docs/llms-full/cherry3d.render.cpu.md
@@ -1655,9 +1665,9 @@ fn	cherry3d.render.cpu	ColorBuffer.new	pub fn ColorBuffer.new(width: u32, height
 fn	cherry3d.render.cpu	ColorBuffer.pixels	pub fn ColorBuffer.pixels(c: ColorBuffer) -> [u8]	The pixels,	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	ColorBuffer.pixels_mut	pub fn ColorBuffer.pixels_mut(mut c: ColorBuffer) -> [u8]	Mutable view of the...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	ColorBuffer.width	pub fn ColorBuffer.width(c: ColorBuffer) -> u32	Width in pixels.	docs/llms-full/cherry3d.render.cpu.md
-enum	cherry3d.render.cpu	CompressedFormat	pub enum CompressedFormat	Compressed block	docs/llms-full/cherry3d.render.cpu.md
-enum	cherry3d.render.cpu	CpuDrawError	pub enum CpuDrawError	Error of reading...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	CpuDrawError.c3d_id	pub fn CpuDrawError.c3d_id(e: CpuDrawError) -> str	Stable diagnostic...	docs/llms-full/cherry3d.render.cpu.md
+enum	cherry3d.render.cpu	CompressedFormat	pub enum CompressedFormat	Compressed block	docs/llms-full/cherry3d.render.cpu.part2.md
+enum	cherry3d.render.cpu	CpuDrawError	pub enum CpuDrawError	Error of reading...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	CpuDrawError.c3d_id	pub fn CpuDrawError.c3d_id(e: CpuDrawError) -> str	Stable diagnostic...	docs/llms-full/cherry3d.render.cpu.part2.md
 service	cherry3d.render.cpu	CpuHdrTape	pub service CpuHdrTape	Test-visible state...	docs/llms-full/cherry3d.render.cpu.md
 service	cherry3d.render.cpu	CpuTape	pub service CpuTape	Test-visible...	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.cpu	CsmCascade	pub struct CsmCascade	One stabilised...	docs/llms-full/cherry3d.render.cpu.md
@@ -1669,7 +1679,7 @@ struct	cherry3d.render.cpu	CubeTexture	pub struct CubeTexture	Procedural linear.
 fn	cherry3d.render.cpu	CubeTexture.room	pub fn CubeTexture.room(size: u32, sky: [f32; 3], ground: [f32; 3]) -> CubeTexture	Generates a...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	CubeTexture.sample	pub fn CubeTexture.sample(cube: CubeTexture, dir: [f32; 3]) -> [f32; 3]	Samples `cube` with deterministic bilinear filtering inside the selected face, avoiding hard texel rectangles in low-resolution GGX mipmaps.	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	CubeTexture.solid	pub fn CubeTexture.solid(size: u32, color: [f32; 4]) -> CubeTexture	Allocates a...	docs/llms-full/cherry3d.render.cpu.md
-struct	cherry3d.render.cpu	DecodedKtx2	pub struct DecodedKtx2	One decoded KTX2...	docs/llms-full/cherry3d.render.cpu.md
+struct	cherry3d.render.cpu	DecodedKtx2	pub struct DecodedKtx2	One decoded KTX2...	docs/llms-full/cherry3d.render.cpu.part2.md
 struct	cherry3d.render.cpu	DepthBuffer	pub struct DepthBuffer	Tightly packed f32...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	DepthBuffer.bytes	pub fn DepthBuffer.bytes(d: DepthBuffer) -> u64	Bytes of the depth...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	DepthBuffer.clear	pub fn DepthBuffer.clear(mut d: DepthBuffer, value: f32) requires value >= 0.0f32 && value <= 1.0f32	Fills the whole...	docs/llms-full/cherry3d.render.cpu.md
@@ -1682,6 +1692,9 @@ struct	cherry3d.render.cpu	DirLight	pub struct DirLight	One directional...	docs/
 struct	cherry3d.render.cpu	DrawState	pub struct DrawState	Fixed-function...	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.cpu	DrawStats	pub struct DrawStats	Counters of one...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	DrawStats.new	pub fn DrawStats.new() -> DrawStats	An empty counter.	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	EAC_MOD	pub const EAC_MOD: [i32; 128]	EAC alpha modifier...	docs/llms-full/cherry3d.render.cpu.part2.md
+const	cherry3d.render.cpu	ETC_DIST	pub const ETC_DIST: [i32; 8]	ETC2 T/H/Planar...	docs/llms-full/cherry3d.render.cpu.part2.md
+const	cherry3d.render.cpu	ETC_MOD	pub const ETC_MOD: [i32; 32]	ETC1/ETC2 intensity	docs/llms-full/cherry3d.render.cpu.part2.md
 struct	cherry3d.render.cpu	EnvironmentMapView	pub struct EnvironmentMapView	Caller-owned descriptor for v2...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	EnvironmentMapView.from_ibl	pub fn EnvironmentMapView.from_ibl(sh: [f32; 27], move mips: CubeMipChain, move lut: BrdfLut) -> EnvironmentMapView	Builds an and prefiltered maps.	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	EnvironmentMapView.from_scene_env	pub fn EnvironmentMapView.from_scene_env(e: view cherry3d.scene.EnvironmentMap) -> EnvironmentMapView	Builds an L3 `EnvironmentMap`.	docs/llms-full/cherry3d.render.cpu.md
@@ -1690,7 +1703,7 @@ fn	cherry3d.render.cpu	ExactCapture.capture_hdr	pub fn ExactCapture.capture_hdr(
 fn	cherry3d.render.cpu	ExactCapture.disabled	pub fn ExactCapture.disabled() -> ExactCapture	Disabled capture (zero heap allocations, canonical path untouched).	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	ExactCapture.new	pub fn ExactCapture.new(rw: u32, rh: u32, ow: u32, oh: u32, dither: bool) -> ExactCapture	Allocates capture buffers for an SSAA-scaled G-buffer of `rw * rh` pixels and an output display-linear plane of `ow * oh` pixels.	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.cpu	ExactCapturePlanes	pub struct ExactCapturePlanes	Per-pixel exact visibility planes captured alongside the canonical render.	docs/llms-full/cherry3d.render.cpu.md
-enum	cherry3d.render.cpu	FilterMode	pub enum FilterMode	How a sampler reads...	docs/llms-full/cherry3d.render.cpu.md
+enum	cherry3d.render.cpu	FilterMode	pub enum FilterMode	How a sampler reads...	docs/llms-full/cherry3d.render.cpu.part2.md
 struct	cherry3d.render.cpu	Fragment	pub struct Fragment	Input of the...	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.cpu	Framebuffer	pub struct Framebuffer	CPU render target:...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	Framebuffer.clear	pub fn Framebuffer.clear(mut f: Framebuffer, rgba: [f32; 4], depth: f32) requires depth >= 0.0f32 && depth <= 1.0f32	Clears both planes:...	docs/llms-full/cherry3d.render.cpu.md
@@ -1705,6 +1718,12 @@ fn	cherry3d.render.cpu	Framebuffer.pixel_bytes	pub fn Framebuffer.pixel_bytes(f:
 fn	cherry3d.render.cpu	Framebuffer.pixels	pub fn Framebuffer.pixels(f: Framebuffer) -> [u8]	The color plane,	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	Framebuffer.read_pixels	pub fn Framebuffer.read_pixels(f: Framebuffer, rect: cherry3d.render.ReadRect, mut dst: [u8]) -> u64	Copies a validated...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	Framebuffer.width	pub fn Framebuffer.width(f: Framebuffer) -> u32	Width in pixels.	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	GBUFFER_BYTES_PER_PIXEL	pub const GBUFFER_BYTES_PER_PIXEL: u64	Total bytes per across all planes.	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	GBUFFER_DEPTH_BYTES	pub const GBUFFER_DEPTH_BYTES: u64	Bytes per depth texel.	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	GBUFFER_ID_BYTES	pub const GBUFFER_ID_BYTES: u64	Bytes per...	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	GBUFFER_MASK_BYTES	pub const GBUFFER_MASK_BYTES: u64	Bytes per coverage...	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	GBUFFER_RGBA16F_BYTES	pub const GBUFFER_RGBA16F_BYTES: u64	Bytes per packed...	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	GBUFFER_VELOCITY_BYTES	pub const GBUFFER_VELOCITY_BYTES: u64	Bytes per velocity...	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.cpu	GBuffer	pub struct GBuffer	Caller-owned planes.	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	GBuffer.from_framebuffer	pub fn GBuffer.from_framebuffer(fb: Framebuffer) -> GBuffer fails { cherry3d.render.RenderError }	Allocates a `Framebuffer`'s...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	GBuffer.from_target	pub fn GBuffer.from_target(t: cherry3d.render.FrameTarget) -> GBuffer fails { cherry3d.render.RenderError }	Allocates a validated `t`.	docs/llms-full/cherry3d.render.cpu.md
@@ -1736,20 +1755,41 @@ struct	cherry3d.render.cpu	Lighting	pub struct Lighting	The lighting...	docs/llm
 struct	cherry3d.render.cpu	LightingConst	pub struct LightingConst	Per-draw lighting...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	LightingConst.of	pub fn LightingConst.of(lighting: Lighting, mat: ShadeMaterial) -> LightingConst	Precomputes the...	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.cpu	ListOptions	pub struct ListOptions	Options of one...	docs/llms-full/cherry3d.render.cpu.md
-struct	cherry3d.render.cpu	MapTex	pub struct MapTex	One bound texture...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	MapTex.none	pub fn MapTex.none() -> MapTex	A slot with no...	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	MAP_FLAG_ALPHA	pub const MAP_FLAG_ALPHA: u32	Bit of...	docs/llms-full/cherry3d.render.cpu.part2.md
+const	cherry3d.render.cpu	MAP_FLAG_ALPHA_BLEND	pub const MAP_FLAG_ALPHA_BLEND: u32	Bit of the compiled...	docs/llms-full/cherry3d.render.cpu.part2.md
+const	cherry3d.render.cpu	MAP_FLAG_ALPHA_MASK	pub const MAP_FLAG_ALPHA_MASK: u32	Bit of the compiled...	docs/llms-full/cherry3d.render.cpu.part2.md
+const	cherry3d.render.cpu	MAP_FLAG_ANISOTROPY	pub const MAP_FLAG_ANISOTROPY: u32	Bit of the compiled...	docs/llms-full/cherry3d.render.cpu.part2.md
+const	cherry3d.render.cpu	MAP_FLAG_BASE_COLOR	pub const MAP_FLAG_BASE_COLOR: u32	Bit of...	docs/llms-full/cherry3d.render.cpu.part2.md
+const	cherry3d.render.cpu	MAP_FLAG_CLEARCOAT	pub const MAP_FLAG_CLEARCOAT: u32	Bit of the compiled...	docs/llms-full/cherry3d.render.cpu.part2.md
+const	cherry3d.render.cpu	MAP_FLAG_EMISSIVE	pub const MAP_FLAG_EMISSIVE: u32	Bit of...	docs/llms-full/cherry3d.render.cpu.part2.md
+const	cherry3d.render.cpu	MAP_FLAG_NORMAL	pub const MAP_FLAG_NORMAL: u32	Bit of...	docs/llms-full/cherry3d.render.cpu.part2.md
+const	cherry3d.render.cpu	MAP_FLAG_OCCLUSION	pub const MAP_FLAG_OCCLUSION: u32	Bit of...	docs/llms-full/cherry3d.render.cpu.part2.md
+const	cherry3d.render.cpu	MAP_FLAG_ORM	pub const MAP_FLAG_ORM: u32	Bit of...	docs/llms-full/cherry3d.render.cpu.part2.md
+const	cherry3d.render.cpu	MAP_FLAG_SHEEN	pub const MAP_FLAG_SHEEN: u32	Bit of the compiled...	docs/llms-full/cherry3d.render.cpu.part2.md
+const	cherry3d.render.cpu	MAP_FLAG_TRANSMISSION	pub const MAP_FLAG_TRANSMISSION: u32	Bit of the compiled...	docs/llms-full/cherry3d.render.cpu.part2.md
+const	cherry3d.render.cpu	MAP_FLAG_UV_TRANSFORM	pub const MAP_FLAG_UV_TRANSFORM: u32	Bit of the compiled...	docs/llms-full/cherry3d.render.cpu.part2.md
+const	cherry3d.render.cpu	MAX_ANISO_TAPS	pub const MAX_ANISO_TAPS: u32	Hard upper bound on	docs/llms-full/cherry3d.render.cpu.part2.md
+const	cherry3d.render.cpu	MAX_ATTRIBUTES	pub const MAX_ATTRIBUTES: u64	How many generic...	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	MAX_CLIPPED_VERTICES	pub const MAX_CLIPPED_VERTICES: u64	How many polygon...	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	MAX_LIGHTS_L3	pub const MAX_LIGHTS_L3: u64	Maximum number of...	docs/llms-full/cherry3d.render.cpu.md
+struct	cherry3d.render.cpu	MapTex	pub struct MapTex	One bound texture...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	MapTex.none	pub fn MapTex.none() -> MapTex	A slot with no...	docs/llms-full/cherry3d.render.cpu.part2.md
 struct	cherry3d.render.cpu	MeshBinding	pub struct MeshBinding	What one scene node...	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.cpu	MeshletDesc	pub struct MeshletDesc	Descriptor for one...	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.cpu	OverrideMaterial	pub struct OverrideMaterial	The material used...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	OverrideMaterial.none	pub fn OverrideMaterial.none() -> OverrideMaterial	No override: the...	docs/llms-full/cherry3d.render.cpu.md
-struct	cherry3d.render.cpu	PbrMapBytes	pub struct PbrMapBytes	Byte planes of the...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	PbrMapBytes.empty	pub fn PbrMapBytes.empty() -> PbrMapBytes	Six empty byte planes.	docs/llms-full/cherry3d.render.cpu.md
-struct	cherry3d.render.cpu	PbrMaps	pub struct PbrMaps	The six map slots...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	PbrMaps.none	pub fn PbrMaps.none() -> PbrMaps	No map bound in...	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	PCF_SPIRAL_TAPS	pub const PCF_SPIRAL_TAPS: u32	Number of taps in...	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	PCSS_BLOCKER_TAPS	pub const PCSS_BLOCKER_TAPS: u32	Number of taps in...	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	PCSS_FILTER_TAPS	pub const PCSS_FILTER_TAPS: u32	Number of taps in...	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	POISSON_16	pub const POISSON_16: [[f32; 2]; 16]	Fixed, deterministic	docs/llms-full/cherry3d.render.cpu.md
+struct	cherry3d.render.cpu	PbrMapBytes	pub struct PbrMapBytes	Byte planes of the...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	PbrMapBytes.empty	pub fn PbrMapBytes.empty() -> PbrMapBytes	Six empty byte planes.	docs/llms-full/cherry3d.render.cpu.part2.md
+struct	cherry3d.render.cpu	PbrMaps	pub struct PbrMaps	The six map slots...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	PbrMaps.none	pub fn PbrMaps.none() -> PbrMaps	No map bound in...	docs/llms-full/cherry3d.render.cpu.part2.md
 struct	cherry3d.render.cpu	PbrSurface	pub struct PbrSurface	Per-fragment...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	PbrSurface.default	pub fn PbrSurface.default() -> PbrSurface	Neutral surface:...	docs/llms-full/cherry3d.render.cpu.md
-struct	cherry3d.render.cpu	PbrTexSample	pub struct PbrTexSample	The resolved linear...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	PbrTexSample.neutral	pub fn PbrTexSample.neutral() -> PbrTexSample	Neutral sample:...	docs/llms-full/cherry3d.render.cpu.md
+struct	cherry3d.render.cpu	PbrTexSample	pub struct PbrTexSample	The resolved linear...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	PbrTexSample.neutral	pub fn PbrTexSample.neutral() -> PbrTexSample	Neutral sample:...	docs/llms-full/cherry3d.render.cpu.part2.md
 struct	cherry3d.render.cpu	Perspective	pub struct Perspective	NDC vertex with its...	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.cpu	PmremEnv	pub struct PmremEnv	Precomputed diffuse...	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.cpu	RasterState	pub struct RasterState	Fixed-function...	docs/llms-full/cherry3d.render.cpu.md
@@ -1760,10 +1800,13 @@ struct	cherry3d.render.cpu	RenderV2Input	pub struct RenderV2Input	Single input b
 struct	cherry3d.render.cpu	RenderV2Scratch	pub struct RenderV2Scratch	Caller-owned frame: G-buffer, composer, light accumulator... allocations in the...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	RenderV2Scratch.new	pub fn RenderV2Scratch.new(target: cherry3d.render.FrameTarget) -> RenderV2Scratch fails { cherry3d.render.RenderError }	Allocates scratch `target` for `ssaa = 1`.	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	RenderV2Scratch.new_ssaa	pub fn RenderV2Scratch.new_ssaa( target: cherry3d.render.FrameTarget, ssaa: u32, ) -> RenderV2Scratch fails { cherry3d.render.RenderError }	Allocates scratch for `target` at output size with a `ssaa` factor in `1..=4`.	docs/llms-full/cherry3d.render.cpu.md
-struct	cherry3d.render.cpu	SamplerState	pub struct SamplerState	The full sampler...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	SamplerState.aniso	pub fn SamplerState.aniso(cap: u32) -> SamplerState	Linear sampler with an anisotropic tap cap clamped to `1..=MAX_ANISO_TAPS`.	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	SamplerState.linear	pub fn SamplerState.linear() -> SamplerState	The default...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	SamplerState.nearest	pub fn SamplerState.nearest() -> SamplerState	Nearest sampling...	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	SHADOW_ATLAS_DEFAULT_SIZE	pub const SHADOW_ATLAS_DEFAULT_SIZE: u32	Default edge size...	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	SHADOW_IDENTITY_MAT4	pub const SHADOW_IDENTITY_MAT4: [f32; 16]	Identity 4x4...	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	SRGB_DECODE_BITS	pub const SRGB_DECODE_BITS: [u32; 256]	Exact f32 bit...	docs/llms-full/cherry3d.render.cpu.md
+struct	cherry3d.render.cpu	SamplerState	pub struct SamplerState	The full sampler...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	SamplerState.aniso	pub fn SamplerState.aniso(cap: u32) -> SamplerState	Linear sampler with an anisotropic tap cap clamped to `1..=MAX_ANISO_TAPS`.	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	SamplerState.linear	pub fn SamplerState.linear() -> SamplerState	The default...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	SamplerState.nearest	pub fn SamplerState.nearest() -> SamplerState	Nearest sampling...	docs/llms-full/cherry3d.render.cpu.part2.md
 struct	cherry3d.render.cpu	SceneCamera	pub struct SceneCamera	The camera of a CPU...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	SceneCamera.perspective	pub fn SceneCamera.perspective(fov_y_rad: f32, aspect: f32, near: f32, far: f32, eye: [f32; 3], target: [f32; 3]) -> SceneCamera	A perspective...	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.cpu	SceneDraws	pub struct SceneDraws	The explicit table...	docs/llms-full/cherry3d.render.cpu.md
@@ -1806,16 +1849,16 @@ enum	cherry3d.render.cpu	ShadowMode	pub enum ShadowMode	Shadow filtering...	docs
 struct	cherry3d.render.cpu	ShadowPassStats	pub struct ShadowPassStats	Counters of one...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	ShadowPassStats.new	pub fn ShadowPassStats.new() -> ShadowPassStats	Empty shadow pass...	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.cpu	ShadowRenderOptions	pub struct ShadowRenderOptions	Opt-in CPU shadow...	docs/llms-full/cherry3d.render.cpu.md
-struct	cherry3d.render.cpu	Supersample	pub struct Supersample	Supersampling...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	Supersample.is_on	pub fn Supersample.is_on(s: Supersample) -> bool	True when...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	Supersample.new	pub fn Supersample.new(factor: u32) -> Supersample	`factor`x...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	Supersample.off	pub fn Supersample.off() -> Supersample	No supersampling:...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	Supersample.scaled_size	pub fn Supersample.scaled_size(s: Supersample, width: u32, height: u32) -> (u32, u32)	Width and height a...	docs/llms-full/cherry3d.render.cpu.md
+struct	cherry3d.render.cpu	Supersample	pub struct Supersample	Supersampling...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	Supersample.is_on	pub fn Supersample.is_on(s: Supersample) -> bool	True when...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	Supersample.new	pub fn Supersample.new(factor: u32) -> Supersample	`factor`x...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	Supersample.off	pub fn Supersample.off() -> Supersample	No supersampling:...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	Supersample.scaled_size	pub fn Supersample.scaled_size(s: Supersample, width: u32, height: u32) -> (u32, u32)	Width and height a...	docs/llms-full/cherry3d.render.cpu.part2.md
 struct	cherry3d.render.cpu	Surface	pub struct Surface	Input of one...	docs/llms-full/cherry3d.render.cpu.md
-enum	cherry3d.render.cpu	TextureCodecError	pub enum TextureCodecError	Typed error of the...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	TextureCodecError.describe	pub fn TextureCodecError.describe(e: TextureCodecError) -> str	Human-readable...	docs/llms-full/cherry3d.render.cpu.md
-struct	cherry3d.render.cpu	TextureSampleDesc	pub struct TextureSampleDesc	Explicit sampling view changing the frozen	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	TextureSampleDesc.of	pub fn TextureSampleDesc.of(desc: cherry3d.resource.TextureDesc, texture_srgb: bool) -> TextureSampleDesc	Constructs a	docs/llms-full/cherry3d.render.cpu.md
+enum	cherry3d.render.cpu	TextureCodecError	pub enum TextureCodecError	Typed error of the...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	TextureCodecError.describe	pub fn TextureCodecError.describe(e: TextureCodecError) -> str	Human-readable...	docs/llms-full/cherry3d.render.cpu.part2.md
+struct	cherry3d.render.cpu	TextureSampleDesc	pub struct TextureSampleDesc	Explicit sampling view changing the frozen	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	TextureSampleDesc.of	pub fn TextureSampleDesc.of(desc: cherry3d.resource.TextureDesc, texture_srgb: bool) -> TextureSampleDesc	Constructs a	docs/llms-full/cherry3d.render.cpu.part2.md
 struct	cherry3d.render.cpu	TileAabb	pub struct TileAabb	Conservative...	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.cpu	TileBinScratch	pub struct TileBinScratch	Caller-owned `RenderList` item... canonical order.	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	TileBinScratch.at	pub fn TileBinScratch.at(s: TileBinScratch, i: u64) -> [u32]	Bin at canonical...	docs/llms-full/cherry3d.render.cpu.md
@@ -1826,6 +1869,8 @@ struct	cherry3d.render.cpu	TileRect	pub struct TileRect	Inclusive `(tx0, tx1, ty
 struct	cherry3d.render.cpu	V2Deform	pub struct V2Deform	Optional v2 frame.	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	V2Deform.none	pub fn V2Deform.none() -> V2Deform	No skinning or morphs.	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.cpu	V2MorphInput	pub struct V2MorphInput	Morph target one geometry.	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	VSM_MAX_VARIANCE	pub const VSM_MAX_VARIANCE: f32	Ceiling applied to...	docs/llms-full/cherry3d.render.cpu.md
+const	cherry3d.render.cpu	VSM_MIN_VARIANCE	pub const VSM_MIN_VARIANCE: f32	Floor applied to...	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.cpu	Vertex	pub struct Vertex	Input vertex in...	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.cpu	VertexStage	pub struct VertexStage	The per-draw state...	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.cpu	ViewportDesc	pub struct ViewportDesc	Screen/viewport...	docs/llms-full/cherry3d.render.cpu.md
@@ -1838,7 +1883,7 @@ fn	cherry3d.render.cpu	VsmShadowMap.sample_moments	pub fn VsmShadowMap.sample_mo
 fn	cherry3d.render.cpu	VsmShadowMap.write_moments	pub fn VsmShadowMap.write_moments(mut vsm: VsmShadowMap, x: u32, y: u32, m: VsmMoments)	Writes explicit...	docs/llms-full/cherry3d.render.cpu.md
 enum	cherry3d.render.cpu	Winding	pub enum Winding	Which winding of a...	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.cpu	WindowVertex	pub struct WindowVertex	A vertex after the...	docs/llms-full/cherry3d.render.cpu.md
-enum	cherry3d.render.cpu	WrapMode	pub enum WrapMode	How a sampler...	docs/llms-full/cherry3d.render.cpu.md
+enum	cherry3d.render.cpu	WrapMode	pub enum WrapMode	How a sampler...	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	accumulate4_scalar	pub fn accumulate4_scalar(a: [f32; 4], b: [f32; 4]) -> [f32; 4]	Adds `b` to `a`...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	accumulate4_simd	pub fn accumulate4_simd(a: [f32; 4], b: [f32; 4]) -> [f32; 4]	Adds `b` to `a` `f32x4`.	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	accumulate_lights4_scalar	pub fn accumulate_lights4_scalar(acc: [f32; 4], lights: [[f32; 4]; 16], count: u64) -> [f32; 4]	Accumulates contributions in...	docs/llms-full/cherry3d.render.cpu.md
@@ -1846,31 +1891,31 @@ fn	cherry3d.render.cpu	accumulate_lights4_simd	pub fn accumulate_lights4_simd(ac
 fn	cherry3d.render.cpu	accumulator_total	pub fn accumulator_total(acc: LightAccumulator) -> [f32; 3]	Sums the direct...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	alpha_coverage	pub fn alpha_coverage(mat: cherry3d.material.Material, alpha: f32) -> f32	Resolves coverage...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	alpha_passes	pub fn alpha_passes(alpha: f32, mode: cherry3d.material.AlphaMode, cutoff: f32) -> bool	Alpha test: true...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	aniso_footprint	pub fn aniso_footprint(du: [f32; 2], dv: [f32; 2], desc: cherry3d.resource.TextureDesc, state: SamplerState, max_aniso: u32) -> AnisoFootprint	Resolves the `du`, `dv` and the	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	aniso_weights	pub fn aniso_weights(taps: u32, mut out: [f32])	Deterministic `out[0..taps]` and...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	ao_strength	pub fn ao_strength(ao_sample: f32, strength: f32) -> f32	Applies `strength`...	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	aniso_footprint	pub fn aniso_footprint(du: [f32; 2], dv: [f32; 2], desc: cherry3d.resource.TextureDesc, state: SamplerState, max_aniso: u32) -> AnisoFootprint	Resolves the `du`, `dv` and the	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	aniso_weights	pub fn aniso_weights(taps: u32, mut out: [f32])	Deterministic `out[0..taps]` and...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	ao_strength	pub fn ao_strength(ao_sample: f32, strength: f32) -> f32	Applies `strength`...	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	apply_ao_map	pub fn apply_ao_map(indirect_diffuse: [f32; 3], ao_sample: f32, ao_intensity: f32) -> [f32; 3]	Applies an ambient...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	apply_base_color_map	pub fn apply_base_color_map(mat: ShadeMaterial, map: BaseColorMap, tex_bytes: [u8], uv: [f32; 2]) -> ShadeMaterial	Samples the...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	apply_fog	pub fn apply_fog(color: [f32; 3], distance: f32, density: f32, height: f32, a: Atmosphere) -> [f32; 3]	Applies exponential...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	apply_morph_positions	pub fn apply_morph_positions(base_positions: [f32], target_deltas: [f32], weights: [f32], mut out_positions: [f32])	Applies morph...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	apply_normal_map	pub fn apply_normal_map(normal_world: [f32; 3], tangent: [f32; 3], bitangent: [f32; 3], normal_tex: [f32; 3], normal_scale: f32) -> [f32; 3]	Transforms a decoded	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	apply_orm	pub fn apply_orm(mat: cherry3d.material.Material, orm: [f32; 4]) -> (f32, f32)	Splits an ORM...	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	apply_normal_map	pub fn apply_normal_map(normal_world: [f32; 3], tangent: [f32; 3], bitangent: [f32; 3], normal_tex: [f32; 3], normal_scale: f32) -> [f32; 3]	Transforms a decoded	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	apply_orm	pub fn apply_orm(mat: cherry3d.material.Material, orm: [f32; 4]) -> (f32, f32)	Splits an ORM...	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	apply_shadow_pass	pub fn apply_shadow_pass(mut fb: Framebuffer, sm: ShadowMap, camera: SceneCamera, opts: ShadowRenderOptions, stats0: ShadowPassStats) -> ShadowPassStats	Post-shadow...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	array_layer_offset	pub fn array_layer_offset(desc: cherry3d.resource.TextureDesc, layers: u32, layer: u32) -> Option<u64>	Byte offset of `layer` full mip chains.	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	array_layer_offset	pub fn array_layer_offset(desc: cherry3d.resource.TextureDesc, layers: u32, layer: u32) -> Option<u64>	Byte offset of `layer` full mip chains.	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	atlas_alloc	pub fn atlas_alloc(lights: [cherry3d.render.LightV2]) -> ShadowAtlasV2	Allocates regions...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	atlas_alloc_with	pub fn atlas_alloc_with(lights: [cherry3d.render.LightV2], size: u32, cascades: u32) -> ShadowAtlasV2	Allocates...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	atlas_tile_rect	pub fn atlas_tile_rect(grid: AtlasGrid, index: u32) -> (u32, u32, u32, u32)	Pixel rectangle `(x,	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	atlas_tile_uv	pub fn atlas_tile_uv(grid: AtlasGrid, index: u32, u: f32, v: f32, inset: f32) -> [f32; 2]	Maps local `(u, half-texel margin in	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	atlas_tile_rect	pub fn atlas_tile_rect(grid: AtlasGrid, index: u32) -> (u32, u32, u32, u32)	Pixel rectangle `(x,	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	atlas_tile_uv	pub fn atlas_tile_uv(grid: AtlasGrid, index: u32, u: f32, v: f32, inset: f32) -> [f32; 2]	Maps local `(u, half-texel margin in	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	atlas_validate	pub fn atlas_validate(a: ShadowAtlasV2) -> bool	True when every...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	attenuation_beer_lambert	pub fn attenuation_beer_lambert(attenuation_color: [f32; 3], attenuation_distance: f32, thickness: f32) -> [f32; 3]	Beer-Lambert...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	auto_shadow_bias	pub fn auto_shadow_bias(map_resolution: u32, settings: cherry3d.render.ShadowSettingsV2) -> (f32, f32)	Resolution-derived...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	band_first_row	pub fn band_first_row(height: u32, count: u32, i: u32) -> u32	First row of band...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	band_framebuffers	pub fn band_framebuffers(width: u32, height: u32, count: u32) -> Vec<Framebuffer> fails { cherry3d.render.RenderError }	Allocates `count`...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	band_pixel_bytes	pub fn band_pixel_bytes(bands: [Framebuffer]) -> u64	Total pixel bytes...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	band_rows	pub fn band_rows(height: u32, count: u32, i: u32) -> u32	Number of rows of...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	band_slots	pub fn band_slots(width: u32, height: u32, count: u32) -> Vec<BandSlot> fails { cherry3d.render.RenderError }	Splits a `width` x...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	bands_clear	pub fn bands_clear(mut bands: Vec<Framebuffer>, rgba: [f32; 4], depth: f32) requires depth >= 0.0f32 && depth <= 1.0f32	Clears every band...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	bands_resolve	pub fn bands_resolve(bands: [Framebuffer], height: u32, count: u32, mut dst: Framebuffer)	Copies every band...	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	band_first_row	pub fn band_first_row(height: u32, count: u32, i: u32) -> u32	First row of band...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	band_framebuffers	pub fn band_framebuffers(width: u32, height: u32, count: u32) -> Vec<Framebuffer> fails { cherry3d.render.RenderError }	Allocates `count`...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	band_pixel_bytes	pub fn band_pixel_bytes(bands: [Framebuffer]) -> u64	Total pixel bytes...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	band_rows	pub fn band_rows(height: u32, count: u32, i: u32) -> u32	Number of rows of...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	band_slots	pub fn band_slots(width: u32, height: u32, count: u32) -> Vec<BandSlot> fails { cherry3d.render.RenderError }	Splits a `width` x...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	bands_clear	pub fn bands_clear(mut bands: Vec<Framebuffer>, rgba: [f32; 4], depth: f32) requires depth >= 0.0f32 && depth <= 1.0f32	Clears every band...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	bands_resolve	pub fn bands_resolve(bands: [Framebuffer], height: u32, count: u32, mut dst: Framebuffer)	Copies every band...	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	base_color_map_of	pub fn base_color_map_of(m: cherry3d.material.Material, textures: view cherry3d.resource.ResourceStore, sampler: SamplerState) -> BaseColorMap	The base-color map...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	bin_draw_items	pub fn bin_draw_items(mut bins: TileBinScratch, list: cherry3d.render.RenderList, scene: cherry3d.scene.Scene, geometries: view cherry3d.geometry.GeometryStore, camera: SceneCamera, viewport: cherry3d.render.Viewport, tile_size: u32) -> (u64, u64)	Bins `RenderList` in ascending...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	bitonic_sort_u32	pub fn bitonic_sort_u32(mut data: [u32])	Deterministic...	docs/llms-full/cherry3d.render.cpu.md
@@ -1894,7 +1939,7 @@ fn	cherry3d.render.cpu	clip_triangle	pub fn clip_triangle(a: ClipVertex, b: Clip
 fn	cherry3d.render.cpu	clip_triangle_into	pub fn clip_triangle_into(mut scratch: ClipScratch, a: ClipVertex, b: ClipVertex, c: ClipVertex) -> u8	Clips `(a, b, c)` into	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	cluster_tile_count	pub fn cluster_tile_count(width: u32, height: u32, tile_size: u32 = CLUSTER_TILE_SIZE) -> [u32; 2]	Number of tiles `width` x `height`.	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	cluster_tile_rect	pub fn cluster_tile_rect(tx: u32, ty: u32, width: u32, height: u32, tile_size: u32) -> [u32; 4]	Inclusive pixel... y1)` of tile `(tx,	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	compile_map_flags	pub fn compile_map_flags(mat: cherry3d.material.Material, ext: cherry3d.material.MaterialExtV2, maps: PbrMaps) -> u32	Compiles the...	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	compile_map_flags	pub fn compile_map_flags(mat: cherry3d.material.Material, ext: cherry3d.material.MaterialExtV2, maps: PbrMaps) -> u32	Compiles the...	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	compute_csm_splits	pub fn compute_csm_splits(near: f32, far: f32, cascades: u32, lambda: f32) -> Vec<f32>	Computes practical...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	cross3	pub fn cross3(a: [f32; 3], b: [f32; 3]) -> [f32; 3]	Cross product of two 3-vectors.	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	csm_blend_weight	pub fn csm_blend_weight(depth: f32, splits: [f32]) -> f32	Smooth blend weight...	docs/llms-full/cherry3d.render.cpu.md
@@ -1911,15 +1956,15 @@ fn	cherry3d.render.cpu	csm_split_start	pub fn csm_split_start(s: CsmSetup, casca
 fn	cherry3d.render.cpu	cube_to_sh9	pub fn cube_to_sh9(cube: CubeTexture) -> [f32; 27]	Projects a...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	cull_lights_tile	pub fn cull_lights_tile(lights: [cherry3d.render.LightV2], viewport: ViewportDesc, tile_x: u32, tile_y: u32, aabb: TileAabb, mut out: [u32; 16]) -> u64	Deterministic...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	cull_tile_lights	pub fn cull_tile_lights(lights: [cherry3d.render.LightV2], camera: SceneCamera, viewport: ViewportDesc, tx: u32, ty: u32) -> ([u32; 16], u64)	Culls lights for... using L3...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	decode_bc	pub fn decode_bc(bytes: [u8], width: u32, height: u32, format: CompressedFormat) -> Vec<u8> fails { TextureCodecError }	Decodes BC1, `TextureCodecError.	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	decode_etc	pub fn decode_etc(bytes: [u8], width: u32, height: u32, format: CompressedFormat) -> Vec<u8> fails { TextureCodecError }	Decodes ETC2 RGB or...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	decode_f16	pub fn decode_f16(h: u16) -> f32	Converts an...	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	decode_bc	pub fn decode_bc(bytes: [u8], width: u32, height: u32, format: CompressedFormat) -> Vec<u8> fails { TextureCodecError }	Decodes BC1, `TextureCodecError.	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	decode_etc	pub fn decode_etc(bytes: [u8], width: u32, height: u32, format: CompressedFormat) -> Vec<u8> fails { TextureCodecError }	Decodes ETC2 RGB or...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	decode_f16	pub fn decode_f16(h: u16) -> f32	Converts an...	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	decode_ktx2	pub fn decode_ktx2(bytes: [u8]) -> DecodedKtx2 fails { TextureCodecError }	Decodes level 0 of into RGBA8. Zstd and Zlib fail...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	decode_normal_rgba8	pub fn decode_normal_rgba8(rgba: [f32; 4]) -> [f32; 3]	Decodes a...	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	decode_normal_rgba8	pub fn decode_normal_rgba8(rgba: [f32; 4]) -> [f32; 3]	Decodes a...	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	decode_pixel	pub fn decode_pixel(bytes: [u8], at: u64) -> [f32; 4]	Decodes the RGBA8...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	decode_srgb_u8_rgba	pub fn decode_srgb_u8_rgba(px: [u8; 4]) -> [f32; 4]	Decodes the four...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	decode_texel	pub fn decode_texel(bytes: [u8], at: u64, format: cherry3d.resource.TextureFormat) -> [f32; 4]	Decodes texel `at` of	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	decode_texel_ex	pub fn decode_texel_ex(bytes: [u8], at: u64, format: cherry3d.resource.TextureFormat, texture_srgb: bool) -> [f32; 4]	Decodes texel `at`... `texture_srgb` for... `TextureDesc` layouts	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	decode_srgb_u8_rgba	pub fn decode_srgb_u8_rgba(px: [u8; 4]) -> [f32; 4]	Decodes the four...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	decode_texel	pub fn decode_texel(bytes: [u8], at: u64, format: cherry3d.resource.TextureFormat) -> [f32; 4]	Decodes texel `at` of	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	decode_texel_ex	pub fn decode_texel_ex(bytes: [u8], at: u64, format: cherry3d.resource.TextureFormat, texture_srgb: bool) -> [f32; 4]	Decodes texel `at`... `texture_srgb` for... `TextureDesc` layouts	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	default_viewport	pub fn default_viewport(f: Framebuffer, o: SceneRenderOptions) -> cherry3d.render.Viewport	The viewport of a...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	deform_batch_full	pub fn deform_batch_full(base_positions: [f32], base_normals: [f32], morph_deltas: [f32], normal_deltas: [f32], morph_weights: [f32], joints: [u16], weights: [f32], palette: [math.Mat4], dual_quaternion: bool, mut scratch_pos: [f32], mut scratch_nrm: [f32], mut out_positions: [f32], mut out_normals: [f32])	Deforms packed XYZ	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	deform_positions_batch	pub fn deform_positions_batch(base_positions: [f32], morph_deltas: [f32], morph_weights: [f32], joints: [u16], weights: [f32], palette: [math.Mat4], dual_quaternion: bool, mut scratch: [f32], mut out_positions: [f32])	Deforms packed XYZ	docs/llms-full/cherry3d.render.cpu.md
@@ -1930,26 +1975,26 @@ fn	cherry3d.render.cpu	distribution_ggx_aniso	pub fn distribution_ggx_aniso(n_do
 fn	cherry3d.render.cpu	dot3	pub fn dot3(a: [f32; 3], b: [f32; 3]) -> f32	Dot product of two...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	draw_clip_triangle	pub fn draw_clip_triangle(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], ca: ClipVertex, cb: ClipVertex, cc: ClipVertex, stats0: DrawStats) -> DrawStats	Rasterizes one...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	draw_clip_triangle_into	pub fn draw_clip_triangle_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], ca: ClipVertex, cb: ClipVertex, cc: ClipVertex, mut stats: DrawStats, mut scratch: ClipScratch)	`draw_clip_triangle...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	draw_geometry	pub fn draw_geometry(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], g: view cherry3d.geometry.Geometry, stage: VertexStage, start: u32, count: u32, stats0: DrawStats) -> DrawStats	Draws one validated...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	draw_geometry_into	pub fn draw_geometry_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], g: view cherry3d.geometry.Geometry, stage: VertexStage, start: u32, count: u32, mut stats: DrawStats, mut scratch: ClipScratch)	`draw_geometry` with a	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	draw_geometry	pub fn draw_geometry(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], g: view cherry3d.geometry.Geometry, stage: VertexStage, start: u32, count: u32, stats0: DrawStats) -> DrawStats	Draws one validated...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	draw_geometry_into	pub fn draw_geometry_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], g: view cherry3d.geometry.Geometry, stage: VertexStage, start: u32, count: u32, mut stats: DrawStats, mut scratch: ClipScratch)	`draw_geometry` with a	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	draw_item_screen_bounds	pub fn draw_item_screen_bounds(g: view cherry3d.geometry.Geometry, stage: VertexStage, start: u32, count: u32, pad: f64) -> ScreenBounds	Projected draw item's vertex...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	draw_line	pub fn draw_line(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], ca: ClipVertex, cb: ClipVertex, stats0: DrawStats) -> DrawStats	Rasterizes a...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	draw_line_into	pub fn draw_line_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], ca: ClipVertex, cb: ClipVertex, mut stats: DrawStats)	`draw_line` with a...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	draw_line_staged	pub fn draw_line_staged(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, b: ShaderVertex, stats0: DrawStats) -> DrawStats	Draws one...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	draw_line_staged_into	pub fn draw_line_staged_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, b: ShaderVertex, mut stats: DrawStats)	`draw_line_staged`...	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	draw_line_staged	pub fn draw_line_staged(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, b: ShaderVertex, stats0: DrawStats) -> DrawStats	Draws one...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	draw_line_staged_into	pub fn draw_line_staged_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, b: ShaderVertex, mut stats: DrawStats)	`draw_line_staged`...	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	draw_point	pub fn draw_point(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], cp: ClipVertex, size: f32, stats0: DrawStats) -> DrawStats	Rasterizes a `size`...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	draw_point_into	pub fn draw_point_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], cp: ClipVertex, size: f32, mut stats: DrawStats)	`draw_point` with a...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	draw_point_staged	pub fn draw_point_staged(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, stats0: DrawStats) -> DrawStats	Draws one...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	draw_point_staged_into	pub fn draw_point_staged_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, mut stats: DrawStats)	`draw_point_staged`...	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	draw_point_staged	pub fn draw_point_staged(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, stats0: DrawStats) -> DrawStats	Draws one...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	draw_point_staged_into	pub fn draw_point_staged_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, mut stats: DrawStats)	`draw_point_staged`...	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	draw_triangle	pub fn draw_triangle(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], a: ShaderVertex, b: ShaderVertex, c: ShaderVertex) -> DrawStats	Rasterizes clipped...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	draw_triangle_staged	pub fn draw_triangle_staged(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, b: ShaderVertex, c: ShaderVertex, stats0: DrawStats) -> DrawStats	The full draw of...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	draw_triangle_staged_into	pub fn draw_triangle_staged_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, b: ShaderVertex, c: ShaderVertex, mut stats: DrawStats, mut scratch: ClipScratch)	`draw_triangle_stag...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	early_z_conservative_reject	pub fn early_z_conservative_reject(ca: ClipVertex, cb: ClipVertex, cc: ClipVertex, state: DrawState, fb: Framebuffer) -> Option<u64>	Conservative exact every covered fragment triangle fails the... `.None`.	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	encode_f16	pub fn encode_f16(v: f32) -> u16	Converts a finite	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	encode_f16	pub fn encode_f16(v: f32) -> u16	Converts a finite	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	encode_rgba8	pub fn encode_rgba8(rgba: [f32; 4]) -> [u8; 4]	Encodes linear...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	encode_rgba8_dithered	pub fn encode_rgba8_dithered(rgba: [f32; 4], dither_code: f32) -> [u8; 4]	Encodes linear...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	equirect_to_cube	pub fn equirect_to_cube(equirect: [f32], width: u32, height: u32, face_size: u32) -> CubeTexture	Converts a 2:1	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	equirect_to_cube_bilinear	pub fn equirect_to_cube_bilinear(equirect: [f32], width: u32, height: u32, face_size: u32) -> CubeTexture	Converts a 2:1 equirectangular linear HDR image to a cubemap using bilinear sampling with horizontal wrap and vertical clamp, matching browser linear texture filtering of the source HDR.	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	equirect_to_cube_bilinear	pub fn equirect_to_cube_bilinear(equirect: [f32], width: u32, height: u32, face_size: u32) -> CubeTexture	Converts a 2:1 equirectangular linear HDR image to a cubemap using bilinear sampling with horizontal wrap and vertical clamp, matching browser linear texture filtering of the source HDR.	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	eval_light	pub fn eval_light(light: cherry3d.render.LightV2, surface_pos: [f32; 3], normal: [f32; 3]) -> LightV2Sample	Evaluates one...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	eval_v2_light	pub fn eval_v2_light(light: cherry3d.render.LightV2, world_pos: [f32; 3], normal: [f32; 3]) -> ([f32; 3], [f32; 3])	Resolves one C3	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	evaluate_pbr	pub fn evaluate_pbr(surf: PbrSurface, view_dir: [f32; 3], light_dir: [f32; 3], light_radiance: [f32; 3], mat: cherry3d.material.Material, ext: cherry3d.material.MaterialExtV2) -> [f32; 4]	Full deterministic...	docs/llms-full/cherry3d.render.cpu.md
@@ -1974,8 +2019,8 @@ fn	cherry3d.render.cpu	gbuffer_valid	pub fn gbuffer_valid(g: GBuffer, x: u32, y:
 fn	cherry3d.render.cpu	gbuffer_velocity_data	pub fn gbuffer_velocity_data(g: GBuffer) -> [f32]	Read-only plane.	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	gbuffer_velocity_data_mut	pub fn gbuffer_velocity_data_mut(mut g: GBuffer) -> [f32]	Mutable...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	gbuffer_write	pub fn gbuffer_write(mut g: GBuffer, x: u32, y: u32, s: GSurface)	Writes `s` at `(x, writes are ignored.	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	generate_mips	pub fn generate_mips(mut bytes: [u8], desc: cherry3d.resource.TextureDesc) -> u32	Generates the mip... for sRGB textures...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	generate_mips_ex	pub fn generate_mips_ex(mut bytes: [u8], desc: cherry3d.resource.TextureDesc, texture_srgb: bool) -> u32	Generates the mip so an sRGB view of an sRGB codes back and a	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	generate_mips	pub fn generate_mips(mut bytes: [u8], desc: cherry3d.resource.TextureDesc) -> u32	Generates the mip... for sRGB textures...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	generate_mips_ex	pub fn generate_mips_ex(mut bytes: [u8], desc: cherry3d.resource.TextureDesc, texture_srgb: bool) -> u32	Generates the mip so an sRGB view of an sRGB codes back and a	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	ggx_brdf_lut	pub fn ggx_brdf_lut(size: u32, samples: u32) -> BrdfLut	Builds a `size x...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	ggx_specular	pub fn ggx_specular(n: [f32; 3], l: [f32; 3], v: [f32; 3], ndl: f32, ndv: f32, roughness: f32, metalness: f32) -> f32	GGX specular term...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	ggx_specular_pre	pub fn ggx_specular_pre(n: [f32; 3], v: [f32; 3], ndl: f32, ndv: f32, h: [f32; 3], a2: f32, k: f32, f0: f32) -> f32	`ggx_specular` with...	docs/llms-full/cherry3d.render.cpu.md
@@ -1985,18 +2030,18 @@ fn	cherry3d.render.cpu	ibl_radiance	pub fn ibl_radiance(env: PmremEnv, base_colo
 fn	cherry3d.render.cpu	is_front_face	pub fn is_front_face(area2: f64, winding: Winding) -> bool	True when a...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	keep_face	pub fn keep_face(area2: f64, winding: Winding, cull: cherry3d.material.Cull) -> bool	True when a...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	ktx2_vk_format	pub fn ktx2_vk_format(vk: u32) -> (CompressedFormat, bool) fails { TextureCodecError }	Maps a Vulkan its sRGB flag.	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	le16	pub fn le16(bytes: [u8], at: u64) -> u16	Little-endian...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	le32	pub fn le32(bytes: [u8], at: u64) -> u32	Little-endian...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	le48	pub fn le48(bytes: [u8], at: u64) -> u64	Little-endian...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	le64	pub fn le64(bytes: [u8], at: u64) -> u64	Little-endian...	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	le16	pub fn le16(bytes: [u8], at: u64) -> u16	Little-endian...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	le32	pub fn le32(bytes: [u8], at: u64) -> u32	Little-endian...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	le48	pub fn le48(bytes: [u8], at: u64) -> u64	Little-endian...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	le64	pub fn le64(bytes: [u8], at: u64) -> u64	Little-endian...	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	lerp_clip	pub fn lerp_clip(a: ClipVertex, b: ClipVertex, t: f64) -> ClipVertex	`a + (b - a) * t`...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	level_height	pub fn level_height(desc: cherry3d.resource.TextureDesc, level: u32) -> u32	Height of mip `level`,	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	level_offset	pub fn level_offset(desc: cherry3d.resource.TextureDesc, level: u32) -> u64	Byte offset of mip...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	level_width	pub fn level_width(desc: cherry3d.resource.TextureDesc, level: u32) -> u32	Width of mip `level`,	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	level_height	pub fn level_height(desc: cherry3d.resource.TextureDesc, level: u32) -> u32	Height of mip `level`,	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	level_offset	pub fn level_offset(desc: cherry3d.resource.TextureDesc, level: u32) -> u64	Byte offset of mip...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	level_width	pub fn level_width(desc: cherry3d.resource.TextureDesc, level: u32) -> u32	Width of mip `level`,	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	light_cluster_index	pub fn light_cluster_index(x: u32, y: u32, z: u32, dims: [u32; 3]) -> Option<u32>	Maps 3D froxel...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	light_touches_aabb	pub fn light_touches_aabb(light: cherry3d.render.LightV2, aabb: TileAabb) -> bool	True when a light...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	linear_u8	pub fn linear_u8(x: f32) -> u8	Rounds `x` in [0,	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	lod_from_derivatives	pub fn lod_from_derivatives(du: [f32; 2], dv: [f32; 2], desc: cherry3d.resource.TextureDesc) -> f32	Deterministic...	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	lod_from_derivatives	pub fn lod_from_derivatives(du: [f32; 2], dv: [f32; 2], desc: cherry3d.resource.TextureDesc) -> f32	Deterministic...	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	mad4_scalar	pub fn mad4_scalar(a: [f32; 4], b: [f32; 4], c: [f32; 4]) -> [f32; 4]	Computes `a * b +... multiply before add.	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	mad4_simd	pub fn mad4_simd(a: [f32; 4], b: [f32; 4], c: [f32; 4]) -> [f32; 4]	Computes `a * b + mul then add,	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	matcap_uv	pub fn matcap_uv(view_normal: [f32; 3]) -> [f32; 2]	Projects a...	docs/llms-full/cherry3d.render.cpu.md
@@ -2015,13 +2060,13 @@ fn	cherry3d.render.cpu	pmrem_from_cube	pub fn pmrem_from_cube(cube: CubeTexture)
 fn	cherry3d.render.cpu	point_attenuation_l3	pub fn point_attenuation_l3(distance: f32, range: f32) -> f32	Inverse-square...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	prefilter_cosine_irradiance_level_ibl	pub fn prefilter_cosine_irradiance_level_ibl(cube: CubeTexture, size: u32, samples: u32) -> CubeTexture	Exact cosine-weighted hemisphere convolution for the coarsest IBL mip (diffuse irradiance): integrates the solid-angle-weighted cubemap against max(0, dot(n, dir)) / pi for every output normal, with no Monte Carlo bias.	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	prefilter_ggx_cube	pub fn prefilter_ggx_cube(cube: CubeTexture, levels: u32, samples: u32) -> Vec<CubeTexture>	Builds a...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	prefilter_ggx_cube_mips	pub fn prefilter_ggx_cube_mips(cube: CubeTexture, base_size: u32, levels: u32, samples: u32) -> Vec<CubeTexture>	Builds a PMREM-compatible prefiltered GGX cube mip chain: level `l` has size `max(base_size >> l, 1)` and roughness `1 - sqrt(1 - l / (levels - 1))`, matching three.js r188 PMREM sampling (`roughnessToMip = maxLod*r*(2-r)`).	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	projected_y_range	pub fn projected_y_range(g: view cherry3d.geometry.Geometry, stage: VertexStage, start: u32, count: u32, pad: f64) -> [f64; 2]	Conservative...	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	prefilter_ggx_cube_mips	pub fn prefilter_ggx_cube_mips(cube: CubeTexture, base_size: u32, levels: u32, samples: u32) -> Vec<CubeTexture>	Builds a PMREM-compatible prefiltered GGX cube mip chain: level `l` has size `max(base_size >> l, 1)` and roughness `1 - sqrt(1 - l / (levels - 1))`, matching three.js r188 PMREM sampling (`roughnessToMip = maxLod*r*(2-r)`).	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	projected_y_range	pub fn projected_y_range(g: view cherry3d.geometry.Geometry, stage: VertexStage, start: u32, count: u32, pad: f64) -> [f64; 2]	Conservative...	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	raster_triangle	pub fn raster_triangle(mut fb: Framebuffer, state: RasterState, v0: Vertex, v1: Vertex, v2: Vertex) -> RasterStats	Rasterizes one...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	read_attribute	pub fn read_attribute(bytes: [u8], at: u64, format: cherry3d.geometry.VertexFormat) -> [f32; 4]	Reads one...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	read_vertex	pub fn read_vertex(bytes: [u8], layout: cherry3d.geometry.VertexLayout, index: u32) -> ShaderVertex	Builds the...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	render_band	pub fn render_band(mut fb: Framebuffer, y0: u32, frame_height: u32, list: cherry3d.render.RenderList, scene: cherry3d.scene.Scene, geometries: cherry3d.geometry.GeometryStore, materials: cherry3d.material.MaterialStore, textures: cherry3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions) -> SceneStats	Renders `list` into...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	render_bands	pub fn render_bands(mut slots: Vec<BandSlot>, list: cherry3d.render.RenderList, scene: cherry3d.scene.Scene, geometries: view cherry3d.geometry.GeometryStore, materials: view cherry3d.material.MaterialStore, textures: view cherry3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions) needs { std.tasks.Tasks }	Renders bands in...	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	read_attribute	pub fn read_attribute(bytes: [u8], at: u64, format: cherry3d.geometry.VertexFormat) -> [f32; 4]	Reads one...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	read_vertex	pub fn read_vertex(bytes: [u8], layout: cherry3d.geometry.VertexLayout, index: u32) -> ShaderVertex	Builds the...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	render_band	pub fn render_band(mut fb: Framebuffer, y0: u32, frame_height: u32, list: cherry3d.render.RenderList, scene: cherry3d.scene.Scene, geometries: cherry3d.geometry.GeometryStore, materials: cherry3d.material.MaterialStore, textures: cherry3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions) -> SceneStats	Renders `list` into...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	render_bands	pub fn render_bands(mut slots: Vec<BandSlot>, list: cherry3d.render.RenderList, scene: cherry3d.scene.Scene, geometries: view cherry3d.geometry.GeometryStore, materials: view cherry3d.material.MaterialStore, textures: view cherry3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions) needs { std.tasks.Tasks }	Renders bands in...	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	render_list	pub fn render_list(mut fb: Framebuffer, list: cherry3d.render.RenderList, scene: cherry3d.scene.Scene, geometries: view cherry3d.geometry.GeometryStore, materials: view cherry3d.material.MaterialStore, textures: view cherry3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions, stats0: SceneStats) -> SceneStats	Renders every item...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	render_list_at	pub fn render_list_at(mut fb: Framebuffer, viewport: cherry3d.render.Viewport, row_origin: u32, list: cherry3d.render.RenderList, scene: cherry3d.scene.Scene, geometries: view cherry3d.geometry.GeometryStore, materials: view cherry3d.material.MaterialStore, textures: view cherry3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions, stats0: SceneStats) -> SceneStats	`render_list` with...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	render_list_with_shadows	pub fn render_list_with_shadows( mut fb: Framebuffer, list: cherry3d.render.RenderList, scene: cherry3d.scene.Scene, geometries: view cherry3d.geometry.GeometryStore, materials: view cherry3d.material.MaterialStore, textures: view cherry3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions, shadow_opts: ShadowRenderOptions, mut shadow_map: ShadowMap, stats0: SceneStats, ) -> (SceneStats, ShadowPassStats)	`render_list` plus...	docs/llms-full/cherry3d.render.cpu.md
@@ -2029,29 +2074,29 @@ fn	cherry3d.render.cpu	render_material_chart	pub fn render_material_chart() -> F
 fn	cherry3d.render.cpu	render_scene_v2	pub fn render_scene_v2(mut input: RenderV2Input) -> cherry3d.render.FrameStatsV2 fails { cherry3d.render.RenderError }	Renders one deterministic v2 frame described by `input` into `input.fb`.	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	render_scene_v2_exact	pub fn render_scene_v2_exact(mut input: RenderV2Input, mut capture: ExactCapture) -> cherry3d.render.FrameStatsV2 fails { cherry3d.render.RenderError }	Renders one deterministic v2 frame and additionally captures the exact visibility G-buffer and the Q16.16 display-linear plane into `capture`. With `capture.enabled == false` the pixels are byte-identical to `render_scene_v2`; this entry...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	render_shadow_map	pub fn render_shadow_map(mut sm: ShadowMap, list: cherry3d.render.RenderList, scene: cherry3d.scene.Scene, geometries: view cherry3d.geometry.GeometryStore, opts: ShadowRenderOptions, stats0: ShadowPassStats) -> ShadowPassStats	Clears `sm` and...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	resample_cube_ibl	pub fn resample_cube_ibl(cube: CubeTexture, size: u32) -> CubeTexture	Resamples `cube` into a new cube map of edge `size` using bilinear sampling. Resamples a cubemap to `size` per face by box averaging in face UV space.	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	sample	pub fn sample(tex: view cherry3d.resource.Texture, state: SamplerState, u: f32, v: f32) -> [f32; 4]	Samples `tex` at...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	sample_aniso	pub fn sample_aniso(tex: view cherry3d.resource.Texture, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4]	Deterministic `du` (change along	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	sample_aniso_bytes	pub fn sample_aniso_bytes(bytes: [u8], desc: cherry3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4]	Deterministic `MAX_ANISO_TAPS`. bit-identical to	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	sample_aniso_bytes_capped	pub fn sample_aniso_bytes_capped(bytes: [u8], desc: cherry3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2], cap: u32) -> [f32; 4]	Deterministic explicit tap cap. of `(du, dv)`,	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	sample_aniso_ex	pub fn sample_aniso_ex(bytes: [u8], view: TextureSampleDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4]	Deterministic explicit...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	sample_atlas	pub fn sample_atlas(bytes: [u8], desc: cherry3d.resource.TextureDesc, state: SamplerState, grid: AtlasGrid, index: u32, u: f32, v: f32) -> [f32; 4]	Samples one tile of an	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	sample_bytes	pub fn sample_bytes(bytes: [u8], desc: cherry3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32) -> [f32; 4]	Samples a...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	sample_bytes_ex	pub fn sample_bytes_ex(bytes: [u8], desc: cherry3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, texture_srgb: bool) -> [f32; 4]	Samples a	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	sample_ex	pub fn sample_ex(bytes: [u8], view: TextureSampleDesc, state: SamplerState, u: f32, v: f32) -> [f32; 4]	Samples a	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	resample_cube_ibl	pub fn resample_cube_ibl(cube: CubeTexture, size: u32) -> CubeTexture	Resamples `cube` into a new cube map of edge `size` using bilinear sampling. Resamples a cubemap to `size` per face by box averaging in face UV space.	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	sample	pub fn sample(tex: view cherry3d.resource.Texture, state: SamplerState, u: f32, v: f32) -> [f32; 4]	Samples `tex` at...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	sample_aniso	pub fn sample_aniso(tex: view cherry3d.resource.Texture, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4]	Deterministic `du` (change along	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	sample_aniso_bytes	pub fn sample_aniso_bytes(bytes: [u8], desc: cherry3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4]	Deterministic `MAX_ANISO_TAPS`. bit-identical to	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	sample_aniso_bytes_capped	pub fn sample_aniso_bytes_capped(bytes: [u8], desc: cherry3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2], cap: u32) -> [f32; 4]	Deterministic explicit tap cap. of `(du, dv)`,	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	sample_aniso_ex	pub fn sample_aniso_ex(bytes: [u8], view: TextureSampleDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4]	Deterministic explicit...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	sample_atlas	pub fn sample_atlas(bytes: [u8], desc: cherry3d.resource.TextureDesc, state: SamplerState, grid: AtlasGrid, index: u32, u: f32, v: f32) -> [f32; 4]	Samples one tile of an	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	sample_bytes	pub fn sample_bytes(bytes: [u8], desc: cherry3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32) -> [f32; 4]	Samples a...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	sample_bytes_ex	pub fn sample_bytes_ex(bytes: [u8], desc: cherry3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, texture_srgb: bool) -> [f32; 4]	Samples a	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	sample_ex	pub fn sample_ex(bytes: [u8], view: TextureSampleDesc, state: SamplerState, u: f32, v: f32) -> [f32; 4]	Samples a	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	sample_ibl_diffuse	pub fn sample_ibl_diffuse(sh: [f32; 27], normal: [f32; 3]) -> [f32; 3]	Diffuse IBL...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	sample_ibl_specular	pub fn sample_ibl_specular(cube_mips: CubeMipChain, brdf_lut: BrdfLut, normal: [f32; 3], view: [f32; 3], roughness: f32, f0: [f32; 3]) -> [f32; 3]	Specular IBL...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	sample_layer	pub fn sample_layer(bytes: [u8], desc: cherry3d.resource.TextureDesc, layers: u32, layer: u32, state: SamplerState, u: f32, v: f32) -> [f32; 4]	Samples `layer` of a concatenated in...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	sample_pbr_maps	pub fn sample_pbr_maps(maps: PbrMaps, bytes: PbrMapBytes, ext: cherry3d.material.MaterialExtV2, uv0: [f32; 2], uv1: [f32; 2], lod: f32) -> PbrTexSample	Samples all bound...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	sample_pbr_maps_deriv	pub fn sample_pbr_maps_deriv(maps: PbrMaps, bytes: PbrMapBytes, ext: cherry3d.material.MaterialExtV2, uv0: [f32; 2], uv1: [f32; 2], lod: f32, du: [f32; 2], dv: [f32; 2]) -> PbrTexSample	Samples all bound PBR maps with per-pixel UV derivatives (`du` is the UV change along screen X, `dv` along screen Y). Each slot uses its own `sampler.max_aniso` cap; `1` reproduces `sample_pbr_maps` bit for bit.	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	sample_rgba8	pub fn sample_rgba8(bytes: [u8], desc: cherry3d.resource.TextureDesc, sampler: SamplerState, uv: [f32; 2], srgb: bool) -> [f32; 4]	Samples a...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	sample_rgba8_deriv	pub fn sample_rgba8_deriv(bytes: [u8], desc: cherry3d.resource.TextureDesc, sampler: SamplerState, uv: [f32; 2], srgb: bool, du: [f32; 2], dv: [f32; 2]) -> [f32; 4]	Samples one RGBA8 plane with screen-space UV derivatives. With `sampler.max_aniso == 1` it delegates to `sample_rgba8` and is bit-identical; above 1 it resolves an anisotropic footprint along the major UV axis.	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	sample_layer	pub fn sample_layer(bytes: [u8], desc: cherry3d.resource.TextureDesc, layers: u32, layer: u32, state: SamplerState, u: f32, v: f32) -> [f32; 4]	Samples `layer` of a concatenated in...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	sample_pbr_maps	pub fn sample_pbr_maps(maps: PbrMaps, bytes: PbrMapBytes, ext: cherry3d.material.MaterialExtV2, uv0: [f32; 2], uv1: [f32; 2], lod: f32) -> PbrTexSample	Samples all bound...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	sample_pbr_maps_deriv	pub fn sample_pbr_maps_deriv(maps: PbrMaps, bytes: PbrMapBytes, ext: cherry3d.material.MaterialExtV2, uv0: [f32; 2], uv1: [f32; 2], lod: f32, du: [f32; 2], dv: [f32; 2]) -> PbrTexSample	Samples all bound PBR maps with per-pixel UV derivatives (`du` is the UV change along screen X, `dv` along screen Y). Each slot uses its own `sampler.max_aniso` cap; `1` reproduces `sample_pbr_maps` bit for bit.	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	sample_rgba8	pub fn sample_rgba8(bytes: [u8], desc: cherry3d.resource.TextureDesc, sampler: SamplerState, uv: [f32; 2], srgb: bool) -> [f32; 4]	Samples a...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	sample_rgba8_deriv	pub fn sample_rgba8_deriv(bytes: [u8], desc: cherry3d.resource.TextureDesc, sampler: SamplerState, uv: [f32; 2], srgb: bool, du: [f32; 2], dv: [f32; 2]) -> [f32; 4]	Samples one RGBA8 plane with screen-space UV derivatives. With `sampler.max_aniso == 1` it delegates to `sample_rgba8` and is bit-identical; above 1 it resolves an anisotropic footprint along the major UV axis.	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	sample_sky	pub fn sample_sky(dir: [f32; 3], a: Atmosphere) -> [f32; 3]	Evaluates linear...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	sampler_with_lod	pub fn sampler_with_lod(sampler: SamplerState, level: f32) -> SamplerState	Returns a copy of...	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	sampler_with_lod	pub fn sampler_with_lod(sampler: SamplerState, level: f32) -> SamplerState	Returns a copy of...	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	scale3	pub fn scale3(a: [f32; 3], s: f32) -> [f32; 3]	Component-wise `a...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	screen_bounds_tiles	pub fn screen_bounds_tiles(b: ScreenBounds, width: u32, height: u32, tile_size: u32) -> TileRect	Inclusive tile `b`, clipped to	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	select_level	pub fn select_level(desc: cherry3d.resource.TextureDesc, lod: f32) -> u32	The mip level `lod`...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	select_uv	pub fn select_uv(uv0: [f32; 2], uv1: [f32; 2], ext: cherry3d.material.MaterialExtV2) -> [f32; 2]	Selects `uv0` or...	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	select_level	pub fn select_level(desc: cherry3d.resource.TextureDesc, lod: f32) -> u32	The mip level `lod`...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	select_uv	pub fn select_uv(uv0: [f32; 2], uv1: [f32; 2], ext: cherry3d.material.MaterialExtV2) -> [f32; 2]	Selects `uv0` or...	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	shade_fragment	pub fn shade_fragment(f: Fragment) -> [f32; 4]	The trivial...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	shade_lights	pub fn shade_lights(lights: [cherry3d.render.LightV2], surface_pos: [f32; 3], normal: [f32; 3], mut acc: LightAccumulator)	Evaluates up to...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	shade_matcap	pub fn shade_matcap(view_normal: [f32; 3], tint: [f32; 3], opacity: f32) -> [f32; 4]	Evaluates a...	docs/llms-full/cherry3d.render.cpu.md
@@ -2073,8 +2118,8 @@ fn	cherry3d.render.cpu	sheen_charlie	pub fn sheen_charlie(n_dot_h: f32, n_dot_v:
 fn	cherry3d.render.cpu	signed_area2	pub fn signed_area2(a: WindowVertex, b: WindowVertex, c: WindowVertex) -> f64	Twice the signed...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	skin_mesh	pub fn skin_mesh(base_positions: [f32], base_normals: [f32], joints: [u16], weights: [f32], palette: [math.Mat4], mut out_positions: [f32], mut out_normals: [f32])	Skins tightly...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	skin_vertex	pub fn skin_vertex(pos: math.Vec3, nrm: math.Vec3, joints: [u16; 4], weights: [f32; 4], palette: [math.Mat4]) -> (math.Vec3, math.Vec3)	Applies 4-bone...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	slots_clear	pub fn slots_clear(mut slots: Vec<BandSlot>, rgba: [f32; 4], depth: f32) requires depth >= 0.0f32 && depth <= 1.0f32	Clears every band.	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	slots_resolve	pub fn slots_resolve(mut slots: Vec<BandSlot>, mut dst: Framebuffer) -> SceneStats	Copies every band...	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	slots_clear	pub fn slots_clear(mut slots: Vec<BandSlot>, rgba: [f32; 4], depth: f32) requires depth >= 0.0f32 && depth <= 1.0f32	Clears every band.	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	slots_resolve	pub fn slots_resolve(mut slots: Vec<BandSlot>, mut dst: Framebuffer) -> SceneStats	Copies every band...	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	snap_window	pub fn snap_window(x: f64) -> f64	Snaps a window...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	spot_cone_l3	pub fn spot_cone_l3(cos_theta: f32, inner_angle: f32, outer_angle: f32) -> f32	Smoothstep...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	srgb_decode	pub fn srgb_decode(x: f32) -> f32	Standard sRGB...	docs/llms-full/cherry3d.render.cpu.md
@@ -2082,11 +2127,11 @@ fn	cherry3d.render.cpu	srgb_decode_u8	pub fn srgb_decode_u8(b: u8) -> f32	Exact 
 fn	cherry3d.render.cpu	srgb_encode	pub fn srgb_encode(x: f32) -> f32	Standard sRGB...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	srgb_encode_u8	pub fn srgb_encode_u8(x: f32) -> u8	Encodes a linear...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	srgb_encode_u8_dithered	pub fn srgb_encode_u8_dithered(x: f32, dither_code: f32) -> u8	Encodes a linear...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	supersample_resolve	pub fn supersample_resolve(src: Framebuffer, s: Supersample, mut dst: Framebuffer) -> bool	Averages the...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	supersample_resolve_aux	pub fn supersample_resolve_aux( src: [f32], src_w: u32, src_h: u32, channels: u32, s: Supersample, mut dst: [f32]) -> bool	Selects the deterministic centre sub-sample of every `s`x`s` block of a single- or multi-channel auxiliary `f32` plane (depth, velocity).	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	supersample_resolve_hdr	pub fn supersample_resolve_hdr( src: cherry3d.render.post.HdrBuffer, s: Supersample, mut dst: cherry3d.render.post.HdrBuffer) -> bool	Averages an `s`-times supersampled linear HDR plane into `dst` with a deterministic box filter.	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	tbn_frame	pub fn tbn_frame(normal_world: [f32; 3], tangent: [f32; 3]) -> ([f32; 3], [f32; 3])	Builds an...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	texel_coord	pub fn texel_coord(s: f32, size: u32) -> u32	Texel column of the...	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	supersample_resolve	pub fn supersample_resolve(src: Framebuffer, s: Supersample, mut dst: Framebuffer) -> bool	Averages the...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	supersample_resolve_aux	pub fn supersample_resolve_aux( src: [f32], src_w: u32, src_h: u32, channels: u32, s: Supersample, mut dst: [f32]) -> bool	Selects the deterministic centre sub-sample of every `s`x`s` block of a single- or multi-channel auxiliary `f32` plane (depth, velocity).	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	supersample_resolve_hdr	pub fn supersample_resolve_hdr( src: cherry3d.render.post.HdrBuffer, s: Supersample, mut dst: cherry3d.render.post.HdrBuffer) -> bool	Averages an `s`-times supersampled linear HDR plane into `dst` with a deterministic box filter.	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	tbn_frame	pub fn tbn_frame(normal_world: [f32; 3], tangent: [f32; 3]) -> ([f32; 3], [f32; 3])	Builds an...	docs/llms-full/cherry3d.render.cpu.part2.md
+fn	cherry3d.render.cpu	texel_coord	pub fn texel_coord(s: f32, size: u32) -> u32	Texel column of the...	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	tile_bins_clear	pub fn tile_bins_clear(mut s: TileBinScratch)	Clears every bin storage.	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	tile_bins_match	pub fn tile_bins_match(s: TileBinScratch, width: u32, height: u32, tile_size: u32) -> bool	True when `s` `height` with...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	tile_grid	pub fn tile_grid(viewport: ViewportDesc) -> [u32; 2]	Number of tiles...	docs/llms-full/cherry3d.render.cpu.md
@@ -2100,9 +2145,9 @@ fn	cherry3d.render.cpu	transform_soa_scalar	pub fn transform_soa_scalar( xs: [f3
 fn	cherry3d.render.cpu	transform_soa_simd	pub fn transform_soa_simd( xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64, mut dst: [f32], )	Same transformation...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	triangle_screen_bounds	pub fn triangle_screen_bounds(a: ClipVertex, b: ClipVertex, c: ClipVertex, viewport: cherry3d.render.Viewport) -> ScreenBounds	Conservative clipped triangle...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	unpack_vis_id	pub fn unpack_vis_id(packed: u32) -> (u16, u16)	Unpacks a 32-bit...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	uv_transform	pub fn uv_transform(uv: [f32; 2], ext: cherry3d.material.MaterialExtV2) -> [f32; 2]	Applies...	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	uv_transform	pub fn uv_transform(uv: [f32; 2], ext: cherry3d.material.MaterialExtV2) -> [f32; 2]	Applies...	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	v2_effective_config	pub fn v2_effective_config(o: cherry3d.render.RenderOptionsV2) -> (u32, cherry3d.render.PostSettings)	Effective light cap and post settings of `o`: the single quality-to-post ladder is `cherry3d.render.QualityPreset.post_settings`, overridden by an explicit `o.post`.	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	validate_run	pub fn validate_run(g: view cherry3d.geometry.Geometry, start: u32, count: u32) -> u64 fails { CpuDrawError }	Validates the draw...	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	validate_run	pub fn validate_run(g: view cherry3d.geometry.Geometry, start: u32, count: u32) -> u64 fails { CpuDrawError }	Validates the draw...	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	visibility_pcf	pub fn visibility_pcf(sm: ShadowMap, uv: [f32; 3], bias: f32) -> f32	Deterministic...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	visibility_pcf_radius	pub fn visibility_pcf_radius(sm: ShadowMap, uv: [f32; 3], bias: f32, radius: f32) -> f32	Deterministic...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	visibility_pcss	pub fn visibility_pcss(sm: ShadowMap, uv: [f32; 2], receiver_z: f32, softness: f32, blocker_radius: f32) -> f32	Percentage-closer...	docs/llms-full/cherry3d.render.cpu.md
@@ -2114,7 +2159,7 @@ fn	cherry3d.render.cpu	vsm_chebyshev_visibility	pub fn vsm_chebyshev_visibility(
 fn	cherry3d.render.cpu	vsm_commit_depth	pub fn vsm_commit_depth(mut vsm: VsmShadowMap)	Commits closer...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	vsm_raster_triangle_depth	pub fn vsm_raster_triangle_depth(mut vsm: VsmShadowMap, p0: [f32; 3], p1: [f32; 3], p2: [f32; 3])	Rasterises one...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	vsm_visibility	pub fn vsm_visibility(vsm: VsmShadowMap, uv: [f32; 2], receiver_z: f32, min_variance: f32) -> f32	Evaluates VSM...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	wrap_coord	pub fn wrap_coord(u: f32, mode: WrapMode) -> f32	Wraps one...	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	wrap_coord	pub fn wrap_coord(u: f32, mode: WrapMode) -> f32	Wraps one...	docs/llms-full/cherry3d.render.cpu.part2.md
 fn	cherry3d.render.cpu	wrap_diffuse	pub fn wrap_diffuse(n_dot_l: f32, wrap: f32) -> f32	Wrapped diffuse...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	write_pixel	pub fn write_pixel(mut fb: Framebuffer, at: u64, color: [f32; 4], blend: cherry3d.material.Blend)	Writes a linear...	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.exact	ExactCamera	pub struct ExactCamera	Camera matrices and viewport in the exact snapshot.	docs/llms-full/cherry3d.render.exact.md
@@ -3548,6 +3593,324 @@ fn	web_many	suite_many_init	pub fn suite_many_init(count: u32, cols: u32, sessio
 fn	web_probe	add	pub fn add(a: i32, b: i32) -> i32	Adds two numbers: JavaScript calls in, reads the result back.	docs/llms-full/web_probe.md
 fn	web_probe	boot	pub fn boot() -> u8	Exported so the page drives the run and can read the status.	docs/llms-full/web_probe.md
 fn	web_probe	main	pub fn main() -> u8	Runs the bridge both ways and asserts the clock came from JavaScript.	docs/llms-full/web_probe.md
+const	web_runtime	BACKEND_WEBGL2	pub const BACKEND_WEBGL2: u32	Backend selector value: WebGL2 command stream (default).	docs/llms-full/web_runtime.part2.md
+const	web_runtime	BACKEND_WEBGPU	pub const BACKEND_WEBGPU: u32	Backend selector value: WebGPU command stream.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	C3D_MESH_CAPACITY	pub const C3D_MESH_CAPACITY: u32	C3D-0083: the scene already holds `MAX_MESHES + MAX_STORE_MESHES` meshes.	docs/llms-full/web_runtime.md
+const	web_runtime	C3D_MESH_UNKNOWN	pub const C3D_MESH_UNKNOWN: u32	C3D-0084: a mesh names a geometry or a material that does not exist.	docs/llms-full/web_runtime.md
+const	web_runtime	CMD_CAP	pub const CMD_CAP: u64	Header word: command capacity (0 = `OUT_DRAWS`).	docs/llms-full/web_runtime.md
+const	web_runtime	CMD_DRAWS	pub const CMD_DRAWS: u64	Draw calls in the command buffer header.	docs/llms-full/web_runtime.md
+const	web_runtime	CMD_DROPPED	pub const CMD_DROPPED: u64	Header word: a command did not fit the output buffer.	docs/llms-full/web_runtime.md
+const	web_runtime	CMD_FALLBACK	pub const CMD_FALLBACK: u64	Header word: `WG_NO_*` decline reasons (0 = drawn).	docs/llms-full/web_runtime.md
+const	web_runtime	CMD_FIRST	pub const CMD_FIRST: u64	First command word offset.	docs/llms-full/web_runtime.md
+const	web_runtime	CMD_HEADER	pub const CMD_HEADER: u64	Words in every fixed command header.	docs/llms-full/web_runtime.md
+const	web_runtime	CMD_LEN	pub const CMD_LEN: u64	Length in u32 words of the GL command output slice.	docs/llms-full/web_runtime.md
+const	web_runtime	CMD_MAGIC	pub const CMD_MAGIC: u32	Command magic written to the head of the output buffer.	docs/llms-full/web_runtime.md
+const	web_runtime	CMD_OPAQUE	pub const CMD_OPAQUE: u64	Opaque draw count in the command buffer header.	docs/llms-full/web_runtime.md
+const	web_runtime	CMD_SCENE_ERROR	pub const CMD_SCENE_ERROR: u64	Header word: meshes rejected since last frame (`C3D_MESH_*`, 0 = none).	docs/llms-full/web_runtime.md
+const	web_runtime	CMD_WORDS	pub const CMD_WORDS: u64	Word count in the command buffer header.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_FAILED	pub const CODEC_FAILED: u32	Bridge return value when the sidecar rejected corrupt/unsupported input.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_FLAG_DEFER_KTX2	pub const CODEC_FLAG_DEFER_KTX2: u32	`flags` bit: reserve staging from the KTX2 header alone so wasm can parse the GLB while workers transcode.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_FLAG_HOST_PAYLOAD	pub const CODEC_FLAG_HOST_PAYLOAD: u32	`aux` bit: the bridge keeps the payload, returns its length and indexes the transcoded blob by image.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_MISSING	pub const CODEC_MISSING: u32	Bridge return value when the requested sidecar wasm is not loaded yet.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_OP_CAPS	pub const CODEC_OP_CAPS: u32	Codec operations understood by `sdk_codec` in the JS bridge.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_OP_DRACO	pub const CODEC_OP_DRACO: u32	Decode KHR_draco_mesh_compression primitives from a GLB.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_OP_KTX2	pub const CODEC_OP_KTX2: u32	Transcode one KTX2 image (ETC1S or UASTC) to a GPU format.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_READY_DRACO	pub const CODEC_READY_DRACO: u32	Ready bit of `CODEC_OP_CAPS`: `cherry3d-draco.wasm` is loaded.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_READY_KTX2	pub const CODEC_READY_KTX2: u32	Ready bit of `CODEC_OP_CAPS`: `cherry3d-ktx2.wasm` is loaded.	docs/llms-full/web_runtime.md
+const	web_runtime	CODEC_TOO_SMALL	pub const CODEC_TOO_SMALL: u32	Bridge return value when the caller-provided output buffer is too small.	docs/llms-full/web_runtime.md
+const	web_runtime	CODE_DRACO_CORRUPT	pub const CODE_DRACO_CORRUPT: u32	`C3D-0081`: corrupt or unsupported Draco bitstream.	docs/llms-full/web_runtime.md
+const	web_runtime	CODE_KTX2_INVALID	pub const CODE_KTX2_INVALID: u32	`C3D-0082`: corrupt or unsupported KTX2/Basis Universal image.	docs/llms-full/web_runtime.md
+const	web_runtime	CODE_NEED_DB	pub const CODE_NEED_DB: u32	Internal return code: JS must grow `db` and retry the load.	docs/llms-full/web_runtime.md
+const	web_runtime	CODE_NEED_DRACO	pub const CODE_NEED_DRACO: u32	Internal return code: JS must download `cherry3d-draco.wasm` and retry.	docs/llms-full/web_runtime.md
+const	web_runtime	CODE_NEED_KTX2	pub const CODE_NEED_KTX2: u32	Internal return code: JS must download `cherry3d-ktx2.wasm` and retry.	docs/llms-full/web_runtime.md
+const	web_runtime	CROWD_GLASS	pub const CROWD_GLASS: u32	Two of the four materials are half transparent.	docs/llms-full/web_runtime.md
+const	web_runtime	CROWD_HIDE	pub const CROWD_HIDE: u32	Every seventh mesh is hidden.	docs/llms-full/web_runtime.md
+const	web_runtime	CROWD_MOVE	pub const CROWD_MOVE: u32	Every mesh moves each frame.	docs/llms-full/web_runtime.md
+const	web_runtime	CROWD_SCENE	pub const CROWD_SCENE: u32	Add meshes via the scene API (classic state, then store).	docs/llms-full/web_runtime.md
+const	web_runtime	CROWD_STACK	pub const CROWD_STACK: u32	Meshes overlap their neighbours, sharing their top and bottom planes.	docs/llms-full/web_runtime.md
+const	web_runtime	DB_LEN	pub const DB_LEN: u64	Initial staging length; the JS bridge grows `db` when a load returns `72`.	docs/llms-full/web_runtime.md
+const	web_runtime	DF_ANIM_BASE	pub const DF_ANIM_BASE: u64	Base of the animation times and values in `df`.	docs/llms-full/web_runtime.md
+const	web_runtime	DF_LEN	pub const DF_LEN: u64	Length in f32 words of the persistent GLB data slice.	docs/llms-full/web_runtime.md
+const	web_runtime	DF_MAT_BASE	pub const DF_MAT_BASE: u64	Base of the material parameter table in `df`.	docs/llms-full/web_runtime.md
+const	web_runtime	DF_MAT_STRIDE	pub const DF_MAT_STRIDE: u64	f32 words per material entry in `df` (params, 6 UV transforms, 6 UV metadata).	docs/llms-full/web_runtime.md
+const	web_runtime	DF_MORPH_BASE	pub const DF_MORPH_BASE: u64	Base of the default morph weights per draw in `df`.	docs/llms-full/web_runtime.md
+const	web_runtime	DF_MORPH_CUR	pub const DF_MORPH_CUR: u64	Base of the current morph weights per draw in `df`.	docs/llms-full/web_runtime.md
+const	web_runtime	DF_MORPH_STRIDE	pub const DF_MORPH_STRIDE: u64	f32 words per draw morph weights entry.	docs/llms-full/web_runtime.md
+const	web_runtime	DF_NODE_BASE	pub const DF_NODE_BASE: u64	Base of the node bind TRS table in `df`.	docs/llms-full/web_runtime.md
+const	web_runtime	DF_NODE_LOCAL	pub const DF_NODE_LOCAL: u64	Base of the animated node local TRS table in `df`.	docs/llms-full/web_runtime.md
+const	web_runtime	DF_NODE_STRIDE	pub const DF_NODE_STRIDE: u64	f32 words per node local/base TRS (translation, rotation, scale).	docs/llms-full/web_runtime.md
+const	web_runtime	DF_NODE_WORLD	pub const DF_NODE_WORLD: u64	Base of the node world matrices in `df`.	docs/llms-full/web_runtime.md
+const	web_runtime	DF_SKIN_INV	pub const DF_SKIN_INV: u64	Base of the skin inverse-bind matrices in `df`.	docs/llms-full/web_runtime.md
+const	web_runtime	DF_SKIN_MAT	pub const DF_SKIN_MAT: u64	Base of the skin palette matrices in `df`.	docs/llms-full/web_runtime.md
+const	web_runtime	DRAW_STRIDE	pub const DRAW_STRIDE: u64	f32 words per draw record.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_CHAN_BASE	pub const DU_CHAN_BASE: u64	Animation channel metadata table in `du`.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_CHAN_STRIDE	pub const DU_CHAN_STRIDE: u64	u32 words per channel entry.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_CLIP_BASE	pub const DU_CLIP_BASE: u64	Animation clip metadata table in `du`.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_CLIP_STRIDE	pub const DU_CLIP_STRIDE: u64	u32 words per clip entry.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_DRAW_BASE	pub const DU_DRAW_BASE: u64	Draw instance table in `du`.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_DRAW_STRIDE	pub const DU_DRAW_STRIDE: u64	u32 words per draw instance.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_LEN	pub const DU_LEN: u64	Length in u32 words of the persistent GLB metadata slice.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_MAT_LIN_VARIANT_BASE	pub const DU_MAT_LIN_VARIANT_BASE: u64	Per-material linear-HDR specialized fragment shader table in `du`.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_MAT_PHYS_BASE	pub const DU_MAT_PHYS_BASE: u64	Base of the per-material physical-extension parameter table in `du`.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_MAT_PHYS_STRIDE	pub const DU_MAT_PHYS_STRIDE: u64	u32 words per material physical-extension entry (f32 bits).	docs/llms-full/web_runtime.md
+const	web_runtime	DU_MAT_SAMPLER_BASE	pub const DU_MAT_SAMPLER_BASE: u64	Per-material packed glTF sampler codes (6 slots) in `du`.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_MAT_SAMPLER_STRIDE	pub const DU_MAT_SAMPLER_STRIDE: u64	u32 words per material sampler table entry.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_MAT_TEX_BASE	pub const DU_MAT_TEX_BASE: u64	Material texture image table (image index + 1, 0 for none) in `du`.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_MAT_TEX_STRIDE	pub const DU_MAT_TEX_STRIDE: u64	u32 words per material texture table entry.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_MAT_VARIANT_BASE	pub const DU_MAT_VARIANT_BASE: u64	Per-material specialized fragment shader table in `du`: offset, length, flags, spare.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_MAT_VARIANT_STRIDE	pub const DU_MAT_VARIANT_STRIDE: u64	u32 words per material specialized fragment shader entry.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_NODE_MESH	pub const DU_NODE_MESH: u64	Node mesh index table (`u32.MAX` for none) in `du`.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_NODE_ORDER	pub const DU_NODE_ORDER: u64	Parent-first node traversal order in `du`.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_NODE_PARENT	pub const DU_NODE_PARENT: u64	Node parent table (u32, `u32.MAX` for roots) in `du`.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_NODE_SKIN	pub const DU_NODE_SKIN: u64	Node skin index table (`u32.MAX` for none) in `du`.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_PRIM_BASE	pub const DU_PRIM_BASE: u64	Primitive table in `du`.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_PRIM_STRIDE	pub const DU_PRIM_STRIDE: u64	u32 words per primitive.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_SKIN_INFO	pub const DU_SKIN_INFO: u64	Skin joint counts in `du`.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_SKIN_JOINTS	pub const DU_SKIN_JOINTS: u64	Skin joint node indices in `du`.	docs/llms-full/web_runtime.md
+const	web_runtime	DU_SKIN_JOINTS_STRIDE	pub const DU_SKIN_JOINTS_STRIDE: u64	u32 words per skin joint table entry.	docs/llms-full/web_runtime.md
+const	web_runtime	DYNRES_COOLDOWN	pub const DYNRES_COOLDOWN: u32	Minimum frames between two scale steps (avoids buffer reallocation churn).	docs/llms-full/web_runtime.md
+const	web_runtime	DYNRES_DOWN_MS	pub const DYNRES_DOWN_MS: f32	Smoothed frame time above which the scale steps down (ms).	docs/llms-full/web_runtime.md
+const	web_runtime	DYNRES_EMA	pub const DYNRES_EMA: f32	Weight of the newest sample in the frame-time EMA.	docs/llms-full/web_runtime.md
+const	web_runtime	DYNRES_MAX	pub const DYNRES_MAX: u32	Highest permitted render scale, in percent.	docs/llms-full/web_runtime.md
+const	web_runtime	DYNRES_MIN	pub const DYNRES_MIN: u32	Lowest permitted render scale, in percent.	docs/llms-full/web_runtime.md
+const	web_runtime	DYNRES_STEP	pub const DYNRES_STEP: u32	Size of one discrete scale step, in percent.	docs/llms-full/web_runtime.md
+const	web_runtime	DYNRES_UP_MS	pub const DYNRES_UP_MS: f32	Smoothed frame time below which the scale steps up (ms).	docs/llms-full/web_runtime.md
+const	web_runtime	D_BLEND	pub const D_BLEND: u64	Word index of the blend flag inside a draw record.	docs/llms-full/web_runtime.md
+const	web_runtime	D_MESH_ID	pub const D_MESH_ID: u64	Word index of the mesh id inside a draw record.	docs/llms-full/web_runtime.md
+const	web_runtime	D_NORMAL	pub const D_NORMAL: u64	Word index of the normal matrix inside a draw record.	docs/llms-full/web_runtime.md
+const	web_runtime	EV_CONTEXT_LOST	pub const EV_CONTEXT_LOST: u32	Drawing buffer resized.	docs/llms-full/web_runtime.md
+const	web_runtime	EV_CONTEXT_RESTORED	pub const EV_CONTEXT_RESTORED: u32	WebGL context lost.	docs/llms-full/web_runtime.md
+const	web_runtime	EV_LEN	pub const EV_LEN: u64	Length in u32 words of the raw event slice.	docs/llms-full/web_runtime.md
+const	web_runtime	EV_POINTER_DOWN	pub const EV_POINTER_DOWN: u32	Event kinds written by the JS bridge.	docs/llms-full/web_runtime.md
+const	web_runtime	EV_POINTER_MOVE	pub const EV_POINTER_MOVE: u32	Pointer pressed.	docs/llms-full/web_runtime.md
+const	web_runtime	EV_POINTER_UP	pub const EV_POINTER_UP: u32	Pointer moved.	docs/llms-full/web_runtime.md
+const	web_runtime	EV_RESIZE	pub const EV_RESIZE: u32	Wheel or pinch zoom.	docs/llms-full/web_runtime.md
+const	web_runtime	EV_WHEEL	pub const EV_WHEEL: u32	Pointer released or canceled.	docs/llms-full/web_runtime.md
+const	web_runtime	EV_WORDS	pub const EV_WORDS: u64	u32 words per raw event.	docs/llms-full/web_runtime.md
+const	web_runtime	FONT_CELL	pub const FONT_CELL: u64	Atlas cell size in pixels.	docs/llms-full/web_runtime.md
+const	web_runtime	FONT_EM_PX	pub const FONT_EM_PX: f32	Font em size used to rasterise one cell, in atlas pixels.	docs/llms-full/web_runtime.md
+const	web_runtime	FONT_GLYPH_COUNT	pub const FONT_GLYPH_COUNT: u64	Number of glyphs in the SDF atlas (U+0020..U+00FF).	docs/llms-full/web_runtime.md
+const	web_runtime	FONT_GRID	pub const FONT_GRID: u64	Atlas grid columns and rows.	docs/llms-full/web_runtime.md
+const	web_runtime	FONT_ORIGIN_X	pub const FONT_ORIGIN_X: f32	Pen origin X inside a cell, in atlas pixels.	docs/llms-full/web_runtime.md
+const	web_runtime	FONT_ORIGIN_Y	pub const FONT_ORIGIN_Y: f32	Baseline origin Y inside a cell from its top, in atlas pixels.	docs/llms-full/web_runtime.md
+const	web_runtime	FONT_SDF_SPREAD	pub const FONT_SDF_SPREAD: f32	Signed distance field spread in atlas pixels.	docs/llms-full/web_runtime.md
+const	web_runtime	F_AMB_B	pub const F_AMB_B: u64	Ambient light blue.	docs/llms-full/web_runtime.md
+const	web_runtime	F_AMB_G	pub const F_AMB_G: u64	Ambient light green.	docs/llms-full/web_runtime.md
+const	web_runtime	F_AMB_R	pub const F_AMB_R: u64	Ambient light red.	docs/llms-full/web_runtime.md
+const	web_runtime	F_ASPECT	pub const F_ASPECT: u64	Aspect ratio.	docs/llms-full/web_runtime.md
+const	web_runtime	F_BOUNDS_CX	pub const F_BOUNDS_CX: u64	`sf` offset: scene bounds centre X.	docs/llms-full/web_runtime.md
+const	web_runtime	F_BOUNDS_CY	pub const F_BOUNDS_CY: u64	`sf` offset: scene bounds centre Y.	docs/llms-full/web_runtime.md
+const	web_runtime	F_BOUNDS_CZ	pub const F_BOUNDS_CZ: u64	`sf` offset: scene bounds centre Z.	docs/llms-full/web_runtime.md
+const	web_runtime	F_BOUNDS_R	pub const F_BOUNDS_R: u64	`sf` offset: scene bounds radius.	docs/llms-full/web_runtime.md
+const	web_runtime	F_CAM_DIST	pub const F_CAM_DIST: u64	Orbit distance.	docs/llms-full/web_runtime.md
+const	web_runtime	F_CAM_PITCH	pub const F_CAM_PITCH: u64	Orbit pitch in radians.	docs/llms-full/web_runtime.md
+const	web_runtime	F_CAM_X	pub const F_CAM_X: u64	Camera world X, cached for draw sorting.	docs/llms-full/web_runtime.md
+const	web_runtime	F_CAM_Y	pub const F_CAM_Y: u64	Camera world Y, cached for draw sorting.	docs/llms-full/web_runtime.md
+const	web_runtime	F_CAM_YAW	pub const F_CAM_YAW: u64	Orbit yaw in radians.	docs/llms-full/web_runtime.md
+const	web_runtime	F_CAM_Z	pub const F_CAM_Z: u64	Camera world Z, cached for draw sorting.	docs/llms-full/web_runtime.md
+const	web_runtime	F_CLEAR_B	pub const F_CLEAR_B: u64	Clear colour blue.	docs/llms-full/web_runtime.md
+const	web_runtime	F_CLEAR_G	pub const F_CLEAR_G: u64	Clear colour green.	docs/llms-full/web_runtime.md
+const	web_runtime	F_CLEAR_R	pub const F_CLEAR_R: u64	Clear colour red.	docs/llms-full/web_runtime.md
+const	web_runtime	F_CUSTOM_BASE	pub const F_CUSTOM_BASE: u64	Base of custom vertex scratch (interleaved pos+normal).	docs/llms-full/web_runtime.md
+const	web_runtime	F_CUSTOM_CAP	pub const F_CUSTOM_CAP: u64	Capacity in f32 words of the custom vertex scratch area.	docs/llms-full/web_runtime.md
+const	web_runtime	F_DT	pub const F_DT: u64	Fixed timestep in seconds.	docs/llms-full/web_runtime.md
+const	web_runtime	F_DYNRES_EMA_MS	pub const F_DYNRES_EMA_MS: u64	Float state slot: smoothed frame time in milliseconds.	docs/llms-full/web_runtime.md
+const	web_runtime	F_ENV_INTENSITY	pub const F_ENV_INTENSITY: u64	`sf` offset: environment intensity multiplier.	docs/llms-full/web_runtime.md
+const	web_runtime	F_FAR	pub const F_FAR: u64	Far plane.	docs/llms-full/web_runtime.md
+const	web_runtime	F_FOV	pub const F_FOV: u64	Vertical field of view in radians.	docs/llms-full/web_runtime.md
+const	web_runtime	F_GEOM_BASE	pub const F_GEOM_BASE: u64	Base of geometry params (12 f32 per geometry).	docs/llms-full/web_runtime.md
+const	web_runtime	F_GEOM_STRIDE	pub const F_GEOM_STRIDE: u64	f32 words per geometry: 4 params + 3 min + 3 max + 2 spare.	docs/llms-full/web_runtime.md
+const	web_runtime	F_LAST_PINCH	pub const F_LAST_PINCH: u64	Pinch distance from the previous event.	docs/llms-full/web_runtime.md
+const	web_runtime	F_LCOL_B	pub const F_LCOL_B: u64	Directional light colour blue.	docs/llms-full/web_runtime.md
+const	web_runtime	F_LCOL_G	pub const F_LCOL_G: u64	Directional light colour green.	docs/llms-full/web_runtime.md
+const	web_runtime	F_LCOL_R	pub const F_LCOL_R: u64	Directional light colour red.	docs/llms-full/web_runtime.md
+const	web_runtime	F_LDIR_X	pub const F_LDIR_X: u64	Directional light direction X.	docs/llms-full/web_runtime.md
+const	web_runtime	F_LDIR_Y	pub const F_LDIR_Y: u64	Directional light direction Y.	docs/llms-full/web_runtime.md
+const	web_runtime	F_LDIR_Z	pub const F_LDIR_Z: u64	Directional light direction Z.	docs/llms-full/web_runtime.md
+const	web_runtime	F_MAT_BASE	pub const F_MAT_BASE: u64	Base of the material table (4 f32 per material).	docs/llms-full/web_runtime.md
+const	web_runtime	F_MESH_BASE	pub const F_MESH_BASE: u64	Base of the mesh model matrices (16 f32 per mesh).	docs/llms-full/web_runtime.md
+const	web_runtime	F_NEAR	pub const F_NEAR: u64	Near plane.	docs/llms-full/web_runtime.md
+const	web_runtime	F_POST_BLOOM_STRENGTH	pub const F_POST_BLOOM_STRENGTH: u64	`sf` offset: bloom strength.	docs/llms-full/web_runtime.md
+const	web_runtime	F_POST_BLOOM_THRESH	pub const F_POST_BLOOM_THRESH: u64	`sf` offset: bloom luminance threshold.	docs/llms-full/web_runtime.md
+const	web_runtime	F_POST_DOF_APERTURE	pub const F_POST_DOF_APERTURE: u64	`sf` offset: DOF aperture (CoC pixels per depth unit).	docs/llms-full/web_runtime.md
+const	web_runtime	F_POST_DOF_FOCUS	pub const F_POST_DOF_FOCUS: u64	`sf` offset: DOF focus depth in normalized linear depth.	docs/llms-full/web_runtime.md
+const	web_runtime	F_POST_EXPOSURE	pub const F_POST_EXPOSURE: u64	`sf` offset: exposure multiplier.	docs/llms-full/web_runtime.md
+const	web_runtime	F_POST_PREV_VP	pub const F_POST_PREV_VP: u64	`sf` offset: previous TAA view-projection matrix (16 f32).	docs/llms-full/web_runtime.md
+const	web_runtime	F_POST_SSAO_BIAS	pub const F_POST_SSAO_BIAS: u64	`sf` offset: SSAO depth bias.	docs/llms-full/web_runtime.md
+const	web_runtime	F_POST_SSAO_INTENSITY	pub const F_POST_SSAO_INTENSITY: u64	`sf` offset: SSAO intensity.	docs/llms-full/web_runtime.md
+const	web_runtime	F_POST_TAA_BLEND	pub const F_POST_TAA_BLEND: u64	`sf` offset: TAA current-frame blend weight.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_EXTRUDE_PTS	pub const F_PRIM_EXTRUDE_PTS: u64	`sf` offset: base of pending 2D extrusion points (x, y pairs).	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_PERSP_SCALE	pub const F_PRIM_PERSP_SCALE: u64	`sf` offset: perspective size scale `(h / (2 * tan(fov/2)))`.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_A	pub const F_PRIM_TEXT_A: u64	`sf` offset: text colour alpha.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_B	pub const F_PRIM_TEXT_B: u64	`sf` offset: text colour blue.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_G	pub const F_PRIM_TEXT_G: u64	`sf` offset: text colour green.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_LINE_HEIGHT	pub const F_PRIM_TEXT_LINE_HEIGHT: u64	`sf` offset: text line height in em.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_MAX_WIDTH	pub const F_PRIM_TEXT_MAX_WIDTH: u64	`sf` offset: text wrap width in pixels (0 = no wrap).	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_PERSPECTIVE	pub const F_PRIM_TEXT_PERSPECTIVE: u64	`sf` offset: text perspective size flag.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_R	pub const F_PRIM_TEXT_R: u64	`sf` offset: text colour red.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_SIZE	pub const F_PRIM_TEXT_SIZE: u64	`sf` offset: text font size in pixels.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_X	pub const F_PRIM_TEXT_X: u64	`sf` offset: text anchor world X.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_Y	pub const F_PRIM_TEXT_Y: u64	`sf` offset: text anchor world Y.	docs/llms-full/web_runtime.md
+const	web_runtime	F_PRIM_TEXT_Z	pub const F_PRIM_TEXT_Z: u64	`sf` offset: text anchor world Z.	docs/llms-full/web_runtime.md
+const	web_runtime	F_TARGET_X	pub const F_TARGET_X: u64	Orbit target X.	docs/llms-full/web_runtime.md
+const	web_runtime	F_TARGET_Y	pub const F_TARGET_Y: u64	Orbit target Y.	docs/llms-full/web_runtime.md
+const	web_runtime	F_TARGET_Z	pub const F_TARGET_Z: u64	Orbit target Z.	docs/llms-full/web_runtime.md
+const	web_runtime	F_TIME	pub const F_TIME: u64	Float state offsets: simulation clock in seconds.	docs/llms-full/web_runtime.md
+const	web_runtime	GLTF_CAST_SLOT	pub const GLTF_CAST_SLOT: u32	Buffer slot of the shadow-casting instances of GLB draw `d` is this plus `d`.	docs/llms-full/web_runtime.md
+const	web_runtime	GLTF_INST_READY_WORDS	pub const GLTF_INST_READY_WORDS: u64	Words of the program mask.	docs/llms-full/web_runtime.md
+const	web_runtime	GLTF_INST_SLOT	pub const GLTF_INST_SLOT: u32	Buffer slot of the opaque instances of GLB draw `d` is this plus `d`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_APP_BASE	pub const I_APP_BASE: u64	App scratch integers.	docs/llms-full/web_runtime.md
+const	web_runtime	I_BACKEND	pub const I_BACKEND: u64	`si` offset of the backend.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	I_CANVAS_H	pub const I_CANVAS_H: u64	Drawing buffer height in device pixels.	docs/llms-full/web_runtime.md
+const	web_runtime	I_CANVAS_W	pub const I_CANVAS_W: u64	Drawing buffer width in device pixels.	docs/llms-full/web_runtime.md
+const	web_runtime	I_CROWD_BUILT	pub const I_CROWD_BUILT: u64	`si` word: number of crowd meshes already built.	docs/llms-full/web_runtime.md
+const	web_runtime	I_CROWD_FLAGS	pub const I_CROWD_FLAGS: u64	`si` word: crowd option bits.	docs/llms-full/web_runtime.md
+const	web_runtime	I_CROWD_GEOM	pub const I_CROWD_GEOM: u64	`si` words: first geometry and material ids of the crowd.	docs/llms-full/web_runtime.md
+const	web_runtime	I_CROWD_MAT	pub const I_CROWD_MAT: u64	`si` word: first material id of the crowd.	docs/llms-full/web_runtime.md
+const	web_runtime	I_CROWD_N	pub const I_CROWD_N: u64	`si` word: requested number of crowd meshes (0 = no crowd).	docs/llms-full/web_runtime.md
+const	web_runtime	I_CUSTOM_IDX_BASE	pub const I_CUSTOM_IDX_BASE: u64	Custom index scratch area.	docs/llms-full/web_runtime.md
+const	web_runtime	I_CUSTOM_IDX_CAP	pub const I_CUSTOM_IDX_CAP: u64	Capacity in u32 words of the custom index scratch area.	docs/llms-full/web_runtime.md
+const	web_runtime	I_DRAW_CALLS	pub const I_DRAW_CALLS: u64	Number of gl.drawElements calls in the last frame.	docs/llms-full/web_runtime.md
+const	web_runtime	I_DYNRES_CHANGES	pub const I_DYNRES_CHANGES: u64	`si` slot: number of scale changes applied since init.	docs/llms-full/web_runtime.md
+const	web_runtime	I_DYNRES_COOLDOWN	pub const I_DYNRES_COOLDOWN: u64	`si` slot: frames left before another scale step is allowed.	docs/llms-full/web_runtime.md
+const	web_runtime	I_DYNRES_ENABLE	pub const I_DYNRES_ENABLE: u64	`si` slot: 1 enables adaptive resolution (0 by default).	docs/llms-full/web_runtime.md
+const	web_runtime	I_DYNRES_SCALE	pub const I_DYNRES_SCALE: u64	`si` slot: current render scale as a percentage (60..100).	docs/llms-full/web_runtime.md
+const	web_runtime	I_ENV_CUBE_OFF	pub const I_ENV_CUBE_OFF: u64	Byte offset of the prefiltered cubemap mip chain in `db`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_ENV_LEVELS	pub const I_ENV_LEVELS: u64	Number of cubemap mip levels.	docs/llms-full/web_runtime.md
+const	web_runtime	I_ENV_LUT_OFF	pub const I_ENV_LUT_OFF: u64	Byte offset of the BRDF LUT in `db`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_ENV_LUT_SIZE	pub const I_ENV_LUT_SIZE: u64	Edge size of the BRDF LUT.	docs/llms-full/web_runtime.md
+const	web_runtime	I_ENV_READY	pub const I_ENV_READY: u64	Flag set to 1 when an HDR environment was prepared.	docs/llms-full/web_runtime.md
+const	web_runtime	I_ENV_SIZE	pub const I_ENV_SIZE: u64	Edge size of the environment cubemap level 0.	docs/llms-full/web_runtime.md
+const	web_runtime	I_ENV_UPLOADED	pub const I_ENV_UPLOADED: u64	Flag set once the environment cubemap was uploaded for this GL context.	docs/llms-full/web_runtime.md
+const	web_runtime	I_EV_COUNT	pub const I_EV_COUNT: u64	Number of raw events pending.	docs/llms-full/web_runtime.md
+const	web_runtime	I_FRAME	pub const I_FRAME: u64	Number of frames rendered.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GEOM_ARRAY_SLOT_BASE	pub const I_GEOM_ARRAY_SLOT_BASE: u64	Per-geometry array buffer slot.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GEOM_COUNT	pub const I_GEOM_COUNT: u64	Number of geometries in the scene.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GEOM_INDEX_COUNT_BASE	pub const I_GEOM_INDEX_COUNT_BASE: u64	Per-geometry index count.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GEOM_INDEX_OFF_BASE	pub const I_GEOM_INDEX_OFF_BASE: u64	Per-geometry custom index word offset.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GEOM_INDEX_SLOT_BASE	pub const I_GEOM_INDEX_SLOT_BASE: u64	Per-geometry index buffer slot.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GEOM_KIND_BASE	pub const I_GEOM_KIND_BASE: u64	Per-geometry kind (0 box, 1 sphere, 2 plane, 3 custom).	docs/llms-full/web_runtime.md
+const	web_runtime	I_GEOM_UPLOADED_BASE	pub const I_GEOM_UPLOADED_BASE: u64	Per-geometry upload flag (0 = pending, 1 = resident).	docs/llms-full/web_runtime.md
+const	web_runtime	I_GEOM_VERT_COUNT_BASE	pub const I_GEOM_VERT_COUNT_BASE: u64	Per-geometry vertex count.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GEOM_VERT_OFF_BASE	pub const I_GEOM_VERT_OFF_BASE: u64	Per-geometry custom vertex word offset.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GI_ENABLED	pub const I_GI_ENABLED: u64	`si`: probe-grid GI enabled (0/1).	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_CLIP	pub const I_GLTF_CLIP: u64	Active animation clip index.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_CLIP_COUNT	pub const I_GLTF_CLIP_COUNT: u64	GLB clip count in `si`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_DB_USED	pub const I_GLTF_DB_USED: u64	Current byte cursor of the staging slice.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_DRAW_COUNT	pub const I_GLTF_DRAW_COUNT: u64	GLB draw count in `si`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_FS_LEN	pub const I_GLTF_FS_LEN: u64	Byte length of the PBR fragment shader source.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_FS_OFF	pub const I_GLTF_FS_OFF: u64	Byte offset of the PBR fragment shader source in `db`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_HAS_PHYSICAL	pub const I_GLTF_HAS_PHYSICAL: u64	Flag set when any loaded material needs a KHR_materials_* shader variant.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_HAS_TRANSMISSION	pub const I_GLTF_HAS_TRANSMISSION: u64	Flag set when the loaded GLB has any transmissive material.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_IMAGE_COUNT	pub const I_GLTF_IMAGE_COUNT: u64	GLB image count in `si`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_IMG_BASE	pub const I_GLTF_IMG_BASE: u64	Per-image metadata table in `si`: kind, db offset, db length, spare.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_IMG_STRIDE	pub const I_GLTF_IMG_STRIDE: u64	u32 words per image metadata entry.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_INST_READY	pub const I_GLTF_INST_READY: u64	`si` words: bit mask of the instanced GLB programs already defined.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_INST_VS	pub const I_GLTF_INST_VS: u64	`si` words: `(offset, length)` of the instanced PBR vertex shader in `db`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_LOADED	pub const I_GLTF_LOADED: u64	Flag set to 1 when a GLB scene is loaded.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_LOADS	pub const I_GLTF_LOADS: u64	`si` word: how many GLBs this state has loaded.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_MAT_COUNT	pub const I_GLTF_MAT_COUNT: u64	GLB material count in `si`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_NEED_BYTES	pub const I_GLTF_NEED_BYTES: u64	Requested `db` byte size when a load returns `72` (`CODE_NEED_DB`).	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_NODE_COUNT	pub const I_GLTF_NODE_COUNT: u64	GLB node count in `si`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_PBR_LIN_READY	pub const I_GLTF_PBR_LIN_READY: u64	`si` offset: glTF linear PBR variants compiled flag.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_PBR_READY	pub const I_GLTF_PBR_READY: u64	Flag set once the PBR program definition was emitted for this GL context.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_PRIM_COUNT	pub const I_GLTF_PRIM_COUNT: u64	GLB primitive count in `si`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_SKIN_COUNT	pub const I_GLTF_SKIN_COUNT: u64	GLB skin count in `si`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_UPLOADED_BASE	pub const I_GLTF_UPLOADED_BASE: u64	Per-primitive GPU upload flags in `si`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_VS_LEN	pub const I_GLTF_VS_LEN: u64	Byte length of the PBR vertex shader source.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GLTF_VS_OFF	pub const I_GLTF_VS_OFF: u64	Byte offset of the PBR vertex shader source in `db`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GL_BLEND	pub const I_GL_BLEND: u64	Cached GL blend state (0 or 1).	docs/llms-full/web_runtime.md
+const	web_runtime	I_GL_CULL	pub const I_GL_CULL: u64	Cached GL cull-face state (0 or 1).	docs/llms-full/web_runtime.md
+const	web_runtime	I_GL_DEPTH_WRITE	pub const I_GL_DEPTH_WRITE: u64	Cached GL depth-write state (0 or 1).	docs/llms-full/web_runtime.md
+const	web_runtime	I_GL_PROGRAM	pub const I_GL_PROGRAM: u64	Cached GL program state.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GL_SHADOW_PROG	pub const I_GL_SHADOW_PROG: u64	`si` offset: shadow program definition emitted flag.	docs/llms-full/web_runtime.md
+const	web_runtime	I_GL_VAO	pub const I_GL_VAO: u64	Cached bound VAO key.	docs/llms-full/web_runtime.md
+const	web_runtime	I_LAST_PICK	pub const I_LAST_PICK: u64	Result of the last click pick, or u32.MAX on a miss.	docs/llms-full/web_runtime.md
+const	web_runtime	I_LOD_ENABLED	pub const I_LOD_ENABLED: u64	`si`: automatic LOD enabled (0/1).	docs/llms-full/web_runtime.md
+const	web_runtime	I_LUT_UPLOADED	pub const I_LUT_UPLOADED: u64	Flag set once the BRDF LUT was uploaded for this GL context.	docs/llms-full/web_runtime.md
+const	web_runtime	I_MAGIC	pub const I_MAGIC: u64	`si` offset: state magic.	docs/llms-full/web_runtime.md
+const	web_runtime	I_MAT_COUNT	pub const I_MAT_COUNT: u64	Number of materials in the scene.	docs/llms-full/web_runtime.md
+const	web_runtime	I_MAT_HI	pub const I_MAT_HI: u64	`si` word: high half of the extended material table handle.	docs/llms-full/web_runtime.md
+const	web_runtime	I_MAT_LO	pub const I_MAT_LO: u64	`si` word: low half of the extended material table handle.	docs/llms-full/web_runtime.md
+const	web_runtime	I_MAT_MAGIC	pub const I_MAT_MAGIC: u64	`si` word: `MAGIC` when the extended material table handle is valid.	docs/llms-full/web_runtime.md
+const	web_runtime	I_MESH_BASE	pub const I_MESH_BASE: u64	Per-mesh (geometry_id, material_id) pairs.	docs/llms-full/web_runtime.md
+const	web_runtime	I_MESH_COUNT	pub const I_MESH_COUNT: u64	Number of meshes in the scene.	docs/llms-full/web_runtime.md
+const	web_runtime	I_MESH_VISIBLE_BASE	pub const I_MESH_VISIBLE_BASE: u64	Per-mesh visibility flag.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PARTICLE_COUNT	pub const I_PARTICLE_COUNT: u64	`si`: particle count (1..1048575).	docs/llms-full/web_runtime.md
+const	web_runtime	I_PARTICLE_ENABLED	pub const I_PARTICLE_ENABLED: u64	`si`: GPU particles enabled (0/1).	docs/llms-full/web_runtime.md
+const	web_runtime	I_PARTICLE_STEP	pub const I_PARTICLE_STEP: u64	`si`: fixed integration steps executed.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PICK_SEQ	pub const I_PICK_SEQ: u64	Sequence number incremented on every pick.	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_DOF_RADIUS	pub const I_POST_DOF_RADIUS: u64	`si` offset: DOF maximum CoC radius in pixels.	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_FLAGS	pub const I_POST_FLAGS: u64	`si` offset: post effect flags.	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_HAS_PREV	pub const I_POST_HAS_PREV: u64	`si` offset: TAA previous view-projection valid flag.	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_PROG_READY	pub const I_POST_PROG_READY: u64	`si` offset: post program definitions ready flag.	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_SH_BASE	pub const I_POST_SH_BASE: u64	`si` offset: base of the post shader offset/length table.	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_SH_READY	pub const I_POST_SH_READY: u64	`si` offset: post shader table ready flag.	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_SH_STRIDE	pub const I_POST_SH_STRIDE: u64	u32 words per shader table entry (byte offset, byte length).	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_SSAO_RADIUS	pub const I_POST_SSAO_RADIUS: u64	`si` offset: SSAO hemisphere radius in hundredths of a unit.	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_TAA_CUR	pub const I_POST_TAA_CUR: u64	`si` offset: current TAA history target id (0 = none).	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_TAA_FRAMES	pub const I_POST_TAA_FRAMES: u64	`si` offset: accumulated TAA frames in the current history.	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_TARGETS_READY	pub const I_POST_TARGETS_READY: u64	`si` offset: post targets ready flag.	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_TGT_SIG	pub const I_POST_TGT_SIG: u64	`si` offset: last target configuration signature.	docs/llms-full/web_runtime.md
+const	web_runtime	I_POST_TONEMAP	pub const I_POST_TONEMAP: u64	`si` offset: tone mapping selector.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_ALPHA	pub const I_PRIM_ALPHA: u64	`si` offset: cached transparency of the batches (1 lines, 2 points).	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_ATLAS_REQ	pub const I_PRIM_ATLAS_REQ: u64	`si` offset: texture fetch request flag.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_DIRTY	pub const I_PRIM_DIRTY: u64	`si` offset: dirty bits (1 lines, 2 points, 4 text) for buffer uploads.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_DRAW_CALLS	pub const I_PRIM_DRAW_CALLS: u64	`si` offset: instanced draws emitted in the last frame.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_EXTRUDE_COUNT	pub const I_PRIM_EXTRUDE_COUNT: u64	`si` offset: number of 2D polygon points for extrusion.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_EXTRUDE_DEPTH	pub const I_PRIM_EXTRUDE_DEPTH: u64	`si` offset: extrusion depth bits (f32).	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_EXTRUDE_GEOM	pub const I_PRIM_EXTRUDE_GEOM: u64	`si` offset: target geometry id for extrusion.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_EXTRUDE_REQ	pub const I_PRIM_EXTRUDE_REQ: u64	`si` offset: pending polygon extrusion request flag.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_LAST_GLYPHS	pub const I_PRIM_LAST_GLYPHS: u64	`si` offset: glyph instances generated by the last text layout.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_LAST_LINE_COUNT	pub const I_PRIM_LAST_LINE_COUNT: u64	`si` offset: uploaded line instance count.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_LAST_POINT_COUNT	pub const I_PRIM_LAST_POINT_COUNT: u64	`si` offset: uploaded point instance count.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_LINE_COUNT	pub const I_PRIM_LINE_COUNT: u64	`si` offset: number of line instances in `db`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_POINT_COUNT	pub const I_PRIM_POINT_COUNT: u64	`si` offset: number of point/sprite instances in `db`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_PROG_READY	pub const I_PRIM_PROG_READY: u64	`si` offset: primitive program definitions ready flag.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_SH_BASE	pub const I_PRIM_SH_BASE: u64	`si` offset: base of the primitive shader offset/length table.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_SH_STRIDE	pub const I_PRIM_SH_STRIDE: u64	u32 words per primitive shader table entry (byte offset, byte length).	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_TEXT_ALIGN	pub const I_PRIM_TEXT_ALIGN: u64	`si` offset: text horizontal alignment (0 left, 1 centre, 2 right).	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_TEXT_LEN	pub const I_PRIM_TEXT_LEN: u64	`si` offset: byte length of the UTF-8 text source in `db`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_TEX_FMT	pub const I_PRIM_TEX_FMT: u64	`si` offset: requested texture format (0 = R8, 1 = RGBA8).	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_TEX_H	pub const I_PRIM_TEX_H: u64	`si` offset: requested texture height in pixels.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_TEX_URL_LEN	pub const I_PRIM_TEX_URL_LEN: u64	`si` offset: length of the NUL-terminated texture URL in `db`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_PRIM_TEX_W	pub const I_PRIM_TEX_W: u64	`si` offset: requested texture width in pixels.	docs/llms-full/web_runtime.md
+const	web_runtime	I_SCENE_ERROR	pub const I_SCENE_ERROR: u64	`si` word: `C3D_MESH_*` number of the last rejected mesh, until reported.	docs/llms-full/web_runtime.md
+const	web_runtime	I_SHADOW_FS_LEN	pub const I_SHADOW_FS_LEN: u64	Byte length of the shadow fragment shader source.	docs/llms-full/web_runtime.md
+const	web_runtime	I_SHADOW_FS_OFF	pub const I_SHADOW_FS_OFF: u64	Byte offset of the shadow fragment shader source in `db`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_SHADOW_UPLOADED	pub const I_SHADOW_UPLOADED: u64	Flag set once the shadow render target was created for this GL context.	docs/llms-full/web_runtime.md
+const	web_runtime	I_STORE_HI	pub const I_STORE_HI: u64	`si` word: high half of the store handle.	docs/llms-full/web_runtime.md
+const	web_runtime	I_STORE_LO	pub const I_STORE_LO: u64	`si` word: low half of the store handle.	docs/llms-full/web_runtime.md
+const	web_runtime	I_STORE_MAGIC	pub const I_STORE_MAGIC: u64	`si` word: `MAGIC` when the store handle is valid.	docs/llms-full/web_runtime.md
+const	web_runtime	I_STORE_PROG_READY	pub const I_STORE_PROG_READY: u64	`si` word: bit mask of the instanced programs already defined.	docs/llms-full/web_runtime.md
+const	web_runtime	I_STORE_SH_BASE	pub const I_STORE_SH_BASE: u64	`si` base of the instanced shader `(offset, length)` pairs in `db`.	docs/llms-full/web_runtime.md
+const	web_runtime	I_STORE_VISIBLE	pub const I_STORE_VISIBLE: u64	`si` word: meshes of the store drawn in the last frame.	docs/llms-full/web_runtime.md
+const	web_runtime	I_STRESS_MOVE	pub const I_STRESS_MOVE: u64	`si` word: 1 animates the disjoint stress lattice every frame.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	I_TRANS_CONFIG	pub const I_TRANS_CONFIG: u64	Packed canvas size of the transmission render target (`w | h << 16`).	docs/llms-full/web_runtime.md
+const	web_runtime	I_USE_IMPORTS	pub const I_USE_IMPORTS: u64	Flag selecting the imports command path for benchmarking.	docs/llms-full/web_runtime.md
+const	web_runtime	I_VERSION	pub const I_VERSION: u64	State format version.	docs/llms-full/web_runtime.md
+const	web_runtime	I_WGPU_GPU_DRAW	pub const I_WGPU_GPU_DRAW: u64	`si` word: 0 auto, 1 force GPU draws, 2 force CPU instanced.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	I_WGPU_GPU_SETUP_SIG	pub const I_WGPU_GPU_SETUP_SIG: u64	`si` word: signature of the chunk geometry descriptors (`WG_GPU_SETUP`).	docs/llms-full/web_runtime.part2.md
+const	web_runtime	I_WGPU_GPU_SIG	pub const I_WGPU_GPU_SIG: u64	`si` word: signature of the GPU instance records.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	I_WGPU_HIZ	pub const I_WGPU_HIZ: u64	`si` word: 1 adds temporal Hi-Z occlusion.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	I_WG_BUNDLE	pub const I_WG_BUNDLE: u64	`si` offset of the bundle signature (0 = none).	docs/llms-full/web_runtime.part2.md
+const	web_runtime	I_WG_MATS_SENT	pub const I_WG_MATS_SENT: u64	`si` flag: materials and textures sent.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	MAGIC	pub const MAGIC: u32	Magic that marks an initialized state block.	docs/llms-full/web_runtime.md
+const	web_runtime	MAT_INLINE	pub const MAT_INLINE: u32	Materials stored inline in `sf` at `F_MAT_BASE` (4 f32 each).	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_GEOMETRIES	pub const MAX_GEOMETRIES: u32	Max geometries in one scene.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_GLTF_BONES	pub const MAX_GLTF_BONES: u32	Max bones per skin supported by the shader.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_GLTF_CHANNELS	pub const MAX_GLTF_CHANNELS: u32	Max glTF animation channels supported.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_GLTF_CLIPS	pub const MAX_GLTF_CLIPS: u32	Max glTF animation clips supported.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_GLTF_DRAWS	pub const MAX_GLTF_DRAWS: u32	Max glTF draw instances supported.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_GLTF_IMAGES	pub const MAX_GLTF_IMAGES: u32	Max glTF images supported.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_GLTF_MATERIALS	pub const MAX_GLTF_MATERIALS: u32	Max glTF materials supported.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_GLTF_MORPHS	pub const MAX_GLTF_MORPHS: u32	Max morph targets per primitive supported.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_GLTF_NODES	pub const MAX_GLTF_NODES: u32	Max glTF nodes supported.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_GLTF_PRIMS	pub const MAX_GLTF_PRIMS: u32	Max glTF primitives supported.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_GLTF_SKINS	pub const MAX_GLTF_SKINS: u32	Max glTF skins supported.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_MATERIALS	pub const MAX_MATERIALS: u32	Max materials in one scene; the first `MAT_INLINE` live inline in `sf`, the rest grow on demand in a wasm-heap table behind a `std.hot` handle in `si`.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_MESHES	pub const MAX_MESHES: u32	Classic per-mesh capacity; extra meshes go to the store.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_STORE_MESHES	pub const MAX_STORE_MESHES: u32	Capacity in meshes; `store_order` reserves 26 bits for the id.	docs/llms-full/web_runtime.md
 struct	web_runtime	MeshStore	pub struct MeshStore	Large-scene mesh store: open with `store_open`, close with `store_close`.	docs/llms-full/web_runtime.md
 fn	web_runtime	MeshStore.add	pub fn MeshStore.add(mut s: MeshStore, sf: [f32], si: [u32], geometry_id: u32, material_id: u32, m: math.Mat4) -> u32	Appends a mesh of `geometry_id`/`material_id` at `m`; returns its id or `u32.MAX` on full store or unknown id.	docs/llms-full/web_runtime.md
 fn	web_runtime	MeshStore.add_gltf	pub fn MeshStore.add_gltf(mut s: MeshStore, sf: [f32], si: [u32], df: [f32], du: [u32], draw: u32, m: math.Mat4) -> u32	Appends GLB draw `draw` at `m` over the model transform; returns its id or `u32.MAX` on invalid draw or full store.	docs/llms-full/web_runtime.md
@@ -3555,12 +3918,241 @@ fn	web_runtime	MeshStore.len	pub fn MeshStore.len(s: MeshStore) -> u64	Number of
 fn	web_runtime	MeshStore.pick	pub fn MeshStore.pick(mut s: MeshStore, sf: [f32], si: [u32], ray: math.Ray, max_t: f32) -> StoreHit	Closest shown mesh before `max_t`; on equal distance the later id wins.	docs/llms-full/web_runtime.md
 fn	web_runtime	MeshStore.set_matrix	pub fn MeshStore.set_matrix(mut s: MeshStore, id: u32, m: math.Mat4)	Places mesh `id` with the affine matrix `m`; unknown ids are ignored.	docs/llms-full/web_runtime.md
 fn	web_runtime	MeshStore.set_visible	pub fn MeshStore.set_visible(mut s: MeshStore, id: u32, visible: bool)	Shows or hides mesh `id`; unknown ids are ignored.	docs/llms-full/web_runtime.md
+const	web_runtime	OP_BIND	pub const OP_BIND: u32	Bind an array + index buffer pair.	docs/llms-full/web_runtime.md
+const	web_runtime	OP_BIND_ENV	pub const OP_BIND_ENV: u32	Opcode: bind the environment cubemap (0) or LUT (1).	docs/llms-full/web_runtime.md
+const	web_runtime	OP_BIND_SHADOW_FBO	pub const OP_BIND_SHADOW_FBO: u32	Opcode: bind the shadow FBO (1) or the default framebuffer (0).	docs/llms-full/web_runtime.md
+const	web_runtime	OP_BIND_SHADOW_TEX	pub const OP_BIND_SHADOW_TEX: u32	Opcode: bind the shadow depth texture to a texture unit.	docs/llms-full/web_runtime.md
+const	web_runtime	OP_CLEAR	pub const OP_CLEAR: u32	GL command opcodes.	docs/llms-full/web_runtime.md
+const	web_runtime	OP_DRAW	pub const OP_DRAW: u32	Issue one indexed triangle draw.	docs/llms-full/web_runtime.md
+const	web_runtime	OP_ENV_CUBE	pub const OP_ENV_CUBE: u32	Opcode: upload the prefiltered environment cubemap mip chain.	docs/llms-full/web_runtime.md
+const	web_runtime	OP_ENV_LUT	pub const OP_ENV_LUT: u32	Opcode: upload the environment BRDF LUT.	docs/llms-full/web_runtime.md
+const	web_runtime	OP_GPU	pub const OP_GPU: u32	Opcode: post-processing GPU operation (sub-op in `a`).	docs/llms-full/web_runtime.md
+const	web_runtime	OP_PROGRAM	pub const OP_PROGRAM: u32	Select the program.	docs/llms-full/web_runtime.md
+const	web_runtime	OP_PROGRAM_DEF	pub const OP_PROGRAM_DEF: u32	Opcode: define a GL program from two shader sources in `db`.	docs/llms-full/web_runtime.md
+const	web_runtime	OP_SHADOW_INIT	pub const OP_SHADOW_INIT: u32	Opcode: create the shadow depth render target.	docs/llms-full/web_runtime.md
+const	web_runtime	OP_STATE	pub const OP_STATE: u32	Set blend, depth-write, cull and depth-test state.	docs/llms-full/web_runtime.md
+const	web_runtime	OP_TEXTURE_BIND	pub const OP_TEXTURE_BIND: u32	Opcode: bind a decoded image to a texture unit.	docs/llms-full/web_runtime.md
+const	web_runtime	OP_UNIFORM_1F	pub const OP_UNIFORM_1F: u32	Set a float uniform, bits in `a`.	docs/llms-full/web_runtime.md
+const	web_runtime	OP_UNIFORM_MAT3	pub const OP_UNIFORM_MAT3: u32	Set a mat3 uniform (9 f32, padded to 12).	docs/llms-full/web_runtime.md
+const	web_runtime	OP_UNIFORM_MAT4	pub const OP_UNIFORM_MAT4: u32	Set a mat4 uniform (16 f32 payload words follow).	docs/llms-full/web_runtime.md
+const	web_runtime	OP_UNIFORM_MAT4_N	pub const OP_UNIFORM_MAT4_N: u32	Opcode: upload a matrix array referenced in `df`.	docs/llms-full/web_runtime.md
+const	web_runtime	OP_UNIFORM_VEC3	pub const OP_UNIFORM_VEC3: u32	Set a vec3 uniform (4 f32 payload words follow).	docs/llms-full/web_runtime.md
+const	web_runtime	OP_UNIFORM_VEC4	pub const OP_UNIFORM_VEC4: u32	Set a vec4 uniform (4 f32 payload words follow).	docs/llms-full/web_runtime.md
+const	web_runtime	OP_UNIFORM_VEC4_N	pub const OP_UNIFORM_VEC4_N: u32	Opcode: upload a vec4 array referenced in `df`.	docs/llms-full/web_runtime.md
+const	web_runtime	OP_UPLOAD	pub const OP_UPLOAD: u32	Upload a vertex or index buffer (inline payload).	docs/llms-full/web_runtime.md
+const	web_runtime	OP_UPLOAD_DB	pub const OP_UPLOAD_DB: u32	Opcode: upload `db` bytes into a buffer slot (JS `bufferData`).	docs/llms-full/web_runtime.md
+const	web_runtime	OP_UPLOAD_REF	pub const OP_UPLOAD_REF: u32	Opcode: upload a buffer slice referenced in `db`.	docs/llms-full/web_runtime.md
+const	web_runtime	OUT_DRAWS	pub const OUT_DRAWS: u64	Base of the packed draw records in the command output.	docs/llms-full/web_runtime.md
+const	web_runtime	OUT_OPAQUE_COUNT	pub const OUT_OPAQUE_COUNT: u64	Number of opaque draws in the command header.	docs/llms-full/web_runtime.md
+const	web_runtime	POST_FLAG_ALL	pub const POST_FLAG_ALL: u32	Mask of all post flags.	docs/llms-full/web_runtime.md
+const	web_runtime	POST_FLAG_BLOOM	pub const POST_FLAG_BLOOM: u32	Enable the multilevel bloom pyramid.	docs/llms-full/web_runtime.md
+const	web_runtime	POST_FLAG_DOF	pub const POST_FLAG_DOF: u32	Enable depth-of-field.	docs/llms-full/web_runtime.md
+const	web_runtime	POST_FLAG_FXAA	pub const POST_FLAG_FXAA: u32	Enable luma-guided FXAA.	docs/llms-full/web_runtime.md
+const	web_runtime	POST_FLAG_HDR	pub const POST_FLAG_HDR: u32	Enable the HDR post pipeline (RGBA16F target, tone map and sRGB output).	docs/llms-full/web_runtime.md
+const	web_runtime	POST_FLAG_MSAA	pub const POST_FLAG_MSAA: u32	Enable 4x MSAA on the scene target (resolved into the HDR target).	docs/llms-full/web_runtime.md
+const	web_runtime	POST_FLAG_SSAO	pub const POST_FLAG_SSAO: u32	Enable screen-space ambient occlusion.	docs/llms-full/web_runtime.md
+const	web_runtime	POST_FLAG_SSR	pub const POST_FLAG_SSR: u32	Post flag: hierarchical SSR.	docs/llms-full/web_runtime.md
+const	web_runtime	POST_FLAG_TAA	pub const POST_FLAG_TAA: u32	Enable temporal antialiasing with jitter and reprojection.	docs/llms-full/web_runtime.md
+const	web_runtime	POST_TONEMAP_ACES	pub const POST_TONEMAP_ACES: u32	Tone mapping selector: Narkowicz ACES.	docs/llms-full/web_runtime.md
+const	web_runtime	POST_TONEMAP_AGX	pub const POST_TONEMAP_AGX: u32	Tone mapping selector: AgX.	docs/llms-full/web_runtime.md
+const	web_runtime	POST_TONEMAP_NEUTRAL	pub const POST_TONEMAP_NEUTRAL: u32	Tone mapping selector: neutral (linear clamp).	docs/llms-full/web_runtime.md
+const	web_runtime	PRIM_EXTRUDE_MAX_POINTS	pub const PRIM_EXTRUDE_MAX_POINTS: u32	Max 2D polygon points accepted for extrusion.	docs/llms-full/web_runtime.md
+const	web_runtime	PRIM_INSTANCE_BYTES	pub const PRIM_INSTANCE_BYTES: u64	Bytes per instance.	docs/llms-full/web_runtime.md
+const	web_runtime	PRIM_LINE_DB	pub const PRIM_LINE_DB: u64	Byte offset in `db` of the line instance array (capacity 100000).	docs/llms-full/web_runtime.md
+const	web_runtime	PRIM_POINT_DB	pub const PRIM_POINT_DB: u64	Byte offset in `db` of the point/sprite instance array (capacity 100000).	docs/llms-full/web_runtime.md
+const	web_runtime	PRIM_SORT_TMP_DB	pub const PRIM_SORT_TMP_DB: u64	Byte offset in `db` of the sorting scratch temporary instance.	docs/llms-full/web_runtime.md
+const	web_runtime	PRIM_TEXT_DB	pub const PRIM_TEXT_DB: u64	Byte offset in `db` of the text glyph instance array.	docs/llms-full/web_runtime.md
+const	web_runtime	PRIM_TEXT_SRC	pub const PRIM_TEXT_SRC: u64	Byte offset in `db` of the UTF-8 text source.	docs/llms-full/web_runtime.md
+const	web_runtime	PRIM_TEX_KEY	pub const PRIM_TEX_KEY: u32	Texture cache key of the primitive atlas/sprite (`bmap` sampler unit 0).	docs/llms-full/web_runtime.md
+const	web_runtime	PRIM_URL_DB	pub const PRIM_URL_DB: u64	Byte offset in `db` of the NUL-terminated texture URL string.	docs/llms-full/web_runtime.md
+const	web_runtime	P_BLOOM_BRIGHT	pub const P_BLOOM_BRIGHT: u32	Post program: bloom bright extraction + first downsample.	docs/llms-full/web_runtime.md
+const	web_runtime	P_BLOOM_COMP	pub const P_BLOOM_COMP: u32	Post program: bloom composite.	docs/llms-full/web_runtime.md
+const	web_runtime	P_BLOOM_DOWN	pub const P_BLOOM_DOWN: u32	Post program: bloom 2x2 downsample.	docs/llms-full/web_runtime.md
+const	web_runtime	P_BLOOM_DOWN_WIDE	pub const P_BLOOM_DOWN_WIDE: u32	Post program: bloom wide coarse downsample.	docs/llms-full/web_runtime.md
+const	web_runtime	P_BLOOM_UP	pub const P_BLOOM_UP: u32	Post program: bloom bilinear upsample add.	docs/llms-full/web_runtime.md
+const	web_runtime	P_DOF	pub const P_DOF: u32	Post program: depth of field.	docs/llms-full/web_runtime.md
+const	web_runtime	P_DOF_COMP	pub const P_DOF_COMP: u32	Post program: DOF full-resolution CoC composite.	docs/llms-full/web_runtime.md
+const	web_runtime	P_FXAA	pub const P_FXAA: u32	Post program: FXAA.	docs/llms-full/web_runtime.md
+const	web_runtime	P_GLTF_INST	pub const P_GLTF_INST: u32	Instanced PBR program of material `m` is `P_GLTF_INST + m`.	docs/llms-full/web_runtime.md
+const	web_runtime	P_GLTF_INST_LINEAR	pub const P_GLTF_INST_LINEAR: u32	Instanced linear PBR program of material `m` is `P_GLTF_INST_LINEAR + m`.	docs/llms-full/web_runtime.md
+const	web_runtime	P_GLTF_INST_NORMAL	pub const P_GLTF_INST_NORMAL: u32	Program id of the instanced view-normal pass.	docs/llms-full/web_runtime.md
+const	web_runtime	P_GLTF_INST_SHADOW	pub const P_GLTF_INST_SHADOW: u32	Program id of the instanced shadow pass.	docs/llms-full/web_runtime.md
+const	web_runtime	P_INST	pub const P_INST: u32	Program id of the instanced direct shader.	docs/llms-full/web_runtime.md
+const	web_runtime	P_INST_LINEAR	pub const P_INST_LINEAR: u32	Program id of the instanced linear shader (post-processing scene pass).	docs/llms-full/web_runtime.md
+const	web_runtime	P_INST_LIT	pub const P_INST_LIT: u32	Punctual-lit instanced program (display-referred).	docs/llms-full/web_runtime.md
+const	web_runtime	P_INST_LIT_LINEAR	pub const P_INST_LIT_LINEAR: u32	Punctual-lit instanced program for linear HDR post-processing input.	docs/llms-full/web_runtime.md
+const	web_runtime	P_INST_NORMAL	pub const P_INST_NORMAL: u32	Program id of the instanced view-normal shader (SSAO pass).	docs/llms-full/web_runtime.md
+const	web_runtime	P_LINE	pub const P_LINE: u32	Program id: instanced pixel-width lines.	docs/llms-full/web_runtime.md
+const	web_runtime	P_NORMAL	pub const P_NORMAL: u32	Post program: glTF PBR vertex + view-normal pre-pass.	docs/llms-full/web_runtime.md
+const	web_runtime	P_OUTPUT	pub const P_OUTPUT: u32	Post program: final output/tonemap pass.	docs/llms-full/web_runtime.md
+const	web_runtime	P_POINT	pub const P_POINT: u32	Program id: instanced points and sprites.	docs/llms-full/web_runtime.md
+const	web_runtime	P_SIMPLE	pub const P_SIMPLE: u32	Post program: linear HDR simple scene shader.	docs/llms-full/web_runtime.md
+const	web_runtime	P_SIMPLE_NORMAL	pub const P_SIMPLE_NORMAL: u32	Post program: simple scene vertex + view-normal pre-pass.	docs/llms-full/web_runtime.md
+const	web_runtime	P_SSAO	pub const P_SSAO: u32	Post program: SSAO.	docs/llms-full/web_runtime.md
+const	web_runtime	P_SSAO_APPLY	pub const P_SSAO_APPLY: u32	Post program: SSAO blur and colour multiply.	docs/llms-full/web_runtime.md
+const	web_runtime	P_TAA	pub const P_TAA: u32	Post program: TAA.	docs/llms-full/web_runtime.md
+const	web_runtime	P_TEXT	pub const P_TEXT: u32	Program id: instanced SDF text glyphs.	docs/llms-full/web_runtime.md
+const	web_runtime	SF_LEN	pub const SF_LEN: u64	Length in f32 words of the state float slice.	docs/llms-full/web_runtime.md
+const	web_runtime	SHADOW_SIZE	pub const SHADOW_SIZE: u32	Edge size of the directional shadow map.	docs/llms-full/web_runtime.md
+const	web_runtime	SH_BLOOM_BRIGHT	pub const SH_BLOOM_BRIGHT: u64	Shader slot: bloom bright extraction fragment shader.	docs/llms-full/web_runtime.md
+const	web_runtime	SH_BLOOM_COMP	pub const SH_BLOOM_COMP: u64	Shader slot: bloom composite fragment shader.	docs/llms-full/web_runtime.md
+const	web_runtime	SH_BLOOM_DOWN	pub const SH_BLOOM_DOWN: u64	Shader slot: bloom downsample fragment shader.	docs/llms-full/web_runtime.md
+const	web_runtime	SH_BLOOM_DOWN_WIDE	pub const SH_BLOOM_DOWN_WIDE: u64	Shader slot: bloom wide coarse downsample fragment shader.	docs/llms-full/web_runtime.md
+const	web_runtime	SH_BLOOM_UP	pub const SH_BLOOM_UP: u64	Shader slot: bloom upsample fragment shader.	docs/llms-full/web_runtime.md
+const	web_runtime	SH_DOF	pub const SH_DOF: u64	Shader slot: depth-of-field fragment shader.	docs/llms-full/web_runtime.md
+const	web_runtime	SH_DOF_COMP	pub const SH_DOF_COMP: u64	Shader slot: DOF CoC composite fragment shader.	docs/llms-full/web_runtime.md
+const	web_runtime	SH_FXAA	pub const SH_FXAA: u64	Shader slot: FXAA fragment shader.	docs/llms-full/web_runtime.md
+const	web_runtime	SH_LINE_FS	pub const SH_LINE_FS: u64	Shader slot: instanced line fragment shader.	docs/llms-full/web_runtime.md
+const	web_runtime	SH_LINE_VS	pub const SH_LINE_VS: u64	Shader slot: instanced line vertex shader.	docs/llms-full/web_runtime.md
+const	web_runtime	SH_NORMAL_FS	pub const SH_NORMAL_FS: u64	Shader slot: view-normal fragment shader.	docs/llms-full/web_runtime.md
+const	web_runtime	SH_OUTPUT	pub const SH_OUTPUT: u64	Shader slot: final output/tonemap fragment shader.	docs/llms-full/web_runtime.md
+const	web_runtime	SH_POINT_FS	pub const SH_POINT_FS: u64	Shader slot: instanced point/sprite fragment shader.	docs/llms-full/web_runtime.md
+const	web_runtime	SH_POINT_VS	pub const SH_POINT_VS: u64	Shader slot: instanced point/sprite vertex shader.	docs/llms-full/web_runtime.md
+const	web_runtime	SH_POST_VS	pub const SH_POST_VS: u64	Shader slot: shared post full-screen vertex shader.	docs/llms-full/web_runtime.md
+const	web_runtime	SH_SIMPLE_FS	pub const SH_SIMPLE_FS: u64	Shader slot: simple scene fragment shader.	docs/llms-full/web_runtime.md
+const	web_runtime	SH_SIMPLE_VS	pub const SH_SIMPLE_VS: u64	Shader slot: simple scene vertex shader.	docs/llms-full/web_runtime.md
+const	web_runtime	SH_SSAO	pub const SH_SSAO: u64	Shader slot: SSAO fragment shader.	docs/llms-full/web_runtime.md
+const	web_runtime	SH_SSAO_APPLY	pub const SH_SSAO_APPLY: u64	Shader slot: SSAO blur/apply fragment shader.	docs/llms-full/web_runtime.md
+const	web_runtime	SH_TAA	pub const SH_TAA: u64	Shader slot: TAA fragment shader.	docs/llms-full/web_runtime.md
+const	web_runtime	SH_TEXT_FS	pub const SH_TEXT_FS: u64	Shader slot: instanced SDF text fragment shader.	docs/llms-full/web_runtime.md
+const	web_runtime	SH_TEXT_VS	pub const SH_TEXT_VS: u64	Shader slot: instanced SDF text vertex shader.	docs/llms-full/web_runtime.md
+const	web_runtime	SI_LEN	pub const SI_LEN: u64	Length in u32 words of the state integer slice.	docs/llms-full/web_runtime.md
+const	web_runtime	SLOT_ALPHA	pub const SLOT_ALPHA: u64	Material texture slot order: alpha map.	docs/llms-full/web_runtime.md
+const	web_runtime	SLOT_AO	pub const SLOT_AO: u64	Material texture slot order: occlusion map.	docs/llms-full/web_runtime.md
+const	web_runtime	SLOT_BASE	pub const SLOT_BASE: u64	Material texture slot order: base colour.	docs/llms-full/web_runtime.md
+const	web_runtime	SLOT_EMISSIVE	pub const SLOT_EMISSIVE: u64	Material texture slot order: emissive map.	docs/llms-full/web_runtime.md
+const	web_runtime	SLOT_NORMAL	pub const SLOT_NORMAL: u64	Material texture slot order: normal map.	docs/llms-full/web_runtime.md
+const	web_runtime	SLOT_ORM	pub const SLOT_ORM: u64	Material texture slot order: metallic-roughness map.	docs/llms-full/web_runtime.md
+const	web_runtime	STORE_CHUNK	pub const STORE_CHUNK: u64	Meshes per culling chunk (one visibility bit each).	docs/llms-full/web_runtime.md
+const	web_runtime	STORE_GEOMS	pub const STORE_GEOMS: u32	Store geometries: the classic ones and the GLB draws.	docs/llms-full/web_runtime.md
+const	web_runtime	STORE_GLTF_GEOM	pub const STORE_GLTF_GEOM: u32	GLB draw `d` uses geometry `STORE_GLTF_GEOM + d` and material `MAX_MATERIALS` + the GLB material.	docs/llms-full/web_runtime.md
+const	web_runtime	STORE_ID_BITS	pub const STORE_ID_BITS: u32	Bits reserved for the mesh id in `store_order` and `store_morton`.	docs/llms-full/web_runtime.md
+const	web_runtime	STORE_ID_MASK	pub const STORE_ID_MASK: u64	Mask of the mesh id in a packed sort key.	docs/llms-full/web_runtime.md
+const	web_runtime	STORE_MAX_RUNS	pub const STORE_MAX_RUNS: u64	Ordered transparent runs per pass before they are merged by geometry.	docs/llms-full/web_runtime.md
+const	web_runtime	STORE_RECORD	pub const STORE_RECORD: u64	Bytes of one instance record: model (3 vec4), normal (3 vec4), colour.	docs/llms-full/web_runtime.md
+const	web_runtime	STORE_REGROUP_FRAMES	pub const STORE_REGROUP_FRAMES: u32	Fewest frames between two regroupings forced by inflated chunk bounds.	docs/llms-full/web_runtime.md
+const	web_runtime	STORE_SLOT_BASE	pub const STORE_SLOT_BASE: u32	First buffer slot of the per-geometry instance buffers.	docs/llms-full/web_runtime.md
+const	web_runtime	STORE_SLOT_GLASS	pub const STORE_SLOT_GLASS: u32	Buffer slot shared by the transparent runs.	docs/llms-full/web_runtime.md
+const	web_runtime	STORE_SLOT_TIED	pub const STORE_SLOT_TIED: u32	Buffer slot shared by the runs that keep their order.	docs/llms-full/web_runtime.md
+const	web_runtime	STORE_TIE_BUDGET	pub const STORE_TIE_BUDGET: u64	Mesh pairs a full check may compare before every mesh keeps its order.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	STORE_TIE_EPS	pub const STORE_TIE_EPS: f32	Planes closer than this (world units) count as shared.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	STORE_TIE_MOVES	pub const STORE_TIE_MOVES: u64	Moves per frame that are checked one by one; more wait for a full check.	docs/llms-full/web_runtime.part2.md
 struct	web_runtime	StoreBatch	pub struct StoreBatch	One instanced batch: `count` records at byte `off` of `db`, which only have to be uploaded when `fresh`.	docs/llms-full/web_runtime.md
 struct	web_runtime	StoreChunk	pub struct StoreChunk	A run of up to `STORE_CHUNK` slots of one group.	docs/llms-full/web_runtime.md
 struct	web_runtime	StoreGlass	pub struct StoreGlass	One visible transparent mesh of the current frame.	docs/llms-full/web_runtime.md
 struct	web_runtime	StoreHit	pub struct StoreHit	The closest store mesh on a ray.	docs/llms-full/web_runtime.md
 struct	web_runtime	StorePlan	pub struct StorePlan	What the store draws this frame.	docs/llms-full/web_runtime.md
 enum	web_runtime	StoreStep	pub enum StoreStep	One step of the transparent pass: a classic draw, or a store run.	docs/llms-full/web_runtime.md
+const	web_runtime	T_A	pub const T_A: u32	Full-resolution ping-pong HDR target A.	docs/llms-full/web_runtime.md
+const	web_runtime	T_B	pub const T_B: u32	Full-resolution ping-pong HDR target B.	docs/llms-full/web_runtime.md
+const	web_runtime	T_B4	pub const T_B4: u32	Bloom sixteenth-resolution level.	docs/llms-full/web_runtime.md
+const	web_runtime	T_B5	pub const T_B5: u32	Bloom thirty-second-resolution level.	docs/llms-full/web_runtime.md
+const	web_runtime	T_B5B	pub const T_B5B: u32	Bloom thirty-second-resolution wide-blurred level.	docs/llms-full/web_runtime.md
+const	web_runtime	T_B5H	pub const T_B5H: u32	Bloom thirty-second-resolution horizontal wide-blur intermediate.	docs/llms-full/web_runtime.md
+const	web_runtime	T_BE	pub const T_BE: u32	Bloom eighth-resolution level.	docs/llms-full/web_runtime.md
+const	web_runtime	T_BH	pub const T_BH: u32	Bloom half-resolution level.	docs/llms-full/web_runtime.md
+const	web_runtime	T_BH2	pub const T_BH2: u32	Bloom half-resolution upsample destination.	docs/llms-full/web_runtime.md
+const	web_runtime	T_BQ	pub const T_BQ: u32	Bloom quarter-resolution level.	docs/llms-full/web_runtime.md
+const	web_runtime	T_BQ2	pub const T_BQ2: u32	Bloom quarter-resolution upsample destination.	docs/llms-full/web_runtime.md
+const	web_runtime	T_BU3	pub const T_BU3: u32	Bloom eighth-resolution upsample destination.	docs/llms-full/web_runtime.md
+const	web_runtime	T_BU4	pub const T_BU4: u32	Bloom sixteenth-resolution upsample destination.	docs/llms-full/web_runtime.md
+const	web_runtime	T_DOF_HALF	pub const T_DOF_HALF: u32	Half-resolution depth-of-field target.	docs/llms-full/web_runtime.md
+const	web_runtime	T_H0	pub const T_H0: u32	TAA history target 0.	docs/llms-full/web_runtime.md
+const	web_runtime	T_H1	pub const T_H1: u32	TAA history target 1.	docs/llms-full/web_runtime.md
+const	web_runtime	T_MSAA	pub const T_MSAA: u32	Render target id of the 4x MSAA scene (renderbuffers only).	docs/llms-full/web_runtime.md
+const	web_runtime	T_NORMAL	pub const T_NORMAL: u32	SSAO normal pre-pass target (colour + depth texture).	docs/llms-full/web_runtime.md
+const	web_runtime	T_SCENE	pub const T_SCENE: u32	Render target id of the resolved HDR scene (color + depth texture).	docs/llms-full/web_runtime.md
+const	web_runtime	T_TRANS	pub const T_TRANS: u32	Render target id of the opaque transmission buffer.	docs/llms-full/web_runtime.md
+const	web_runtime	U_ALPHA_PARAMS	pub const U_ALPHA_PARAMS: u32	Uniform location: `alpha_params` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_AMBIENT	pub const U_AMBIENT: u32	Uniform ambient (vec3).	docs/llms-full/web_runtime.md
+const	web_runtime	U_BONES	pub const U_BONES: u32	Uniform location: `bones[0]` (mat4 array).	docs/llms-full/web_runtime.md
+const	web_runtime	U_BRDF_LUT	pub const U_BRDF_LUT: u32	Uniform location: `brdf_lut` (sampler2D).	docs/llms-full/web_runtime.md
+const	web_runtime	U_CAMERA_POS	pub const U_CAMERA_POS: u32	Uniform location: `camera_pos` (vec3).	docs/llms-full/web_runtime.md
+const	web_runtime	U_COLOR	pub const U_COLOR: u32	Uniform base_color (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EMISSIVE	pub const U_EMISSIVE: u32	Uniform location: `emissive` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EXT0	pub const U_EXT0: u32	Uniform loc: extension param `x0` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EXT1	pub const U_EXT1: u32	Uniform loc: extension param `x1` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EXT2	pub const U_EXT2: u32	Uniform loc: extension param `x2` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EXT3	pub const U_EXT3: u32	Uniform loc: extension param `x3` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EXT4	pub const U_EXT4: u32	Uniform loc: extension param `x4` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_EXT5	pub const U_EXT5: u32	Uniform loc: extension param `x5` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_IBL_CUBE	pub const U_IBL_CUBE: u32	Uniform location: `ibl_cube` (samplerCube).	docs/llms-full/web_runtime.md
+const	web_runtime	U_IBL_PARAMS	pub const U_IBL_PARAMS: u32	Uniform location: `ibl_params` (vec4: use, intensity, maxLod, spare).	docs/llms-full/web_runtime.md
+const	web_runtime	U_LIGHT_COLOR	pub const U_LIGHT_COLOR: u32	Uniform light_color (vec3).	docs/llms-full/web_runtime.md
+const	web_runtime	U_LIGHT_DIR	pub const U_LIGHT_DIR: u32	Uniform light_dir (vec3).	docs/llms-full/web_runtime.md
+const	web_runtime	U_LIGHT_VP	pub const U_LIGHT_VP: u32	Uniform location: `light_view_proj` (mat4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_MAP_FLAGS	pub const U_MAP_FLAGS: u32	Uniform location: `map_flags` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_MAP_FLAGS2	pub const U_MAP_FLAGS2: u32	Uniform location: `map_flags2` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_MODEL	pub const U_MODEL: u32	Uniform model (mat4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_MORPH_WEIGHTS	pub const U_MORPH_WEIGHTS: u32	Uniform location: `morph_weights` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_NORMAL	pub const U_NORMAL: u32	Uniform normal_matrix (mat3).	docs/llms-full/web_runtime.md
+const	web_runtime	U_PBR_PARAMS	pub const U_PBR_PARAMS: u32	Uniform location: `pbr_params` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_PRIM_SDF	pub const U_PRIM_SDF: u32	Uniform location: the SDF params vec4 `(threshold, aa_scale, 0, 0)`.	docs/llms-full/web_runtime.md
+const	web_runtime	U_PRIM_VIEWPORT	pub const U_PRIM_VIEWPORT: u32	Uniform location: the viewport vec4 `(w, h, perspective_scale, sdf_range)`.	docs/llms-full/web_runtime.md
+const	web_runtime	U_SHADOW_MAP	pub const U_SHADOW_MAP: u32	Uniform location: `shadow_map` (sampler2D).	docs/llms-full/web_runtime.md
+const	web_runtime	U_SHADOW_PARAMS	pub const U_SHADOW_PARAMS: u32	Uniform location: `shadow_params` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_SKIN_FLAG	pub const U_SKIN_FLAG: u32	Uniform location: `skin_flag` (float).	docs/llms-full/web_runtime.md
+const	web_runtime	U_TRANS_TEX	pub const U_TRANS_TEX: u32	Uniform location: the transmission sampler (`ts`).	docs/llms-full/web_runtime.md
+const	web_runtime	U_TRANS_UNIT	pub const U_TRANS_UNIT: u32	Texture unit of the transmission buffer.	docs/llms-full/web_runtime.md
+const	web_runtime	U_UV_META	pub const U_UV_META: u32	Uniform location: `uv_meta[0]` (vec4 array).	docs/llms-full/web_runtime.md
+const	web_runtime	U_UV_PARAMS	pub const U_UV_PARAMS: u32	Uniform location: `uv_params` (vec4).	docs/llms-full/web_runtime.md
+const	web_runtime	U_UV_XFORM	pub const U_UV_XFORM: u32	Uniform location: `uv_xform[0]` (vec4 array).	docs/llms-full/web_runtime.md
+const	web_runtime	U_VIEW_PROJ	pub const U_VIEW_PROJ: u32	Uniform view_proj (mat4).	docs/llms-full/web_runtime.md
+const	web_runtime	VERSION	pub const VERSION: u32	Format version of the state and command protocol.	docs/llms-full/web_runtime.md
+const	web_runtime	WGPU_GPU_DRAW_FORCE_CPU	pub const WGPU_GPU_DRAW_FORCE_CPU: u32	`I_WGPU_GPU_DRAW` value that forces the CPU path.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WGPU_GPU_DRAW_THRESHOLD	pub const WGPU_GPU_DRAW_THRESHOLD: u32	Measured crossover for automatic GPU draws.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_BIND	pub const WG_BIND: u32	Bind vertex `a`, index `b`; with `d`, `c` holds store records.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_BONES	pub const WG_BONES: u32	Upload `c` bone matrices from `df`+`a` to palette `b`.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_BUNDLE_BEGIN	pub const WG_BUNDLE_BEGIN: u32	Start recording the render bundle.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_BUNDLE_END	pub const WG_BUNDLE_END: u32	Finish the render bundle.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_DRAW	pub const WG_DRAW: u32	Indexed draw: `a` indices, `b` instances, first `c`.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_ENV_CUBE	pub const WG_ENV_CUBE: u32	Upload the environment cube (`db`+`a`, edge `b`, `c` mips).	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_ENV_LUT	pub const WG_ENV_LUT: u32	Upload the BRDF LUT (`db`+`a`, edge `b`).	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_EXECUTE	pub const WG_EXECUTE: u32	Execute the recorded bundle in the open pass.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_FRAME	pub const WG_FRAME: u32	Write the frame uniform (`b` inline words).	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_GI_UPLOAD	pub const WG_GI_UPLOAD: u32	Upload the 19-row RGBA32F SH probe atlas to a storage buffer.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_GPU_CULL	pub const WG_GPU_CULL: u32	Reset and dispatch compute culling: `b` x 4-word descriptors and 6 frustum planes (24 floats) follow inline.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_GPU_DRAW	pub const WG_GPU_DRAW: u32	drawIndexedIndirect: geometry `a`, visible `b..c`, state `d`.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_GPU_SETUP	pub const WG_GPU_SETUP: u32	Upload geometry descriptors and chunk map: `b` x 12 words, `c` slots, `d` chunks.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_GPU_UPLOAD	pub const WG_GPU_UPLOAD: u32	Upload `b` bytes of `db`+`a` as store instance records.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_HIZ_BUILD	pub const WG_HIZ_BUILD: u32	Build the temporal max-depth pyramid from the depth texture.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_LIGHTS	pub const WG_LIGHTS: u32	Upload `b` 256-texel light/tile rows from `df`+`a`.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_LIGHT_SHADOWS	pub const WG_LIGHT_SHADOWS: u32	Upload 9 shadow matrices (`df`+`a`) and 8 parameter vec4s (`df`+`b`).	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_MATERIAL	pub const WG_MATERIAL: u32	Bind the textures of material `a`.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_MATERIALS	pub const WG_MATERIALS: u32	Upload `b` materials of 64 floats from `df`+`a`.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_MATERIAL_TEX	pub const WG_MATERIAL_TEX: u32	Textures of material `a`; image, sRGB flag and sampler per slot follow.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_MATERIAL_TEX_WORDS	pub const WG_MATERIAL_TEX_WORDS: u64	`WG_MATERIAL_TEX` inline: six images, sRGB flags and samplers.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_NO_EFFECTS	pub const WG_NO_EFFECTS: u32	Legacy fallback reason (currently never emitted: all effects are native).	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_NO_LIGHTS	pub const WG_NO_LIGHTS: u32	Legacy fallback reason: lights (now native).	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_NO_PHYSICAL	pub const WG_NO_PHYSICAL: u32	Fallback reason: a loaded material uses a KHR_materials_* extension.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_NO_POST	pub const WG_NO_POST: u32	Fallback reason: post-processing is enabled.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_PARTICLE_DRAW	pub const WG_PARTICLE_DRAW: u32	Draw the current particle state as additive round point sprites.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_PARTICLE_INIT	pub const WG_PARTICLE_INIT: u32	Compute: allocate particle buffers and generate the seed-only initial state.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_PARTICLE_STEP	pub const WG_PARTICLE_STEP: u32	Compute: one fixed deterministic integration step.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_PASS	pub const WG_PASS: u32	Open frame pass, clearing to bits `a, b, c`.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_PIPELINE	pub const WG_PIPELINE: u32	Set pipeline: shader `a`, state `b`, stride `c`, layout `d`.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_PRIM_DRAW	pub const WG_PRIM_DRAW: u32	Primitive draw: `a` kind (line/point/text), `b` count, `c` `db` offset, `d` bytes.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_PRIM_TEX	pub const WG_PRIM_TEX: u32	Set primitive atlas: `a` width, `b` height, `c` format, `d` URL in `db`.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_PRIM_UNIFORM	pub const WG_PRIM_UNIFORM: u32	Write the primitive uniform (`b` inline words).	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_PRIM_UNIFORM_WORDS	pub const WG_PRIM_UNIFORM_WORDS: u64	Inline words of `WG_PRIM_UNIFORM`: view-projection plus cp, bc and ap.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_RECORDS	pub const WG_RECORDS: u32	Upload `b` draw records from output word `a`.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_SHADER_CULL	pub const WG_SHADER_CULL: u32	Shader id of the compute culling module (`cull.wgsl`).	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_SHADER_MESH	pub const WG_SHADER_MESH: u32	Shader id of the flat-colour mesh program.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_SHADER_PBR	pub const WG_SHADER_PBR: u32	Shader id of the GLB PBR module (colour and shadow entry points).	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_SHADER_PRIMS	pub const WG_SHADER_PRIMS: u32	Shader id of the primitive module (lines, points and text).	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_SHADOW_ATLAS	pub const WG_SHADOW_ATLAS: u32	Clear and open the 1024x1024 shadow atlas pass.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_SHADOW_PASS	pub const WG_SHADOW_PASS: u32	Open the depth-only shadow pass of edge `a`.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_SHADOW_VIEWPORT	pub const WG_SHADOW_VIEWPORT: u32	Set atlas viewport slot `a` to GL `(x, y, edge)` = `b, c, d`.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_SSR_DRAW	pub const WG_SSR_DRAW: u32	Draw the hierarchical SSR pass with scene, normal, depth, cube and LUT.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_SSR_UNIFORM	pub const WG_SSR_UNIFORM: u32	Write the 60-float SSR uniform (pp, ap, dims, inv_proj, proj, inv_view, bc).	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_STATE_BLEND	pub const WG_STATE_BLEND: u32	Pipeline state bit: alpha blending.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_STATE_CULL	pub const WG_STATE_CULL: u32	Pipeline state bit: back-face culling.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_STATE_DEPTH_WRITE	pub const WG_STATE_DEPTH_WRITE: u32	Pipeline state bit: depth writes.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_STATE_INDIRECT	pub const WG_STATE_INDIRECT: u32	Pipeline state bit: indirect visible slot list.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_STATE_LIT	pub const WG_STATE_LIT: u32	Pipeline state bit: punctual/cascade lit variant.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_STATE_SHADOW	pub const WG_STATE_SHADOW: u32	Pipeline state bit: depth-only shadow pipeline.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_STATE_TILED	pub const WG_STATE_TILED: u32	Pipeline state bit: fragments read per-tile light masks.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_VARIANT_SHIFT	pub const WG_VARIANT_SHIFT: u32	Bit offset of the material variant flags inside the pipeline state.	docs/llms-full/web_runtime.part2.md
 enum	web_runtime	WebGltfError	pub enum WebGltfError	Error of the web GLB runtime.	docs/llms-full/web_runtime.md
 fn	web_runtime	WebGltfError.c3d_id	pub fn WebGltfError.c3d_id(e: WebGltfError) -> str	Stable diagnostic code of `e`: `C3D-0080` ..	docs/llms-full/web_runtime.md
 fn	web_runtime	WebGltfError.code	pub fn WebGltfError.code(e: WebGltfError) -> u32	Numeric diagnostic code of `e` (`80..82`).	docs/llms-full/web_runtime.md
@@ -3588,6 +4180,7 @@ fn	web_runtime	geometry_local_box	pub fn geometry_local_box(sf: [f32], id: u32) 
 fn	web_runtime	geometry_plane	pub fn geometry_plane(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, width: f32, height: f32) -> u32	Appends a plane in XY (normal +Z), returns index count.	docs/llms-full/web_runtime.md
 fn	web_runtime	geometry_sphere	pub fn geometry_sphere(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, radius: f32, width_segments: u32, height_segments: u32) -> u32	Appends a UV sphere as interleaved position + normal and u32 indices; returns index count.	docs/llms-full/web_runtime.md
 fn	web_runtime	geometry_torus	pub fn geometry_torus(mut verts: [f32], mut vlen: u64, mut idx: [u32], mut ilen: u64, radius: f32, tube: f32, radial_segments: u32, tubular_segments: u32, arc: f32) -> u32	Appends a torus, returns index count.	docs/llms-full/web_runtime.md
+fn	web_runtime	gi_punct_body	pub fn gi_punct_body() -> str	GLSL body of the punctual PBR shader with the SH9 probe GI injection.	docs/llms-full/web_runtime.md
 fn	web_runtime	gltf_animate	pub fn gltf_animate(sf: [f32], si: [u32], mut df: [f32], du: [u32])	Samples the active clip at `sf[F_TIME]`, updates node locals, morph weights, node world matrices and skin palette matrices.	docs/llms-full/web_runtime.md
 fn	web_runtime	gltf_build_frame	pub fn gltf_build_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], du: [u32], mut db: [u8]) -> u32	Builds a GLB frame after consuming browser events and computing the camera.	docs/llms-full/web_runtime.md
 fn	web_runtime	gltf_load_env	pub fn gltf_load_env(mut si: [u32], mut db: [u8], bytes: [u8]) -> u32	Loads and prefilter an HDR environment; returns 0 or a C3D code (60..62, 80).	docs/llms-full/web_runtime.md
@@ -3600,8 +4193,8 @@ fn	web_runtime	material_set_rgba	pub fn material_set_rgba(mat: u32, mut si: [u32
 fn	web_runtime	mesh_matrix_off	pub fn mesh_matrix_off(mesh_id: u32) -> u64	`sf` offset of the 16-word model matrix of `mesh_id`.	docs/llms-full/web_runtime.md
 fn	web_runtime	mesh_ref_off	pub fn mesh_ref_off(mesh_id: u32) -> u64	`si` offset of `(geometry, material)` of `mesh_id`.	docs/llms-full/web_runtime.md
 fn	web_runtime	mesh_visible_off	pub fn mesh_visible_off(mesh_id: u32) -> u64	`si` offset of the visibility flag of `mesh_id`.	docs/llms-full/web_runtime.md
-fn	web_runtime	particles_emit_begin	pub fn particles_emit_begin(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64) -> u64	Emits init and fixed-step sentinels at frame start.	docs/llms-full/web_runtime.md
-fn	web_runtime	particles_emit_draw	pub fn particles_emit_draw(si: [u32], mut out: [u32], p: u64) -> u64	Emits the point-draw sentinel into the scene pass.	docs/llms-full/web_runtime.md
+fn	web_runtime	particles_emit_begin	pub fn particles_emit_begin(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64) -> u64	Emits init and fixed-step sentinels at frame start (WebGL2 path only).	docs/llms-full/web_runtime.md
+fn	web_runtime	particles_emit_draw	pub fn particles_emit_draw(si: [u32], mut out: [u32], p: u64) -> u64	Emits the point-draw sentinel into the scene pass (WebGL2 path only).	docs/llms-full/web_runtime.md
 fn	web_runtime	particles_init_shaders	pub fn particles_init_shaders(mut si: [u32], mut db: [u8])	Copies five particle GLSL sources into `db`, recording ranges.	docs/llms-full/web_runtime.md
 fn	web_runtime	particles_sentinel	pub fn particles_sentinel(op: u32, param: u32) -> f32	Encodes `op` and `param` in a finite positive f32.	docs/llms-full/web_runtime.md
 fn	web_runtime	particles_set_enabled	pub fn particles_set_enabled(mut si: [u32], count: u32)	Sets particle count (0 disables) and resets deterministic state.	docs/llms-full/web_runtime.md
@@ -3622,7 +4215,7 @@ fn	web_runtime	prim_sort	pub fn prim_sort(mut si: [u32], mut db: [u8], sf: [f32]
 fn	web_runtime	replay_imports	pub fn replay_imports(out: [u32], draw_calls: u32) -> u32 needs { ProbeGl }	Replays `draw_calls` commands from `out` through the `ProbeGl` imports.	docs/llms-full/web_runtime.md
 fn	web_runtime	sdk_dynres	pub fn sdk_dynres(mut si: [u32], enabled: u32) -> u32	Enables or disables adaptive resolution; returns the effective enable bit.	docs/llms-full/web_runtime.md
 fn	web_runtime	sdk_frame	pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], du: [u32], mut db: [u8], time_s: f32) -> u32 needs { ProbeGl }	The single JS→wasm call per frame: clock, animation, events and commands.	docs/llms-full/web_runtime.md
-fn	web_runtime	sdk_gpu_stress	pub fn sdk_gpu_stress(mut sf: [f32], mut si: [u32], mut db: [u8], count: u32) -> u32	Disjoint box/sphere lattice for `bench-wgpu-gpu-draw.mjs`.	docs/llms-full/web_runtime.md
+fn	web_runtime	sdk_gpu_stress	pub fn sdk_gpu_stress(mut sf: [f32], mut si: [u32], mut db: [u8], count: u32) -> u32	Disjoint box/sphere lattice for `bench-wgpu-gpu-draw.mjs`.	docs/llms-full/web_runtime.part2.md
 fn	web_runtime	sdk_init	pub fn sdk_init(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], mut du: [u32], mut db: [u8], width: u32, height: u32) -> u32	Initializes the state block and runs the app's Blood setup; returns 1.	docs/llms-full/web_runtime.md
 fn	web_runtime	sdk_load_env	pub fn sdk_load_env(mut si: [u32], mut db: [u8], bytes: [u8]) -> u32	Loads an HDR environment into the runtime; returns 0 or a numeric C3D code.	docs/llms-full/web_runtime.md
 fn	web_runtime	sdk_load_glb	pub fn sdk_load_glb(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32	Loads a GLB from wasm memory; returns 0 or a numeric C3D diagnostic code.	docs/llms-full/web_runtime.md
@@ -3650,14 +4243,16 @@ fn	web_runtime	store_open	pub fn store_open(mut si: [u32]) -> MeshStore	Takes th
 fn	web_runtime	store_plan	pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8], stage: u64, gltf: bool, frustum: cherry3d.render.Frustum, view: math.Mat4, classic_depths: [f32]) -> StorePlan	Culls the store into `db` from `stage`; `gltf` plans GLB instances.	docs/llms-full/web_runtime.md
 fn	web_runtime	store_program	pub fn store_program(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64	Selects instanced program `prog` (defines it on first use); `vs`, `fs` are `(offset, length)` in `db`.	docs/llms-full/web_runtime.md
 fn	web_runtime	store_visible_lazy	pub fn store_visible_lazy(s: MeshStore, frustum: cherry3d.render.Frustum) -> u32	Visible count for GPU-driven frames, without gathering instances.	docs/llms-full/web_runtime.md
-fn	web_runtime	stress_tick	pub fn stress_tick(mut sf: [f32], mut si: [u32])	Animates the disjoint stress lattice; no depth ties arise.	docs/llms-full/web_runtime.md
-fn	web_runtime	wg_gpu_emit	pub fn wg_gpu_emit(mut sf: [f32], mut si: [u32], mut out: [u32], mut db: [u8], p: u64, frustum: cherry3d.render.Frustum) -> (u64, Vec<StoreGroup>, Vec<(u32, u32)>)	Emits GPU culling setup/dispatch without walking meshes on the CPU; returns the cursor and indirect groups.	docs/llms-full/web_runtime.md
-fn	web_runtime	wg_gpu_ready	pub fn wg_gpu_ready(si: [u32], store: MeshStore, classic: u32) -> bool	True when no tied, transparent or classic meshes block the GPU path.	docs/llms-full/web_runtime.md
-fn	web_runtime	wgpu_emit_prims	pub fn wgpu_emit_prims(sf: [f32], mut si: [u32], mut out: [u32], from: u64, vp: math.Mat4) -> (u64, u32)	Emits the WebGPU primitive draws after the scene pass; returns the new end of the stream and the number of instanced draws added.	docs/llms-full/web_runtime.md
-fn	web_runtime	wgpu_invalidate	pub fn wgpu_invalidate(mut si: [u32])	Forgets what the previous device already holds.	docs/llms-full/web_runtime.md
-fn	web_runtime	wgpu_request	pub fn wgpu_request(mut si: [u32], backend: u32) -> u32	`wgpu_select` behind the feature check: 0 when `backend` is in effect.	docs/llms-full/web_runtime.md
-fn	web_runtime	wgpu_select	pub fn wgpu_select(mut si: [u32], backend: u32) -> u32	Selects the command backend after `state_init`; anything but WebGPU is WebGL2.	docs/llms-full/web_runtime.md
-fn	web_runtime	wgpu_unsupported	pub fn wgpu_unsupported(si: [u32]) -> u32	`WG_NO_*` bits for LOD, particles, SSR and probe GI: WebGPU declines them and falls back to WebGL2; post, KHR_materials_* and lights are native.	docs/llms-full/web_runtime.md
+fn	web_runtime	stress_tick	pub fn stress_tick(mut sf: [f32], mut si: [u32])	Animates the disjoint stress lattice; no depth ties arise.	docs/llms-full/web_runtime.part2.md
+fn	web_runtime	wg_gpu_emit	pub fn wg_gpu_emit(mut sf: [f32], mut si: [u32], mut out: [u32], mut db: [u8], p: u64, frustum: cherry3d.render.Frustum) -> (u64, Vec<StoreGroup>, Vec<(u32, u32)>)	Emits GPU culling setup/dispatch without walking meshes on the CPU; returns the cursor and indirect groups.	docs/llms-full/web_runtime.part2.md
+fn	web_runtime	wg_gpu_ready	pub fn wg_gpu_ready(si: [u32], store: MeshStore, classic: u32) -> bool	True when no tied, transparent or classic meshes block the GPU path.	docs/llms-full/web_runtime.part2.md
+fn	web_runtime	wg_particles_begin	pub fn wg_particles_begin(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64) -> u64	WebGPU compute path: emits INIT once and one fixed STEP per frame. The simulation state stays in two GPU storage buffers; only the seed, the integer step counter and the fixed timestep enter the compute uniform.	docs/llms-full/web_runtime.md
+fn	web_runtime	wg_particles_draw	pub fn wg_particles_draw(sf: [f32], si: [u32], mut out: [u32], p: u64, vp: math.Mat4) -> u64	WebGPU draw path: additive round sprites reading the current state buffer, with the frame view-projection as inline payload.	docs/llms-full/web_runtime.md
+fn	web_runtime	wgpu_emit_prims	pub fn wgpu_emit_prims(sf: [f32], mut si: [u32], mut out: [u32], from: u64, vp: math.Mat4) -> (u64, u32)	Emits the WebGPU primitive draws after the scene pass; returns the new end of the stream and the number of instanced draws added.	docs/llms-full/web_runtime.part2.md
+fn	web_runtime	wgpu_invalidate	pub fn wgpu_invalidate(mut si: [u32])	Forgets what the previous device already holds.	docs/llms-full/web_runtime.part2.md
+fn	web_runtime	wgpu_request	pub fn wgpu_request(mut si: [u32], backend: u32) -> u32	`wgpu_select` behind the feature check: 0 when `backend` is in effect.	docs/llms-full/web_runtime.part2.md
+fn	web_runtime	wgpu_select	pub fn wgpu_select(mut si: [u32], backend: u32) -> u32	Selects the command backend after `state_init`; anything but WebGPU is WebGL2.	docs/llms-full/web_runtime.part2.md
+fn	web_runtime	wgpu_unsupported	pub fn wgpu_unsupported(si: [u32]) -> u32	Every runtime effect is native on WebGPU now: no fallback reasons.	docs/llms-full/web_runtime.part2.md
 fn	web_scene	cube_floor	pub fn cube_floor(width: u32, height: u32, session: u32) -> u32	Legacy entry point kept for `cherry3d-bench.html`: init once, then draw.	docs/llms-full/web_scene.md
 fn	web_scene	cube_floor_frame	pub fn cube_floor_frame(width: u32, height: u32, session: u32, scene: u32) -> u32	One frame of the cached scene: uniforms and draws only, no geometry work.	docs/llms-full/web_scene.md
 fn	web_scene	main	pub fn main() -> u8	Entry point: the page calls the exports, not this, but a package needs one.	docs/llms-full/web_scene.md

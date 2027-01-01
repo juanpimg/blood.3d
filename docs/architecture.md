@@ -23,8 +23,8 @@ cuatro slices en memoria lineal (`sf`/`si`/`ev`/`out`) al puente mínimo
   todos desactivados por defecto (flags a 0 → imagen bit a bit idéntica).
 - `pkg/cherry3d/host.web.wgpu` + `js/web/webgpu.js` + `js/web/wgsl/*.wgsl`:
   WebGPU real desde wasm con luces/atlas de sombras y draw dirigido (compute
-  culling, `drawIndexedIndirect`, Hi-Z); LOD/partículas/SSR/GI declinan con
-  `WG_NO_EFFECTS` y vuelven a WebGL2.
+  culling, `drawIndexedIndirect`, Hi-Z); LOD, partículas por compute, SSR y sondas GI son nativas; ningún
+  efecto declina con `WG_NO_EFFECTS`.
 - `docs/gpu-contract.md` y `docs/gpu-sim.md` documentan el contrato **histórico
   de M0 sobre `pkg/gpu` 0.0.19**; el backend real actual es
   `host.web.gl` / `host.web.wgpu` sobre Blood 0.0.28.

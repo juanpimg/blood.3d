@@ -59,3 +59,11 @@ pub const GLSL_WEB_PROBE_GI_APPLY: str = "#ifdef PROBE_GI
     if (giIrr.x >= 0.0) { irradiance = giIrr; }
 #endif
     vec3 indirectDiffuse = irradiance * (diffuseContribution * RECIPROCAL_PI) * (1.0 - single - multi);"
+
+/// Variant of the probe function for the punctual-lit shader: `spar`/`tpar`
+/// belong to light shadows and tile masks there, so GI uses `x0`/`x1`.
+pub fn gi_lit_fn() -> str {
+    let src = GLSL_WEB_PROBE_GI_FN
+    let a = src.replace("#ifdef PROBE_GI", "#ifdef PROBE_GI\nuniform vec4 gi_p0; uniform vec4 gi_p1;")
+    a.replace("spar", "gi_p0").replace("tpar", "gi_p1")
+}

@@ -7,6 +7,7 @@
 struct Frame {
     vp: mat4x4f, lvp: mat4x4f, cp: vec4f, ld: vec4f, lc: vec4f, amb: vec4f, ipar: vec4f, spar: vec4f,
     view: mat4x4f, tpar: vec4f, screen: vec4f,
+    gi0: vec4f, gi1: vec4f,
 };
 struct Draw {
     model: mat4x4f, n: array<f32, 9>, morph: array<f32, 4>, material: u32, skin: u32, flat_normal: u32,
@@ -28,6 +29,8 @@ fn x5(p: Phys) -> vec3f { return vec3f(p.s5r, p.s5g, p.s5b); }
 override FLAGS: u32 = 0u;
 /// 1 in the punctual/cascade lit variants, 0 in the legacy single-shadow path.
 override LIT: u32 = 0u;
+/// 1 when the SH9 probe grid is bound (`gi.wgsl` spliced into this module).
+override GI: u32 = 0u;
 const NONE: u32 = 0xffffffffu;
 const PI: f32 = 3.141592653589793;
 const RECIPROCAL_PI: f32 = 0.3183098861837907;
@@ -676,6 +679,10 @@ fn slot_uv(mat: u32, slot: u32, uv0: vec2f, uv1: vec2f) -> vec2f {
             radiance = mix(ground, sky, reflected.y * 0.5 + 0.5);
         }
     }
+    if GI != 0u {
+        let giIrr = c3d_probe_irradiance(i.world, geometric);
+        if giIrr.x >= 0.0 { irradiance = giIrr; }
+    }
     var sd: Scatter;
     var sm: Scatter;
     if (FLAGS & 16384u) != 0u {
@@ -748,7 +755,8 @@ fn slot_uv(mat: u32, slot: u32, uv0: vec2f, uv1: vec2f) -> vec2f {
     return vec4f(srgb(clamp(outgoing, vec3f(0.0), vec3f(1.0))), alpha);
 }
 
-/// View-space normal pre-pass for SSAO (`GLSL_WEB_POST_NORMAL_FS`).
+/// View-space normal pre-pass for SSAO/SSR (`GLSL_WEB_POST_NORMAL_FS`):
+/// RGB = n * 0.5 + 0.5, A = per-material roughness.
 @fragment fn fs_normal(i: V, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let flat = normalize(cross(dpdx(i.world), -dpdy(i.world)));
     var n = normalize(i.normal);
@@ -756,6 +764,10 @@ fn slot_uv(mat: u32, slot: u32, uv0: vec2f, uv1: vec2f) -> vec2f {
         n = flat;
     }
     let vn = normalize(mat3x3f(frame.view[0].xyz, frame.view[1].xyz, frame.view[2].xyz) * n);
-    if !front { return vec4f(-vn * 0.5 + 0.5, 1.0); }
-    return vec4f(vn * 0.5 + 0.5, 1.0);
+    let rough = clamp(materials[i.material].pp.y, 0.0, 1.0);
+    if !front { return vec4f(-vn * 0.5 + 0.5, rough); }
+    return vec4f(vn * 0.5 + 0.5, rough);
 }
+
+/// Placeholder replaced by gi.wgsl when probe GI is enabled.
+fn c3d_probe_irradiance(_wp: vec3f, _n: vec3f) -> vec3f { return vec3f(-1.0); }

@@ -19,7 +19,9 @@ API pública documentada: 534 items en 23 ficheros. Cada firma y su doc comment 
 
 ## `pkg/cherry3d/render/cpu/clip.blood`
 
-- `pub const CLIP_PLANES: [ClipSide; 6]`: Every clip plane,
+### `pub const CLIP_PLANES: [ClipSide; 6]`
+
+Every clip plane,
 
 ### `pub struct ClipPolygon`
 
@@ -85,7 +87,9 @@ Homogeneous...
 
 A vertex at...
 
-- `pub const MAX_CLIPPED_VERTICES: u64`: How many polygon...
+### `pub const MAX_CLIPPED_VERTICES: u64`
+
+How many polygon...
 
 ### `pub struct Perspective`
 
@@ -190,7 +194,9 @@ One non-overlapping...
 - `light_index`: Index of the owning...
 - `cascade`: Cascade index for...
 
-- `pub const CSM_MAX_CASCADES: u32`: Hard ceiling on...
+### `pub const CSM_MAX_CASCADES: u32`
+
+Hard ceiling on...
 
 ### `pub struct CsmCascade`
 
@@ -222,7 +228,9 @@ Fixed-size CSM...
 - `light_dir`: Unit direction from...
 - `map_size`: Edge size in...
 
-- `pub const SHADOW_ATLAS_DEFAULT_SIZE: u32`: Default edge size...
+### `pub const SHADOW_ATLAS_DEFAULT_SIZE: u32`
+
+Default edge size...
 
 ### `pub struct ShadowAtlasV2`
 
@@ -256,8 +264,13 @@ An empty atlas of...
 
 Appends a region;
 
-- `pub const VSM_MAX_VARIANCE: f32`: Ceiling applied to...
-- `pub const VSM_MIN_VARIANCE: f32`: Floor applied to...
+### `pub const VSM_MAX_VARIANCE: f32`
+
+Ceiling applied to...
+
+### `pub const VSM_MIN_VARIANCE: f32`
+
+Floor applied to...
 
 ### `pub struct VsmShadowMap`
 
@@ -740,12 +753,30 @@ One directional...
 - `color`: Linear RGB of the...
 - `intensity`: Multiplier of `color`.
 
-- `pub const GBUFFER_BYTES_PER_PIXEL: u64`: Total bytes per across all planes.
-- `pub const GBUFFER_DEPTH_BYTES: u64`: Bytes per depth texel.
-- `pub const GBUFFER_ID_BYTES: u64`: Bytes per...
-- `pub const GBUFFER_MASK_BYTES: u64`: Bytes per coverage...
-- `pub const GBUFFER_RGBA16F_BYTES: u64`: Bytes per packed...
-- `pub const GBUFFER_VELOCITY_BYTES: u64`: Bytes per velocity...
+### `pub const GBUFFER_BYTES_PER_PIXEL: u64`
+
+Total bytes per
+across all planes.
+
+### `pub const GBUFFER_DEPTH_BYTES: u64`
+
+Bytes per depth texel.
+
+### `pub const GBUFFER_ID_BYTES: u64`
+
+Bytes per...
+
+### `pub const GBUFFER_MASK_BYTES: u64`
+
+Bytes per coverage...
+
+### `pub const GBUFFER_RGBA16F_BYTES: u64`
+
+Bytes per packed...
+
+### `pub const GBUFFER_VELOCITY_BYTES: u64`
+
+Bytes per velocity...
 
 ### `pub struct GBuffer`
 
@@ -1091,8 +1122,13 @@ Quantized toon...
 
 ## `pkg/cherry3d/render/cpu/lighting_v2.blood`
 
-- `pub const CLUSTER_MAX_LIGHTS: u64`: Hard cap on lights...
-- `pub const CLUSTER_TILE_SIZE: u32`: Canonical tile...
+### `pub const CLUSTER_MAX_LIGHTS: u64`
+
+Hard cap on lights...
+
+### `pub const CLUSTER_TILE_SIZE: u32`
+
+Canonical tile...
 
 ### `pub struct LightAccumulator`
 
@@ -1121,7 +1157,9 @@ One light's...
 - `radiance`: Incident linear HDR...
 - `irradiance`: Incident...
 
-- `pub const MAX_LIGHTS_L3: u64`: Maximum number of...
+### `pub const MAX_LIGHTS_L3: u64`
+
+Maximum number of...
 
 ### `pub struct ScreenBounds`
 
@@ -1406,10 +1444,21 @@ Moonlit clear night...
 
 True when every...
 
-- `pub const PCF_SPIRAL_TAPS: u32`: Number of taps in...
-- `pub const PCSS_BLOCKER_TAPS: u32`: Number of taps in...
-- `pub const PCSS_FILTER_TAPS: u32`: Number of taps in...
-- `pub const POISSON_16: [[f32; 2]; 16]`: Fixed, deterministic
+### `pub const PCF_SPIRAL_TAPS: u32`
+
+Number of taps in...
+
+### `pub const PCSS_BLOCKER_TAPS: u32`
+
+Number of taps in...
+
+### `pub const PCSS_FILTER_TAPS: u32`
+
+Number of taps in...
+
+### `pub const POISSON_16: [[f32; 2]; 16]`
+
+Fixed, deterministic
 
 ### `pub fn apply_fog(color: [f32; 3], distance: f32, density: f32, height: f32, a: Atmosphere) -> [f32; 3]`
 
@@ -1484,10 +1533,21 @@ Test-visible state...
 
 ## `pkg/cherry3d/render/cpu/scene.blood`
 
-- `pub const ATTR_COLOR: u32`: Vertex color.
-- `pub const ATTR_NORMAL: u32`: Object-space normal.
-- `pub const ATTR_TANGENT: u32`: Vertex tangent...
-- `pub const ATTR_UV0: u32`: First UV set,
+### `pub const ATTR_COLOR: u32`
+
+Vertex color.
+
+### `pub const ATTR_NORMAL: u32`
+
+Object-space normal.
+
+### `pub const ATTR_TANGENT: u32`
+
+Vertex tangent...
+
+### `pub const ATTR_UV0: u32`
+
+First UV set,
 
 ### `pub struct ListOptions`
 
@@ -1498,7 +1558,9 @@ Options of one...
 - `override_material`: A material that...
 - `cull`: Apply the camera...
 
-- `pub const MAX_ATTRIBUTES: u64`: How many generic...
+### `pub const MAX_ATTRIBUTES: u64`
+
+How many generic...
 
 ### `pub struct MeshBinding`
 
@@ -2076,7 +2138,9 @@ their byte planes...
 
 ## `pkg/cherry3d/render/cpu/shadow.blood`
 
-- `pub const SHADOW_IDENTITY_MAT4: [f32; 16]`: Identity 4x4...
+### `pub const SHADOW_IDENTITY_MAT4: [f32; 16]`
+
+Identity 4x4...
 
 ### `pub struct ShadowConfig`
 
@@ -2194,7 +2258,9 @@ Converts a...
 
 ## `pkg/cherry3d/render/cpu/simd.blood`
 
-- `pub const SRGB_DECODE_BITS: [u32; 256]`: Exact f32 bit...
+### `pub const SRGB_DECODE_BITS: [u32; 256]`
+
+Exact f32 bit...
 
 ### `pub fn accumulate4_scalar(a: [f32; 4], b: [f32; 4]) -> [f32; 4]`
 
@@ -2283,614 +2349,4 @@ Transforms `count`...
 
 Same transformation...
 
-## `pkg/cherry3d/render/cpu/supersample.blood`
-
-### `pub struct BandSlot`
-
-One band of a...
-
-**Miembros:**
-
-- `fb`: The band's...
-- `y0`: First row of the...
-- `frame_height`: Height of the whole...
-- `stats`: Counters of the...
-
-### `pub struct Supersample`
-
-Supersampling...
-
-**Miembros:**
-
-- `factor`: Linear multiplier...
-
-### `pub fn Supersample.is_on(s: Supersample) -> bool`
-
-True when...
-
-### `pub fn Supersample.new(factor: u32) -> Supersample`
-
-`factor`x...
-
-### `pub fn Supersample.off() -> Supersample`
-
-No supersampling:...
-
-### `pub fn Supersample.scaled_size(s: Supersample, width: u32, height: u32) -> (u32, u32)`
-
-Width and height a...
-
-### `pub fn band_first_row(height: u32, count: u32, i: u32) -> u32`
-
-First row of band...
-
-### `pub fn band_framebuffers(width: u32, height: u32, count: u32) -> Vec<Framebuffer> fails { cherry3d.render.RenderError }`
-
-Allocates `count`...
-
-### `pub fn band_pixel_bytes(bands: [Framebuffer]) -> u64`
-
-Total pixel bytes...
-
-### `pub fn band_rows(height: u32, count: u32, i: u32) -> u32`
-
-Number of rows of...
-
-### `pub fn band_slots(width: u32, height: u32, count: u32) -> Vec<BandSlot> fails { cherry3d.render.RenderError }`
-
-Splits a `width` x...
-
-### `pub fn bands_clear(mut bands: Vec<Framebuffer>, rgba: [f32; 4], depth: f32) requires depth >= 0.0f32 && depth <= 1.0f32`
-
-Clears every band...
-
-### `pub fn bands_resolve(bands: [Framebuffer], height: u32, count: u32, mut dst: Framebuffer)`
-
-Copies every band...
-
-### `pub fn render_band(mut fb: Framebuffer, y0: u32, frame_height: u32, list: cherry3d.render.RenderList, scene: cherry3d.scene.Scene, geometries: cherry3d.geometry.GeometryStore, materials: cherry3d.material.MaterialStore, textures: cherry3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions) -> SceneStats`
-
-Renders `list` into...
-
-### `pub fn render_bands(mut slots: Vec<BandSlot>, list: cherry3d.render.RenderList, scene: cherry3d.scene.Scene, geometries: view cherry3d.geometry.GeometryStore, materials: view cherry3d.material.MaterialStore, textures: view cherry3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions) needs { std.tasks.Tasks }`
-
-Renders bands in...
-
-### `pub fn slots_clear(mut slots: Vec<BandSlot>, rgba: [f32; 4], depth: f32) requires depth >= 0.0f32 && depth <= 1.0f32`
-
-Clears every band.
-
-### `pub fn slots_resolve(mut slots: Vec<BandSlot>, mut dst: Framebuffer) -> SceneStats`
-
-Copies every band...
-
-### `pub fn supersample_resolve(src: Framebuffer, s: Supersample, mut dst: Framebuffer) -> bool`
-
-Averages the...
-
-### `pub fn supersample_resolve_aux( src: [f32], src_w: u32, src_h: u32, channels: u32, s: Supersample, mut dst: [f32]) -> bool`
-
-Selects the deterministic centre sub-sample of every `s`x`s` block of a
-single- or multi-channel auxiliary `f32` plane (depth, velocity).
-
-Nearest-sub-sample selection keeps depth discontinuities crisp for post
-passes instead of blending across silhouettes. Returns `false` on a
-dimension or destination-size mismatch.
-
-### `pub fn supersample_resolve_hdr( src: cherry3d.render.post.HdrBuffer, s: Supersample, mut dst: cherry3d.render.post.HdrBuffer) -> bool`
-
-Averages an `s`-times supersampled linear HDR plane into `dst` with a
-deterministic box filter.
-
-Sample order is fixed (`sy` outer, `sx` inner) and accumulation happens in
-`f64` before narrowing to `f32`, so two runs and different worker schedules
-produce bit-identical results. A factor of one is a straight byte-preserving
-copy. Returns `false` when the dimensions do not match `dst * f`.
-
-## `pkg/cherry3d/render/cpu/tex_sample.blood`
-
-- `pub const MAP_FLAG_ALPHA: u32`: Bit of...
-- `pub const MAP_FLAG_ALPHA_BLEND: u32`: Bit of the compiled...
-- `pub const MAP_FLAG_ALPHA_MASK: u32`: Bit of the compiled...
-- `pub const MAP_FLAG_ANISOTROPY: u32`: Bit of the compiled...
-- `pub const MAP_FLAG_BASE_COLOR: u32`: Bit of...
-- `pub const MAP_FLAG_CLEARCOAT: u32`: Bit of the compiled...
-- `pub const MAP_FLAG_EMISSIVE: u32`: Bit of...
-- `pub const MAP_FLAG_NORMAL: u32`: Bit of...
-- `pub const MAP_FLAG_OCCLUSION: u32`: Bit of...
-- `pub const MAP_FLAG_ORM: u32`: Bit of...
-- `pub const MAP_FLAG_SHEEN: u32`: Bit of the compiled...
-- `pub const MAP_FLAG_TRANSMISSION: u32`: Bit of the compiled...
-- `pub const MAP_FLAG_UV_TRANSFORM: u32`: Bit of the compiled...
-
-### `pub struct MapTex`
-
-One bound texture...
-
-**Miembros:**
-
-- `present`: True when the slot...
-- `desc`: Dimensions and mip...
-- `sampler`: Wrap and filter state.
-- `srgb`: True when the RGB...
-
-### `pub fn MapTex.none() -> MapTex`
-
-A slot with no...
-
-### `pub struct PbrMapBytes`
-
-Byte planes of the...
-
-**Miembros:**
-
-- `base_color`: Concatenated mip...
-- `normal`: Concatenated mip...
-- `orm`: Concatenated mip...
-- `emissive`: Concatenated mip...
-- `occlusion`: Concatenated mip...
-- `alpha`: Concatenated mip...
-
-### `pub fn PbrMapBytes.empty() -> PbrMapBytes`
-
-Six empty byte planes.
-
-### `pub struct PbrMaps`
-
-The six map slots...
-
-**Miembros:**
-
-- `base_color`: Base color (sRGB).
-- `normal`: Tangent-space...
-- `orm`: Packed roughness...
-- `emissive`: Emissive color (sRGB).
-- `occlusion`: Ambient occlusion...
-- `alpha`: Alpha coverage...
-
-### `pub fn PbrMaps.none() -> PbrMaps`
-
-No map bound in...
-
-### `pub struct PbrTexSample`
-
-The resolved linear...
-
-**Miembros:**
-
-- `base_color`: Linear base color...
-- `normal_tex`: Decoded...
-- `orm`: Packed ORM sample:...
-- `emissive`: Linear emissive RGB.
-- `ao`: Ambient occlusion...
-- `alpha`: Alpha coverage in `[0,
-- `present_flags`: Bitmask of bound...
-
-### `pub fn PbrTexSample.neutral() -> PbrTexSample`
-
-Neutral sample:...
-
-### `pub fn ao_strength(ao_sample: f32, strength: f32) -> f32`
-
-Applies `strength`...
-
-### `pub fn apply_normal_map(normal_world: [f32; 3], tangent: [f32; 3], bitangent: [f32; 3], normal_tex: [f32; 3], normal_scale: f32) -> [f32; 3]`
-
-Transforms a decoded
-
-### `pub fn apply_orm(mat: cherry3d.material.Material, orm: [f32; 4]) -> (f32, f32)`
-
-Splits an ORM...
-
-### `pub fn compile_map_flags(mat: cherry3d.material.Material, ext: cherry3d.material.MaterialExtV2, maps: PbrMaps) -> u32`
-
-Compiles the...
-
-### `pub fn decode_normal_rgba8(rgba: [f32; 4]) -> [f32; 3]`
-
-Decodes a...
-
-### `pub fn decode_srgb_u8_rgba(px: [u8; 4]) -> [f32; 4]`
-
-Decodes the four...
-
-### `pub fn lod_from_derivatives(du: [f32; 2], dv: [f32; 2], desc: cherry3d.resource.TextureDesc) -> f32`
-
-Deterministic...
-
-### `pub fn sample_pbr_maps(maps: PbrMaps, bytes: PbrMapBytes, ext: cherry3d.material.MaterialExtV2, uv0: [f32; 2], uv1: [f32; 2], lod: f32) -> PbrTexSample`
-
-Samples all bound...
-
-### `pub fn sample_pbr_maps_deriv(maps: PbrMaps, bytes: PbrMapBytes, ext: cherry3d.material.MaterialExtV2, uv0: [f32; 2], uv1: [f32; 2], lod: f32, du: [f32; 2], dv: [f32; 2]) -> PbrTexSample`
-
-Samples all bound PBR maps with per-pixel UV derivatives (`du` is the UV
-change along screen X, `dv` along screen Y). Each slot uses its own
-`sampler.max_aniso` cap; `1` reproduces `sample_pbr_maps` bit for bit.
-
-### `pub fn sample_rgba8(bytes: [u8], desc: cherry3d.resource.TextureDesc, sampler: SamplerState, uv: [f32; 2], srgb: bool) -> [f32; 4]`
-
-Samples a...
-
-### `pub fn sample_rgba8_deriv(bytes: [u8], desc: cherry3d.resource.TextureDesc, sampler: SamplerState, uv: [f32; 2], srgb: bool, du: [f32; 2], dv: [f32; 2]) -> [f32; 4]`
-
-Samples one RGBA8 plane with screen-space UV derivatives. With
-`sampler.max_aniso == 1` it delegates to `sample_rgba8` and is bit-identical;
-above 1 it resolves an anisotropic footprint along the major UV axis.
-
-### `pub fn sampler_with_lod(sampler: SamplerState, level: f32) -> SamplerState`
-
-Returns a copy of...
-
-### `pub fn select_uv(uv0: [f32; 2], uv1: [f32; 2], ext: cherry3d.material.MaterialExtV2) -> [f32; 2]`
-
-Selects `uv0` or...
-
-### `pub fn tbn_frame(normal_world: [f32; 3], tangent: [f32; 3]) -> ([f32; 3], [f32; 3])`
-
-Builds an...
-
-### `pub fn uv_transform(uv: [f32; 2], ext: cherry3d.material.MaterialExtV2) -> [f32; 2]`
-
-Applies...
-
-## `pkg/cherry3d/render/cpu/texture.blood`
-
-### `pub enum FilterMode`
-
-How a sampler reads...
-
-**Miembros:**
-
-- `Nearest`: The texel under the...
-- `Linear`: The bilinear blend...
-
-### `pub struct SamplerState`
-
-The full sampler...
-
-**Miembros:**
-
-- `wrap_u`: Horizontal wrap.
-- `wrap_v`: Vertical wrap.
-- `mag_filter`: Filter used when...
-- `min_filter`: Filter used inside...
-- `mip_filter`: Level selection:...
-- `lod`: The level...
-- `max_aniso`: Cap on anisotropic filter taps, in `1..=MAX_ANISO_TAPS`; `1` is bilinear.
-
-### `pub fn SamplerState.aniso(cap: u32) -> SamplerState`
-
-Linear sampler with an anisotropic tap cap clamped to `1..=MAX_ANISO_TAPS`.
-
-### `pub fn SamplerState.linear() -> SamplerState`
-
-The default...
-
-### `pub fn SamplerState.nearest() -> SamplerState`
-
-Nearest sampling...
-
-### `pub enum WrapMode`
-
-How a sampler...
-
-**Miembros:**
-
-- `Repeat`: Tile: `u - floor(u)`.
-- `ClampToEdge`: Clamp to the edge...
-- `MirroredRepeat`: Tile with the odd...
-
-### `pub fn decode_f16(h: u16) -> f32`
-
-Converts an...
-
-### `pub fn decode_texel(bytes: [u8], at: u64, format: cherry3d.resource.TextureFormat) -> [f32; 4]`
-
-Decodes texel `at` of
-
-### `pub fn decode_texel_ex(bytes: [u8], at: u64, format: cherry3d.resource.TextureFormat, texture_srgb: bool) -> [f32; 4]`
-
-Decodes texel `at`...
-`texture_srgb` for...
-`TextureDesc` layouts
-
-### `pub fn encode_f16(v: f32) -> u16`
-
-Converts a finite
-
-### `pub fn equirect_to_cube_bilinear(equirect: [f32], width: u32, height: u32, face_size: u32) -> CubeTexture`
-
-Converts a 2:1 equirectangular linear HDR image to a cubemap using bilinear
-sampling with horizontal wrap and vertical clamp, matching browser linear
-texture filtering of the source HDR.
-
-### `pub fn generate_mips(mut bytes: [u8], desc: cherry3d.resource.TextureDesc) -> u32`
-
-Generates the mip...
-for sRGB textures...
-
-### `pub fn generate_mips_ex(mut bytes: [u8], desc: cherry3d.resource.TextureDesc, texture_srgb: bool) -> u32`
-
-Generates the mip
-so an sRGB view of an
-sRGB codes back and a
-
-### `pub fn le16(bytes: [u8], at: u64) -> u16`
-
-Little-endian...
-
-### `pub fn le32(bytes: [u8], at: u64) -> u32`
-
-Little-endian...
-
-### `pub fn le48(bytes: [u8], at: u64) -> u64`
-
-Little-endian...
-
-### `pub fn le64(bytes: [u8], at: u64) -> u64`
-
-Little-endian...
-
-### `pub fn level_height(desc: cherry3d.resource.TextureDesc, level: u32) -> u32`
-
-Height of mip `level`,
-
-### `pub fn level_offset(desc: cherry3d.resource.TextureDesc, level: u32) -> u64`
-
-Byte offset of mip...
-
-### `pub fn level_width(desc: cherry3d.resource.TextureDesc, level: u32) -> u32`
-
-Width of mip `level`,
-
-### `pub fn prefilter_ggx_cube_mips(cube: CubeTexture, base_size: u32, levels: u32, samples: u32) -> Vec<CubeTexture>`
-
-Builds a PMREM-compatible prefiltered GGX cube mip chain: level `l` has
-size `max(base_size >> l, 1)` and roughness `1 - sqrt(1 - l / (levels - 1))`,
-matching three.js r188 PMREM sampling (`roughnessToMip = maxLod*r*(2-r)`).
-
-### `pub fn resample_cube_ibl(cube: CubeTexture, size: u32) -> CubeTexture`
-
-Resamples `cube` into a new cube map of edge `size` using bilinear sampling.
-Resamples a cubemap to `size` per face by box averaging in face UV space.
-
-### `pub fn sample(tex: view cherry3d.resource.Texture, state: SamplerState, u: f32, v: f32) -> [f32; 4]`
-
-Samples `tex` at...
-
-### `pub fn sample_bytes(bytes: [u8], desc: cherry3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32) -> [f32; 4]`
-
-Samples a...
-
-### `pub fn sample_bytes_ex(bytes: [u8], desc: cherry3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, texture_srgb: bool) -> [f32; 4]`
-
-Samples a
-
-### `pub fn select_level(desc: cherry3d.resource.TextureDesc, lod: f32) -> u32`
-
-The mip level `lod`...
-
-### `pub fn texel_coord(s: f32, size: u32) -> u32`
-
-Texel column of the...
-
-### `pub fn wrap_coord(u: f32, mode: WrapMode) -> f32`
-
-Wraps one...
-
-## `pkg/cherry3d/render/cpu/texture_codec.blood`
-
-### `pub struct AnisoFootprint`
-
-One resolved...
-
-**Miembros:**
-
-- `taps`: Number of bilinear
-- `lod`: Mip level used for all
-- `major_u`: Major-axis footprint
-- `major_v`: 
-- `major_len`: Length of `major`...
-- `elongation`: Ratio `major_len /...
-
-### `pub struct AtlasGrid`
-
-A regular grid of
-
-**Miembros:**
-
-- `columns`: Number of tile...
-- `rows`: Number of tile rows.
-- `tile_width`: Tile width in texels.
-- `tile_height`: Tile height in texels.
-
-### `pub enum CompressedFormat`
-
-Compressed block
-
-**Miembros:**
-
-- `Bc1`: BC1 / DXT1 RGB (8...
-- `Bc3`: BC3 / DXT5 RGBA (16...
-- `Bc5`: BC5 / RGNM (two...
-- `Etc2Rgb`: ETC2 RGB (8 bytes...
-- `Etc2Rgba`: ETC2 RGBA8 (8 bytes...
-- `Astc`: ASTC (requires an...
-
-### `pub struct DecodedKtx2`
-
-One decoded KTX2...
-
-**Miembros:**
-
-- `width`: Width in texels.
-- `height`: Height in texels.
-- `format`: Compressed format...
-- `srgb`: True when the...
-- `pixels`: Decoded RGBA8...
-
-- `pub const MAX_ANISO_TAPS: u32`: Hard upper bound on
-
-### `pub enum TextureCodecError`
-
-Typed error of the...
-
-**Miembros:**
-
-- `BadHeader`: Container or block...
-- `Truncated`: Compressed payload
-- `UnsupportedFormat`: Compression scheme or
-
-### `pub fn TextureCodecError.describe(e: TextureCodecError) -> str`
-
-Human-readable...
-
-### `pub struct TextureSampleDesc`
-
-Explicit sampling view
-changing the frozen
-
-**Miembros:**
-
-- `desc`: Underlying texture...
-- `texture_srgb`: True when the RGB...
-- `max_aniso`: Maximum anisotropic...
-
-### `pub fn TextureSampleDesc.of(desc: cherry3d.resource.TextureDesc, texture_srgb: bool) -> TextureSampleDesc`
-
-Constructs a
-
-### `pub fn aniso_footprint(du: [f32; 2], dv: [f32; 2], desc: cherry3d.resource.TextureDesc, state: SamplerState, max_aniso: u32) -> AnisoFootprint`
-
-Resolves the
-`du`, `dv` and the
-
-When
-`state.lod` is the
-by `log2(taps)`;
-
-### `pub fn aniso_weights(taps: u32, mut out: [f32])`
-
-Deterministic
-`out[0..taps]` and...
-
-### `pub fn array_layer_offset(desc: cherry3d.resource.TextureDesc, layers: u32, layer: u32) -> Option<u64>`
-
-Byte offset of `layer`
-full mip chains.
-
-### `pub fn atlas_tile_rect(grid: AtlasGrid, index: u32) -> (u32, u32, u32, u32)`
-
-Pixel rectangle `(x,
-
-### `pub fn atlas_tile_uv(grid: AtlasGrid, index: u32, u: f32, v: f32, inset: f32) -> [f32; 2]`
-
-Maps local `(u,
-half-texel margin in
-
-### `pub fn decode_bc(bytes: [u8], width: u32, height: u32, format: CompressedFormat) -> Vec<u8> fails { TextureCodecError }`
-
-Decodes BC1,
-`TextureCodecError.
-
-### `pub fn sample_aniso(tex: view cherry3d.resource.Texture, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4]`
-
-Deterministic
-`du` (change along
-
-### `pub fn sample_aniso_bytes(bytes: [u8], desc: cherry3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4]`
-
-Deterministic
-`MAX_ANISO_TAPS`.
-bit-identical to
-
-### `pub fn sample_aniso_bytes_capped(bytes: [u8], desc: cherry3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2], cap: u32) -> [f32; 4]`
-
-Deterministic
-explicit tap cap.
-of `(du, dv)`,
-
-### `pub fn sample_aniso_ex(bytes: [u8], view: TextureSampleDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4]`
-
-Deterministic
-explicit...
-
-### `pub fn sample_atlas(bytes: [u8], desc: cherry3d.resource.TextureDesc, state: SamplerState, grid: AtlasGrid, index: u32, u: f32, v: f32) -> [f32; 4]`
-
-Samples one tile of an
-
-### `pub fn sample_ex(bytes: [u8], view: TextureSampleDesc, state: SamplerState, u: f32, v: f32) -> [f32; 4]`
-
-Samples a
-
-### `pub fn sample_layer(bytes: [u8], desc: cherry3d.resource.TextureDesc, layers: u32, layer: u32, state: SamplerState, u: f32, v: f32) -> [f32; 4]`
-
-Samples `layer` of a
-concatenated in...
-
-## `pkg/cherry3d/render/cpu/texture_etc.blood`
-
-- `pub const EAC_MOD: [i32; 128]`: EAC alpha modifier...
-- `pub const ETC_DIST: [i32; 8]`: ETC2 T/H/Planar...
-- `pub const ETC_MOD: [i32; 32]`: ETC1/ETC2 intensity
-
-### `pub fn decode_etc(bytes: [u8], width: u32, height: u32, format: CompressedFormat) -> Vec<u8> fails { TextureCodecError }`
-
-Decodes ETC2 RGB or...
-
-## `pkg/cherry3d/render/cpu/vertex.blood`
-
-### `pub enum CpuDrawError`
-
-Error of reading...
-
-**Miembros:**
-
-- `IndexOutOfRange`: A vertex index of...
-- `RunOutOfRange`: The run `[index_start,
-- `ShortVertexStream`: The vertex stream...
-
-### `pub fn CpuDrawError.c3d_id(e: CpuDrawError) -> str`
-
-Stable diagnostic...
-
-### `pub fn draw_geometry(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], g: view cherry3d.geometry.Geometry, stage: VertexStage, start: u32, count: u32, stats0: DrawStats) -> DrawStats`
-
-Draws one validated...
-
-### `pub fn draw_geometry_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], g: view cherry3d.geometry.Geometry, stage: VertexStage, start: u32, count: u32, mut stats: DrawStats, mut scratch: ClipScratch)`
-
-`draw_geometry` with a
-
-### `pub fn draw_line_staged(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, b: ShaderVertex, stats0: DrawStats) -> DrawStats`
-
-Draws one...
-
-### `pub fn draw_line_staged_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, b: ShaderVertex, mut stats: DrawStats)`
-
-`draw_line_staged`...
-
-### `pub fn draw_point_staged(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, stats0: DrawStats) -> DrawStats`
-
-Draws one...
-
-### `pub fn draw_point_staged_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, mut stats: DrawStats)`
-
-`draw_point_staged`...
-
-### `pub fn projected_y_range(g: view cherry3d.geometry.Geometry, stage: VertexStage, start: u32, count: u32, pad: f64) -> [f64; 2]`
-
-Conservative...
-
-### `pub fn read_attribute(bytes: [u8], at: u64, format: cherry3d.geometry.VertexFormat) -> [f32; 4]`
-
-Reads one...
-
-### `pub fn read_vertex(bytes: [u8], layout: cherry3d.geometry.VertexLayout, index: u32) -> ShaderVertex`
-
-Builds the...
-
-### `pub fn validate_run(g: view cherry3d.geometry.Geometry, start: u32, count: u32) -> u64 fails { CpuDrawError }`
-
-Validates the draw...
+Continúa en [cherry3d.render.cpu.part2.md](cherry3d.render.cpu.part2.md).

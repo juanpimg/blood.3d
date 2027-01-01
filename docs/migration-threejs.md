@@ -74,8 +74,7 @@ En v0.1.0 el runtime añade, dirigidos por flags en memoria wasm y desactivados
 por defecto: LOD automático, partículas GPU (transform feedback, hasta 1 M),
 SSR jerárquico, GI por sondas SH9, GTAO y TAA, luces puntuales/focales/cascadas
 con atlas de sombras y resolución dinámica. WebGPU dibuja luces, post-proceso y
-draw dirigido por GPU, pero declina LOD/partículas/SSR/GI (`WG_NO_EFFECTS`) y
-vuelve a WebGL2; con 50 000 objetos el camino GPU-driven es ~3,8× más lento que
+draw dirigido por GPU, LOD, partículas por compute, SSR y sondas GI de forma nativa; con 50 000 objetos el camino GPU-driven es ~3,8× más lento que
 `three.js` r188 WebGPURenderer en RTX 4060 (`bench/comparison-threejs.md`).
 
 La sección siguiente describe la API **nativa de Blood** (handles y servicios

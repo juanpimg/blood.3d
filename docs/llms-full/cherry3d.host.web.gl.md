@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/cherry3d/host.web/gl/AGENTS.md](../../pkg/cherry3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 127 items en 14 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 129 items en 14 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/cherry3d/host.web/gl/batch.blood`
 
@@ -111,6 +111,10 @@ shaders. With `PBR_LIGHTS` defined it accumulates into `directDiffuse` and
 `directSpecular`; otherwise it accumulates into `lit`. Attenuation and
 spot penumbra match three.js r188 (`1 / max(d^decay, 0.01)` times the
 cutoff window and `smoothstep(coneCos, penumbraCos, angleCos)`).
+
+### `pub const GLSL_WEB_PBR_PUNCT_ANCHOR: str`
+
+Anchor in the punctual fragment shader where probe GI replaces irradiance.
 
 ### `pub const GLSL_WEB_PBR_PUNCT_FS: str`
 
@@ -453,7 +457,8 @@ edge, up to 6+6 edge steps and subpixel blending.
 
 ### `pub const GLSL_WEB_POST_NORMAL_FS: str`
 
-View-space normal encoding for the SSAO normal pre-pass (RGB = n*0.5+0.5).
+View-space normal encoding for the SSAO/SSR normal pre-pass:
+RGB = n*0.5+0.5, A = per-pixel roughness of the surface.
 
 ### `pub const GLSL_WEB_POST_OUTPUT: str`
 
@@ -522,6 +527,11 @@ Replacement line that blends probe irradiance into the PBR indirect diffuse.
 ### `pub const GLSL_WEB_PROBE_GI_FN: str`
 
 SH9 probe-grid irradiance function injected into the PBR fragment shader.
+
+### `pub fn gi_lit_fn() -> str`
+
+Variant of the probe function for the punctual-lit shader: `spar`/`tpar`
+belong to light shadows and tile masks there, so GI uses `x0`/`x1`.
 
 ## `pkg/cherry3d/host.web/gl/replay.blood`
 

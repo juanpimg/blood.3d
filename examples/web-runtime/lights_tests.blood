@@ -227,6 +227,9 @@ test "web_runtime: an off-centre light reaches every column its sphere covers" {
 }
 
 test "web_runtime: punctual variants keep the material defines" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    state_init(mut sf, mut si, 256u32, 256u32)
     let db = Vec.filled<u8>(DB_LEN, 0u8)
     let src = "#version 300 es\n#define MAP_BASE\n#define ALPHA_MASK\nprecision highp float;\nvoid main() {}\n"
     let i = 0u64
@@ -235,7 +238,7 @@ test "web_runtime: punctual variants keep the material defines" {
         i += 1u64
     }
     let dst = align4(src.len())
-    let n = light_variant_copy(mut db, dst, 0u64, src.len(), FEAT_PUNCT)
+    let n = light_variant_copy(si.view_of(), mut db, dst, 0u64, src.len(), FEAT_PUNCT)
     let out = std.text.from_utf8_slice(db[dst..dst + n]) ?? ""
     assert out.contains("#define MAP_BASE\n#define ALPHA_MASK\n#define PUNCTUAL_LIGHTS\n")
 }
@@ -264,6 +267,9 @@ test "web_runtime: feature mask names only what the scene uses" {
 }
 
 test "web_runtime: variants carry an opt-out define for every unused feature" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    state_init(mut sf, mut si, 256u32, 256u32)
     let db = Vec.filled<u8>(DB_LEN, 0u8)
     let src = "#version 300 es\n#define MAP_BASE\nprecision highp float;\n"
     let i = 0u64
@@ -272,7 +278,7 @@ test "web_runtime: variants carry an opt-out define for every unused feature" {
         i += 1u64
     }
     let dst = align4(src.len())
-    let n = light_variant_copy(mut db, dst, 0u64, src.len(), FEAT_PUNCT | FEAT_DIR)
+    let n = light_variant_copy(si.view_of(), mut db, dst, 0u64, src.len(), FEAT_PUNCT | FEAT_DIR)
     let out = std.text.from_utf8_slice(db[dst..dst + 220u64]) ?? ""
     assert n > 220u64
     assert out.contains("#define DIRECT_LIGHTS\n#define NO_PSHADOW\n#define PLAIN_POINTS\n#define NO_CSM\n#define NO_INDIRECT\n")
@@ -325,4 +331,22 @@ test "web_runtime: full-screen lights skip the tile lists on the glTF path" {
         0.9f32, 1.0f32, 0.1f32, 100.0f32)
     assert rows2 > 4u32
     assert si[I_LIGHT_TILED] == 1u32
+}
+
+test "web_runtime: GI combines with punctual lights in one PBR variant" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    state_init(mut sf, mut si, 256u32, 256u32)
+    si[I_GI_ENABLED] = 1u32
+    let db = Vec.filled<u8>(DB_LEN, 0u8)
+    let src = "#version 300 es\n#define MAP_BASE\nprecision highp float;\n"
+    let i = 0u64
+    while i < src.len() { db[i] = src.byte(i); i += 1u64 }
+    let dst = align4(src.len())
+    let n = light_variant_copy(si.view_of(), mut db, dst, 0u64, src.len(),
+        FEAT_PUNCT | FEAT_DIR | FEAT_INDIRECT)
+    let out = std.text.from_utf8_slice(db[dst..dst + n]) ?? ""
+    assert out.contains("#define PROBE_GI") && out.contains("uniform vec4 gi_p0")
+    assert out.contains("c3d_probe_irradiance(v_world_pos, geometryNormal)")
+    assert out.contains("irradiance = giIrr")
 }

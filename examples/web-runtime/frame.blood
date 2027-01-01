@@ -356,6 +356,8 @@ pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32
                 si[I_GL_PROGRAM] = P_SIMPLE_NORMAL
                 mut_cur = emit_cmd(mut out, mut_cur, OP_PROGRAM, P_SIMPLE_NORMAL, 0u32, 0u32, 0u32)
                 mut_cur = lights_bind_uniforms(mut si, mut out, mut_cur, P_SIMPLE_NORMAL)
+                mut_cur = emit_vec4(mut out, mut_cur, U_PBR_PARAMS,
+                    [sf[F_POST_SSR_ROUGH], 0.0f32, 0.0f32, 0.0f32])
                 mut_cur = emit_mat4(mut out, mut_cur, U_VIEW_PROJ, vp_post)
                 mut_cur = emit_mat4(mut out, mut_cur, U_LIGHT_VP, view)
             }
@@ -490,6 +492,7 @@ fn store_normal_pass(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64, made:
     if made.opaque.len() == 0u64 && made.tied.is_empty() && made.runs == 0u64 { return p }
     let cur = emit_state_full(mut si, mut out, p, 0u32, 1u32, 1u32, 1u32)
     cur = store_program(mut si, mut out, cur, P_INST_NORMAL)
+    cur = emit_vec4(mut out, cur, U_PBR_PARAMS, [sf[F_POST_SSR_ROUGH], 0.0f32, 0.0f32, 0.0f32])
     cur = emit_mat4(mut out, cur, U_VIEW_PROJ, vp)
     cur = emit_mat4(mut out, cur, U_LIGHT_VP, view)
     let b = 0u64

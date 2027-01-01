@@ -351,7 +351,7 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
     // Draws with instances leave `draws`; the store plans them.
     let plan: Option<StorePlan> = .None
     let casters = Vec.new<StoreBatch>()
-    if store_exists(si) && si[I_GI_ENABLED] == 0u32 {
+    if store_exists(si) {
         let store = store_open(mut si)
         if gltf_instances(mut store, sf, mut si, df, du, mut db, vp_plain, view, draws.view_of())
             is .Some(made) {
@@ -392,15 +392,15 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
     let post_on = post_active(si)
     if si[I_BACKEND] == BACKEND_WEBGPU {
         if wgpu_declines(mut si, mut out) { return 0u32 }
-        return wgpu_emit_gltf(mut sf, mut si, df, du, mut out, draws, plan, casters,
+        return wgpu_emit_gltf(mut sf, mut si, mut df, du, mut out, draws, plan, casters,
             [ld.x, ld.y, ld.z], lvp, vp, proj_post, vp_plain, view, cam)
     }
     let tiled = si[I_LIGHT_COUNT] != 0u32 && si[I_LIGHT_TILED] != 0u32
     si[I_PUNCT_MASK] = light_features(sf, si, df) | (if tiled { FEAT_TILED } else { 0u32 })
-    if si[I_GI_ENABLED] != 0u32 && si[I_LIGHT_COUNT] == 0u32 {
+    if si[I_GI_ENABLED] != 0u32 {
         let _ = gi_prepare(sf, mut df, mut si)
     }
-    let p0 = if si[I_GI_ENABLED] != 0u32 && si[I_LIGHT_COUNT] == 0u32 {
+    let p0 = if si[I_GI_ENABLED] != 0u32 {
         gi_emit_frame(si, mut out, CMD_FIRST)
     } else { lights_emit_frame(si, mut out, CMD_FIRST) }
     let p0 = if si[I_SHADOW_UPLOADED] == 0u32 {
@@ -534,6 +534,7 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
             p = emit_mat4(mut out, p, U_VIEW_PROJ, vp)
             p = emit_mat4(mut out, p, U_LIGHT_VP, view)
         }
+        let last_rough_mat = u32.MAX
         let sn = 0u64
         while sn < total.to_u64() {
             let rec = draws[sn]
@@ -546,6 +547,10 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
             let mf = DF_MAT_BASE + mat * DF_MAT_STRIDE
             let cull = if df[mf + 15u64] > 0.5f32 { 0u32 } else { 1u32 }
             p = emit_state_full(mut si, mut out, p, 0u32, 1u32, cull, 1u32)
+            if mat.to_u32() != last_rough_mat {
+                last_rough_mat = mat.to_u32()
+                p = emit_vec4(mut out, p, U_PBR_PARAMS, [df[mf + 9u64], 0.0f32, 0.0f32, 0.0f32])
+            }
             let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
             let vcount = du[po + 1u64]
             let icount = du[po + 2u64]
@@ -591,7 +596,7 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
             p = emit_cmd(mut out, p, OP_DRAW, icount, 0u32, 1u32, 0u32)
             sn += 1u64
         }
-        if plan is .Some(made) { p = gltf_inst_normals(mut si, df, du, mut out, p, made, vp, view) }
+        if plan is .Some(made) { p = gltf_inst_normals(mut si, sf, df, du, mut out, p, made, vp, view) }
     }
     if has_trans {
         let cfg = si[I_CANVAS_W] | (si[I_CANVAS_H] << 16u32)
