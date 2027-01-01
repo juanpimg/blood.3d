@@ -90,7 +90,9 @@ salida de r188 sobre los ficheros pequeños de
 `node tools/parity/threejs-extra-ref.mjs` (salida registrada en
 `tools/parity/extra-ref.json`); para TTF, donde `TTFLoader` importa
 `opentype.js` desde CDN, la referencia se calculó con `fontTools` sobre el
-mismo `.ttf`.
+mismo `.ttf`. El parseo binario de VTK y el `hex` de NRRD se contrastan con los
+bytes generados por `tools/parity/gen-extra-fixtures.py`: los parsers binarios
+de r188 en esos dos formatos no leen correctamente nuestra cabecera mínima.
 
 | Huecos cerrados | API pública | Alcance real y test |
 |---|---|---|

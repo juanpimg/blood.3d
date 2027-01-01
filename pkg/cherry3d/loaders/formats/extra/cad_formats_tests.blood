@@ -103,3 +103,11 @@ test "VRMLLoader malformed input: bad coordIndex and undefined USE" {
         catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }
     if r2 is .Some(e) { assert e.c3d_id() == "C3D-0058" } else { assert false }
 }
+
+test "VRMLLoader DEF/USE: reuses a defined IndexedFaceSet under a translation" {
+    let v = parse_vrml("#VRML V2.0 utf8\nDEF Tri Shape { geometry IndexedFaceSet { coord Coordinate { point [ 0 0 0, 1 0 0, 0 1 0 ] } coordIndex [ 0 1 2 -1 ] } }\nTransform { translation 3 0 0 children [ USE Tri ] }\n")?
+    assert v.positions.len() == 6u64
+    assert almost(v.positions[0u64], 0.0f32)
+    assert almost(v.positions[3u64], 3.0f32)
+    assert almost(v.positions[4u64], 1.0f32)
+}

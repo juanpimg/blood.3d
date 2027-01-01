@@ -156,6 +156,14 @@ COLOR_SCALARS Colors 3
 1 1 0
 """)
 
+# VTK legacy big-endian binary POLYDATA.
+vtk_bin_hdr = (b"# vtk DataFile Version 2.0\nbinary triangle\nBINARY\n"
+               + b"# padding for three.js r188 250-byte binary header probe\n" * 5
+               + b"DATASET POLYDATA\nPOINTS 3 float\n")
+vtk_bin_body = (struct.pack(">9f", 0, 0, 0, 1, 0, 0, 0, 1, 0)
+                + b"POLYGONS 1 4\n" + struct.pack(">4i", 3, 0, 1, 2))
+write("poly_bin.vtk", vtk_bin_hdr + vtk_bin_body)
+
 # NRRD raw 2x2x2 float volume.
 nrrd_raw_header = """NRRD0004
 # Complete NRRD file format specification at:
@@ -175,6 +183,9 @@ nrrd_gz_header = nrrd_raw_header.replace("encoding: raw", "encoding: gzip")
 write("vol_gz.nrrd", nrrd_gz_header.encode("utf-8") + gzip.compress(struct.pack("<8f", *[float(i) for i in range(8)])))
 nrrd_ascii_header = nrrd_raw_header.replace("encoding: raw", "encoding: ascii")
 write("vol_ascii.nrrd", nrrd_ascii_header.encode("utf-8") + b" ".join(str(float(i)).encode() for i in range(8)))
+nrrd_hex_header = nrrd_raw_header.replace("encoding: raw", "encoding: hex").replace("type: float", "type: uint")
+write("vol_hex.nrrd", nrrd_hex_header.encode("utf-8")
+      + b" ".join(("%08x" % struct.unpack("<I", struct.pack("<f", float(i)))[0]).encode() for i in range(8)))
 
 # LDraw: one subfile reference with a translation matrix, one triangle, one quad, one line.
 write("sub.dat", """0 subs
@@ -386,7 +397,19 @@ fb.setupOS2()
 fb.setupPost()
 fb.setupMaxp()
 fb.font["head"].xMin, fb.font["head"].yMin, fb.font["head"].xMax, fb.font["head"].yMax = 50, 0, 500, 700
+fb.font["head"].created = 0
+fb.font["head"].modified = 0
 with open(os.path.join(OUT, "tiny.ttf"), "wb") as f:
+    fb.save(f)
+
+# Same font with cmap format 12 (Windows Unicode full repertoire).
+from fontTools.ttLib.tables._c_m_a_p import CmapSubtable
+fb.font["cmap"].tables = [CmapSubtable.newSubtable(12)]
+fb.font["cmap"].tables[0].platformID = 3
+fb.font["cmap"].tables[0].platEncID = 10
+fb.font["cmap"].tables[0].language = 0
+fb.font["cmap"].tables[0].cmap = {65: "A", 66: "B"}
+with open(os.path.join(OUT, "tiny12.ttf"), "wb") as f:
     fb.save(f)
 
 print("ok: wrote", len(os.listdir(OUT)), "fixtures in", OUT)

@@ -1,0 +1,11 @@
+NRRD0004
+# Complete NRRD file format specification at:
+type: uint
+dimension: 3
+sizes: 2 2 2
+encoding: hex
+space: left-posterior-superior
+spacings: 1 2 3
+# padding for 4-byte aligned payload
+
+00000000 3f800000 40000000 40400000 40800000 40a00000 40c00000 40e00000

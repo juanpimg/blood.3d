@@ -35,3 +35,14 @@ test "TTFLoader malformed input: bad magic, truncated table and bad cmap" {
         if cut is .Some(e) { assert e.c3d_id() == "C3D-0057" } else { assert false }
     }
 }
+
+test "TTFLoader cmap format 12: Windows full-repertoire subtable matches fontTools" {
+    provide { std.sys.Host } {
+        let bytes = std.sys.Fs.read("pkg/cherry3d/loaders/formats/extra/fixtures/tiny12.ttf")?
+        let font = parse_ttf(bytes.view_of())?
+        assert font.family_name == "Tiny12 Regular"
+        assert font.glyphs.len() == 2u64
+        assert font.glyphs[0u64].ch == "A"
+        assert font.glyphs[0u64].path == "m 139 0 l 556 0 l 347 972 z "
+    }
+}

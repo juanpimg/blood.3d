@@ -19,7 +19,7 @@
 - **Paquetes:** 54 paquetes en `pkg/` y `examples/` (incluido
   `examples/web-runtime`) + 3 películas en `films/` (66 filas en
   `docs/packages.md`, 19 apps).
-- **Tests:** **1722/1722**, goldens PNG (19 tests golden) bit-exactos en
+- **Tests:** **1727/1727**, goldens PNG (19 tests golden) bit-exactos en
   `--dev`/`--release`/`--release --guard`, `blood lint` 0 findings; MCP de
   vídeo 53/53 tests (51 de contrato + 2 de layout modular), sin Chrome real.
 - **Puertas:** 8 subórdenes en `tools/ai-gates.sh` (`check lint test goldens
@@ -51,7 +51,7 @@ SSAO/TAA (GTAO + YCoCg/Catmull-Rom), luces puntuales/focales/cascadas y draw
 dirigido por GPU en WebGPU, envoltura `sdk_dynres`, causa del hash de
 determinismo del PT showcase y limpieza de actas a `docs/history/`.
 
-- **Verificación:** `blood check`, `blood lint` (0), `blood test` (1722/1722),
+- **Verificación:** `blood check`, `blood lint` (0), `blood test` (1727/1727),
   `tools/ai-gates.sh no-gpu`/`docs`/`size`, `tools/check-repo.sh`,
   `sh js/web/test/api-npm-check.sh` (26→29 ficheros en `npm pack`, con
   LICENSE/NOTICE/THIRD-PARTY-NOTICES.md) y los

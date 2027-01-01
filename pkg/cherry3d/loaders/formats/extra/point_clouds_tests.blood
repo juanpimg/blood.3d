@@ -115,3 +115,11 @@ test "PDBLoader malformed input: short line and unknown element" {
         catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }
     if r is .Some(e) { assert e.c3d_id() == "C3D-0058" } else { assert false }
 }
+
+test "PCDLoader ascii: label field decodes to integer labels" {
+    let txt = "FIELDS x y z label\nSIZE 4 4 4 4\nTYPE F F F I\nCOUNT 1 1 1 1\nWIDTH 2\nHEIGHT 1\nPOINTS 2\nDATA ascii\n0 0 0 7\n1 2 3 42\n"
+    let c = parse_pcd(std.bytes.of_str(txt).view_of())?
+    assert c.count() == 2u64
+    assert c.labels.len() == 2u64
+    assert c.labels[0u64] == 7u32 && c.labels[1u64] == 42u32
+}
