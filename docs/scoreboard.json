@@ -1,0 +1,4193 @@
+{
+  "schema": 1,
+  "generated": "2027-01-01T12:19:26.758Z",
+  "repo": "/home/jp/.cache/c3d-wt/score",
+  "threeVersion": "188",
+  "environment": {
+    "threeVersion": "188",
+    "webglRenderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 4060 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)",
+    "timerQuery": true,
+    "webgpu": {
+      "vendor": "nvidia",
+      "architecture": "lovelace",
+      "timestamp": true
+    },
+    "preciseMemory": true,
+    "gc": true,
+    "cpuModel": "12th Gen Intel(R) Core(TM) i7-12700H",
+    "chromeVersion": "Google Chrome 159.0.8154.112"
+  },
+  "methodology": {
+    "ratio": "three/cherry (>1 gana cherry3d)",
+    "tie": "|ratio-1| < 5 %",
+    "cpu": "performance.now() alrededor de N frames sin sync interno",
+    "wall": "N frames + 1 sync GPU al final; base del veredicto",
+    "gpu": "EXT_disjoint_timer_query_webgl2 / WebGPU timestamp-query",
+    "memory": "JS heap + wasm linear + GPU estimada por instrumentación de asignaciones",
+    "parity": "MAE RGB entre los dos canvas en el frame 0",
+    "unsupported": "lo que el runtime web de cherry3d no soporta cuenta como derrota"
+  },
+  "neutralPbrReference": {
+    "source": "bench/browser/exact-scene-fixture.js (Q16.16 CPU reference)",
+    "width": 16,
+    "height": 16,
+    "mismatches": 0,
+    "first": null
+  },
+  "cases": [
+    {
+      "id": "download_min",
+      "metric": "descarga mínima (JS+wasm brotli q11)",
+      "unit": "bytes brotli",
+      "conditions": "página mínima / página glTF, three.js r188 tree-shaken y minificado con esbuild",
+      "cherry": {
+        "median": 224960,
+        "interval": [
+          224960,
+          224960
+        ],
+        "detail": {
+          "index.js": 5084,
+          "cherry3d-web.wasm": 219876
+        }
+      },
+      "three": {
+        "median": 112246,
+        "interval": [
+          112246,
+          112246
+        ],
+        "detail": "three.module.js bundle"
+      },
+      "ratio": 0.4989598150782361,
+      "verdict": "pierde",
+      "cause": "wasm de runtime completo frente al bundle ES mínimo de r188",
+      "fixFile": "examples/web-runtime/main.blood, js/web/build.sh"
+    },
+    {
+      "id": "download_gltf",
+      "metric": "descarga glTF (JS+wasm+loaders brotli q11)",
+      "unit": "bytes brotli",
+      "conditions": "página mínima / página glTF, three.js r188 tree-shaken y minificado con esbuild",
+      "cherry": {
+        "median": 232998,
+        "interval": [
+          232998,
+          232998
+        ],
+        "detail": {
+          "index.js": 5084,
+          "cherry3d-web.wasm": 219876,
+          "load.js": 4111,
+          "workers.js": 3927
+        }
+      },
+      "three": {
+        "median": 165233,
+        "interval": [
+          165233,
+          165233
+        ],
+        "detail": "three.module.js bundle"
+      },
+      "ratio": 0.7091605936531644,
+      "verdict": "pierde",
+      "cause": "wasm + loaders/workers frente al bundle glTF tree-shaken de r188",
+      "fixFile": "js/web/load.js, examples/web-runtime/codec.blood"
+    },
+    {
+      "id": "meshes_1@gl2",
+      "label": "1 malla · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "1 malla; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 0.008,
+        "interval": [
+          0.008,
+          0.019
+        ],
+        "samples": [
+          0.019,
+          0.008,
+          0.008
+        ],
+        "cpuMs": 0.006,
+        "gpuMs": 0.001,
+        "stability": {
+          "p95": 0.5,
+          "p99": 0.5,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 13815151,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70320128,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70320128
+        }
+      },
+      "three": {
+        "median": 0.033,
+        "interval": [
+          0.028,
+          0.058
+        ],
+        "samples": [
+          0.058,
+          0.033,
+          0.028
+        ],
+        "cpuMs": 0.019,
+        "gpuMs": 0.001,
+        "stability": {
+          "p95": 0.5,
+          "p99": 0.5,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 13815151,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 1,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 4.125,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 0,
+        "max": 0,
+        "exactRatio": 1,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "meshes_1@wgpu",
+      "label": "1 malla · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "1 malla; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 0.169,
+        "interval": [
+          0.161,
+          0.289
+        ],
+        "samples": [
+          0.161,
+          0.169,
+          0.289
+        ],
+        "cpuMs": 0.011,
+        "gpuMs": 0.003,
+        "stability": {
+          "p95": 8.1,
+          "p99": 8.1,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 13773279,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70320128,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70320128
+        }
+      },
+      "three": {
+        "median": 0.161,
+        "interval": [
+          0.158,
+          0.217
+        ],
+        "samples": [
+          0.161,
+          0.217,
+          0.158
+        ],
+        "cpuMs": 0.033,
+        "gpuMs": 0.003,
+        "stability": {
+          "p95": 7.8,
+          "p99": 7.8,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 16325643,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 0.953,
+      "verdict": "empata <5 %",
+      "unsupported": null,
+      "parity": {
+        "mae": 0,
+        "max": 0,
+        "exactRatio": 1,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "meshes_400@gl2",
+      "label": "400 mallas distintas · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "400 mallas distintas; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 0.033,
+        "interval": [
+          0.019,
+          0.036
+        ],
+        "samples": [
+          0.036,
+          0.033,
+          0.019
+        ],
+        "cpuMs": 0.011,
+        "gpuMs": 0.004,
+        "stability": {
+          "p95": 0.6,
+          "p99": 0.6,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 17633197,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70516736,
+        "info": {
+          "draws": 2,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70516736
+        }
+      },
+      "three": {
+        "median": 0.244,
+        "interval": [
+          0.217,
+          0.333
+        ],
+        "samples": [
+          0.333,
+          0.244,
+          0.217
+        ],
+        "cpuMs": 0.217,
+        "gpuMs": 0.329,
+        "stability": {
+          "p95": 1,
+          "p99": 1,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 17633197,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 172,
+          "geometries": 2,
+          "textures": 0
+        }
+      },
+      "ratio": 7.394,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 0.0005,
+        "max": 77,
+        "exactRatio": 0.9998,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "meshes_400@wgpu",
+      "label": "400 mallas distintas · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "400 mallas distintas; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 0.172,
+        "interval": [
+          0.153,
+          0.203
+        ],
+        "samples": [
+          0.172,
+          0.153,
+          0.203
+        ],
+        "cpuMs": 0.017,
+        "gpuMs": 0.011,
+        "stability": {
+          "p95": 7.7,
+          "p99": 7.7,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 20625532,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70516736,
+        "info": {
+          "draws": 2,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70516736
+        }
+      },
+      "three": {
+        "median": 0.347,
+        "interval": [
+          0.347,
+          0.35
+        ],
+        "samples": [
+          0.347,
+          0.35,
+          0.347
+        ],
+        "cpuMs": 0.228,
+        "gpuMs": 0.011,
+        "stability": {
+          "p95": 8.4,
+          "p99": 8.4,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 20070398,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "geometries": 2,
+          "textures": 0
+        }
+      },
+      "ratio": 2.017,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 0.0002,
+        "max": 44,
+        "exactRatio": 0.9998,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "meshes_10000@gl2",
+      "label": "10 000 mallas distintas · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "10 000 mallas distintas; 640x360; 2 cargas alternas × 8 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 0.181,
+        "interval": [
+          0.175,
+          0.188
+        ],
+        "samples": [
+          0.175,
+          0.188
+        ],
+        "cpuMs": 0.056,
+        "gpuMs": 0.089,
+        "stability": {
+          "p95": 0.9,
+          "p99": 0.9,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 31238889,
+        "gpuAllocBytes": null,
+        "wasmBytes": 74317824,
+        "info": {
+          "draws": 2,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 74317824
+        }
+      },
+      "three": {
+        "median": 5.969,
+        "interval": [
+          5.787,
+          6.15
+        ],
+        "samples": [
+          6.15,
+          5.787
+        ],
+        "cpuMs": 5.5,
+        "gpuMs": 5.866,
+        "stability": {
+          "p95": 6.7,
+          "p99": 6.7,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -1280456,
+        "jsHeapBytes": 34723761,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 4132,
+          "geometries": 2,
+          "textures": 0
+        }
+      },
+      "ratio": 32.978,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 0.0008,
+        "max": 183,
+        "exactRatio": 0.9995,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "coste por draw call / plan de lote en el mesh store",
+      "fixFile": "examples/web-runtime/store_frame.blood"
+    },
+    {
+      "id": "meshes_10000@wgpu",
+      "label": "10 000 mallas distintas · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "10 000 mallas distintas; 640x360; 2 cargas alternas × 8 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 0.556,
+        "interval": [
+          0.55,
+          0.563
+        ],
+        "samples": [
+          0.563,
+          0.55
+        ],
+        "cpuMs": 0.081,
+        "gpuMs": 0.092,
+        "stability": {
+          "p95": 5.9,
+          "p99": 5.9,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 58275032,
+        "gpuAllocBytes": null,
+        "wasmBytes": 74317824,
+        "info": {
+          "draws": 2,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 74317824
+        }
+      },
+      "three": {
+        "median": 8.469,
+        "interval": [
+          8.425,
+          8.512
+        ],
+        "samples": [
+          8.512,
+          8.425
+        ],
+        "cpuMs": 7.344,
+        "gpuMs": 0.052,
+        "stability": {
+          "p95": 15.4,
+          "p99": 15.4,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -1922742,
+        "jsHeapBytes": 48629978,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "geometries": 2,
+          "textures": 0
+        }
+      },
+      "ratio": 15.232,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 0.0003,
+        "max": 55,
+        "exactRatio": 0.9997,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "coste por draw call / plan de lote en el mesh store",
+      "fixFile": "examples/web-runtime/store_frame.blood"
+    },
+    {
+      "id": "instanced@gl2",
+      "label": "4 000 instanciadas · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "4 000 instanciadas; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 0.072,
+        "interval": [
+          0.067,
+          0.075
+        ],
+        "samples": [
+          0.072,
+          0.075,
+          0.067
+        ],
+        "cpuMs": 0.028,
+        "gpuMs": 0.037,
+        "stability": {
+          "p95": 0.7,
+          "p99": 0.7,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 49949277,
+        "gpuAllocBytes": null,
+        "wasmBytes": 71630848,
+        "info": {
+          "draws": 2,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 71630848
+        }
+      },
+      "three": {
+        "median": 0.083,
+        "interval": [
+          0.078,
+          0.108
+        ],
+        "samples": [
+          0.108,
+          0.083,
+          0.078
+        ],
+        "cpuMs": 0.014,
+        "gpuMs": 0.068,
+        "stability": {
+          "p95": 0.7,
+          "p99": 0.7,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 49949277,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "geometries": 2,
+          "textures": 0,
+          "idiomatic": "InstancedMesh"
+        }
+      },
+      "ratio": 1.153,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 0.0005,
+        "max": 143,
+        "exactRatio": 0.9997,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "instanced@wgpu",
+      "label": "4 000 instanciadas · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "4 000 instanciadas; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 0.183,
+        "interval": [
+          0.183,
+          0.2
+        ],
+        "samples": [
+          0.2,
+          0.183,
+          0.183
+        ],
+        "cpuMs": 0.028,
+        "gpuMs": 0.041,
+        "stability": {
+          "p95": 9.9,
+          "p99": 9.9,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 30818058,
+        "gpuAllocBytes": null,
+        "wasmBytes": 71630848,
+        "info": {
+          "draws": 2,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 71630848
+        }
+      },
+      "three": {
+        "median": 0.25,
+        "interval": [
+          0.192,
+          0.256
+        ],
+        "samples": [
+          0.192,
+          0.25,
+          0.256
+        ],
+        "cpuMs": 0.036,
+        "gpuMs": 0.071,
+        "stability": {
+          "p95": 10.2,
+          "p99": 10.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 19760242,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "geometries": 2,
+          "textures": 0,
+          "idiomatic": "InstancedMesh"
+        }
+      },
+      "ratio": 1.366,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 0.0005,
+        "max": 143,
+        "exactRatio": 0.9997,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "moving_10000@gl2",
+      "label": "10 000 mallas moviéndose · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "10 000 mallas moviéndose; 640x360; 2 cargas alternas × 8 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 1.031,
+        "interval": [
+          1,
+          1.063
+        ],
+        "samples": [
+          1.063,
+          1
+        ],
+        "cpuMs": 0.856,
+        "gpuMs": 1.147,
+        "stability": {
+          "p95": 2.3,
+          "p99": 2.3,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 41364580,
+        "gpuAllocBytes": null,
+        "wasmBytes": 74317824,
+        "info": {
+          "draws": 2,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 74317824
+        }
+      },
+      "three": {
+        "median": 5.719,
+        "interval": [
+          5.3,
+          6.138
+        ],
+        "samples": [
+          6.138,
+          5.3
+        ],
+        "cpuMs": 6.05,
+        "gpuMs": 5.793,
+        "stability": {
+          "p95": 7.9,
+          "p99": 7.9,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -1962365.5,
+        "jsHeapBytes": 46991773,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 4132,
+          "geometries": 2,
+          "textures": 0
+        }
+      },
+      "ratio": 5.547,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 0.001,
+        "max": 71,
+        "exactRatio": 0.9984,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "actualización de 10 000 matrices por frame en Blood",
+      "fixFile": "examples/web-runtime/crowd.blood, store.blood"
+    },
+    {
+      "id": "moving_10000@wgpu",
+      "label": "10 000 mallas moviéndose · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "10 000 mallas moviéndose; 640x360; 2 cargas alternas × 8 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 1.238,
+        "interval": [
+          1.225,
+          1.25
+        ],
+        "samples": [
+          1.225,
+          1.25
+        ],
+        "cpuMs": 0.919,
+        "gpuMs": 0.091,
+        "stability": {
+          "p95": 6,
+          "p99": 6,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 59130604,
+        "gpuAllocBytes": null,
+        "wasmBytes": 74317824,
+        "info": {
+          "draws": 2,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 74317824
+        }
+      },
+      "three": {
+        "median": 17.781,
+        "interval": [
+          17.375,
+          18.188
+        ],
+        "samples": [
+          18.188,
+          17.375
+        ],
+        "cpuMs": 15.631,
+        "gpuMs": 0.052,
+        "stability": {
+          "p95": 33.9,
+          "p99": 33.9,
+          "droppedFrames": 12
+        },
+        "garbageBytesPerFrame": -3846786.5,
+        "jsHeapBytes": 55719986,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "geometries": 2,
+          "textures": 0
+        }
+      },
+      "ratio": 14.363,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 0.001,
+        "max": 71,
+        "exactRatio": 0.9984,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "actualización de 10 000 matrices por frame en Blood",
+      "fixFile": "examples/web-runtime/crowd.blood, store.blood"
+    },
+    {
+      "id": "materials_many@gl2",
+      "label": "64 materiales distintos · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "64 materiales distintos; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": null,
+        "interval": [
+          null,
+          null
+        ],
+        "samples": [],
+        "cpuMs": null,
+        "gpuMs": null,
+        "stability": null,
+        "garbageBytesPerFrame": null,
+        "jsHeapBytes": null,
+        "gpuAllocBytes": null,
+        "wasmBytes": null,
+        "info": null
+      },
+      "three": {
+        "median": 0.047,
+        "interval": [
+          0.042,
+          0.158
+        ],
+        "samples": [
+          0.158,
+          0.047,
+          0.042
+        ],
+        "cpuMs": 0.036,
+        "gpuMs": 0.161,
+        "stability": {
+          "p95": 0.8,
+          "p99": 0.8,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 48075671,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 32,
+          "geometries": 1,
+          "textures": 0,
+          "materials": 64
+        }
+      },
+      "ratio": null,
+      "verdict": "sin equivalente",
+      "unsupported": "cherry: MAX_MATERIALS=32 en examples/web-runtime/abi.blood (64 solicitados)",
+      "parity": null,
+      "resourceCycle": null,
+      "cause": "MAX_MATERIALS=32 en el estado del runtime web",
+      "fixFile": "examples/web-runtime/abi.blood, js/web/api.js"
+    },
+    {
+      "id": "materials_many@wgpu",
+      "label": "64 materiales distintos · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "64 materiales distintos; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": null,
+        "interval": [
+          null,
+          null
+        ],
+        "samples": [],
+        "cpuMs": null,
+        "gpuMs": null,
+        "stability": null,
+        "garbageBytesPerFrame": null,
+        "jsHeapBytes": null,
+        "gpuAllocBytes": null,
+        "wasmBytes": null,
+        "info": null
+      },
+      "three": {
+        "median": 0.225,
+        "interval": [
+          0.203,
+          0.242
+        ],
+        "samples": [
+          0.242,
+          0.225,
+          0.203
+        ],
+        "cpuMs": 0.069,
+        "gpuMs": 0.007,
+        "stability": {
+          "p95": 8.3,
+          "p99": 8.3,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 30853734,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "geometries": 1,
+          "textures": 0,
+          "materials": 64
+        }
+      },
+      "ratio": null,
+      "verdict": "sin equivalente",
+      "unsupported": "cherry: MAX_MATERIALS=32 en examples/web-runtime/abi.blood (64 solicitados)",
+      "parity": null,
+      "resourceCycle": null,
+      "cause": "MAX_MATERIALS=32 en el estado del runtime web",
+      "fixFile": "examples/web-runtime/abi.blood, js/web/api.js"
+    },
+    {
+      "id": "transparent@gl2",
+      "label": "400 transparentes ordenadas · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "400 transparentes ordenadas; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 0.106,
+        "interval": [
+          0.097,
+          0.122
+        ],
+        "samples": [
+          0.122,
+          0.106,
+          0.097
+        ],
+        "cpuMs": 0.056,
+        "gpuMs": 0.187,
+        "stability": {
+          "p95": 0.8,
+          "p99": 0.8,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 24196445,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70516736,
+        "info": {
+          "draws": 59,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70516736
+        }
+      },
+      "three": {
+        "median": 0.225,
+        "interval": [
+          0.219,
+          0.278
+        ],
+        "samples": [
+          0.278,
+          0.225,
+          0.219
+        ],
+        "cpuMs": 0.208,
+        "gpuMs": 0.324,
+        "stability": {
+          "p95": 0.8,
+          "p99": 0.8,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 24196445,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 172,
+          "geometries": 2,
+          "textures": 0
+        }
+      },
+      "ratio": 2.123,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 11.337,
+        "max": 123,
+        "exactRatio": 0.6583,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "orden de mezcla y profundidad de lotes transparentes (divergencia visual MAE ~11)",
+      "fixFile": "examples/web-runtime/store_frame.blood",
+      "imageWarning": "imágenes distintas (MAE 11.337, máx 123) — comparación no equivalente"
+    },
+    {
+      "id": "transparent@wgpu",
+      "label": "400 transparentes ordenadas · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "400 transparentes ordenadas; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 0.25,
+        "interval": [
+          0.244,
+          0.256
+        ],
+        "samples": [
+          0.25,
+          0.244,
+          0.256
+        ],
+        "cpuMs": 0.042,
+        "gpuMs": 0.01,
+        "stability": {
+          "p95": 8.2,
+          "p99": 8.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 22716624,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70516736,
+        "info": {
+          "draws": 59,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70516736
+        }
+      },
+      "three": {
+        "median": 0.372,
+        "interval": [
+          0.336,
+          0.431
+        ],
+        "samples": [
+          0.431,
+          0.336,
+          0.372
+        ],
+        "cpuMs": 0.244,
+        "gpuMs": 0.013,
+        "stability": {
+          "p95": 8.6,
+          "p99": 8.6,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 28972312,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "geometries": 2,
+          "textures": 0
+        }
+      },
+      "ratio": 1.488,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 11.3371,
+        "max": 123,
+        "exactRatio": 0.6584,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "orden de mezcla y profundidad de lotes transparentes (divergencia visual MAE ~11)",
+      "fixFile": "examples/web-runtime/store_frame.blood",
+      "imageWarning": "imágenes distintas (MAE 11.3371, máx 123) — comparación no equivalente"
+    },
+    {
+      "id": "skinning_1@gl2",
+      "label": "skinning 1 personaje · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "skinning 1 personaje; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 0.044,
+        "interval": [
+          0.036,
+          0.047
+        ],
+        "samples": [
+          0.044,
+          0.036,
+          0.047
+        ],
+        "cpuMs": 0.017,
+        "gpuMs": 0.017,
+        "stability": {
+          "p95": 0.6,
+          "p99": 0.6,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 20614564,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70320128,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70320128
+        }
+      },
+      "three": {
+        "median": 0.028,
+        "interval": [
+          0.022,
+          0.047
+        ],
+        "samples": [
+          0.047,
+          0.028,
+          0.022
+        ],
+        "cpuMs": 0.014,
+        "gpuMs": 0.004,
+        "stability": {
+          "p95": 0.8,
+          "p99": 0.8,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 20614564,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 1,
+          "geometries": 1,
+          "textures": 2
+        }
+      },
+      "ratio": 0.636,
+      "verdict": "pierde",
+      "unsupported": null,
+      "parity": {
+        "mae": 0,
+        "max": 0,
+        "exactRatio": 1,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "coste del vertex shader de paletas de huesos en un personaje",
+      "fixFile": "pkg/cherry3d/host.web/gl/pbr.blood"
+    },
+    {
+      "id": "skinning_1@wgpu",
+      "label": "skinning 1 personaje · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "skinning 1 personaje; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 0.258,
+        "interval": [
+          0.217,
+          0.278
+        ],
+        "samples": [
+          0.258,
+          0.278,
+          0.217
+        ],
+        "cpuMs": 0.017,
+        "gpuMs": 0.008,
+        "stability": {
+          "p95": 8.3,
+          "p99": 8.3,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 18585481,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70320128,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70320128
+        }
+      },
+      "three": {
+        "median": 0.244,
+        "interval": [
+          0.222,
+          0.256
+        ],
+        "samples": [
+          0.256,
+          0.222,
+          0.244
+        ],
+        "cpuMs": 0.039,
+        "gpuMs": 0.005,
+        "stability": {
+          "p95": 8.3,
+          "p99": 8.3,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 20244045,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "geometries": 1,
+          "textures": 2
+        }
+      },
+      "ratio": 0.946,
+      "verdict": "pierde",
+      "unsupported": null,
+      "parity": {
+        "mae": 0,
+        "max": 0,
+        "exactRatio": 1,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "coste del vertex shader de paletas de huesos en un personaje",
+      "fixFile": "pkg/cherry3d/host.web/gl/pbr.blood"
+    },
+    {
+      "id": "skinning_50@gl2",
+      "label": "skinning 50 personajes · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "skinning 50 personajes; 640x360; 2 cargas alternas × 8 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 0.113,
+        "interval": [
+          0.1,
+          0.125
+        ],
+        "samples": [
+          0.1,
+          0.125
+        ],
+        "cpuMs": 0.013,
+        "gpuMs": 0.046,
+        "stability": {
+          "p95": 0.55,
+          "p99": 0.55,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21819737,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70320128,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70320128
+        }
+      },
+      "three": {
+        "median": 0.4,
+        "interval": [
+          0.338,
+          0.463
+        ],
+        "samples": [
+          0.463,
+          0.338
+        ],
+        "cpuMs": 0.194,
+        "gpuMs": 0.178,
+        "stability": {
+          "p95": 1.05,
+          "p99": 1.05,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21819737,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 34,
+          "geometries": 1,
+          "textures": 35
+        }
+      },
+      "ratio": 3.54,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 57.6134,
+        "max": 196,
+        "exactRatio": 0.1313,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "crowd_gltf replica draws sin paletas de huesos por instancia (divergencia visual MAE ~58)",
+      "fixFile": "examples/web-runtime/crowd.blood, gltf_anim.blood",
+      "imageWarning": "imágenes distintas (MAE 57.6134, máx 196) — comparación no equivalente"
+    },
+    {
+      "id": "skinning_50@wgpu",
+      "label": "skinning 50 personajes · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "skinning 50 personajes; 640x360; 2 cargas alternas × 8 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 0.338,
+        "interval": [
+          0.3,
+          0.375
+        ],
+        "samples": [
+          0.3,
+          0.375
+        ],
+        "cpuMs": 0.031,
+        "gpuMs": 0.046,
+        "stability": {
+          "p95": 4.95,
+          "p99": 4.95,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21867769,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70320128,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70320128
+        }
+      },
+      "three": {
+        "median": 0.425,
+        "interval": [
+          0.425,
+          0.425
+        ],
+        "samples": [
+          0.425,
+          0.425
+        ],
+        "cpuMs": 0.206,
+        "gpuMs": 0.016,
+        "stability": {
+          "p95": 3.75,
+          "p99": 3.75,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 25045117,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "geometries": 1,
+          "textures": 35
+        }
+      },
+      "ratio": 1.257,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 57.6148,
+        "max": 196,
+        "exactRatio": 0.1313,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "crowd_gltf replica draws sin paletas de huesos por instancia (divergencia visual MAE ~58)",
+      "fixFile": "examples/web-runtime/crowd.blood, gltf_anim.blood",
+      "imageWarning": "imágenes distintas (MAE 57.6148, máx 196) — comparación no equivalente"
+    },
+    {
+      "id": "skinning_200@gl2",
+      "label": "skinning 200 personajes · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "skinning 200 personajes; 640x360; 2 cargas alternas × 8 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 0.087,
+        "interval": [
+          0.087,
+          0.087
+        ],
+        "samples": [
+          0.087,
+          0.087
+        ],
+        "cpuMs": 0.013,
+        "gpuMs": 0.062,
+        "stability": {
+          "p95": 0.65,
+          "p99": 0.65,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 27437389,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70385664,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70385664
+        }
+      },
+      "three": {
+        "median": 0.956,
+        "interval": [
+          0.825,
+          1.087
+        ],
+        "samples": [
+          1.087,
+          0.825
+        ],
+        "cpuMs": 0.4,
+        "gpuMs": 1.085,
+        "stability": {
+          "p95": 2.1,
+          "p99": 2.1,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 27437389,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 110,
+          "geometries": 1,
+          "textures": 111
+        }
+      },
+      "ratio": 10.989,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 67.294,
+        "max": 196,
+        "exactRatio": 0.1581,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "crowd_gltf replica draws sin paletas de huesos por instancia (divergencia visual MAE ~67)",
+      "fixFile": "examples/web-runtime/crowd.blood, gltf_anim.blood",
+      "imageWarning": "imágenes distintas (MAE 67.294, máx 196) — comparación no equivalente"
+    },
+    {
+      "id": "skinning_200@wgpu",
+      "label": "skinning 200 personajes · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "skinning 200 personajes; 640x360; 2 cargas alternas × 8 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 0.338,
+        "interval": [
+          0.313,
+          0.362
+        ],
+        "samples": [
+          0.362,
+          0.313
+        ],
+        "cpuMs": 0.025,
+        "gpuMs": 0.048,
+        "stability": {
+          "p95": 4.9,
+          "p99": 4.9,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 28033173,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70385664,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70385664
+        }
+      },
+      "three": {
+        "median": 0.713,
+        "interval": [
+          0.6,
+          0.825
+        ],
+        "samples": [
+          0.825,
+          0.6
+        ],
+        "cpuMs": 0.444,
+        "gpuMs": 0.017,
+        "stability": {
+          "p95": 5,
+          "p99": 5,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 32633561,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "geometries": 1,
+          "textures": 111
+        }
+      },
+      "ratio": 2.109,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 67.2961,
+        "max": 196,
+        "exactRatio": 0.1581,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "crowd_gltf replica draws sin paletas de huesos por instancia (divergencia visual MAE ~67)",
+      "fixFile": "examples/web-runtime/crowd.blood, gltf_anim.blood",
+      "imageWarning": "imágenes distintas (MAE 67.2961, máx 196) — comparación no equivalente"
+    },
+    {
+      "id": "morph@gl2",
+      "label": "morph targets · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "morph targets; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 0.028,
+        "interval": [
+          0.025,
+          0.036
+        ],
+        "samples": [
+          0.028,
+          0.036,
+          0.025
+        ],
+        "cpuMs": 0.011,
+        "gpuMs": 0.016,
+        "stability": {
+          "p95": 0.5,
+          "p99": 0.5,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21553113,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70254592,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70254592
+        }
+      },
+      "three": {
+        "median": 0.014,
+        "interval": [
+          0.011,
+          0.022
+        ],
+        "samples": [
+          0.022,
+          0.011,
+          0.014
+        ],
+        "cpuMs": 0.011,
+        "gpuMs": 0.001,
+        "stability": {
+          "p95": 0.4,
+          "p99": 0.4,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21553113,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 1,
+          "geometries": 1,
+          "textures": 2
+        }
+      },
+      "ratio": 0.5,
+      "verdict": "pierde",
+      "unsupported": null,
+      "parity": {
+        "mae": 0,
+        "max": 0,
+        "exactRatio": 1,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "evaluación de pesos morph en el vertex shader y coste de uniforms",
+      "fixFile": "pkg/cherry3d/host.web/gl/pbr.blood, examples/web-runtime/gltf_frame.blood"
+    },
+    {
+      "id": "morph@wgpu",
+      "label": "morph targets · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "morph targets; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 0.239,
+        "interval": [
+          0.233,
+          0.258
+        ],
+        "samples": [
+          0.239,
+          0.258,
+          0.233
+        ],
+        "cpuMs": 0.014,
+        "gpuMs": 0.009,
+        "stability": {
+          "p95": 8.5,
+          "p99": 8.5,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 19292287,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70254592,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70254592
+        }
+      },
+      "three": {
+        "median": 0.247,
+        "interval": [
+          0.231,
+          0.411
+        ],
+        "samples": [
+          0.411,
+          0.247,
+          0.231
+        ],
+        "cpuMs": 0.028,
+        "gpuMs": 0.004,
+        "stability": {
+          "p95": 8.3,
+          "p99": 8.3,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 20359468,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "geometries": 1,
+          "textures": 2
+        }
+      },
+      "ratio": 1.033,
+      "verdict": "empata <5 %",
+      "unsupported": null,
+      "parity": {
+        "mae": 0,
+        "max": 0,
+        "exactRatio": 1,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "evaluación de pesos morph en el vertex shader y coste de uniforms",
+      "fixFile": "pkg/cherry3d/host.web/gl/pbr.blood, examples/web-runtime/gltf_frame.blood"
+    },
+    {
+      "id": "shadows@gl2",
+      "label": "sombras (2 cascadas) · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "sombras (2 cascadas); 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 0.042,
+        "interval": [
+          0.039,
+          0.047
+        ],
+        "samples": [
+          0.047,
+          0.039,
+          0.042
+        ],
+        "cpuMs": 0.006,
+        "gpuMs": 0.027,
+        "stability": {
+          "p95": 0.3,
+          "p99": 0.3,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21861877,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70647808,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70647808
+        }
+      },
+      "three": {
+        "median": 0.058,
+        "interval": [
+          0.05,
+          0.072
+        ],
+        "samples": [
+          0.072,
+          0.058,
+          0.05
+        ],
+        "cpuMs": 0.017,
+        "gpuMs": 0.167,
+        "stability": {
+          "p95": 0.7,
+          "p99": 0.7,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21861877,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "geometries": 1,
+          "textures": 3
+        }
+      },
+      "ratio": 1.381,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 71.3303,
+        "max": 141,
+        "exactRatio": 0.0004,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "equivalente declarado: 2 cascadas vs 1 shadow map; filtro PCF distinto",
+      "fixFile": "pkg/cherry3d/host.web/gl/lights.blood",
+      "imageWarning": "imágenes distintas (MAE 71.3303, máx 141) — comparación no equivalente"
+    },
+    {
+      "id": "shadows@wgpu",
+      "label": "sombras (2 cascadas) · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "sombras (2 cascadas); 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 0.3,
+        "interval": [
+          0.242,
+          0.331
+        ],
+        "samples": [
+          0.331,
+          0.242,
+          0.3
+        ],
+        "cpuMs": 0.019,
+        "gpuMs": 0.035,
+        "stability": {
+          "p95": 10.3,
+          "p99": 10.3,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 19921316,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70647808,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70647808
+        }
+      },
+      "three": {
+        "median": 0.256,
+        "interval": [
+          0.25,
+          0.297
+        ],
+        "samples": [
+          0.297,
+          0.25,
+          0.256
+        ],
+        "cpuMs": 0.031,
+        "gpuMs": 0.027,
+        "stability": {
+          "p95": 8.6,
+          "p99": 8.6,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21990257,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 3,
+          "geometries": 1,
+          "textures": 2
+        }
+      },
+      "ratio": 0.853,
+      "verdict": "pierde",
+      "unsupported": null,
+      "parity": {
+        "mae": 73.6287,
+        "max": 125,
+        "exactRatio": 0.0022,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "equivalente declarado: 2 cascadas vs 1 shadow map; filtro PCF distinto",
+      "fixFile": "pkg/cherry3d/host.web/gl/lights.blood",
+      "imageWarning": "imágenes distintas (MAE 73.6287, máx 125) — comparación no equivalente"
+    },
+    {
+      "id": "lights_1@gl2",
+      "label": "1 luz puntual · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "1 luz puntual; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 0.064,
+        "interval": [
+          0.061,
+          0.067
+        ],
+        "samples": [
+          0.067,
+          0.061,
+          0.064
+        ],
+        "cpuMs": 0.014,
+        "gpuMs": 0.03,
+        "stability": {
+          "p95": 0.8,
+          "p99": 0.8,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21909889,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70647808,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70647808
+        }
+      },
+      "three": {
+        "median": 0.031,
+        "interval": [
+          0.031,
+          0.053
+        ],
+        "samples": [
+          0.053,
+          0.031,
+          0.031
+        ],
+        "cpuMs": 0.011,
+        "gpuMs": 0.016,
+        "stability": {
+          "p95": 0.4,
+          "p99": 0.4,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21909889,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 1,
+          "geometries": 1,
+          "textures": 1
+        }
+      },
+      "ratio": 0.484,
+      "verdict": "pierde",
+      "unsupported": null,
+      "parity": {
+        "mae": 91.4832,
+        "max": 115,
+        "exactRatio": 0.0004,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "modelo de atenuación/fórmula de luz frente a PointLight de r188",
+      "fixFile": "pkg/cherry3d/host.web/gl/instanced.blood",
+      "imageWarning": "imágenes distintas (MAE 91.4832, máx 115) — comparación no equivalente"
+    },
+    {
+      "id": "lights_1@wgpu",
+      "label": "1 luz puntual · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "1 luz puntual; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 0.253,
+        "interval": [
+          0.244,
+          0.311
+        ],
+        "samples": [
+          0.311,
+          0.253,
+          0.244
+        ],
+        "cpuMs": 0.017,
+        "gpuMs": 0.036,
+        "stability": {
+          "p95": 10.5,
+          "p99": 10.5,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 19803254,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70647808,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70647808
+        }
+      },
+      "three": {
+        "median": 0.269,
+        "interval": [
+          0.239,
+          0.319
+        ],
+        "samples": [
+          0.319,
+          0.269,
+          0.239
+        ],
+        "cpuMs": 0.028,
+        "gpuMs": 0.025,
+        "stability": {
+          "p95": 8.2,
+          "p99": 8.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21736994,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "geometries": 1,
+          "textures": 1
+        }
+      },
+      "ratio": 1.063,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 92.3805,
+        "max": 115,
+        "exactRatio": 0.0022,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "modelo de atenuación/fórmula de luz frente a PointLight de r188",
+      "fixFile": "pkg/cherry3d/host.web/gl/instanced.blood",
+      "imageWarning": "imágenes distintas (MAE 92.3805, máx 115) — comparación no equivalente"
+    },
+    {
+      "id": "lights_64@gl2",
+      "label": "64 luces puntuales · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "64 luces puntuales; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 0.414,
+        "interval": [
+          0.414,
+          0.444
+        ],
+        "samples": [
+          0.444,
+          0.414,
+          0.414
+        ],
+        "cpuMs": 0.025,
+        "gpuMs": 0.367,
+        "stability": {
+          "p95": 1.2,
+          "p99": 1.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21319845,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70647808,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70647808
+        }
+      },
+      "three": {
+        "median": 0.408,
+        "interval": [
+          0.389,
+          0.439
+        ],
+        "samples": [
+          0.439,
+          0.389,
+          0.408
+        ],
+        "cpuMs": 0.025,
+        "gpuMs": 0.354,
+        "stability": {
+          "p95": 1.1,
+          "p99": 1.1,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 24294803,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 1,
+          "geometries": 1,
+          "textures": 1
+        }
+      },
+      "ratio": 0.986,
+      "verdict": "empata <5 %",
+      "unsupported": null,
+      "parity": {
+        "mae": 75.075,
+        "max": 183,
+        "exactRatio": 0.0004,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "bucle de luces por fragmento y coste de uniforms",
+      "fixFile": "pkg/cherry3d/host.web/gl/instanced.blood",
+      "imageWarning": "imágenes distintas (MAE 75.075, máx 183) — comparación no equivalente"
+    },
+    {
+      "id": "lights_64@wgpu",
+      "label": "64 luces puntuales · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "64 luces puntuales; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 0.517,
+        "interval": [
+          0.517,
+          0.528
+        ],
+        "samples": [
+          0.517,
+          0.528,
+          0.517
+        ],
+        "cpuMs": 0.028,
+        "gpuMs": 0.452,
+        "stability": {
+          "p95": 10.2,
+          "p99": 10.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 31330719,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70647808,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70647808
+        }
+      },
+      "three": {
+        "median": 0.392,
+        "interval": [
+          0.375,
+          0.4
+        ],
+        "samples": [
+          0.375,
+          0.392,
+          0.4
+        ],
+        "cpuMs": 0.067,
+        "gpuMs": 0.325,
+        "stability": {
+          "p95": 10.4,
+          "p99": 10.4,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 33828339,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "geometries": 1,
+          "textures": 1
+        }
+      },
+      "ratio": 0.758,
+      "verdict": "pierde",
+      "unsupported": null,
+      "parity": {
+        "mae": 89.4273,
+        "max": 117,
+        "exactRatio": 0.0022,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "bucle de luces por fragmento y coste de uniforms",
+      "fixFile": "pkg/cherry3d/host.web/gl/instanced.blood",
+      "imageWarning": "imágenes distintas (MAE 89.4273, máx 117) — comparación no equivalente"
+    },
+    {
+      "id": "lights_256@gl2",
+      "label": "256 luces puntuales · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "256 luces puntuales; 640x360; 2 cargas alternas × 8 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 1.506,
+        "interval": [
+          1.488,
+          1.525
+        ],
+        "samples": [
+          1.525,
+          1.488
+        ],
+        "cpuMs": 0.037,
+        "gpuMs": 1.41,
+        "stability": {
+          "p95": 2.25,
+          "p99": 2.25,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21122773,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70647808,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70647808
+        }
+      },
+      "three": {
+        "median": 0.144,
+        "interval": [
+          0.087,
+          0.2
+        ],
+        "samples": [
+          0.2,
+          0.087
+        ],
+        "cpuMs": 0.075,
+        "gpuMs": 0.009,
+        "stability": {
+          "p95": 0.65,
+          "p99": 0.65,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 24296473,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 1,
+          "geometries": 1,
+          "textures": 1
+        }
+      },
+      "ratio": 0.096,
+      "verdict": "pierde",
+      "unsupported": null,
+      "parity": {
+        "mae": 137.6587,
+        "max": 192,
+        "exactRatio": 0,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "bucle de 256 luces por fragmento frente al batching aditivo experto de r188",
+      "fixFile": "pkg/cherry3d/host.web/gl/instanced.blood, examples/web-runtime/lights_frame.blood",
+      "imageWarning": "imágenes distintas (MAE 137.6587, máx 192) — comparación no equivalente"
+    },
+    {
+      "id": "lights_256@wgpu",
+      "label": "256 luces puntuales · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "256 luces puntuales; 640x360; 2 cargas alternas × 8 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 1.969,
+        "interval": [
+          1.962,
+          1.975
+        ],
+        "samples": [
+          1.975,
+          1.962
+        ],
+        "cpuMs": 0.044,
+        "gpuMs": 1.752,
+        "stability": {
+          "p95": 6,
+          "p99": 6,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 22127964,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70647808,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70647808
+        }
+      },
+      "three": {
+        "median": 0.544,
+        "interval": [
+          0.475,
+          0.613
+        ],
+        "samples": [
+          0.613,
+          0.475
+        ],
+        "cpuMs": 0.25,
+        "gpuMs": 0.002,
+        "stability": {
+          "p95": 11.7,
+          "p99": 11.7,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 24054560,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 12,
+          "geometries": 1,
+          "textures": 2
+        }
+      },
+      "ratio": 0.276,
+      "verdict": "pierde",
+      "unsupported": null,
+      "parity": {
+        "mae": 232.5383,
+        "max": 255,
+        "exactRatio": 0,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "bucle de 256 luces por fragmento frente al batching aditivo experto de r188",
+      "fixFile": "pkg/cherry3d/host.web/gl/instanced.blood, examples/web-runtime/lights_frame.blood",
+      "imageWarning": "imágenes distintas (MAE 232.5383, máx 255) — comparación no equivalente"
+    },
+    {
+      "id": "post@gl2",
+      "label": "post completo (SSAO+bloom+DoF+TAA+FXAA) · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "post completo (SSAO+bloom+DoF+TAA+FXAA); 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 0.389,
+        "interval": [
+          0.386,
+          0.389
+        ],
+        "samples": [
+          0.389,
+          0.389,
+          0.386
+        ],
+        "cpuMs": 0.017,
+        "gpuMs": 0.352,
+        "stability": {
+          "p95": 1.4,
+          "p99": 1.4,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 22859697,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70647808,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70647808
+        }
+      },
+      "three": {
+        "median": 0.231,
+        "interval": [
+          0.222,
+          0.233
+        ],
+        "samples": [
+          0.231,
+          0.233,
+          0.222
+        ],
+        "cpuMs": 0.081,
+        "gpuMs": 0.233,
+        "stability": {
+          "p95": 0.8,
+          "p99": 0.8,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 24072834,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 1,
+          "geometries": 2,
+          "textures": 17,
+          "postPasses": 8
+        }
+      },
+      "ratio": 0.594,
+      "verdict": "pierde",
+      "unsupported": null,
+      "parity": {
+        "mae": 86.5717,
+        "max": 144,
+        "exactRatio": 0,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "cadena de pases de post y shaders SSAO/TAA distintos a r188",
+      "fixFile": "examples/web-runtime/post.blood",
+      "imageWarning": "imágenes distintas (MAE 86.5717, máx 144) — comparación no equivalente"
+    },
+    {
+      "id": "post@wgpu",
+      "label": "post completo (SSAO+bloom+DoF+TAA+FXAA) · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "post completo (SSAO+bloom+DoF+TAA+FXAA); 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 0.172,
+        "interval": [
+          0.169,
+          0.186
+        ],
+        "samples": [
+          0.172,
+          0.169,
+          0.186
+        ],
+        "cpuMs": 0.147,
+        "gpuMs": 0,
+        "stability": {
+          "p95": 8.7,
+          "p99": 8.7,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21012765,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70647808,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70647808
+        }
+      },
+      "three": {
+        "median": null,
+        "interval": [
+          null,
+          null
+        ],
+        "samples": [],
+        "cpuMs": null,
+        "gpuMs": null,
+        "stability": null,
+        "garbageBytesPerFrame": null,
+        "jsHeapBytes": null,
+        "gpuAllocBytes": null,
+        "info": null
+      },
+      "ratio": null,
+      "verdict": "sin equivalente",
+      "unsupported": "EffectComposer (WebGL2) no compostea sobre WebGPURenderer en r188",
+      "parity": null,
+      "resourceCycle": null,
+      "cause": "cadena de pases de post y shaders SSAO/TAA distintos a r188",
+      "fixFile": "examples/web-runtime/post.blood"
+    },
+    {
+      "id": "lines@gl2",
+      "label": "400 líneas · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "400 líneas; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 0.022,
+        "interval": [
+          0.008,
+          0.025
+        ],
+        "samples": [
+          0.022,
+          0.025,
+          0.008
+        ],
+        "cpuMs": 0.003,
+        "gpuMs": 0.001,
+        "stability": {
+          "p95": 0.5,
+          "p99": 0.5,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 18966613,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70254592,
+        "info": {
+          "draws": 0,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70254592
+        }
+      },
+      "three": {
+        "median": 0.011,
+        "interval": [
+          0.011,
+          0.028
+        ],
+        "samples": [
+          0.028,
+          0.011,
+          0.011
+        ],
+        "cpuMs": 0.008,
+        "gpuMs": 0.001,
+        "stability": {
+          "p95": 0.3,
+          "p99": 0.3,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 18966613,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 1,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 0.5,
+      "verdict": "pierde",
+      "unsupported": null,
+      "parity": {
+        "mae": 4.4734,
+        "max": 216,
+        "exactRatio": 0.9582,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "ancho de línea en píxeles no equivalente a LineBasicMaterial (1 px) en r188",
+      "fixFile": "pkg/cherry3d/host.web/gl/prim.blood",
+      "imageWarning": "imágenes distintas (MAE 4.4734, máx 216) — comparación no equivalente"
+    },
+    {
+      "id": "lines@wgpu",
+      "label": "400 líneas · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "400 líneas; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 0.261,
+        "interval": [
+          0.258,
+          0.436
+        ],
+        "samples": [
+          0.258,
+          0.261,
+          0.436
+        ],
+        "cpuMs": 0.017,
+        "gpuMs": 0.004,
+        "stability": {
+          "p95": 8.2,
+          "p99": 8.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 17523307,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70254592,
+        "info": {
+          "draws": 0,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70254592
+        }
+      },
+      "three": {
+        "median": 0.261,
+        "interval": [
+          0.258,
+          0.289
+        ],
+        "samples": [
+          0.289,
+          0.258,
+          0.261
+        ],
+        "cpuMs": 0.028,
+        "gpuMs": 0.004,
+        "stability": {
+          "p95": 8.2,
+          "p99": 8.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 19747623,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 1,
+      "verdict": "empata <5 %",
+      "unsupported": null,
+      "parity": {
+        "mae": 2.7764,
+        "max": 216,
+        "exactRatio": 0.9729,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "ancho de línea en píxeles no equivalente a LineBasicMaterial (1 px) en r188",
+      "fixFile": "pkg/cherry3d/host.web/gl/prim.blood",
+      "imageWarning": "imágenes distintas (MAE 2.7764, máx 216) — comparación no equivalente"
+    },
+    {
+      "id": "points@gl2",
+      "label": "1 000 puntos · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "1 000 puntos; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 0.014,
+        "interval": [
+          0.008,
+          0.017
+        ],
+        "samples": [
+          0.008,
+          0.014,
+          0.017
+        ],
+        "cpuMs": 0.006,
+        "gpuMs": 0.002,
+        "stability": {
+          "p95": 0.7,
+          "p99": 0.7,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 19081264,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70254592,
+        "info": {
+          "draws": 0,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70254592
+        }
+      },
+      "three": {
+        "median": 0.017,
+        "interval": [
+          0.011,
+          0.019
+        ],
+        "samples": [
+          0.017,
+          0.011,
+          0.019
+        ],
+        "cpuMs": 0.008,
+        "gpuMs": 0.001,
+        "stability": {
+          "p95": 0.5,
+          "p99": 0.5,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 19081264,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 1,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 1.214,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 4.6282,
+        "max": 255,
+        "exactRatio": 0.934,
+        "litPixels": 215199,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null,
+      "imageWarning": "imágenes distintas (MAE 4.6282, máx 255) — comparación no equivalente"
+    },
+    {
+      "id": "points@wgpu",
+      "label": "1 000 puntos · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "1 000 puntos; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 0.281,
+        "interval": [
+          0.278,
+          0.281
+        ],
+        "samples": [
+          0.281,
+          0.281,
+          0.278
+        ],
+        "cpuMs": 0.025,
+        "gpuMs": 0.005,
+        "stability": {
+          "p95": 8.3,
+          "p99": 8.3,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 17610657,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70254592,
+        "info": {
+          "draws": 0,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70254592
+        }
+      },
+      "three": {
+        "median": 0.281,
+        "interval": [
+          0.267,
+          0.289
+        ],
+        "samples": [
+          0.289,
+          0.267,
+          0.281
+        ],
+        "cpuMs": 0.025,
+        "gpuMs": 0.004,
+        "stability": {
+          "p95": 8.7,
+          "p99": 8.7,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 19919501,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 1,
+      "verdict": "empata <5 %",
+      "unsupported": null,
+      "parity": {
+        "mae": 8.5017,
+        "max": 252,
+        "exactRatio": 0.9412,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null,
+      "imageWarning": "imágenes distintas (MAE 8.5017, máx 252) — comparación no equivalente"
+    },
+    {
+      "id": "sprites@gl2",
+      "label": "600 sprites · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "600 sprites; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 0.139,
+        "interval": [
+          0.136,
+          0.203
+        ],
+        "samples": [
+          0.203,
+          0.136,
+          0.139
+        ],
+        "cpuMs": 0.131,
+        "gpuMs": 0.002,
+        "stability": {
+          "p95": 0.8,
+          "p99": 0.8,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 19639832,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70254592,
+        "info": {
+          "draws": 0,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70254592
+        }
+      },
+      "three": {
+        "median": 0.375,
+        "interval": [
+          0.364,
+          0.425
+        ],
+        "samples": [
+          0.425,
+          0.375,
+          0.364
+        ],
+        "cpuMs": 0.361,
+        "gpuMs": 0.478,
+        "stability": {
+          "p95": 1,
+          "p99": 1,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 28920204,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 325,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 2.698,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 48.6472,
+        "max": 232,
+        "exactRatio": 0.5709,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null,
+      "imageWarning": "imágenes distintas (MAE 48.6472, máx 232) — comparación no equivalente"
+    },
+    {
+      "id": "sprites@wgpu",
+      "label": "600 sprites · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "600 sprites; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 0.303,
+        "interval": [
+          0.272,
+          0.35
+        ],
+        "samples": [
+          0.303,
+          0.272,
+          0.35
+        ],
+        "cpuMs": 0.142,
+        "gpuMs": 0.004,
+        "stability": {
+          "p95": 8.6,
+          "p99": 8.6,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 27491871,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70254592,
+        "info": {
+          "draws": 0,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70254592
+        }
+      },
+      "three": {
+        "median": 0.592,
+        "interval": [
+          0.492,
+          0.681
+        ],
+        "samples": [
+          0.492,
+          0.592,
+          0.681
+        ],
+        "cpuMs": 0.411,
+        "gpuMs": 0.014,
+        "stability": {
+          "p95": 9.2,
+          "p99": 9.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 40443407,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 1.954,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 48.4583,
+        "max": 232,
+        "exactRatio": 0.5761,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null,
+      "imageWarning": "imágenes distintas (MAE 48.4583, máx 232) — comparación no equivalente"
+    },
+    {
+      "id": "text@gl2",
+      "label": "texto SDF · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "texto SDF; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 0.031,
+        "interval": [
+          0.022,
+          0.031
+        ],
+        "samples": [
+          0.031,
+          0.022,
+          0.031
+        ],
+        "cpuMs": 0.011,
+        "gpuMs": 0.001,
+        "stability": {
+          "p95": 1.1,
+          "p99": 1.1,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 24599766,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70254592,
+        "info": {
+          "draws": 0,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70254592
+        }
+      },
+      "three": {
+        "median": null,
+        "interval": [
+          null,
+          null
+        ],
+        "samples": [],
+        "cpuMs": null,
+        "gpuMs": null,
+        "stability": null,
+        "garbageBytesPerFrame": null,
+        "jsHeapBytes": null,
+        "gpuAllocBytes": null,
+        "info": null
+      },
+      "ratio": null,
+      "verdict": "sin equivalente",
+      "unsupported": "sin primitiva de texto SDF en three.js r188 core (requiere TextGeometry + fuente JSON externa)",
+      "parity": null,
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "text@wgpu",
+      "label": "texto SDF · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "texto SDF; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 0.283,
+        "interval": [
+          0.283,
+          0.314
+        ],
+        "samples": [
+          0.283,
+          0.314,
+          0.283
+        ],
+        "cpuMs": 0.011,
+        "gpuMs": 0.003,
+        "stability": {
+          "p95": 8.9,
+          "p99": 8.9,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 20290536,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70254592,
+        "info": {
+          "draws": 0,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70254592
+        }
+      },
+      "three": {
+        "median": null,
+        "interval": [
+          null,
+          null
+        ],
+        "samples": [],
+        "cpuMs": null,
+        "gpuMs": null,
+        "stability": null,
+        "garbageBytesPerFrame": null,
+        "jsHeapBytes": null,
+        "gpuAllocBytes": null,
+        "info": null
+      },
+      "ratio": null,
+      "verdict": "sin equivalente",
+      "unsupported": "sin primitiva de texto SDF en three.js r188 core (requiere TextGeometry + fuente JSON externa)",
+      "parity": null,
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "picking@gl2",
+      "label": "picking / raycast malla grande · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "picking / raycast malla grande; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 0.014,
+        "interval": [
+          0.008,
+          0.014
+        ],
+        "samples": [
+          0.014,
+          0.014,
+          0.008
+        ],
+        "cpuMs": 0.003,
+        "gpuMs": 0.001,
+        "stability": {
+          "p95": 0.4,
+          "p99": 0.4,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21424147,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70320128,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70320128
+        }
+      },
+      "three": {
+        "median": 0.069,
+        "interval": [
+          0.056,
+          0.1
+        ],
+        "samples": [
+          0.1,
+          0.069,
+          0.056
+        ],
+        "cpuMs": 0.056,
+        "gpuMs": 0.001,
+        "stability": {
+          "p95": 0.7,
+          "p99": 0.7,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21424147,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 1,
+          "geometries": 1,
+          "textures": 0,
+          "idiomatic": "Raycaster.intersectObject"
+        }
+      },
+      "ratio": 4.929,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 0,
+        "max": 0,
+        "exactRatio": 1,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "picking@wgpu",
+      "label": "picking / raycast malla grande · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "picking / raycast malla grande; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 0.283,
+        "interval": [
+          0.278,
+          0.294
+        ],
+        "samples": [
+          0.294,
+          0.278,
+          0.283
+        ],
+        "cpuMs": 0.011,
+        "gpuMs": 0.003,
+        "stability": {
+          "p95": 8.6,
+          "p99": 8.6,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 19131291,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70320128,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70320128
+        }
+      },
+      "three": {
+        "median": 0.292,
+        "interval": [
+          0.292,
+          0.347
+        ],
+        "samples": [
+          0.347,
+          0.292,
+          0.292
+        ],
+        "cpuMs": 0.081,
+        "gpuMs": 0.003,
+        "stability": {
+          "p95": 8.6,
+          "p99": 8.6,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 20468371,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "geometries": 1,
+          "textures": 0,
+          "idiomatic": "Raycaster.intersectObject"
+        }
+      },
+      "ratio": 1.032,
+      "verdict": "empata <5 %",
+      "unsupported": null,
+      "parity": {
+        "mae": 0,
+        "max": 0,
+        "exactRatio": 1,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "dyn_geometry@gl2",
+      "label": "actualización de geometría dinámica · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "actualización de geometría dinámica; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 0.008,
+        "interval": [
+          0.006,
+          0.014
+        ],
+        "samples": [
+          0.014,
+          0.008,
+          0.006
+        ],
+        "cpuMs": 0.003,
+        "gpuMs": 0.001,
+        "stability": {
+          "p95": 0.6,
+          "p99": 0.6,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 20515819,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70320128,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70320128,
+          "idiomatic": "custom geometry slot rewrite"
+        }
+      },
+      "three": {
+        "median": 0.028,
+        "interval": [
+          0.022,
+          0.033
+        ],
+        "samples": [
+          0.033,
+          0.028,
+          0.022
+        ],
+        "cpuMs": 0.017,
+        "gpuMs": 0.003,
+        "stability": {
+          "p95": 0.6,
+          "p99": 0.6,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 20515819,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 1,
+          "geometries": 1,
+          "textures": 0,
+          "idiomatic": "BufferAttribute.needsUpdate"
+        }
+      },
+      "ratio": 3.5,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 0,
+        "max": 0,
+        "exactRatio": 1,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "dyn_geometry@wgpu",
+      "label": "actualización de geometría dinámica · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "actualización de geometría dinámica; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 0.314,
+        "interval": [
+          0.286,
+          0.314
+        ],
+        "samples": [
+          0.286,
+          0.314,
+          0.314
+        ],
+        "cpuMs": 0.017,
+        "gpuMs": 0.003,
+        "stability": {
+          "p95": 8.5,
+          "p99": 8.5,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 17956035,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70320128,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70320128,
+          "idiomatic": "custom geometry slot rewrite"
+        }
+      },
+      "three": {
+        "median": 0.297,
+        "interval": [
+          0.286,
+          0.353
+        ],
+        "samples": [
+          0.353,
+          0.297,
+          0.286
+        ],
+        "cpuMs": 0.031,
+        "gpuMs": 0.003,
+        "stability": {
+          "p95": 9,
+          "p99": 9,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 20411915,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "geometries": 1,
+          "textures": 0,
+          "idiomatic": "BufferAttribute.needsUpdate"
+        }
+      },
+      "ratio": 0.946,
+      "verdict": "pierde",
+      "unsupported": null,
+      "parity": {
+        "mae": 0,
+        "max": 0,
+        "exactRatio": 1,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "textures_large@gl2",
+      "label": "textura 2048² · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "textura 2048²; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 0.031,
+        "interval": [
+          0.022,
+          0.064
+        ],
+        "samples": [
+          0.064,
+          0.031,
+          0.022
+        ],
+        "cpuMs": 0.011,
+        "gpuMs": 0.017,
+        "stability": {
+          "p95": 0.6,
+          "p99": 0.6,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21892788,
+        "gpuAllocBytes": 732,
+        "wasmBytes": 70385664,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70385664
+        }
+      },
+      "three": {
+        "median": 0.017,
+        "interval": [
+          0.014,
+          0.022
+        ],
+        "samples": [
+          0.022,
+          0.017,
+          0.014
+        ],
+        "cpuMs": 0.008,
+        "gpuMs": 0.001,
+        "stability": {
+          "p95": 0.4,
+          "p99": 0.4,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21892788,
+        "gpuAllocBytes": 1360,
+        "info": {
+          "draws": 1,
+          "geometries": 1,
+          "textures": 1
+        }
+      },
+      "ratio": 0.548,
+      "verdict": "pierde",
+      "unsupported": null,
+      "parity": {
+        "mae": 0,
+        "max": 0,
+        "exactRatio": 1,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "muestreo de textura grande y estado de sampler en el fragment shader PBR",
+      "fixFile": "pkg/cherry3d/host.web/gl/pbr.blood, js/web/index.js"
+    },
+    {
+      "id": "textures_large@wgpu",
+      "label": "textura 2048² · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "textura 2048²; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 0.303,
+        "interval": [
+          0.3,
+          0.328
+        ],
+        "samples": [
+          0.303,
+          0.3,
+          0.328
+        ],
+        "cpuMs": 0.014,
+        "gpuMs": 0.009,
+        "stability": {
+          "p95": 8.6,
+          "p99": 8.6,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 52436074,
+        "gpuAllocBytes": 93973,
+        "wasmBytes": 70385664,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70385664
+        }
+      },
+      "three": {
+        "median": 0.306,
+        "interval": [
+          0.294,
+          0.525
+        ],
+        "samples": [
+          0.294,
+          0.525,
+          0.306
+        ],
+        "cpuMs": 0.025,
+        "gpuMs": 0.003,
+        "stability": {
+          "p95": 8.5,
+          "p99": 8.5,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 35827350,
+        "gpuAllocBytes": 1015948,
+        "info": {
+          "draws": 2,
+          "geometries": 1,
+          "textures": 1
+        }
+      },
+      "ratio": 1.01,
+      "verdict": "empata <5 %",
+      "unsupported": null,
+      "parity": {
+        "mae": 0,
+        "max": 0,
+        "exactRatio": 1,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "muestreo de textura grande y estado de sampler en el fragment shader PBR",
+      "fixFile": "pkg/cherry3d/host.web/gl/pbr.blood, js/web/index.js"
+    },
+    {
+      "id": "resize@gl2",
+      "label": "redimensionado · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "redimensionado; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 0.017,
+        "interval": [
+          0.006,
+          0.017
+        ],
+        "samples": [
+          0.017,
+          0.017,
+          0.006
+        ],
+        "cpuMs": 0.008,
+        "gpuMs": 0.001,
+        "stability": {
+          "p95": 0.5,
+          "p99": 0.5,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 35364523,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70320128,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70320128
+        }
+      },
+      "three": {
+        "median": 4.458,
+        "interval": [
+          3.611,
+          5.267
+        ],
+        "samples": [
+          3.611,
+          4.458,
+          5.267
+        ],
+        "cpuMs": 4.456,
+        "gpuMs": 3.097,
+        "stability": {
+          "p95": 6.9,
+          "p99": 6.9,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -10245,
+        "jsHeapBytes": 15965186,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 1,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 262.235,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 0,
+        "max": 0,
+        "exactRatio": 1,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "resize@wgpu",
+      "label": "redimensionado · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "redimensionado; 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 0.511,
+        "interval": [
+          0.472,
+          0.536
+        ],
+        "samples": [
+          0.511,
+          0.472,
+          0.536
+        ],
+        "cpuMs": 0.014,
+        "gpuMs": 0.003,
+        "stability": {
+          "p95": 9.4,
+          "p99": 9.4,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 17812069,
+        "gpuAllocBytes": null,
+        "wasmBytes": 70320128,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70320128
+        }
+      },
+      "three": {
+        "median": 2.172,
+        "interval": [
+          2.086,
+          2.3
+        ],
+        "samples": [
+          2.086,
+          2.172,
+          2.3
+        ],
+        "cpuMs": 0.058,
+        "gpuMs": 0.001,
+        "stability": {
+          "p95": 9.9,
+          "p99": 9.9,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -20248,
+        "jsHeapBytes": 16277679,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 4.25,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 0,
+        "max": 0,
+        "exactRatio": 1,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "leaks@gl2",
+      "label": "crear/destruir recursos (20×/frame) · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "crear/destruir recursos (20×/frame); 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 0.006,
+        "interval": [
+          0.003,
+          0.006
+        ],
+        "samples": [
+          0.006,
+          0.006,
+          0.003
+        ],
+        "cpuMs": 0.003,
+        "gpuMs": 0.001,
+        "stability": {
+          "p95": 0.4,
+          "p99": 0.4,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21681853,
+        "gpuAllocBytes": 8,
+        "wasmBytes": 70254592,
+        "info": {
+          "draws": 0,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70254592
+        }
+      },
+      "three": {
+        "median": 0.153,
+        "interval": [
+          0.142,
+          0.211
+        ],
+        "samples": [
+          0.211,
+          0.153,
+          0.142
+        ],
+        "cpuMs": 0.142,
+        "gpuMs": 0.001,
+        "stability": {
+          "p95": 0.7,
+          "p99": 0.7,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21681853,
+        "gpuAllocBytes": 8,
+        "info": {
+          "draws": 0,
+          "geometries": 0,
+          "textures": 0
+        }
+      },
+      "ratio": 25.5,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 0,
+        "max": 0,
+        "exactRatio": 1,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": {
+        "cherry": {
+          "median": 17.967,
+          "interval": [
+            17.483,
+            19.05
+          ],
+          "samples": [
+            19.05,
+            17.483,
+            17.967
+          ]
+        },
+        "three": {
+          "median": 12.2,
+          "interval": [
+            11.1,
+            47.883
+          ],
+          "samples": [
+            47.883,
+            12.2,
+            11.1
+          ]
+        },
+        "cherryHeapGrowth": {
+          "median": 146226,
+          "interval": [
+            -996045,
+            295966
+          ],
+          "samples": [
+            146226,
+            -996045,
+            295966
+          ]
+        },
+        "threeHeapGrowth": {
+          "median": 995967,
+          "interval": [
+            329883,
+            1144620
+          ],
+          "samples": [
+            1144620,
+            329883,
+            995967
+          ]
+        },
+        "cherryGpuAlloc": 0,
+        "threeGpuAlloc": 24
+      },
+      "cause": "api.js no libera ranuras de geometría/material (topes fijos 32/32)",
+      "fixFile": "js/web/api.js, examples/web-runtime/abi.blood"
+    },
+    {
+      "id": "leaks@wgpu",
+      "label": "crear/destruir recursos (20×/frame) · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "crear/destruir recursos (20×/frame); 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 0.508,
+        "interval": [
+          0.5,
+          0.508
+        ],
+        "samples": [
+          0.508,
+          0.5,
+          0.508
+        ],
+        "cpuMs": 0.008,
+        "gpuMs": 0.003,
+        "stability": {
+          "p95": 9.7,
+          "p99": 9.7,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 25674001,
+        "gpuAllocBytes": 92712,
+        "wasmBytes": 70254592,
+        "info": {
+          "draws": 0,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 70254592
+        }
+      },
+      "three": {
+        "median": 0.572,
+        "interval": [
+          0.539,
+          0.614
+        ],
+        "samples": [
+          0.614,
+          0.572,
+          0.539
+        ],
+        "cpuMs": 0.158,
+        "gpuMs": 0.003,
+        "stability": {
+          "p95": 9.9,
+          "p99": 9.9,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 42700736,
+        "gpuAllocBytes": 1014308,
+        "info": {
+          "draws": 2,
+          "geometries": 0,
+          "textures": 0
+        }
+      },
+      "ratio": 1.126,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 0,
+        "max": 0,
+        "exactRatio": 1,
+        "litPixels": 230400,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": {
+        "cherry": {
+          "median": 101.867,
+          "interval": [
+            100.4,
+            103.9
+          ],
+          "samples": [
+            100.4,
+            103.9,
+            101.867
+          ]
+        },
+        "three": {
+          "median": 96.567,
+          "interval": [
+            90.083,
+            97.917
+          ],
+          "samples": [
+            96.567,
+            90.083,
+            97.917
+          ]
+        },
+        "cherryHeapGrowth": {
+          "median": -3837095,
+          "interval": [
+            -4140471,
+            160079
+          ],
+          "samples": [
+            -4140471,
+            160079,
+            -3837095
+          ]
+        },
+        "threeHeapGrowth": {
+          "median": -143766,
+          "interval": [
+            -994182,
+            147536
+          ],
+          "samples": [
+            147536,
+            -994182,
+            -143766
+          ]
+        },
+        "cherryGpuAlloc": 0,
+        "threeGpuAlloc": 262388
+      },
+      "cause": "api.js no libera ranuras de geometría/material (topes fijos 32/32)",
+      "fixFile": "js/web/api.js, examples/web-runtime/abi.blood"
+    },
+    {
+      "id": "pbr_accuracy@gl2",
+      "label": "exactitud PBR (DamagedHelmet+HDR) · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "exactitud PBR (DamagedHelmet+HDR); 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgl2",
+      "cherry": {
+        "median": 0.058,
+        "interval": [
+          0.058,
+          0.061
+        ],
+        "samples": [
+          0.061,
+          0.058,
+          0.058
+        ],
+        "cpuMs": 0.008,
+        "gpuMs": 0.036,
+        "stability": {
+          "p95": 0.5,
+          "p99": 0.5,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 52912085,
+        "gpuAllocBytes": null,
+        "wasmBytes": 81788928,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 81788928
+        }
+      },
+      "three": {
+        "median": 0.036,
+        "interval": [
+          0.033,
+          0.056
+        ],
+        "samples": [
+          0.036,
+          0.033,
+          0.056
+        ],
+        "cpuMs": 0.014,
+        "gpuMs": 0.009,
+        "stability": {
+          "p95": 0.7,
+          "p99": 0.7,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 52912085,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 1,
+          "geometries": 1,
+          "textures": 7
+        }
+      },
+      "ratio": 0.621,
+      "verdict": "pierde",
+      "unsupported": null,
+      "parity": {
+        "mae": 1.0458,
+        "max": 79,
+        "exactRatio": 0.7777,
+        "litPixels": 230291,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "diferencias de BRDF / IBL / tono frente a r188",
+      "fixFile": "pkg/cherry3d/host.web/gl/pbr.blood"
+    },
+    {
+      "id": "pbr_accuracy@wgpu",
+      "label": "exactitud PBR (DamagedHelmet+HDR) · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "conditions": "exactitud PBR (DamagedHelmet+HDR); 640x360; 3 cargas alternas × 36 frames; 1 sync GPU/batch; webgpu",
+      "cherry": {
+        "median": 0.572,
+        "interval": [
+          0.528,
+          0.578
+        ],
+        "samples": [
+          0.572,
+          0.578,
+          0.528
+        ],
+        "cpuMs": 0.014,
+        "gpuMs": 0.035,
+        "stability": {
+          "p95": 10.1,
+          "p99": 10.1,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 103030546,
+        "gpuAllocBytes": null,
+        "wasmBytes": 81788928,
+        "info": {
+          "draws": 1,
+          "fallback": 0,
+          "dropped": 0,
+          "wasmBytes": 81788928
+        }
+      },
+      "three": {
+        "median": 0.664,
+        "interval": [
+          0.658,
+          0.678
+        ],
+        "samples": [
+          0.664,
+          0.678,
+          0.658
+        ],
+        "cpuMs": 0.092,
+        "gpuMs": 0.012,
+        "stability": {
+          "p95": 17.7,
+          "p99": 17.7,
+          "droppedFrames": 1
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 102826974,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 46,
+          "geometries": 2,
+          "textures": 9
+        }
+      },
+      "ratio": 1.161,
+      "verdict": "gana",
+      "unsupported": null,
+      "parity": {
+        "mae": 12.2768,
+        "max": 250,
+        "exactRatio": 0.7705,
+        "litPixels": 230292,
+        "totalPixels": 230400,
+        "comparable": true
+      },
+      "resourceCycle": null,
+      "cause": "diferencias de BRDF / IBL / tono frente a r188",
+      "fixFile": "pkg/cherry3d/host.web/gl/pbr.blood",
+      "imageWarning": "imágenes distintas (MAE 12.2768, máx 250) — comparación no equivalente"
+    },
+    {
+      "id": "first_frame@gl2",
+      "label": "tiempo hasta primer frame (GLB+HDR) · WebGL2",
+      "metric": "ms hasta primer frame",
+      "unit": "ms",
+      "conditions": "tiempo hasta primer frame (GLB+HDR); 3 cargas alternas; reloj desde la llamada de montaje hasta 1 frame sincronizado; webgl2",
+      "cherry": {
+        "median": 403,
+        "interval": [
+          395.7,
+          407.2
+        ],
+        "samples": [
+          407.2,
+          403,
+          395.7
+        ]
+      },
+      "three": {
+        "median": 417.8,
+        "interval": [
+          406.3,
+          623.6
+        ],
+        "samples": [
+          406.3,
+          623.6,
+          417.8
+        ]
+      },
+      "ratio": 1.037,
+      "verdict": "empata <5 %",
+      "parity": null,
+      "cause": "carga GLB+HDR y compilación de shaders en el arranque",
+      "fixFile": "js/web/load.js, examples/web-runtime/gltf_load.blood"
+    },
+    {
+      "id": "first_frame@wgpu",
+      "label": "tiempo hasta primer frame (GLB+HDR) · WebGPU",
+      "metric": "ms hasta primer frame",
+      "unit": "ms",
+      "conditions": "tiempo hasta primer frame (GLB+HDR); 3 cargas alternas; reloj desde la llamada de montaje hasta 1 frame sincronizado; webgpu",
+      "cherry": {
+        "median": 534.2,
+        "interval": [
+          501.7,
+          551.6
+        ],
+        "samples": [
+          501.7,
+          551.6,
+          534.2
+        ]
+      },
+      "three": {
+        "median": 571.3,
+        "interval": [
+          545.3,
+          572
+        ],
+        "samples": [
+          545.3,
+          571.3,
+          572
+        ]
+      },
+      "ratio": 1.069,
+      "verdict": "gana",
+      "parity": null,
+      "cause": "carga GLB+HDR y compilación de shaders en el arranque",
+      "fixFile": "js/web/load.js, examples/web-runtime/gltf_load.blood"
+    }
+  ]
+}
