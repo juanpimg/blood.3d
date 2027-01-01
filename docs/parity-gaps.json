@@ -1,0 +1,322 @@
+[
+  {
+    "file": "examples/jsm/loaders/PCDLoader.js",
+    "class": "PCDLoader",
+    "group": "nubes-de-puntos",
+    "status": "covered",
+    "test_id": "pkg/cherry3d/loaders/extra/point_clouds_tests.blood",
+    "scope": "parse_pcd: ascii, binary y binary_compressed (LZF); x/y/z, rgb, normal_*, intensity, label"
+  },
+  {
+    "file": "examples/jsm/loaders/PDBLoader.js",
+    "class": "PDBLoader",
+    "group": "nubes-de-puntos",
+    "status": "covered",
+    "test_id": "pkg/cherry3d/loaders/extra/point_clouds_tests.blood",
+    "scope": "parse_pdb: ATOM/HETATM tabla CPK completa y CONECT"
+  },
+  {
+    "file": "examples/jsm/loaders/XYZLoader.js",
+    "class": "XYZLoader",
+    "group": "nubes-de-puntos",
+    "status": "covered",
+    "test_id": "pkg/cherry3d/loaders/extra/point_clouds_tests.blood",
+    "scope": "parse_xyz: XYZ y XYZRGB con conversión sRGB→lineal"
+  },
+  {
+    "file": "examples/jsm/loaders/VTKLoader.js",
+    "class": "VTKLoader",
+    "group": "nubes-de-puntos",
+    "status": "covered",
+    "test_id": "pkg/cherry3d/loaders/extra/volumes_tests.blood",
+    "scope": "parse_vtk: POLYDATA legacy ASCII y binario; XML no cubierto"
+  },
+  {
+    "file": "examples/jsm/loaders/NRRDLoader.js",
+    "class": "NRRDLoader",
+    "group": "nubes-de-puntos",
+    "status": "covered",
+    "test_id": "pkg/cherry3d/loaders/extra/volumes_tests.blood",
+    "scope": "parse_nrrd: raw/ascii/hex/gzip, escalares 1/2/4/8 B; bz2 no cubierto"
+  },
+  {
+    "file": "examples/jsm/loaders/BVHLoader.js",
+    "class": "BVHLoader",
+    "group": "captura",
+    "status": "covered",
+    "test_id": "pkg/cherry3d/loaders/extra/mocap_tests.blood",
+    "scope": "parse_bvh + bvh_to_clip: jerarquía, OFFSET, CHANNELS y frame data"
+  },
+  {
+    "file": "examples/jsm/loaders/MDDLoader.js",
+    "class": "MDDLoader",
+    "group": "captura",
+    "status": "covered",
+    "test_id": "pkg/cherry3d/loaders/extra/mocap_tests.blood",
+    "scope": "parse_mdd + mdd_to_clip: big-endian, times y morph targets"
+  },
+  {
+    "file": "src/loaders/ObjectLoader.js",
+    "class": "ObjectLoader",
+    "group": "escena-json",
+    "status": "covered",
+    "test_id": "pkg/cherry3d/loaders/extra/scene_json_tests.blood",
+    "scope": "parse_scene_json: conversor a JsonScene (D-01, sin is*/herencia)"
+  },
+  {
+    "file": "src/loaders/MaterialLoader.js",
+    "class": "MaterialLoader",
+    "group": "escena-json",
+    "status": "covered",
+    "test_id": "pkg/cherry3d/loaders/extra/scene_json_tests.blood",
+    "scope": "materiales MeshStandard/etc. a JsonMaterial; sin texturas externas"
+  },
+  {
+    "file": "src/loaders/BufferGeometryLoader.js",
+    "class": "BufferGeometryLoader",
+    "group": "escena-json",
+    "status": "covered",
+    "test_id": "pkg/cherry3d/loaders/extra/scene_json_tests.blood",
+    "scope": "attribute position/normal/uv/color + index a JsonGeometry"
+  },
+  {
+    "file": "src/loaders/AnimationLoader.js",
+    "class": "AnimationLoader",
+    "group": "escena-json",
+    "status": "design-exclusion",
+    "test_id": "pkg/cherry3d/loaders/extra/scene_json_tests.blood",
+    "reason": "se acepta el JSON sin pánico pero no se convierten clips de animación; D-01 excluye la carga de clases por `is*`"
+  },
+  {
+    "file": "src/loaders/AudioLoader.js",
+    "class": "AudioLoader",
+    "group": "escena-json",
+    "status": "design-exclusion",
+    "test_id": "pkg/cherry3d/loaders/extra/scene_json_tests.blood",
+    "reason": "sin decodificación de audio en el motor; fuera del contrato 3D"
+  },
+  {
+    "file": "src/loaders/LoaderUtils.js",
+    "class": "LoaderUtils",
+    "group": "escena-json",
+    "status": "design-exclusion",
+    "test_id": "pkg/cherry3d/loaders/extra/scene_json_tests.blood",
+    "reason": "helpers privados de resolución de URLs; el conversor usa mapas de uuid explícitos sin esta API"
+  },
+  {
+    "file": "examples/jsm/loaders/LDrawLoader.js",
+    "class": "LDrawLoader",
+    "group": "loaders-nicho",
+    "status": "covered",
+    "test_id": "pkg/cherry3d/loaders/extra/cad_formats_tests.blood",
+    "scope": "parse_ldraw: líneas 0/1/2/3/4, matrices y subficheros en memoria; sin !COLOUR de LDConfig.ldr"
+  },
+  {
+    "file": "examples/jsm/loaders/VRMLLoader.js",
+    "class": "VRMLLoader",
+    "group": "loaders-nicho",
+    "status": "covered",
+    "test_id": "pkg/cherry3d/loaders/extra/cad_formats_tests.blood",
+    "scope": "parse_vrml: subconjunto ASCII 2.0 (Transform/Shape/IndexedFaceSet/Material/DEF/USE)"
+  },
+  {
+    "file": "examples/jsm/loaders/KMZLoader.js",
+    "class": "KMZLoader",
+    "group": "loaders-nicho",
+    "status": "covered",
+    "test_id": "pkg/cherry3d/loaders/extra/cad_formats_tests.blood",
+    "scope": "parse_kmz: ZIP stored/deflate + doc.kml href o .dae vía parse_collada"
+  },
+  {
+    "file": "examples/jsm/loaders/TTFLoader.js",
+    "class": "TTFLoader",
+    "group": "loaders-nicho",
+    "status": "covered",
+    "test_id": "pkg/cherry3d/loaders/extra/ttf_tests.blood",
+    "scope": "parse_ttf: sfnt/cmap 4 y 12/glyf simple; sin CFF ni composite glyphs"
+  },
+  {
+    "file": "examples/jsm/loaders/JXLLoader.js",
+    "class": "JXLLoader",
+    "group": "loaders-nicho",
+    "status": "design-exclusion",
+    "reason": "códec JPEG XL: requiere biblioteca externa de decodificación, fuera del bundle B-WASM-P1 y de D-08"
+  },
+  {
+    "file": "examples/jsm/loaders/MaterialXLoader.js",
+    "class": "MaterialXLoader",
+    "group": "materialx",
+    "status": "design-exclusion",
+    "reason": "intérprete de grafos en runtime; choca con D-05 y B-WASM-P1 lo excluye"
+  },
+  {
+    "file": "examples/jsm/loaders/materialx/MaterialXArchive.js",
+    "class": "MaterialXArchive",
+    "group": "materialx",
+    "status": "design-exclusion",
+    "reason": "parte de MaterialX (D-05, B-WASM-P1)"
+  },
+  {
+    "file": "examples/jsm/loaders/materialx/MaterialXDocument.js",
+    "class": "MaterialXDocument",
+    "group": "materialx",
+    "status": "design-exclusion",
+    "reason": "parte de MaterialX (D-05, B-WASM-P1)"
+  },
+  {
+    "file": "examples/jsm/loaders/materialx/MaterialXHextile.js",
+    "class": "MaterialXHextile",
+    "group": "materialx",
+    "status": "design-exclusion",
+    "reason": "parte de MaterialX (D-05, B-WASM-P1)"
+  },
+  {
+    "file": "examples/jsm/loaders/materialx/MaterialXInterfaceValidation.js",
+    "class": "MaterialXInterfaceValidation",
+    "group": "materialx",
+    "status": "design-exclusion",
+    "reason": "parte de MaterialX (D-05, B-WASM-P1)"
+  },
+  {
+    "file": "examples/jsm/loaders/materialx/MaterialXLog.js",
+    "class": "MaterialXLog",
+    "group": "materialx",
+    "status": "design-exclusion",
+    "reason": "parte de MaterialX (D-05, B-WASM-P1)"
+  },
+  {
+    "file": "examples/jsm/loaders/materialx/MaterialXNodeDefs.js",
+    "class": "MaterialXNodeDefs",
+    "group": "materialx",
+    "status": "design-exclusion",
+    "reason": "parte de MaterialX (D-05, B-WASM-P1)"
+  },
+  {
+    "file": "examples/jsm/loaders/materialx/MaterialXNodeInterfaceRegistry.js",
+    "class": "MaterialXNodeInterfaceRegistry",
+    "group": "materialx",
+    "status": "design-exclusion",
+    "reason": "parte de MaterialX (D-05, B-WASM-P1)"
+  },
+  {
+    "file": "examples/jsm/loaders/materialx/MaterialXNodeLibrary.js",
+    "class": "MaterialXNodeLibrary",
+    "group": "materialx",
+    "status": "design-exclusion",
+    "reason": "parte de MaterialX (D-05, B-WASM-P1)"
+  },
+  {
+    "file": "examples/jsm/loaders/materialx/MaterialXSurfaceMappings.js",
+    "class": "MaterialXSurfaceMappings",
+    "group": "materialx",
+    "status": "design-exclusion",
+    "reason": "parte de MaterialX (D-05, B-WASM-P1)"
+  },
+  {
+    "file": "examples/jsm/loaders/materialx/MaterialXUtils.js",
+    "class": "MaterialXUtils",
+    "group": "materialx",
+    "status": "design-exclusion",
+    "reason": "parte de MaterialX (D-05, B-WASM-P1)"
+  },
+  {
+    "file": "examples/jsm/loaders/materialx/compile/MaterialXCompileRegistry.js",
+    "class": "MaterialXCompileRegistry",
+    "group": "materialx",
+    "status": "design-exclusion",
+    "reason": "parte de MaterialX (D-05, B-WASM-P1)"
+  },
+  {
+    "file": "examples/jsm/loaders/materialx/parse/MaterialXParser.js",
+    "class": "MaterialXParser",
+    "group": "materialx",
+    "status": "design-exclusion",
+    "reason": "parte de MaterialX (D-05, B-WASM-P1)"
+  },
+  {
+    "file": "examples/jsm/utils/ImpostorAtlas.js",
+    "class": "ImpostorAtlas",
+    "group": "utils",
+    "status": "design-exclusion",
+    "reason": "helper de app/GPU para impostores; no contrato de biblioteca"
+  },
+  {
+    "file": "examples/jsm/utils/LDrawUtils.js",
+    "class": "LDrawUtils",
+    "group": "utils",
+    "status": "design-exclusion",
+    "reason": "helper interno de LDrawLoader acoplado a materiales condicionales de WebGL/WebGPU"
+  },
+  {
+    "file": "examples/jsm/utils/WebGLTextureUtils.js",
+    "class": "WebGLTextureUtils",
+    "group": "utils",
+    "status": "design-exclusion",
+    "reason": "helper DOM/WebGL; D-08 sitúa el contexto detrás del host"
+  },
+  {
+    "file": "examples/jsm/utils/WebGPUTextureUtils.js",
+    "class": "WebGPUTextureUtils",
+    "group": "utils",
+    "status": "design-exclusion",
+    "reason": "helper WebGPU/GPU; R-04 pasa capacidades como dato"
+  },
+  {
+    "file": "examples/jsm/materials/LDrawConditionalLineMaterial.js",
+    "class": "LDrawConditionalLineMaterial",
+    "group": "materiales-ejemplos",
+    "status": "design-exclusion",
+    "reason": "acoplado al pipeline WebGL de LDraw; Las líneas se devuelven como datos en LdrawResult.lines"
+  },
+  {
+    "file": "examples/jsm/materials/LDrawConditionalLineNodeMaterial.js",
+    "class": "LDrawConditionalLineNodeMaterial",
+    "group": "materiales-ejemplos",
+    "status": "design-exclusion",
+    "reason": "acoplado al sistema de nodos/TSL (D-05)"
+  },
+  {
+    "file": "examples/jsm/materials/WoodNodeMaterial.js",
+    "class": "WoodNodeMaterial",
+    "group": "materiales-ejemplos",
+    "status": "design-exclusion",
+    "reason": "material de demostración basado en nodos (D-05)"
+  },
+  {
+    "file": "examples/jsm/capabilities/WebGL.js",
+    "class": "WebGLCapabilities",
+    "group": "capacidades",
+    "status": "design-exclusion",
+    "reason": "R-04: el host consulta capacidades y las pasa como dato"
+  },
+  {
+    "file": "examples/jsm/capabilities/WebGPU.js",
+    "class": "WebGPUCapabilities",
+    "group": "capacidades",
+    "status": "design-exclusion",
+    "reason": "R-04: el host consulta capacidades y las pasa como dato"
+  },
+  {
+    "file": "src/utils.js",
+    "class": "utils",
+    "group": "privados",
+    "status": "design-exclusion",
+    "reason": "helpers privados de three.js (heaps, typed arrays), no API pública"
+  },
+  {
+    "file": "examples/jsm/helpers/FrustumArray.js",
+    "class": "FrustumArray",
+    "group": "histórico",
+    "status": "closed",
+    "test_id": "pkg/cherry3d/render/frustum_tests.blood",
+    "reason": "cerrado antes del acta 43 y omitido de la tabla sin descontar el titular"
+  },
+  {
+    "file": "examples/jsm/geometries/TeapotGeometry.js",
+    "class": "TeapotGeometry",
+    "group": "histórico",
+    "status": "closed",
+    "test_id": "pkg/cherry3d/geometry/builders_tests.blood",
+    "reason": "cerrado antes del acta 43 y omitido de la tabla sin descontar el titular"
+  }
+]

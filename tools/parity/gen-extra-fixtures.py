@@ -235,6 +235,7 @@ def zip_stored(entries):
         central += nb
         off = len(out)
     cd = bytes(central)
+    out += cd
     out += struct.pack("<IHHHHIIH", 0x06054b50, 0, 0, len(entries), len(entries), len(cd), off, 0)
     return bytes(out)
 
@@ -256,6 +257,7 @@ def zip_deflate(entries):
         central += nb
         off = len(out)
     cd = bytes(central)
+    out += cd
     out += struct.pack("<IHHHHIIH", 0x06054b50, 0, 0, len(entries), len(entries), len(cd), off, 0)
     return bytes(out)
 
@@ -356,5 +358,35 @@ scene_json = {
     },
 }
 write("scene.json", json.dumps(scene_json, indent=2) + "\n")
+
+# Minimal TrueType font with 3 glyphs (.notdef, A, B) built with fontTools.
+from fontTools.fontBuilder import FontBuilder
+from fontTools.pens.ttGlyphPen import TTGlyphPen
+
+fb = FontBuilder(1000, isTTF=True)
+fb.setupGlyphOrder([".notdef", "A", "B"])
+fb.setupCharacterMap({65: "A", 66: "B"})
+glyphs = {}
+pen = TTGlyphPen(None)
+pen.moveTo((100, 0)); pen.lineTo((400, 0)); pen.lineTo((250, 700)); pen.closePath()
+glyphs["A"] = pen.glyph()
+pen = TTGlyphPen(None)
+pen.moveTo((100, 0)); pen.lineTo((400, 0)); pen.qCurveTo((450, 350), (400, 700))
+pen.lineTo((100, 700)); pen.closePath()
+glyphs["B"] = pen.glyph()
+pen = TTGlyphPen(None)
+pen.moveTo((50, 0)); pen.lineTo((500, 0)); pen.lineTo((500, 700)); pen.lineTo((50, 700)); pen.closePath()
+glyphs[".notdef"] = pen.glyph()
+fb.setupGlyf(glyphs)
+fb.setupHorizontalMetrics({".notdef": (550, 50), "A": (550, 100), "B": (550, 100)})
+fb.setupHorizontalHeader(ascent=800, descent=-200)
+fb.setupNameTable({"familyName": "Tiny", "styleName": "Regular",
+                   "fullName": "Tiny Regular", "uniqueFontIdentifier": "Tiny-1"})
+fb.setupOS2()
+fb.setupPost()
+fb.setupMaxp()
+fb.font["head"].xMin, fb.font["head"].yMin, fb.font["head"].xMax, fb.font["head"].yMax = 50, 0, 500, 700
+with open(os.path.join(OUT, "tiny.ttf"), "wb") as f:
+    fb.save(f)
 
 print("ok: wrote", len(os.listdir(OUT)), "fixtures in", OUT)

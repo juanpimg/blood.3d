@@ -14,8 +14,8 @@ paridad funcional con three.js r188, diseñada para correr como
 GC, sin asignaciones en el camino caliente, determinismo bit-exacto y
 presupuestos de memoria, tamaño y draw calls verificados por puertas locales.
 
-Estado publicado: 54 paquetes, 1698 tests en verde, 330/330 familias de
-paridad** cubiertas (43 huecos documentados), **51 presupuestos `B-*`** (31
+Estado publicado: 55 paquetes, 1722 tests en verde, 330/330 familias de
+paridad** cubiertas (43 del acta: 16 cerrados con test, 27 exclusiones), **51 presupuestos `B-*`** (31
 congelados, 11 calibrados, 9 provisionales), **83 códigos `C3D`**, 34 layouts
 congelados, 19 goldens PNG bit-exactos en `--dev`, `--release` y
 `--release --guard`. «M28 · Release 1.0» es el nombre de un hito del roadmap,
@@ -130,7 +130,7 @@ Cifras honestas del runtime web frente a three.js r188 (actas en
 AGENTS.md            contexto para agentes de IA y humanos (≤ 300 líneas)
 README.md            portada, inicio rápido y estado
 LICENSE / NOTICE / THIRD-PARTY-NOTICES.md   MIT y licencias de terceros
-pkg/cherry3d/         54 paquetes: core, scene, geometry, material, shader, render,
+pkg/cherry3d/         55 paquetes: core, scene, geometry, material, shader, render,
                       render.cpu, render.gpu, render.post, loaders, host.web,
                       host.native, animation, assets, controls, debug, pick, ...
 pkg/bindings/        FFI opcional (basisu, draco)

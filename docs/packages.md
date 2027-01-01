@@ -22,6 +22,7 @@ y `docs/package-meta.tsv`. No editar a mano.
 | cherry3d.host.web.gl | pkg/cherry3d/host.web/gl | host | wasm32 | core, render, math (FFI) | cherry3d.core, cherry3d.render, cherry3d.render.gpu, math | — |
 | cherry3d.host.web.wgpu | pkg/cherry3d/host.web.wgpu | host | wasm32 | render.gpu (FFI) | cherry3d.render.gpu, cherry3d.render | — |
 | cherry3d.host.web.xr | pkg/cherry3d/host.web.xr | host | wasm32 | core | cherry3d.core | — |
+| cherry3d.loaders.extra | pkg/cherry3d/loaders/extra | núcleo | nativo + wasm | core, geometry, animation, loaders.formats | cherry3d.core, cherry3d.geometry, cherry3d.animation, cherry3d.loaders.formats | verify |
 | cherry3d.loaders.formats | pkg/cherry3d/loaders/formats | núcleo | nativo + wasm | core | cherry3d.core | verify |
 | cherry3d.loaders.gltf | pkg/cherry3d/loaders/gltf | núcleo | nativo + wasm | core, math, std.json | cherry3d.core, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.scene, cherry3d.loaders.textures, image, math | — |
 | cherry3d.loaders.io | pkg/cherry3d/loaders/io | núcleo | nativo + wasm | core, math, std.sys | cherry3d.loaders.gltf, math | — |
