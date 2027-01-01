@@ -286,6 +286,29 @@ fn put_lit(mut db: [u8], mut dst: u64, s: str) -> u64 {
 
 /// Writes a specialized copy of the PBR fragment shader with `#define` lines
 /// for the material feature flags, preserving the `#version` header first.
+fn variant_defines(mut out: [u8], mut d: u64, flags: u32) -> u64 {
+    if (flags & 1u32) != 0u32 { d = put_lit(mut out, mut d, "#define MAP_BASE\n") }
+    if (flags & 2u32) != 0u32 { d = put_lit(mut out, mut d, "#define MAP_NORMAL\n") }
+    if (flags & 4u32) != 0u32 { d = put_lit(mut out, mut d, "#define MAP_ORM\n") }
+    if (flags & 8u32) != 0u32 { d = put_lit(mut out, mut d, "#define MAP_EMISSIVE\n") }
+    if (flags & 16u32) != 0u32 { d = put_lit(mut out, mut d, "#define MAP_AO\n") }
+    if (flags & 32u32) != 0u32 { d = put_lit(mut out, mut d, "#define MAP_ALPHA\n") }
+    if (flags & 64u32) != 0u32 { d = put_lit(mut out, mut d, "#define ALPHA_MASK\n") }
+    if (flags & 128u32) != 0u32 { d = put_lit(mut out, mut d, "#define ALPHA_OPAQUE\n") }
+    if (flags & 256u32) != 0u32 { d = put_lit(mut out, mut d, "#define UNLIT\n") }
+    if (flags & 512u32) != 0u32 { d = put_lit(mut out, mut d, "#define DOUBLE_SIDED\n") }
+    if (flags & 1024u32) != 0u32 { d = put_lit(mut out, mut d, "#define NO_UV\n") }
+    if (flags & 2048u32) != 0u32 { d = put_lit(mut out, mut d, "#define LINEAR_HDR\n") }
+    if (flags & 4096u32) != 0u32 { d = put_lit(mut out, mut d, "#define EXT_CLEARCOAT\n") }
+    if (flags & 8192u32) != 0u32 { d = put_lit(mut out, mut d, "#define EXT_TRANSMISSION\n") }
+    if (flags & 16384u32) != 0u32 { d = put_lit(mut out, mut d, "#define EXT_IRIDESCENCE\n") }
+    if (flags & 32768u32) != 0u32 { d = put_lit(mut out, mut d, "#define EXT_SHEEN\n") }
+    if (flags & 65536u32) != 0u32 { d = put_lit(mut out, mut d, "#define EXT_SPECULAR\n") }
+    d
+}
+
+/// Writes a specialized copy of the PBR fragment shader with `#define` lines
+/// for the material feature flags, preserving the `#version` header first.
 fn write_variant_shader(mut db: [u8], cursor: u64, src_off: u64, src_len: u64,
                         flags: u32) -> (u32, u32) {
     let dst = align4(cursor)
@@ -299,26 +322,35 @@ fn write_variant_shader(mut db: [u8], cursor: u64, src_off: u64, src_len: u64,
         i += 1u64
     }
     d += hdr
-    if (flags & 1u32) != 0u32 { d = put_lit(mut db, mut d, "#define MAP_BASE\n") }
-    if (flags & 2u32) != 0u32 { d = put_lit(mut db, mut d, "#define MAP_NORMAL\n") }
-    if (flags & 4u32) != 0u32 { d = put_lit(mut db, mut d, "#define MAP_ORM\n") }
-    if (flags & 8u32) != 0u32 { d = put_lit(mut db, mut d, "#define MAP_EMISSIVE\n") }
-    if (flags & 16u32) != 0u32 { d = put_lit(mut db, mut d, "#define MAP_AO\n") }
-    if (flags & 32u32) != 0u32 { d = put_lit(mut db, mut d, "#define MAP_ALPHA\n") }
-    if (flags & 64u32) != 0u32 { d = put_lit(mut db, mut d, "#define ALPHA_MASK\n") }
-    if (flags & 128u32) != 0u32 { d = put_lit(mut db, mut d, "#define ALPHA_OPAQUE\n") }
-    if (flags & 256u32) != 0u32 { d = put_lit(mut db, mut d, "#define UNLIT\n") }
-    if (flags & 512u32) != 0u32 { d = put_lit(mut db, mut d, "#define DOUBLE_SIDED\n") }
-    if (flags & 1024u32) != 0u32 { d = put_lit(mut db, mut d, "#define NO_UV\n") }
-    if (flags & 2048u32) != 0u32 { d = put_lit(mut db, mut d, "#define LINEAR_HDR\n") }
-    if (flags & 4096u32) != 0u32 { d = put_lit(mut db, mut d, "#define EXT_CLEARCOAT\n") }
-    if (flags & 8192u32) != 0u32 { d = put_lit(mut db, mut d, "#define EXT_TRANSMISSION\n") }
-    if (flags & 16384u32) != 0u32 { d = put_lit(mut db, mut d, "#define EXT_IRIDESCENCE\n") }
-    if (flags & 32768u32) != 0u32 { d = put_lit(mut db, mut d, "#define EXT_SHEEN\n") }
-    if (flags & 65536u32) != 0u32 { d = put_lit(mut db, mut d, "#define EXT_SPECULAR\n") }
+    let d = variant_defines(mut db, mut d, flags)
     let j = hdr
     while j < src_len {
         db[d + (j - hdr)] = db[src_off + j]
+        j += 1u64
+    }
+    d += src_len - hdr
+    (dst.to_u32(), (d - dst).to_u32())
+}
+
+/// Variant shader writer for the planning phase: source and destination live in
+/// disjoint slices (`db` and `plan`), avoiding aliased mutable arguments.
+fn plan_variant_shader(src: [u8], mut out: [u8], cursor: u64, src_off: u64,
+                       src_len: u64, flags: u32) -> (u32, u32) {
+    let dst = align4(cursor)
+    let hdr = 0u64
+    while hdr < src_len && src[src_off + hdr] != 10u8 { hdr += 1u64 }
+    hdr += 1u64
+    let d = dst
+    let i = 0u64
+    while i < hdr {
+        out[d + i] = src[src_off + i]
+        i += 1u64
+    }
+    d += hdr
+    let d = variant_defines(mut out, mut d, flags)
+    let j = hdr
+    while j < src_len {
+        out[d + (j - hdr)] = src[src_off + j]
         j += 1u64
     }
     d += src_len - hdr
@@ -423,6 +455,77 @@ fn gltf_load_lights(mut df: [f32], mut si: [u32],
             ni += 1u64
         }
     }
+}
+
+/// Planning phase for compressed GLBs: parses the glTF JSON chunk and writes
+/// the specialized PBR fragment shaders of every material into `plan` (a compact
+/// header of `[count, (voff, vlen, lvoff, lvlen) * count]` followed by the GLSL
+/// strings), so the host can compile them while codec workers are still running.
+/// Does not alter the loaded scene's counts, uploads or image table.
+pub fn gltf_plan(mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8],
+                 json: [u8], mut plan: [u8]) -> u32 {
+    if json.len() == 0u64 { return 40u32 }
+    if si[I_GLTF_FS_LEN] == 0u32 { gltf_init_shaders(mut si, mut db) }
+    let raw: cherry3d.loaders.gltf.RawDoc = try {
+        cherry3d.loaders.gltf.decode_json(json, cherry3d.loaders.gltf.Range {
+            start: 0u64, len: json.len()
+        })?
+    } catch {
+        e => return gltf_err_code(e)
+    }
+    let g = cherry3d.loaders.gltf.empty_gltf()
+    try {
+        cherry3d.loaders.gltf.decode_materials(raw, mut g)?
+    } catch {
+        e => return gltf_err_code(e)
+    }
+    let img_count = (raw.images ?? Vec.new()).len()
+    let raw_mats = g.materials.len()
+    let needs_default = false
+    for mesh in raw.meshes {
+        for prim in mesh.primitives {
+            if prim.material is .None { needs_default = true }
+        }
+    }
+    let mat_count = raw_mats + (if needs_default { 1u64 } else { 0u64 })
+    if mat_count > MAX_GLTF_MATERIALS.to_u64() {
+        return gltf_cap(5u32, mat_count.to_u32(), MAX_GLTF_MATERIALS)
+    }
+    let mi = 0u64
+    while mi < raw_mats {
+        write_material(mut df, mut du, g.materials[mi], mi.to_u32(), img_count)
+        let s = 0u64
+        while s < 6u64 {
+            du[DU_MAT_SAMPLER_BASE + mi * DU_MAT_SAMPLER_STRIDE + s] =
+                raw_sampler_code(raw, mi, s)
+            s += 1u64
+        }
+        mi += 1u64
+    }
+    if needs_default { write_default_material(mut df, mut du, raw_mats.to_u32()) }
+    std.bytes.store_u32_le_slice(mut plan, 0u64, mat_count.to_u32())
+    let src_off = si[I_GLTF_FS_OFF].to_u64()
+    let src_len = si[I_GLTF_FS_LEN].to_u64()
+    let cursor0 = 1024u64
+    let cursor = cursor0
+    let vi = 0u64
+    while vi < mat_count {
+        let flags = material_variant_flags(df, du, vi)
+        if cursor + src_len + 512u64 > plan.len() { return CODE_NEED_DB }
+        let (voff, vlen) = plan_variant_shader(db, mut plan, cursor, src_off, src_len, flags)
+        cursor = align4(voff.to_u64() + vlen.to_u64())
+        if cursor + src_len + 512u64 > plan.len() { return CODE_NEED_DB }
+        let (lvoff, lvlen) = plan_variant_shader(db, mut plan, cursor, src_off, src_len,
+            flags | 2048u32)
+        cursor = align4(lvoff.to_u64() + lvlen.to_u64())
+        let e = 4u64 + vi * 16u64
+        std.bytes.store_u32_le_slice(mut plan, e, voff)
+        std.bytes.store_u32_le_slice(mut plan, e + 4u64, vlen)
+        std.bytes.store_u32_le_slice(mut plan, e + 8u64, lvoff)
+        std.bytes.store_u32_le_slice(mut plan, e + 12u64, lvlen)
+        vi += 1u64
+    }
+    0u32
 }
 
 /// Loads a GLB into the runtime slices; returns `0` on success, a numeric C3D

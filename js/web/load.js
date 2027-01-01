@@ -7,6 +7,9 @@ const CODECS = ["", "cherry3d-draco.wasm", "cherry3d-ktx2.wasm"];
 const GL_FORMATS = [[32856, 35907], [37808, 37840], [36492, 36493], [37496, 37500]];
 // Sidecar instances, shared by every mount.
 const modules = [];
+// Shader variants are compiled once per WebGL context, so only the first load
+// in a document needs the planning/prewarm pass.
+let seenLoad = false;
 
 // A transcoded KTX2 blob `[format, width, height, levels, _, sizes...]` + data.
 // Format 0 is RGBA8; `up` uploads it to the bound WebGL2 texture and says
@@ -33,42 +36,35 @@ function compressed(data) {
     };
 }
 
-// Drops JSON fields the runtime never reads (names, extras, unused material
-// variants and min/max of non-POSITION accessors) before staging the GLB into
-// wasm, so its parser scans fewer bytes. All array indices and the BIN chunk
-// (and therefore every bufferView offset) stay unchanged.
-function slim(data, json) {
-    const doc = JSON.parse(json), pos = new Set();
-    for (const m of doc.meshes || []) for (const p of m.primitives || []) {
-        const a = p.attributes?.POSITION;
-        if (a !== undefined) pos.add(a);
-    }
-    const strip = o => {
-        if (!o || typeof o !== "object") return;
-        if (Array.isArray(o)) { for (const v of o) strip(v); return }
-        delete o.name; delete o.extras;
-        if (o.extensions) { delete o.extensions.KHR_materials_variants; strip(o.extensions) }
-        for (const v of Object.values(o)) strip(v);
+// Queues the PBR program variants of the JSON chunk while KTX2 workers are
+// busy, so Mesa compiles them in parallel instead of blocking the first frame.
+// Returns true when the variants were staged; the later du-table prewarm is
+// then unnecessary.
+function prewarmShaders(k, x, a, stage, json) {
+    if (!k.prog) return false;
+    const enc = new TextEncoder().encode(json), jp = stage(enc);
+    const planSize = 1 << 20, plan = x.blood_alloc(planSize, 16) >>> 0;
+    const code = x.cherry3d_sdk_load_plan(a[2], a[3], a[8], a[9], a[10], a[11],
+        a[12], a[13], jp, enc.length, plan, planSize) >>> 0;
+    x.blood_free(jp, enc.length);
+    if (code !== 0) { x.blood_free(plan, planSize); return false }
+    const m = x.memory.buffer, dv = new DataView(m, plan, planSize), dec = new TextDecoder();
+    const si = a[2] >>> 2, w = new Uint32Array(m), db = a[12] >>> 0;
+    const vsOff = db + w[si + 8202], vsLen = w[si + 8203];
+    const vs = dec.decode(new Uint8Array(m, vsOff, vsLen));
+    const count = dv.getUint32(0, true), p = k.prog, seen = new Set();
+    const add = (off, len) => {
+        if (!len) return;
+        const fs = dec.decode(new Uint8Array(m, plan + off, len)), key = vs + "\n" + fs;
+        if (!seen.has(key)) { seen.add(key); p(vs, fs, false) }
     };
-    strip(doc);
-    for (const key of ["extensionsUsed", "extensionsRequired"]) {
-        if (doc[key]) doc[key] = doc[key].filter(e => e !== "KHR_materials_variants");
+    for (let i = 0; i < count; i++) {
+        const e = 4 + 16 * i;
+        add(dv.getUint32(e, true), dv.getUint32(e + 4, true));
+        add(dv.getUint32(e + 8, true), dv.getUint32(e + 12, true));
     }
-    (doc.accessors || []).forEach((a, i) => {
-        if (!pos.has(i)) { delete a.min; delete a.max }
-    });
-    if (doc.asset) { delete doc.asset.generator; delete doc.asset.copyright }
-    const enc = new TextEncoder().encode(JSON.stringify(doc));
-    const jlen = (enc.length + 3) & ~3;
-    const bin = 20 + new DataView(data.buffer, data.byteOffset).getUint32(12, true);
-    if (bin + 8 > data.length) return null;
-    const out = new Uint8Array(12 + 8 + jlen + data.length - bin);
-    const dv = new DataView(out.buffer);
-    dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.length, true);
-    dv.setUint32(12, jlen, true); dv.setUint32(16, 0x4E4F534A, true);
-    out.set(enc, 20); out.fill(0x20, 20 + enc.length, 20 + jlen);
-    out.set(data.subarray(bin), 20 + jlen);
-    return { data: out, json: new TextDecoder().decode(enc) };
+    x.blood_free(plan, planSize);
+    return true;
 }
 
 /**
@@ -79,9 +75,12 @@ function slim(data, json) {
  * `sdk_codec` import, and updates the `db` pair of `a` when it has to grow.
  */
 export async function load(k, wasmUrl, envUrl, glbUrl) {
+    const firstLoad = !seenLoad;
+    seenLoad = true;
     const x = k.x, a = k.a;
     let work = { draco: undefined, images: new Map(), bitmaps: new Map(), bitmap: undefined,
         dracoReady: Promise.resolve(), done: Promise.resolve(), ktx2: [], target: 0 };
+    let earlyPrewarm = false;
     const bytes = () => new Uint8Array(x.memory.buffer);
     const words = () => new Uint32Array(x.memory.buffer);
     // `si` word where Blood and the codecs report the `db` size they need.
@@ -162,16 +161,18 @@ export async function load(k, wasmUrl, envUrl, glbUrl) {
     if (20 + jlen + 8 <= data.length) {
         let json = new TextDecoder().decode(data.subarray(20, 20 + jlen));
         if (/KHR_draco_mesh_compression|KHR_texture_basisu|image\/ktx2|"images"\s*:\s*\[/.test(json)) {
-            if (jlen >= 16384) {
-                const s = slim(data, json);
-                if (s) { data = s.data; json = s.json }
-            }
             const m = await warm;
             const ops = [];
             if (json.includes("KHR_draco_mesh_compression")) ops.push(1);
             if (json.includes("image/ktx2") || json.includes("KHR_texture_basisu")) ops.push(2);
             m.prewarm(wasmUrl, ops);
             work = m.prepare(wasmUrl, data, json, k.f);
+            // With no Draco pool contending for cores, parse the JSON and stage
+            // the PBR variants while the KTX2/PNG workers run: Mesa compiles
+            // them in parallel instead of blocking the first frame.
+            if (firstLoad && ops.length && ops[0] !== 1) {
+                earlyPrewarm = prewarmShaders(k, x, a, stage, json);
+            }
         }
     }
     // Draco runs first in the shared worker pool; wasm parses as soon as Draco
@@ -194,7 +195,7 @@ export async function load(k, wasmUrl, envUrl, glbUrl) {
         // With many materials, queue the PBR variants before the first frame so
         // Mesa compiles them while the last workers and bitmaps settle. For a
         // single material on a cold shader cache this only adds a variant.
-        if (k.prog && words()[(a[2] >>> 2) + 8195] >= 8) {
+        if (firstLoad && !earlyPrewarm && k.prog && words()[(a[2] >>> 2) + 8195] >= 8) {
             const p = k.prog, si = a[2] >>> 2, du = a[10] >>> 2, db = a[12] >>> 0;
             const dec = new TextDecoder(), w = words(), m = bytes();
             const vsOff = db + w[si + 8202], vs = dec.decode(m.subarray(vsOff, vsOff + w[si + 8203]));
@@ -242,13 +243,13 @@ export async function load(k, wasmUrl, envUrl, glbUrl) {
         const ready = images.get(i);
         if (ready) { k.h[i] = ready; continue; }
         const [kind, offset, length] = words().subarray(si + 12288 + 4 * i);
-        const from = (a[12] >>> 0) + offset, image = bytes().slice(from, from + length);
         try {
             if (kind === 2) {
                 // The host kept the payload: no wasm round trip for the texels.
-                k.h[i] = compressed(transcoded.get(i) || image);
+                k.h[i] = compressed(transcoded.get(i));
                 continue;
             }
+            const from = (a[12] >>> 0) + offset, image = bytes().slice(from, from + length);
             const blob = new Blob([image], { type: kind === 0 ? "image/png" : "image/jpeg" });
             k.h[i] = wrap(await createImageBitmap(blob));
         } catch (_) { k.h[i] = null }

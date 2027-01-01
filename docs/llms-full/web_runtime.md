@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 633 items en 33 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 635 items en 34 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -1399,6 +1399,16 @@ Builds a GLB frame after consuming browser events and computing the camera.
 Appends one glTF primitive to `db` and its entry to `du`; returns `0`
 or `80` (`C3D-0080`) when a fixed table overflows.
 
+## `examples/web-runtime/gltf_load.blood`
+
+### `pub fn gltf_plan(mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], json: [u8], mut plan: [u8]) -> u32`
+
+Planning phase for compressed GLBs: parses the glTF JSON chunk and writes
+the specialized PBR fragment shaders of every material into `plan` (a compact
+header of `[count, (voff, vlen, lvoff, lvlen) * count]` followed by the GLSL
+strings), so the host can compile them while codec workers are still running.
+Does not alter the loaded scene's counts, uploads or image table.
+
 ## `examples/web-runtime/imports.blood`
 
 ### `pub fn replay_imports(out: [u32], draw_calls: u32) -> u32 needs { ProbeGl }`
@@ -1432,6 +1442,11 @@ Loads an HDR environment into the runtime; returns 0 or a numeric C3D code.
 ### `pub fn sdk_load_glb(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32`
 
 Loads a GLB from wasm memory; returns 0 or a numeric C3D diagnostic code.
+
+### `pub fn sdk_load_plan(mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], json: [u8], mut plan: [u8]) -> u32`
+
+Parses the glTF JSON chunk and stages early shader variants for compilation
+while codec workers decode; returns 0 or a numeric C3D diagnostic code.
 
 ### `pub fn sdk_set_backend(mut si: [u32], backend: u32) -> u32`
 

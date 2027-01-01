@@ -929,6 +929,10 @@ Buffer-view extensions.
 
 Decodes one strictly validated RFC 8259 JSON document into `RawDoc`.
 
+The root object is walked once: each known top-level key dispatches straight
+to its field reader instead of restarting `jc_find` from the document start
+for every field.
+
 ## `pkg/cherry3d/loaders/gltf/scene_import.blood`
 
 ### `pub struct ImportOptions`
