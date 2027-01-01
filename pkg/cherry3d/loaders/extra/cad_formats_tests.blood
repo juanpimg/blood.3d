@@ -1,0 +1,105 @@
+namespace cherry3d.loaders.extra
+
+fn read_cad(name: str) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.read("pkg/cherry3d/loaders/extra/fixtures/${name}")?
+}
+
+fn almost(a: f32, b: f32) -> bool { std.f32.abs(a - b) < 0.0001f32 }
+
+test "LDrawLoader parity: subfile transform, triangle, quad and edge lines" {
+    provide { std.sys.Host } {
+        let main = ascii_str(read_cad("part.ldr")?.view_of())?
+        let sub = ascii_str(read_cad("sub.dat")?.view_of())?
+        let parts = [("sub.dat", sub)]
+        let r = parse_ldraw(main, parts)?
+        // 1 subfile triangle + 1 main triangle + 2 quad triangles = 9 vertices
+        assert r.mesh.positions.len() == 36u64
+        assert r.mesh.indices.len() == 12u64
+        assert almost(r.mesh.positions[0u64], 10.0f32)
+        assert almost(r.mesh.positions[9u64], 0.0f32)
+        assert almost(r.mesh.positions[12u64], 1.0f32)
+        assert almost(r.mesh.positions[34u64], 1.0f32)
+        assert r.lines.len() == 6u64
+        assert almost(r.lines[3u64], 1.0f32)
+        // Color 16 / 24 / 2 / 3 / 4 produce linear RGB (no NaNs).
+        let i = 0u64
+        while i < r.mesh.colors.len() {
+            assert r.mesh.colors[i] >= 0.0f32 && r.mesh.colors[i] <= 1.0f32
+            i += 1u64
+        }
+    }
+}
+
+test "LDrawLoader malformed input: bad line type, truncated line and missing part" {
+    provide { std.sys.Host } {
+    let main = ascii_str(read_cad("part.ldr")?.view_of())?
+    let bad: Option<cherry3d.loaders.formats.FormatError> =
+        try { let _ = parse_ldraw("9 16 0 0 0\n", [])?; Option<cherry3d.loaders.formats.FormatError>.None }
+        catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }
+    if bad is .Some(e) { assert e.c3d_id() == "C3D-0058" } else { assert false }
+    let trunc: Option<cherry3d.loaders.formats.FormatError> =
+        try { let _ = parse_ldraw("3 2 0 0 0\n", [])?; Option<cherry3d.loaders.formats.FormatError>.None }
+        catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }
+    if trunc is .Some(e) { assert e.c3d_id() == "C3D-0057" } else { assert false }
+    let missing: Option<cherry3d.loaders.formats.FormatError> =
+        try { let _ = parse_ldraw(main, [])?; Option<cherry3d.loaders.formats.FormatError>.None }
+        catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }
+    if missing is .Some(e) { assert e.c3d_id() == "C3D-0058" } else { assert false }
+    }
+}
+
+test "KMZLoader parity: stored and deflate ZIP entries decode the same Collada mesh" {
+    provide { std.sys.Host } {
+        let a = parse_kmz(read_cad("box_stored.kmz")?.view_of())?
+        let b = parse_kmz(read_cad("box_deflate.kmz")?.view_of())?
+        assert a.positions.len() == 9u64
+        assert a.positions.len() == b.positions.len()
+        assert almost(a.positions[3u64], 1.0f32)
+        assert almost(b.positions[8u64], 0.0f32)
+        assert almost(a.positions[6u64], b.positions[6u64])
+    }
+}
+
+test "KMZLoader malformed input: bad magic and truncated archive" {
+    let bad: Option<cherry3d.loaders.formats.FormatError> =
+        try { let _ = parse_zip(std.bytes.of_str("not a zip").view_of())?; Option<cherry3d.loaders.formats.FormatError>.None }
+        catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }
+    if bad is .Some(e) { assert e.c3d_id() == "C3D-0056" || e.c3d_id() == "C3D-0057" } else { assert false }
+    provide { std.sys.Host } {
+        let z = read_cad("box_stored.kmz")?
+        let cut: Option<cherry3d.loaders.formats.FormatError> =
+            try { let _ = parse_kmz(z.view_of()[0u64..(z.len() - 20u64)])?; Option<cherry3d.loaders.formats.FormatError>.None }
+            catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }
+        if cut is .Some(e) { assert e.c3d_id() == "C3D-0057" } else { assert false }
+    }
+}
+
+test "VRMLLoader parity: Transform translation and IndexedFaceSet fan" {
+    provide { std.sys.Host } {
+    let m = parse_vrml(ascii_str(read_cad("cube.wrl")?.view_of())?)?
+    // r188 VRMLLoader emits 6 non-indexed vertices (18 floats) with the Transform applied.
+    assert m.positions.len() == 18u64
+    assert m.indices.len() == 6u64
+    assert almost(m.positions[0u64], 5.0f32)
+    assert almost(m.positions[3u64], 6.0f32)
+    assert almost(m.positions[7u64], 1.0f32)
+    assert almost(m.positions[15u64], 5.0f32)
+    assert almost(m.positions[16u64], 1.0f32)
+    // r188 Material.diffuseColor 0.8 0.2 0.2 -> linear RGB
+    assert almost(m.colors[0u64], 0.603827f32)
+    assert almost(m.colors[1u64], 0.0331048f32)
+    }
+}
+
+test "VRMLLoader malformed input: bad coordIndex and undefined USE" {
+    let bad = "#VRML V2.0 utf8\nShape { geometry IndexedFaceSet { coord Coordinate { point [ 0 0 0 ] } coordIndex [ 0 9 -1 ] } }\n"
+    let r: Option<cherry3d.loaders.formats.FormatError> =
+        try { let _ = parse_vrml(bad)?; Option<cherry3d.loaders.formats.FormatError>.None }
+        catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }
+    if r is .Some(e) { assert e.c3d_id() == "C3D-0058" } else { assert false }
+    let use = "#VRML V2.0 utf8\nUSE Missing\n"
+    let r2: Option<cherry3d.loaders.formats.FormatError> =
+        try { let _ = parse_vrml(use)?; Option<cherry3d.loaders.formats.FormatError>.None }
+        catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }
+    if r2 is .Some(e) { assert e.c3d_id() == "C3D-0058" } else { assert false }
+}
