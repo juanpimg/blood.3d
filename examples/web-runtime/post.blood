@@ -215,7 +215,7 @@ pub fn post_state_defaults(mut sf: [f32], mut si: [u32]) {
     sf[F_POST_EXPOSURE] = 1.0f32
     sf[F_POST_BLOOM_THRESH] = 1.0f32
     sf[F_POST_BLOOM_STRENGTH] = 0.8f32
-    sf[F_POST_SSAO_BIAS] = 0.01f32
+    sf[F_POST_SSAO_BIAS] = 0.0f32
     sf[F_POST_SSAO_INTENSITY] = 0.75f32
     sf[F_POST_TAA_BLEND] = 0.1f32
     sf[F_POST_DOF_FOCUS] = 0.4f32
