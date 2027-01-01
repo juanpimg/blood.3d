@@ -146,8 +146,9 @@ pub const WG_STATE_LIT: u32 = 64u32
 /// Pipeline state bit: fragments read per-tile light masks.
 pub const WG_STATE_TILED: u32 = 128u32
 /// Pipeline state bit: a punctual light casts shadows. It sits above the
-/// material variant bits so the lit shader can drop the lookup otherwise.
-pub const WG_STATE_PSHADOW: u32 = 16777216u32
+/// material variant bits (which reach bit 24) so the lit shader can drop the
+/// lookup otherwise.
+pub const WG_STATE_PSHADOW: u32 = 33554432u32
 /// Bit offset of the material variant flags inside the pipeline state.
 pub const WG_VARIANT_SHIFT: u32 = 8u32
 
