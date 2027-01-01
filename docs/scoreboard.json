@@ -1,0 +1,7390 @@
+{
+  "schema": 2,
+  "generated": "2027-01-01T14:25:14.046Z",
+  "repo": "/home/jp/.cache/c3d-wt/score",
+  "threeVersion": "188",
+  "environment": {
+    "threeVersion": "188",
+    "webglRenderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 4060 Laptop GPU/PCIe/SSE2, OpenGL ES 3.2)",
+    "timerQuery": true,
+    "webgpu": {
+      "vendor": "nvidia",
+      "architecture": "lovelace",
+      "timestamp": true
+    },
+    "preciseMemory": true,
+    "gc": true,
+    "cpuModel": "12th Gen Intel(R) Core(TM) i7-12700H",
+    "chromeVersion": "Google Chrome 159.0.8154.112",
+    "width": 1920,
+    "height": 1080,
+    "loads": 5,
+    "frames": 240
+  },
+  "methodology": {
+    "ratio": "three/cherry (>1 gana cherry3d)",
+    "tie": "intervalos p25–p75 solapados o |ratio-1| < 5 %",
+    "primary": "WebGL2: wall ms/frame con 1 sync GPU/batch; WebGPU: max(CPU, GPU timestamp-query) sin espera de cola",
+    "cpu": "performance.now() alrededor de N frames sin sync interno",
+    "gpu": "EXT_disjoint_timer_query_webgl2 / WebGPU timestamp-query",
+    "validity": "no válida si falla MAE<=2, píxeles no fondo, colores, animación, draws/triángulos iguales, getError/consola o resolución del temporizador",
+    "unsupported": "lo que un motor no soporta se publica como no soportado, no como victoria del otro"
+  },
+  "neutralPbrReference": {
+    "source": "bench/browser/exact-scene-fixture.js (Q16.16 CPU reference)",
+    "width": 16,
+    "height": 16,
+    "mismatches": 0,
+    "first": null
+  },
+  "cases": [
+    {
+      "id": "download_min",
+      "label": "descarga mínima",
+      "metric": "descarga mínima (JS+wasm brotli q11)",
+      "unit": "bytes brotli",
+      "conditions": "página mínima / página glTF, three.js r188 tree-shaken y minificado con esbuild",
+      "cherry": {
+        "median": 224960,
+        "interval": [
+          224960,
+          224960
+        ],
+        "detail": {
+          "index.js": 5084,
+          "cherry3d-web.wasm": 219876
+        }
+      },
+      "three": {
+        "median": 112246,
+        "interval": [
+          112246,
+          112246
+        ],
+        "detail": "three.module.js bundle"
+      },
+      "ratio": 0.499,
+      "cause": "wasm de runtime completo frente al bundle ES mínimo de r188",
+      "fixFile": "examples/web-runtime/main.blood, js/web/build.sh",
+      "verdict": "pierde"
+    },
+    {
+      "id": "download_gltf",
+      "label": "descarga con glTF",
+      "metric": "descarga glTF (JS+wasm+loaders brotli q11)",
+      "unit": "bytes brotli",
+      "conditions": "página mínima / página glTF, three.js r188 tree-shaken y minificado con esbuild",
+      "cherry": {
+        "median": 232998,
+        "interval": [
+          232998,
+          232998
+        ],
+        "detail": {
+          "index.js": 5084,
+          "cherry3d-web.wasm": 219876,
+          "load.js": 4111,
+          "workers.js": 3927
+        }
+      },
+      "three": {
+        "median": 165233,
+        "interval": [
+          165233,
+          165233
+        ],
+        "detail": "three.module.js bundle"
+      },
+      "ratio": 0.709,
+      "cause": "wasm + loaders/workers frente al bundle glTF de r188",
+      "fixFile": "js/web/load.js, examples/web-runtime/codec.blood",
+      "verdict": "pierde"
+    },
+    {
+      "id": "meshes_1@gl2",
+      "label": "1 malla · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "1 malla; 1920x1080; 5 cargas alternas × 240 frames; webgl2; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.011,
+        "interval": [
+          0.011,
+          0.011
+        ],
+        "samples": [
+          0.016,
+          0.011,
+          0.011,
+          0.011,
+          0.01
+        ],
+        "wallMs": 0.011,
+        "cpuMs": 0.003,
+        "gpuMs": 0.005,
+        "stability": {
+          "p95": 0.7,
+          "p99": 0.7,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 66709637,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 1,
+            "triangles": 12,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70320128
+          },
+          "three": {
+            "draws": 1,
+            "triangles": 12,
+            "geometries": 1,
+            "textures": 0
+          }
+        }
+      },
+      "three": {
+        "median": 0.021,
+        "interval": [
+          0.02,
+          0.022
+        ],
+        "samples": [
+          0.028,
+          0.022,
+          0.021,
+          0.02,
+          0.02
+        ],
+        "wallMs": 0.021,
+        "cpuMs": 0.005,
+        "gpuMs": 0.005,
+        "stability": {
+          "p95": 0.6,
+          "p99": 0.6,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 66709637,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 1,
+          "triangles": 12,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 1.909,
+      "verdict": "gana",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 0,
+        "max": 0,
+        "exactRatio": 1,
+        "resizeSizes": null,
+        "diffPixels": 0,
+        "darkBias": 0,
+        "brightBias": 0,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 105436,
+          "nonBgPct": 5.085,
+          "distinctColors": 4,
+          "meanLum": 20.56,
+          "draws": 1,
+          "triangles": 12,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 105436,
+          "nonBgPct": 5.085,
+          "distinctColors": 4,
+          "meanLum": 20.56,
+          "draws": 1,
+          "triangles": 12,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": true,
+        "valid": true,
+        "problems": []
+      },
+      "invalidReasons": null,
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "meshes_1@wgpu",
+      "label": "1 malla · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "1 malla; 1920x1080; 5 cargas alternas × 240 frames; webgpu; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.011,
+        "interval": [
+          0.009,
+          0.015
+        ],
+        "samples": [
+          0.018,
+          0.009,
+          0.015,
+          0.009,
+          0.011
+        ],
+        "wallMs": 0.148,
+        "cpuMs": 0.011,
+        "gpuMs": 0.009,
+        "stability": {
+          "p95": 0.1,
+          "p99": 0.1,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21513932,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 1,
+            "triangles": 12,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70320128
+          },
+          "three": {
+            "draws": 976,
+            "triangles": 12,
+            "geometries": 1,
+            "textures": 0
+          }
+        }
+      },
+      "three": {
+        "median": 0.022,
+        "interval": [
+          0.018,
+          0.024
+        ],
+        "samples": [
+          0.033,
+          0.018,
+          0.015,
+          0.024,
+          0.022
+        ],
+        "wallMs": 0.145,
+        "cpuMs": 0.022,
+        "gpuMs": 0.009,
+        "stability": {
+          "p95": 0.2,
+          "p99": 0.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 37171136,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 976,
+          "triangles": 12,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 2,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 20.5606,
+        "max": 228,
+        "exactRatio": 0,
+        "resizeSizes": null,
+        "diffPixels": 2073600,
+        "darkBias": 0,
+        "brightBias": 2073600,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 105436,
+          "nonBgPct": 5.085,
+          "distinctColors": 4,
+          "meanLum": 20.56,
+          "draws": 0,
+          "triangles": 0,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            0,
+            0,
+            0
+          ],
+          "nonBg": 0,
+          "nonBgPct": 0,
+          "distinctColors": 1,
+          "meanLum": 0,
+          "draws": 977,
+          "triangles": 12,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws c=0 t=977",
+          "triángulos c=0 t=12",
+          "draws distintos c=0 t=977",
+          "triángulos distintos c=0 t=12",
+          "píxeles no fondo c=105436 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+          "pocos colores c=4 t=1",
+          "MAE=20.5606 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=20.56 t=0)"
+        ]
+      },
+      "invalidReasons": [
+        "draws c=0 t=977",
+        "triángulos c=0 t=12",
+        "draws distintos c=0 t=977",
+        "triángulos distintos c=0 t=12",
+        "píxeles no fondo c=105436 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+        "pocos colores c=4 t=1",
+        "MAE=20.5606 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=20.56 t=0)"
+      ],
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "meshes_400@gl2",
+      "label": "400 mallas distintas · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "400 mallas distintas; 1920x1080; 5 cargas alternas × 240 frames; webgl2; three variante=instanced",
+      "threeVariant": "instanced",
+      "threeVariants": {
+        "mesh": 0.381,
+        "instanced": 0.017,
+        "batched": 0.038
+      },
+      "cherry": {
+        "median": 0.017,
+        "interval": [
+          0.017,
+          0.018
+        ],
+        "samples": [
+          0.019,
+          0.018,
+          0.016,
+          0.017,
+          0.017
+        ],
+        "wallMs": 0.017,
+        "cpuMs": 0.003,
+        "gpuMs": 0.027,
+        "stability": {
+          "p95": 0.6,
+          "p99": 0.6,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 23379165,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 2,
+            "triangles": 18400,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70516736
+          },
+          "three": {
+            "draws": 2,
+            "triangles": 18400,
+            "geometries": 2,
+            "textures": 0,
+            "variant": "InstancedMesh"
+          }
+        }
+      },
+      "three": {
+        "median": 0.026,
+        "interval": [
+          0.025,
+          0.028
+        ],
+        "samples": [
+          0.024,
+          0.025,
+          0.028,
+          0.026,
+          0.028
+        ],
+        "wallMs": 0.026,
+        "cpuMs": 0.007,
+        "gpuMs": 0.029,
+        "stability": {
+          "p95": 0.6,
+          "p99": 0.6,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 23379165,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "triangles": 18400,
+          "geometries": 2,
+          "textures": 0,
+          "variant": "InstancedMesh"
+        }
+      },
+      "ratio": 1.529,
+      "verdict": "gana",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 0.0001,
+        "max": 98,
+        "exactRatio": 0.9999,
+        "resizeSizes": null,
+        "diffPixels": 2,
+        "darkBias": 1,
+        "brightBias": 1,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 185616,
+          "nonBgPct": 8.951,
+          "distinctColors": 230,
+          "meanLum": 25.65,
+          "draws": 2,
+          "triangles": 18400,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 185617,
+          "nonBgPct": 8.951,
+          "distinctColors": 230,
+          "meanLum": 25.65,
+          "draws": 2,
+          "triangles": 18400,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": true,
+        "valid": true,
+        "problems": []
+      },
+      "invalidReasons": null,
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "meshes_400@wgpu",
+      "label": "400 mallas distintas · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "400 mallas distintas; 1920x1080; 5 cargas alternas × 240 frames; webgpu; three variante=instanced",
+      "threeVariant": "instanced",
+      "threeVariants": {
+        "mesh": 0.531,
+        "instanced": 0.167,
+        "batched": 0.222
+      },
+      "cherry": {
+        "median": 0.016,
+        "interval": [
+          0.016,
+          0.016
+        ],
+        "samples": [
+          0.015,
+          0.016,
+          0.016,
+          0.016,
+          0.016
+        ],
+        "wallMs": 0.156,
+        "cpuMs": 0.009,
+        "gpuMs": 0.016,
+        "stability": {
+          "p95": 0.1,
+          "p99": 0.1,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21972228,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 2,
+            "triangles": 18400,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70516736
+          },
+          "three": {
+            "draws": 978,
+            "triangles": 18400,
+            "geometries": 2,
+            "textures": 0,
+            "variant": "InstancedMesh"
+          }
+        }
+      },
+      "three": {
+        "median": 0.024,
+        "interval": [
+          0.023,
+          0.024
+        ],
+        "samples": [
+          0.027,
+          0.023,
+          0.023,
+          0.024,
+          0.024
+        ],
+        "wallMs": 0.164,
+        "cpuMs": 0.024,
+        "gpuMs": 0.015,
+        "stability": {
+          "p95": 0.3,
+          "p99": 0.3,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 20501880,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 978,
+          "triangles": 18400,
+          "geometries": 2,
+          "textures": 0,
+          "variant": "InstancedMesh"
+        }
+      },
+      "ratio": 1.5,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 25.6538,
+        "max": 255,
+        "exactRatio": 0,
+        "resizeSizes": null,
+        "diffPixels": 2073600,
+        "darkBias": 0,
+        "brightBias": 2073600,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 185616,
+          "nonBgPct": 8.951,
+          "distinctColors": 230,
+          "meanLum": 25.65,
+          "draws": 0,
+          "triangles": 0,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            0,
+            0,
+            0
+          ],
+          "nonBg": 0,
+          "nonBgPct": 0,
+          "distinctColors": 1,
+          "meanLum": 0,
+          "draws": 979,
+          "triangles": 18400,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws c=0 t=979",
+          "triángulos c=0 t=18400",
+          "draws distintos c=0 t=979",
+          "triángulos distintos c=0 t=18400",
+          "píxeles no fondo c=185616 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+          "pocos colores c=230 t=1",
+          "MAE=25.6538 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=25.65 t=0)"
+        ]
+      },
+      "invalidReasons": [
+        "draws c=0 t=979",
+        "triángulos c=0 t=18400",
+        "draws distintos c=0 t=979",
+        "triángulos distintos c=0 t=18400",
+        "píxeles no fondo c=185616 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+        "pocos colores c=230 t=1",
+        "MAE=25.6538 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=25.65 t=0)"
+      ],
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "meshes_10000@gl2",
+      "label": "10 000 mallas distintas · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "10 000 mallas distintas; 1920x1080; 5 cargas alternas × 32 frames; webgl2; three variante=instanced",
+      "threeVariant": "instanced",
+      "threeVariants": {
+        "mesh": 10.887,
+        "instanced": 0.198,
+        "batched": 0.906
+      },
+      "cherry": {
+        "median": 0.241,
+        "interval": [
+          0.241,
+          0.306
+        ],
+        "samples": [
+          0.241,
+          0.231,
+          0.241,
+          0.306,
+          0.309
+        ],
+        "wallMs": 0.241,
+        "cpuMs": 0.009,
+        "gpuMs": 0.216,
+        "stability": {
+          "p95": 1,
+          "p99": 1,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 50689212,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 2,
+            "triangles": 460000,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 74317824
+          },
+          "three": {
+            "draws": 2,
+            "triangles": 460000,
+            "geometries": 2,
+            "textures": 0,
+            "variant": "InstancedMesh"
+          }
+        }
+      },
+      "three": {
+        "median": 0.256,
+        "interval": [
+          0.244,
+          0.306
+        ],
+        "samples": [
+          0.244,
+          0.256,
+          0.237,
+          0.306,
+          0.306
+        ],
+        "wallMs": 0.256,
+        "cpuMs": 0.022,
+        "gpuMs": 0.179,
+        "stability": {
+          "p95": 0.9,
+          "p99": 0.9,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 31026056,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "triangles": 460000,
+          "geometries": 2,
+          "textures": 0,
+          "variant": "InstancedMesh"
+        }
+      },
+      "ratio": 1.062,
+      "verdict": "empata",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 0.0006,
+        "max": 201,
+        "exactRatio": 0.9995,
+        "resizeSizes": null,
+        "diffPixels": 15,
+        "darkBias": 7,
+        "brightBias": 8,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 185236,
+          "nonBgPct": 8.933,
+          "distinctColors": 230,
+          "meanLum": 25.56,
+          "draws": 2,
+          "triangles": 460000,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 185237,
+          "nonBgPct": 8.933,
+          "distinctColors": 230,
+          "meanLum": 25.56,
+          "draws": 2,
+          "triangles": 460000,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": true,
+        "valid": true,
+        "problems": []
+      },
+      "invalidReasons": null,
+      "resourceCycle": null,
+      "cause": "coste por draw call / plan de lote en el mesh store",
+      "fixFile": "examples/web-runtime/store_frame.blood"
+    },
+    {
+      "id": "meshes_10000@wgpu",
+      "label": "10 000 mallas distintas · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "10 000 mallas distintas; 1920x1080; 5 cargas alternas × 32 frames; webgpu; three variante=instanced",
+      "threeVariant": "instanced",
+      "threeVariants": {
+        "mesh": 18.25,
+        "instanced": 0.287,
+        "batched": 1.516
+      },
+      "cherry": {
+        "median": 0.216,
+        "interval": [
+          0.216,
+          0.216
+        ],
+        "samples": [
+          0.216,
+          0.216,
+          0.216,
+          0.216,
+          0.216
+        ],
+        "wallMs": 0.316,
+        "cpuMs": 0.013,
+        "gpuMs": 0.216,
+        "stability": {
+          "p95": 0.217,
+          "p99": 0.217,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 86514204,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 2,
+            "triangles": 460000,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 74317824
+          },
+          "three": {
+            "draws": 146,
+            "triangles": 460000,
+            "geometries": 2,
+            "textures": 0,
+            "variant": "InstancedMesh"
+          }
+        }
+      },
+      "three": {
+        "median": 0.172,
+        "interval": [
+          0.172,
+          0.173
+        ],
+        "samples": [
+          0.172,
+          0.172,
+          0.172,
+          0.173,
+          0.173
+        ],
+        "wallMs": 0.378,
+        "cpuMs": 0.037,
+        "gpuMs": 0.172,
+        "stability": {
+          "p95": 0.2,
+          "p99": 0.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 25325252,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 146,
+          "triangles": 460000,
+          "geometries": 2,
+          "textures": 0,
+          "variant": "InstancedMesh"
+        }
+      },
+      "ratio": 0.796,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 25.5595,
+        "max": 255,
+        "exactRatio": 0,
+        "resizeSizes": null,
+        "diffPixels": 2073600,
+        "darkBias": 0,
+        "brightBias": 2073600,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 185235,
+          "nonBgPct": 8.933,
+          "distinctColors": 230,
+          "meanLum": 25.56,
+          "draws": 0,
+          "triangles": 0,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            0,
+            0,
+            0
+          ],
+          "nonBg": 0,
+          "nonBgPct": 0,
+          "distinctColors": 1,
+          "meanLum": 0,
+          "draws": 147,
+          "triangles": 460000,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws c=0 t=147",
+          "triángulos c=0 t=460000",
+          "draws distintos c=0 t=147",
+          "triángulos distintos c=0 t=460000",
+          "píxeles no fondo c=185235 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+          "pocos colores c=230 t=1",
+          "MAE=25.5595 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=25.56 t=0)"
+        ]
+      },
+      "invalidReasons": [
+        "draws c=0 t=147",
+        "triángulos c=0 t=460000",
+        "draws distintos c=0 t=147",
+        "triángulos distintos c=0 t=460000",
+        "píxeles no fondo c=185235 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+        "pocos colores c=230 t=1",
+        "MAE=25.5595 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=25.56 t=0)"
+      ],
+      "resourceCycle": null,
+      "cause": "coste por draw call / plan de lote en el mesh store",
+      "fixFile": "examples/web-runtime/store_frame.blood"
+    },
+    {
+      "id": "instanced@gl2",
+      "label": "4 000 instanciadas · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "4 000 instanciadas; 1920x1080; 5 cargas alternas × 240 frames; webgl2; three variante=instanced",
+      "threeVariant": "instanced",
+      "threeVariants": {
+        "instanced": 0.081,
+        "batched": 0.293,
+        "mesh": 3.973
+      },
+      "cherry": {
+        "median": 0.087,
+        "interval": [
+          0.085,
+          0.087
+        ],
+        "samples": [
+          0.422,
+          0.087,
+          0.087,
+          0.084,
+          0.085
+        ],
+        "wallMs": 0.087,
+        "cpuMs": 0.005,
+        "gpuMs": 0.078,
+        "stability": {
+          "p95": 0.8,
+          "p99": 0.8,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 54639332,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 2,
+            "triangles": 184000,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 71630848
+          },
+          "three": {
+            "draws": 2,
+            "triangles": 184000,
+            "geometries": 2,
+            "textures": 0,
+            "variant": "InstancedMesh"
+          }
+        }
+      },
+      "three": {
+        "median": 0.086,
+        "interval": [
+          0.085,
+          0.086
+        ],
+        "samples": [
+          0.085,
+          0.087,
+          0.085,
+          0.086,
+          0.086
+        ],
+        "wallMs": 0.086,
+        "cpuMs": 0.006,
+        "gpuMs": 0.066,
+        "stability": {
+          "p95": 0.7,
+          "p99": 0.7,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 31438880,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "triangles": 184000,
+          "geometries": 2,
+          "textures": 0,
+          "variant": "InstancedMesh"
+        }
+      },
+      "ratio": 0.989,
+      "verdict": "empata",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 0.0001,
+        "max": 130,
+        "exactRatio": 0.9999,
+        "resizeSizes": null,
+        "diffPixels": 3,
+        "darkBias": 1,
+        "brightBias": 2,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 177436,
+          "nonBgPct": 8.557,
+          "distinctColors": 230,
+          "meanLum": 25.21,
+          "draws": 2,
+          "triangles": 184000,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 177435,
+          "nonBgPct": 8.557,
+          "distinctColors": 230,
+          "meanLum": 25.21,
+          "draws": 2,
+          "triangles": 184000,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": true,
+        "valid": true,
+        "problems": []
+      },
+      "invalidReasons": null,
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "instanced@wgpu",
+      "label": "4 000 instanciadas · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "4 000 instanciadas; 1920x1080; 5 cargas alternas × 240 frames; webgpu; three variante=instanced",
+      "threeVariant": "instanced",
+      "threeVariants": {
+        "instanced": 0.183,
+        "batched": 0.671,
+        "mesh": 4.957
+      },
+      "cherry": {
+        "median": 0.089,
+        "interval": [
+          0.089,
+          0.09
+        ],
+        "samples": [
+          0.09,
+          0.09,
+          0.089,
+          0.089,
+          0.081
+        ],
+        "wallMs": 0.199,
+        "cpuMs": 0.011,
+        "gpuMs": 0.089,
+        "stability": {
+          "p95": 0.2,
+          "p99": 0.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -34697,
+        "jsHeapBytes": 14063156,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 2,
+            "triangles": 184000,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 71630848
+          },
+          "three": {
+            "draws": 978,
+            "triangles": 184000,
+            "geometries": 2,
+            "textures": 0,
+            "variant": "InstancedMesh"
+          }
+        }
+      },
+      "three": {
+        "median": 0.072,
+        "interval": [
+          0.072,
+          0.072
+        ],
+        "samples": [
+          0.072,
+          0.072,
+          0.072,
+          0.072,
+          0.066
+        ],
+        "wallMs": 0.204,
+        "cpuMs": 0.025,
+        "gpuMs": 0.072,
+        "stability": {
+          "p95": 0.2,
+          "p99": 0.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -21594,
+        "jsHeapBytes": 14940944,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 978,
+          "triangles": 184000,
+          "geometries": 2,
+          "textures": 0,
+          "variant": "InstancedMesh"
+        }
+      },
+      "ratio": 0.809,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 25.2057,
+        "max": 255,
+        "exactRatio": 0,
+        "resizeSizes": null,
+        "diffPixels": 2073600,
+        "darkBias": 0,
+        "brightBias": 2073600,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 177436,
+          "nonBgPct": 8.557,
+          "distinctColors": 230,
+          "meanLum": 25.21,
+          "draws": 0,
+          "triangles": 0,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            0,
+            0,
+            0
+          ],
+          "nonBg": 0,
+          "nonBgPct": 0,
+          "distinctColors": 1,
+          "meanLum": 0,
+          "draws": 979,
+          "triangles": 184000,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws c=0 t=979",
+          "triángulos c=0 t=184000",
+          "draws distintos c=0 t=979",
+          "triángulos distintos c=0 t=184000",
+          "píxeles no fondo c=177436 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+          "pocos colores c=230 t=1",
+          "MAE=25.2057 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=25.21 t=0)"
+        ]
+      },
+      "invalidReasons": [
+        "draws c=0 t=979",
+        "triángulos c=0 t=184000",
+        "draws distintos c=0 t=979",
+        "triángulos distintos c=0 t=184000",
+        "píxeles no fondo c=177436 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+        "pocos colores c=230 t=1",
+        "MAE=25.2057 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=25.21 t=0)"
+      ],
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "moving_10000@gl2",
+      "label": "10 000 mallas moviéndose · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "10 000 mallas moviéndose; 1920x1080; 5 cargas alternas × 32 frames; webgl2; three variante=instanced",
+      "threeVariant": "instanced",
+      "threeVariants": {
+        "instanced": 1.137,
+        "batched": 1.683,
+        "mesh": 13.734
+      },
+      "cherry": {
+        "median": 1.116,
+        "interval": [
+          1.106,
+          1.281
+        ],
+        "samples": [
+          1.309,
+          1.281,
+          1.097,
+          1.116,
+          1.106
+        ],
+        "wallMs": 1.116,
+        "cpuMs": 0.944,
+        "gpuMs": 1.011,
+        "stability": {
+          "p95": 2.9,
+          "p99": 2.9,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 47306556,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 2,
+            "triangles": 460000,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 74317824
+          },
+          "three": {
+            "draws": 2,
+            "triangles": 460000,
+            "geometries": 2,
+            "textures": 0,
+            "variant": "InstancedMesh"
+          }
+        }
+      },
+      "three": {
+        "median": 1.203,
+        "interval": [
+          1.178,
+          1.313
+        ],
+        "samples": [
+          1.313,
+          1.381,
+          1.203,
+          1.175,
+          1.178
+        ],
+        "wallMs": 1.203,
+        "cpuMs": 0.853,
+        "gpuMs": 0.74,
+        "stability": {
+          "p95": 2.5,
+          "p99": 2.5,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 95667657,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "triangles": 460000,
+          "geometries": 2,
+          "textures": 0,
+          "variant": "InstancedMesh"
+        }
+      },
+      "ratio": 1.078,
+      "verdict": "empata",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 0.0007,
+        "max": 232,
+        "exactRatio": 0.9995,
+        "resizeSizes": null,
+        "diffPixels": 18,
+        "darkBias": 10,
+        "brightBias": 8,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 183747,
+          "nonBgPct": 8.861,
+          "distinctColors": 230,
+          "meanLum": 25.48,
+          "draws": 2,
+          "triangles": 460000,
+          "glError": 0,
+          "animDiff": 4.266,
+          "animValid": true
+        },
+        "three": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 183749,
+          "nonBgPct": 8.861,
+          "distinctColors": 230,
+          "meanLum": 25.48,
+          "draws": 2,
+          "triangles": 460000,
+          "glError": 0,
+          "animDiff": 4.267,
+          "animValid": true
+        },
+        "sameImage": true,
+        "valid": true,
+        "problems": []
+      },
+      "invalidReasons": null,
+      "resourceCycle": null,
+      "cause": "actualización de 10 000 matrices por frame en Blood",
+      "fixFile": "examples/web-runtime/crowd.blood, store.blood"
+    },
+    {
+      "id": "moving_10000@wgpu",
+      "label": "10 000 mallas moviéndose · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "10 000 mallas moviéndose; 1920x1080; 5 cargas alternas × 32 frames; webgpu; three variante=instanced",
+      "threeVariant": "instanced",
+      "threeVariants": {
+        "instanced": 1.209,
+        "batched": 2.397,
+        "mesh": 37.327
+      },
+      "cherry": {
+        "median": 1.1,
+        "interval": [
+          1.078,
+          1.113
+        ],
+        "samples": [
+          1.078,
+          1.131,
+          1.078,
+          1.1,
+          1.113
+        ],
+        "wallMs": 1.209,
+        "cpuMs": 1.1,
+        "gpuMs": 0.215,
+        "stability": {
+          "p95": 1.8,
+          "p99": 1.8,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 26577220,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 288,
+            "triangles": 66240000,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 74317824
+          },
+          "three": {
+            "draws": 146,
+            "triangles": 460000,
+            "geometries": 2,
+            "textures": 0,
+            "variant": "InstancedMesh"
+          }
+        }
+      },
+      "three": {
+        "median": 1.016,
+        "interval": [
+          1.012,
+          1.034
+        ],
+        "samples": [
+          1.006,
+          1.016,
+          1.041,
+          1.012,
+          1.034
+        ],
+        "wallMs": 1.166,
+        "cpuMs": 1.016,
+        "gpuMs": 0.171,
+        "stability": {
+          "p95": 1.3,
+          "p99": 1.3,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 28314804,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 146,
+          "triangles": 460000,
+          "geometries": 2,
+          "textures": 0,
+          "variant": "InstancedMesh"
+        }
+      },
+      "ratio": 0.924,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 25.4842,
+        "max": 255,
+        "exactRatio": 0,
+        "resizeSizes": null,
+        "diffPixels": 2073600,
+        "darkBias": 0,
+        "brightBias": 2073600,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 183746,
+          "nonBgPct": 8.861,
+          "distinctColors": 230,
+          "meanLum": 25.48,
+          "draws": 2,
+          "triangles": 460000,
+          "glError": 0,
+          "animDiff": 4.266,
+          "animValid": true
+        },
+        "three": {
+          "background": [
+            0,
+            0,
+            0
+          ],
+          "nonBg": 0,
+          "nonBgPct": 0,
+          "distinctColors": 1,
+          "meanLum": 0,
+          "draws": 147,
+          "triangles": 460000,
+          "glError": 0,
+          "animDiff": 0,
+          "animValid": false
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws distintos c=2 t=147",
+          "píxeles no fondo c=183746 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+          "pocos colores c=230 t=1",
+          "sin cambio entre frames c=4.266 t=0",
+          "MAE=25.4842 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=25.48 t=0)"
+        ]
+      },
+      "invalidReasons": [
+        "draws distintos c=2 t=147",
+        "píxeles no fondo c=183746 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+        "pocos colores c=230 t=1",
+        "sin cambio entre frames c=4.266 t=0",
+        "MAE=25.4842 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=25.48 t=0)"
+      ],
+      "resourceCycle": null,
+      "cause": "actualización de 10 000 matrices por frame en Blood",
+      "fixFile": "examples/web-runtime/crowd.blood, store.blood"
+    },
+    {
+      "id": "materials_many@gl2",
+      "label": "64 materiales distintos · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "64 materiales distintos; 1920x1080; 5 cargas alternas × 240 frames; webgl2; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": null,
+        "interval": [
+          null,
+          null
+        ],
+        "samples": [],
+        "wallMs": null,
+        "cpuMs": null,
+        "gpuMs": null,
+        "stability": null,
+        "garbageBytesPerFrame": null,
+        "jsHeapBytes": null,
+        "gpuAllocBytes": null,
+        "info": {
+          "three": {
+            "draws": 64,
+            "triangles": 768,
+            "geometries": 1,
+            "textures": 0
+          }
+        }
+      },
+      "three": {
+        "median": 0.079,
+        "interval": [
+          0.077,
+          0.08
+        ],
+        "samples": [
+          0.084,
+          0.077,
+          0.079,
+          0.077,
+          0.08
+        ],
+        "wallMs": 0.079,
+        "cpuMs": 0.064,
+        "gpuMs": 0.079,
+        "stability": {
+          "p95": 0.6,
+          "p99": 0.6,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 31774295,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 64,
+          "triangles": 768,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": null,
+      "verdict": "no soportado",
+      "unsupported": "cherry: cherry: MAX_MATERIALS=32 en examples/web-runtime/abi.blood (64 solicitados)",
+      "setupError": null,
+      "validation": null,
+      "invalidReasons": null,
+      "resourceCycle": null,
+      "cause": "MAX_MATERIALS=32 en el estado del runtime web",
+      "fixFile": "examples/web-runtime/abi.blood, js/web/api.js"
+    },
+    {
+      "id": "materials_many@wgpu",
+      "label": "64 materiales distintos · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "64 materiales distintos; 1920x1080; 5 cargas alternas × 240 frames; webgpu; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": null,
+        "interval": [
+          null,
+          null
+        ],
+        "samples": [],
+        "wallMs": null,
+        "cpuMs": null,
+        "gpuMs": null,
+        "stability": null,
+        "garbageBytesPerFrame": null,
+        "jsHeapBytes": null,
+        "gpuAllocBytes": null,
+        "info": {
+          "three": {
+            "draws": 976,
+            "triangles": 768,
+            "geometries": 1,
+            "textures": 0
+          }
+        }
+      },
+      "three": {
+        "median": 0.104,
+        "interval": [
+          0.104,
+          0.105
+        ],
+        "samples": [
+          0.105,
+          0.1,
+          0.104,
+          0.113,
+          0.104
+        ],
+        "wallMs": 0.209,
+        "cpuMs": 0.104,
+        "gpuMs": 0.013,
+        "stability": {
+          "p95": 0.4,
+          "p99": 0.4,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -92733,
+        "jsHeapBytes": 21436731,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 976,
+          "triangles": 768,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": null,
+      "verdict": "no soportado",
+      "unsupported": "cherry: cherry: MAX_MATERIALS=32 en examples/web-runtime/abi.blood (64 solicitados)",
+      "setupError": null,
+      "validation": null,
+      "invalidReasons": null,
+      "resourceCycle": null,
+      "cause": "MAX_MATERIALS=32 en el estado del runtime web",
+      "fixFile": "examples/web-runtime/abi.blood, js/web/api.js"
+    },
+    {
+      "id": "transparent@gl2",
+      "label": "400 transparentes ordenadas · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "400 transparentes ordenadas; 1920x1080; 5 cargas alternas × 240 frames; webgl2; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "mesh"
+      ],
+      "cherry": {
+        "median": 0.191,
+        "interval": [
+          0.188,
+          0.197
+        ],
+        "samples": [
+          0.188,
+          0.191,
+          0.201,
+          0.185,
+          0.197
+        ],
+        "wallMs": 0.191,
+        "cpuMs": 0.104,
+        "gpuMs": 0.177,
+        "stability": {
+          "p95": 1,
+          "p99": 1,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 30278735,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 132,
+            "triangles": 18400,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70516736
+          },
+          "three": {
+            "draws": 400,
+            "triangles": 18400,
+            "geometries": 2,
+            "textures": 0,
+            "variant": "Mesh(matrixAutoUpdate=false)"
+          }
+        }
+      },
+      "three": {
+        "median": 0.458,
+        "interval": [
+          0.442,
+          0.465
+        ],
+        "samples": [
+          0.465,
+          0.458,
+          0.431,
+          0.496,
+          0.442
+        ],
+        "wallMs": 0.458,
+        "cpuMs": 0.418,
+        "gpuMs": 0.447,
+        "stability": {
+          "p95": 1.2,
+          "p99": 1.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -10613,
+        "jsHeapBytes": 27484927,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 400,
+          "triangles": 18400,
+          "geometries": 2,
+          "textures": 0,
+          "variant": "Mesh(matrixAutoUpdate=false)"
+        }
+      },
+      "ratio": 2.398,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 0.0001,
+        "max": 98,
+        "exactRatio": 0.9999,
+        "resizeSizes": null,
+        "diffPixels": 9,
+        "darkBias": 6,
+        "brightBias": 3,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 185616,
+          "nonBgPct": 8.951,
+          "distinctColors": 528,
+          "meanLum": 23.16,
+          "draws": 132,
+          "triangles": 18400,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 185617,
+          "nonBgPct": 8.951,
+          "distinctColors": 527,
+          "meanLum": 23.16,
+          "draws": 400,
+          "triangles": 18400,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": true,
+        "valid": false,
+        "problems": [
+          "draws distintos c=132 t=400"
+        ]
+      },
+      "invalidReasons": [
+        "draws distintos c=132 t=400"
+      ],
+      "resourceCycle": null,
+      "cause": "orden de mezcla y profundidad de lotes transparentes",
+      "fixFile": "examples/web-runtime/store_frame.blood"
+    },
+    {
+      "id": "transparent@wgpu",
+      "label": "400 transparentes ordenadas · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "400 transparentes ordenadas; 1920x1080; 5 cargas alternas × 240 frames; webgpu; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "mesh"
+      ],
+      "cherry": {
+        "median": 0.077,
+        "interval": [
+          0.06,
+          0.077
+        ],
+        "samples": [
+          0.077,
+          0.06,
+          0.077,
+          0.06,
+          0.077
+        ],
+        "wallMs": 0.243,
+        "cpuMs": 0.077,
+        "gpuMs": 0.015,
+        "stability": {
+          "p95": 0.2,
+          "p99": 0.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -69248,
+        "jsHeapBytes": 17822522,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 128832,
+            "triangles": 17958400,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70516736
+          },
+          "three": {
+            "draws": 978,
+            "triangles": 18400,
+            "geometries": 2,
+            "textures": 0,
+            "variant": "Mesh(matrixAutoUpdate=false)"
+          }
+        }
+      },
+      "three": {
+        "median": 0.417,
+        "interval": [
+          0.414,
+          0.43
+        ],
+        "samples": [
+          0.444,
+          0.417,
+          0.414,
+          0.402,
+          0.43
+        ],
+        "wallMs": 0.547,
+        "cpuMs": 0.417,
+        "gpuMs": 0.021,
+        "stability": {
+          "p95": 0.8,
+          "p99": 0.8,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 71845,
+        "jsHeapBytes": 34792470,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 978,
+          "triangles": 18400,
+          "geometries": 2,
+          "textures": 0,
+          "variant": "Mesh(matrixAutoUpdate=false)"
+        }
+      },
+      "ratio": 5.416,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 23.156,
+        "max": 255,
+        "exactRatio": 0,
+        "resizeSizes": null,
+        "diffPixels": 2073600,
+        "darkBias": 0,
+        "brightBias": 2073600,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 185616,
+          "nonBgPct": 8.951,
+          "distinctColors": 528,
+          "meanLum": 23.16,
+          "draws": 132,
+          "triangles": 18400,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            0,
+            0,
+            0
+          ],
+          "nonBg": 0,
+          "nonBgPct": 0,
+          "distinctColors": 1,
+          "meanLum": 0,
+          "draws": 979,
+          "triangles": 18400,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws distintos c=132 t=979",
+          "píxeles no fondo c=185616 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+          "pocos colores c=528 t=1",
+          "MAE=23.156 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=23.16 t=0)"
+        ]
+      },
+      "invalidReasons": [
+        "draws distintos c=132 t=979",
+        "píxeles no fondo c=185616 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+        "pocos colores c=528 t=1",
+        "MAE=23.156 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=23.16 t=0)"
+      ],
+      "resourceCycle": null,
+      "cause": "orden de mezcla y profundidad de lotes transparentes",
+      "fixFile": "examples/web-runtime/store_frame.blood"
+    },
+    {
+      "id": "skinning_1@gl2",
+      "label": "skinning 1 personaje · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "skinning 1 personaje; 1920x1080; 5 cargas alternas × 240 frames; webgl2; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.034,
+        "interval": [
+          0.033,
+          0.034
+        ],
+        "samples": [
+          0.033,
+          0.035,
+          0.033,
+          0.034,
+          0.034
+        ],
+        "wallMs": 0.034,
+        "cpuMs": 0.007,
+        "gpuMs": 0.032,
+        "stability": {
+          "p95": 0.7,
+          "p99": 0.7,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 25121471,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 2,
+            "triangles": 24,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70320128
+          },
+          "three": {
+            "draws": 2,
+            "triangles": 24,
+            "geometries": 1,
+            "textures": 4
+          }
+        }
+      },
+      "three": {
+        "median": 0.066,
+        "interval": [
+          0.056,
+          0.066
+        ],
+        "samples": [
+          0.055,
+          0.056,
+          0.066,
+          0.066,
+          0.068
+        ],
+        "wallMs": 0.066,
+        "cpuMs": 0.014,
+        "gpuMs": 0.033,
+        "stability": {
+          "p95": 0.9,
+          "p99": 0.9,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 25442071,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "triangles": 24,
+          "geometries": 1,
+          "textures": 4
+        }
+      },
+      "ratio": 1.941,
+      "verdict": "gana",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 1.9865,
+        "max": 104,
+        "exactRatio": 0.9492,
+        "resizeSizes": null,
+        "diffPixels": 105436,
+        "darkBias": 80984,
+        "brightBias": 24452,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 105436,
+          "nonBgPct": 5.085,
+          "distinctColors": 7,
+          "meanLum": 21.07,
+          "draws": 2,
+          "triangles": 24,
+          "glError": 0,
+          "animDiff": 0.971,
+          "animValid": true
+        },
+        "three": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 105436,
+          "nonBgPct": 5.085,
+          "distinctColors": 4,
+          "meanLum": 21.01,
+          "draws": 2,
+          "triangles": 24,
+          "glError": 0,
+          "animDiff": 1.113,
+          "animValid": true
+        },
+        "sameImage": true,
+        "valid": true,
+        "problems": []
+      },
+      "invalidReasons": null,
+      "resourceCycle": null,
+      "cause": "coste del vertex shader de paletas de huesos",
+      "fixFile": "pkg/cherry3d/host.web/gl/pbr.blood"
+    },
+    {
+      "id": "skinning_1@wgpu",
+      "label": "skinning 1 personaje · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "skinning 1 personaje; 1920x1080; 5 cargas alternas × 240 frames; webgpu; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.022,
+        "interval": [
+          0.022,
+          0.022
+        ],
+        "samples": [
+          0.022,
+          0.022,
+          0.022,
+          0.022,
+          0.022
+        ],
+        "wallMs": 0.195,
+        "cpuMs": 0.016,
+        "gpuMs": 0.022,
+        "stability": {
+          "p95": 0.2,
+          "p99": 0.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -18323,
+        "jsHeapBytes": 14817360,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 1952,
+            "triangles": 23424,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70320128
+          },
+          "three": {
+            "draws": 976,
+            "triangles": 12,
+            "geometries": 1,
+            "textures": 2
+          }
+        }
+      },
+      "three": {
+        "median": 0.025,
+        "interval": [
+          0.025,
+          0.027
+        ],
+        "samples": [
+          0.025,
+          0.033,
+          0.025,
+          0.027,
+          0.022
+        ],
+        "wallMs": 0.178,
+        "cpuMs": 0.025,
+        "gpuMs": 0.014,
+        "stability": {
+          "p95": 0.2,
+          "p99": 0.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -21553,
+        "jsHeapBytes": 23316421,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 976,
+          "triangles": 12,
+          "geometries": 1,
+          "textures": 2
+        }
+      },
+      "ratio": 1.136,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 21.07,
+        "max": 159,
+        "exactRatio": 0,
+        "resizeSizes": null,
+        "diffPixels": 2073600,
+        "darkBias": 0,
+        "brightBias": 2073600,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 105436,
+          "nonBgPct": 5.085,
+          "distinctColors": 7,
+          "meanLum": 21.07,
+          "draws": 2,
+          "triangles": 24,
+          "glError": 0,
+          "animDiff": 0.971,
+          "animValid": true
+        },
+        "three": {
+          "background": [
+            0,
+            0,
+            0
+          ],
+          "nonBg": 0,
+          "nonBgPct": 0,
+          "distinctColors": 1,
+          "meanLum": 0,
+          "draws": 977,
+          "triangles": 12,
+          "glError": 0,
+          "animDiff": 0,
+          "animValid": false
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws distintos c=2 t=977",
+          "triángulos distintos c=24 t=12",
+          "píxeles no fondo c=105436 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+          "pocos colores c=7 t=1",
+          "sin cambio entre frames c=0.971 t=0",
+          "MAE=21.07 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=21.07 t=0)"
+        ]
+      },
+      "invalidReasons": [
+        "draws distintos c=2 t=977",
+        "triángulos distintos c=24 t=12",
+        "píxeles no fondo c=105436 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+        "pocos colores c=7 t=1",
+        "sin cambio entre frames c=0.971 t=0",
+        "MAE=21.07 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=21.07 t=0)"
+      ],
+      "resourceCycle": null,
+      "cause": "coste del vertex shader de paletas de huesos",
+      "fixFile": "pkg/cherry3d/host.web/gl/pbr.blood"
+    },
+    {
+      "id": "skinning_50@gl2",
+      "label": "skinning 50 personajes · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "skinning 50 personajes; 1920x1080; 5 cargas alternas × 32 frames; webgl2; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.069,
+        "interval": [
+          0.063,
+          0.069
+        ],
+        "samples": [
+          0.078,
+          0.069,
+          0.056,
+          0.069,
+          0.063
+        ],
+        "wallMs": 0.069,
+        "cpuMs": 0.013,
+        "gpuMs": 0.043,
+        "stability": {
+          "p95": 0.7,
+          "p99": 0.7,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 86636686,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 2,
+            "triangles": 1200,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70320128
+          },
+          "three": {
+            "draws": 59,
+            "triangles": 708,
+            "geometries": 1,
+            "textures": 53
+          }
+        }
+      },
+      "three": {
+        "median": 0.409,
+        "interval": [
+          0.403,
+          0.459
+        ],
+        "samples": [
+          0.478,
+          0.403,
+          0.459,
+          0.378,
+          0.409
+        ],
+        "wallMs": 0.409,
+        "cpuMs": 0.231,
+        "gpuMs": 0.368,
+        "stability": {
+          "p95": 1.3,
+          "p99": 1.3,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 86636686,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 59,
+          "triangles": 708,
+          "geometries": 1,
+          "textures": 53
+        }
+      },
+      "ratio": 5.928,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 3.3281,
+        "max": 141,
+        "exactRatio": 0.9199,
+        "resizeSizes": null,
+        "diffPixels": 166079,
+        "darkBias": 120127,
+        "brightBias": 45952,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 166079,
+          "nonBgPct": 8.009,
+          "distinctColors": 18,
+          "meanLum": 23.16,
+          "draws": 2,
+          "triangles": 1200,
+          "glError": 0,
+          "animDiff": 1.328,
+          "animValid": true
+        },
+        "three": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 166079,
+          "nonBgPct": 8.009,
+          "distinctColors": 5,
+          "meanLum": 23.17,
+          "draws": 59,
+          "triangles": 708,
+          "glError": 0,
+          "animDiff": 2.314,
+          "animValid": true
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws distintos c=2 t=59",
+          "triángulos distintos c=1200 t=708",
+          "MAE=3.3281 > 2 (166079 píxeles difieren >6; cherry más oscuro en 120127, más claro en 45952; luminancia media c=23.16 t=23.17)"
+        ]
+      },
+      "invalidReasons": [
+        "draws distintos c=2 t=59",
+        "triángulos distintos c=1200 t=708",
+        "MAE=3.3281 > 2 (166079 píxeles difieren >6; cherry más oscuro en 120127, más claro en 45952; luminancia media c=23.16 t=23.17)"
+      ],
+      "resourceCycle": null,
+      "cause": "crowd_gltf replica draws sin paletas de huesos por instancia",
+      "fixFile": "examples/web-runtime/crowd.blood, gltf_anim.blood"
+    },
+    {
+      "id": "skinning_50@wgpu",
+      "label": "skinning 50 personajes · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "skinning 50 personajes; 1920x1080; 5 cargas alternas × 32 frames; webgpu; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.039,
+        "interval": [
+          0.039,
+          0.039
+        ],
+        "samples": [
+          0.039,
+          0.039,
+          0.039,
+          0.039,
+          0.039
+        ],
+        "wallMs": 0.184,
+        "cpuMs": 0.019,
+        "gpuMs": 0.039,
+        "stability": {
+          "p95": 0.1,
+          "p99": 0.1,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 29280391,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 288,
+            "triangles": 172800,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70320128
+          },
+          "three": {
+            "draws": 144,
+            "triangles": 600,
+            "geometries": 1,
+            "textures": 51
+          }
+        }
+      },
+      "three": {
+        "median": 0.247,
+        "interval": [
+          0.234,
+          0.256
+        ],
+        "samples": [
+          0.259,
+          0.247,
+          0.256,
+          0.234,
+          0.234
+        ],
+        "wallMs": 0.466,
+        "cpuMs": 0.247,
+        "gpuMs": 0.021,
+        "stability": {
+          "p95": 0.5,
+          "p99": 0.5,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 41695447,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 144,
+          "triangles": 600,
+          "geometries": 1,
+          "textures": 51
+        }
+      },
+      "ratio": 6.333,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 23.1613,
+        "max": 161,
+        "exactRatio": 0,
+        "resizeSizes": null,
+        "diffPixels": 2073600,
+        "darkBias": 0,
+        "brightBias": 2073600,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 166079,
+          "nonBgPct": 8.009,
+          "distinctColors": 18,
+          "meanLum": 23.16,
+          "draws": 2,
+          "triangles": 1200,
+          "glError": 0,
+          "animDiff": 1.328,
+          "animValid": true
+        },
+        "three": {
+          "background": [
+            0,
+            0,
+            0
+          ],
+          "nonBg": 0,
+          "nonBgPct": 0,
+          "distinctColors": 1,
+          "meanLum": 0,
+          "draws": 145,
+          "triangles": 600,
+          "glError": 0,
+          "animDiff": 0,
+          "animValid": false
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws distintos c=2 t=145",
+          "triángulos distintos c=1200 t=600",
+          "píxeles no fondo c=166079 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+          "pocos colores c=18 t=1",
+          "sin cambio entre frames c=1.328 t=0",
+          "MAE=23.1613 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=23.16 t=0)"
+        ]
+      },
+      "invalidReasons": [
+        "draws distintos c=2 t=145",
+        "triángulos distintos c=1200 t=600",
+        "píxeles no fondo c=166079 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+        "pocos colores c=18 t=1",
+        "sin cambio entre frames c=1.328 t=0",
+        "MAE=23.1613 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=23.16 t=0)"
+      ],
+      "resourceCycle": null,
+      "cause": "crowd_gltf replica draws sin paletas de huesos por instancia",
+      "fixFile": "examples/web-runtime/crowd.blood, gltf_anim.blood"
+    },
+    {
+      "id": "skinning_200@gl2",
+      "label": "skinning 200 personajes · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "skinning 200 personajes; 1920x1080; 5 cargas alternas × 32 frames; webgl2; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.072,
+        "interval": [
+          0.072,
+          0.072
+        ],
+        "samples": [
+          0.072,
+          0.072,
+          0.084,
+          0.072,
+          0.072
+        ],
+        "wallMs": 0.072,
+        "cpuMs": 0.009,
+        "gpuMs": 0.046,
+        "stability": {
+          "p95": 0.7,
+          "p99": 0.7,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 38661903,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 2,
+            "triangles": 4800,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70385664
+          },
+          "three": {
+            "draws": 209,
+            "triangles": 2508,
+            "geometries": 1,
+            "textures": 203
+          }
+        }
+      },
+      "three": {
+        "median": 1.128,
+        "interval": [
+          1.119,
+          1.144
+        ],
+        "samples": [
+          1.184,
+          1.119,
+          1.119,
+          1.128,
+          1.144
+        ],
+        "wallMs": 1.128,
+        "cpuMs": 0.772,
+        "gpuMs": 1.043,
+        "stability": {
+          "p95": 3.3,
+          "p99": 3.3,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 108143456,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 209,
+          "triangles": 2508,
+          "geometries": 1,
+          "textures": 203
+        }
+      },
+      "ratio": 15.667,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 3.7077,
+        "max": 141,
+        "exactRatio": 0.9064,
+        "resizeSizes": null,
+        "diffPixels": 194120,
+        "darkBias": 47155,
+        "brightBias": 146965,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 194120,
+          "nonBgPct": 9.361,
+          "distinctColors": 27,
+          "meanLum": 22.99,
+          "draws": 2,
+          "triangles": 4800,
+          "glError": 0,
+          "animDiff": 0.795,
+          "animValid": true
+        },
+        "three": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 194120,
+          "nonBgPct": 9.361,
+          "distinctColors": 46,
+          "meanLum": 20.63,
+          "draws": 209,
+          "triangles": 2508,
+          "glError": 0,
+          "animDiff": 1.168,
+          "animValid": true
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws distintos c=2 t=209",
+          "triángulos distintos c=4800 t=2508",
+          "MAE=3.7077 > 2 (194120 píxeles difieren >6; cherry más oscuro en 47155, más claro en 146965; luminancia media c=22.99 t=20.63)"
+        ]
+      },
+      "invalidReasons": [
+        "draws distintos c=2 t=209",
+        "triángulos distintos c=4800 t=2508",
+        "MAE=3.7077 > 2 (194120 píxeles difieren >6; cherry más oscuro en 47155, más claro en 146965; luminancia media c=22.99 t=20.63)"
+      ],
+      "resourceCycle": null,
+      "cause": "crowd_gltf replica draws sin paletas de huesos por instancia",
+      "fixFile": "examples/web-runtime/crowd.blood, gltf_anim.blood"
+    },
+    {
+      "id": "skinning_200@wgpu",
+      "label": "skinning 200 personajes · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "skinning 200 personajes; 1920x1080; 5 cargas alternas × 32 frames; webgpu; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.049,
+        "interval": [
+          0.044,
+          0.049
+        ],
+        "samples": [
+          0.044,
+          0.044,
+          0.049,
+          0.049,
+          0.049
+        ],
+        "wallMs": 0.197,
+        "cpuMs": 0.016,
+        "gpuMs": 0.049,
+        "stability": {
+          "p95": 0.1,
+          "p99": 0.1,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 41511091,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 288,
+            "triangles": 691200,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70385664
+          },
+          "three": {
+            "draws": 144,
+            "triangles": 2400,
+            "geometries": 1,
+            "textures": 201
+          }
+        }
+      },
+      "three": {
+        "median": 0.769,
+        "interval": [
+          0.759,
+          0.787
+        ],
+        "samples": [
+          0.853,
+          0.759,
+          0.787,
+          0.769,
+          0.756
+        ],
+        "wallMs": 1.006,
+        "cpuMs": 0.769,
+        "gpuMs": 0.025,
+        "stability": {
+          "p95": 1.1,
+          "p99": 1.1,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 33379835,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 144,
+          "triangles": 2400,
+          "geometries": 1,
+          "textures": 201
+        }
+      },
+      "ratio": 15.694,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 22.9874,
+        "max": 161,
+        "exactRatio": 0,
+        "resizeSizes": null,
+        "diffPixels": 2073600,
+        "darkBias": 0,
+        "brightBias": 2073600,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 194120,
+          "nonBgPct": 9.361,
+          "distinctColors": 27,
+          "meanLum": 22.99,
+          "draws": 2,
+          "triangles": 4800,
+          "glError": 0,
+          "animDiff": 0.795,
+          "animValid": true
+        },
+        "three": {
+          "background": [
+            0,
+            0,
+            0
+          ],
+          "nonBg": 0,
+          "nonBgPct": 0,
+          "distinctColors": 1,
+          "meanLum": 0,
+          "draws": 145,
+          "triangles": 2400,
+          "glError": 0,
+          "animDiff": 0,
+          "animValid": false
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws distintos c=2 t=145",
+          "triángulos distintos c=4800 t=2400",
+          "píxeles no fondo c=194120 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+          "pocos colores c=27 t=1",
+          "sin cambio entre frames c=0.795 t=0",
+          "MAE=22.9874 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=22.99 t=0)"
+        ]
+      },
+      "invalidReasons": [
+        "draws distintos c=2 t=145",
+        "triángulos distintos c=4800 t=2400",
+        "píxeles no fondo c=194120 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+        "pocos colores c=27 t=1",
+        "sin cambio entre frames c=0.795 t=0",
+        "MAE=22.9874 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=22.99 t=0)"
+      ],
+      "resourceCycle": null,
+      "cause": "crowd_gltf replica draws sin paletas de huesos por instancia",
+      "fixFile": "examples/web-runtime/crowd.blood, gltf_anim.blood"
+    },
+    {
+      "id": "morph@gl2",
+      "label": "morph targets · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "morph targets; 1920x1080; 5 cargas alternas × 240 frames; webgl2; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.037,
+        "interval": [
+          0.036,
+          0.037
+        ],
+        "samples": [
+          0.035,
+          0.037,
+          0.037,
+          0.036,
+          0.037
+        ],
+        "wallMs": 0.037,
+        "cpuMs": 0.005,
+        "gpuMs": 0.034,
+        "stability": {
+          "p95": 0.7,
+          "p99": 0.7,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 24575199,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 2,
+            "triangles": 24,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70254592
+          },
+          "three": {
+            "draws": 2,
+            "triangles": 24,
+            "geometries": 1,
+            "textures": 4
+          }
+        }
+      },
+      "three": {
+        "median": 0.056,
+        "interval": [
+          0.04,
+          0.061
+        ],
+        "samples": [
+          0.035,
+          0.056,
+          0.063,
+          0.061,
+          0.04
+        ],
+        "wallMs": 0.056,
+        "cpuMs": 0.012,
+        "gpuMs": 0.032,
+        "stability": {
+          "p95": 0.7,
+          "p99": 0.7,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 26452535,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "triangles": 24,
+          "geometries": 1,
+          "textures": 4
+        }
+      },
+      "ratio": 1.514,
+      "verdict": "gana",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 1.9872,
+        "max": 104,
+        "exactRatio": 0.9492,
+        "resizeSizes": null,
+        "diffPixels": 105436,
+        "darkBias": 80984,
+        "brightBias": 24452,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 105436,
+          "nonBgPct": 5.085,
+          "distinctColors": 7,
+          "meanLum": 21.07,
+          "draws": 2,
+          "triangles": 24,
+          "glError": 0,
+          "animDiff": 0.932,
+          "animValid": true
+        },
+        "three": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 105436,
+          "nonBgPct": 5.085,
+          "distinctColors": 4,
+          "meanLum": 21.01,
+          "draws": 2,
+          "triangles": 24,
+          "glError": 0,
+          "animDiff": 0.963,
+          "animValid": true
+        },
+        "sameImage": true,
+        "valid": true,
+        "problems": []
+      },
+      "invalidReasons": null,
+      "resourceCycle": null,
+      "cause": "evaluación de pesos morph en el vertex shader",
+      "fixFile": "pkg/cherry3d/host.web/gl/pbr.blood"
+    },
+    {
+      "id": "morph@wgpu",
+      "label": "morph targets · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "morph targets; 1920x1080; 5 cargas alternas × 240 frames; webgpu; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.027,
+        "interval": [
+          0.027,
+          0.027
+        ],
+        "samples": [
+          0.027,
+          0.027,
+          0.027,
+          0.027,
+          0.027
+        ],
+        "wallMs": 0.188,
+        "cpuMs": 0.014,
+        "gpuMs": 0.027,
+        "stability": {
+          "p95": 0.2,
+          "p99": 0.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -16092,
+        "jsHeapBytes": 14773481,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 1952,
+            "triangles": 23424,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70254592
+          },
+          "three": {
+            "draws": 976,
+            "triangles": 12,
+            "geometries": 1,
+            "textures": 2
+          }
+        }
+      },
+      "three": {
+        "median": 0.028,
+        "interval": [
+          0.023,
+          0.028
+        ],
+        "samples": [
+          0.028,
+          0.023,
+          0.028,
+          0.042,
+          0.023
+        ],
+        "wallMs": 0.179,
+        "cpuMs": 0.028,
+        "gpuMs": 0.016,
+        "stability": {
+          "p95": 0.2,
+          "p99": 0.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 25693699,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 976,
+          "triangles": 12,
+          "geometries": 1,
+          "textures": 2
+        }
+      },
+      "ratio": 1.037,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 21.0651,
+        "max": 159,
+        "exactRatio": 0,
+        "resizeSizes": null,
+        "diffPixels": 2073600,
+        "darkBias": 0,
+        "brightBias": 2073600,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 105436,
+          "nonBgPct": 5.085,
+          "distinctColors": 7,
+          "meanLum": 21.07,
+          "draws": 2,
+          "triangles": 24,
+          "glError": 0,
+          "animDiff": 0.932,
+          "animValid": true
+        },
+        "three": {
+          "background": [
+            0,
+            0,
+            0
+          ],
+          "nonBg": 0,
+          "nonBgPct": 0,
+          "distinctColors": 1,
+          "meanLum": 0,
+          "draws": 977,
+          "triangles": 12,
+          "glError": 0,
+          "animDiff": 0,
+          "animValid": false
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws distintos c=2 t=977",
+          "triángulos distintos c=24 t=12",
+          "píxeles no fondo c=105436 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+          "pocos colores c=7 t=1",
+          "sin cambio entre frames c=0.932 t=0",
+          "MAE=21.0651 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=21.07 t=0)"
+        ]
+      },
+      "invalidReasons": [
+        "draws distintos c=2 t=977",
+        "triángulos distintos c=24 t=12",
+        "píxeles no fondo c=105436 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+        "pocos colores c=7 t=1",
+        "sin cambio entre frames c=0.932 t=0",
+        "MAE=21.0651 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=21.07 t=0)"
+      ],
+      "resourceCycle": null,
+      "cause": "evaluación de pesos morph en el vertex shader",
+      "fixFile": "pkg/cherry3d/host.web/gl/pbr.blood"
+    },
+    {
+      "id": "shadows@gl2",
+      "label": "sombras (1 cascada / 1 shadow map 1024) · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "sombras (1 cascada / 1 shadow map 1024); 1920x1080; 5 cargas alternas × 240 frames; webgl2; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.12,
+        "interval": [
+          0.115,
+          0.12
+        ],
+        "samples": [
+          0.133,
+          0.115,
+          0.115,
+          0.12,
+          0.12
+        ],
+        "wallMs": 0.12,
+        "cpuMs": 0.005,
+        "gpuMs": 0.106,
+        "stability": {
+          "p95": 0.9,
+          "p99": 0.9,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 22429367,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 1,
+            "triangles": 5602,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70647808
+          },
+          "three": {
+            "draws": 2,
+            "triangles": 11204,
+            "geometries": 1,
+            "textures": 3
+          }
+        }
+      },
+      "three": {
+        "median": 0.112,
+        "interval": [
+          0.111,
+          0.116
+        ],
+        "samples": [
+          0.123,
+          0.111,
+          0.116,
+          0.112,
+          0.11
+        ],
+        "wallMs": 0.112,
+        "cpuMs": 0.01,
+        "gpuMs": 0.103,
+        "stability": {
+          "p95": 1,
+          "p99": 1,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 29958533,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "triangles": 11204,
+          "geometries": 1,
+          "textures": 3
+        }
+      },
+      "ratio": 0.933,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 28.3101,
+        "max": 116,
+        "exactRatio": 0.4659,
+        "resizeSizes": null,
+        "diffPixels": 1095055,
+        "darkBias": 468679,
+        "brightBias": 626376,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 1107551,
+          "nonBgPct": 53.412,
+          "distinctColors": 49,
+          "meanLum": 71.65,
+          "draws": 1,
+          "triangles": 5602,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 1107551,
+          "nonBgPct": 53.412,
+          "distinctColors": 70,
+          "meanLum": 68.12,
+          "draws": 2,
+          "triangles": 11204,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws distintos c=1 t=2",
+          "triángulos distintos c=5602 t=11204",
+          "MAE=28.3101 > 2 (1095055 píxeles difieren >6; cherry más oscuro en 468679, más claro en 626376; luminancia media c=71.65 t=68.12)"
+        ]
+      },
+      "invalidReasons": [
+        "draws distintos c=1 t=2",
+        "triángulos distintos c=5602 t=11204",
+        "MAE=28.3101 > 2 (1095055 píxeles difieren >6; cherry más oscuro en 468679, más claro en 626376; luminancia media c=71.65 t=68.12)"
+      ],
+      "resourceCycle": null,
+      "cause": "filtro PCF de 9 taps frente al PCF hardware de r188",
+      "fixFile": "pkg/cherry3d/host.web/gl/lights.blood"
+    },
+    {
+      "id": "shadows@wgpu",
+      "label": "sombras (1 cascada / 1 shadow map 1024) · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "sombras (1 cascada / 1 shadow map 1024); 1920x1080; 5 cargas alternas × 240 frames; webgpu; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.14,
+        "interval": [
+          0.14,
+          0.14
+        ],
+        "samples": [
+          0.14,
+          0.14,
+          0.14,
+          0.14,
+          0.14
+        ],
+        "wallMs": 0.205,
+        "cpuMs": 0.025,
+        "gpuMs": 0.14,
+        "stability": {
+          "p95": 0.142,
+          "p99": 0.142,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -20371,
+        "jsHeapBytes": 15098392,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 977,
+            "triangles": 5473154,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70647808
+          },
+          "three": {
+            "draws": 982,
+            "triangles": 5602,
+            "geometries": 1,
+            "textures": 2
+          }
+        }
+      },
+      "three": {
+        "median": 0.11,
+        "interval": [
+          0.108,
+          0.11
+        ],
+        "samples": [
+          0.108,
+          0.11,
+          0.11,
+          0.108,
+          0.11
+        ],
+        "wallMs": 0.194,
+        "cpuMs": 0.022,
+        "gpuMs": 0.11,
+        "stability": {
+          "p95": 0.3,
+          "p99": 0.3,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -26174,
+        "jsHeapBytes": 15593860,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 982,
+          "triangles": 5602,
+          "geometries": 1,
+          "textures": 2
+        }
+      },
+      "ratio": 0.786,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 71.6501,
+        "max": 161,
+        "exactRatio": 0,
+        "resizeSizes": null,
+        "diffPixels": 2073600,
+        "darkBias": 0,
+        "brightBias": 2073600,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 1107551,
+          "nonBgPct": 53.412,
+          "distinctColors": 49,
+          "meanLum": 71.65,
+          "draws": 1,
+          "triangles": 5602,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            0,
+            0,
+            0
+          ],
+          "nonBg": 0,
+          "nonBgPct": 0,
+          "distinctColors": 1,
+          "meanLum": 0,
+          "draws": 985,
+          "triangles": 11204,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws distintos c=1 t=985",
+          "triángulos distintos c=5602 t=11204",
+          "píxeles no fondo c=1107551 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+          "pocos colores c=49 t=1",
+          "MAE=71.6501 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=71.65 t=0)"
+        ]
+      },
+      "invalidReasons": [
+        "draws distintos c=1 t=985",
+        "triángulos distintos c=5602 t=11204",
+        "píxeles no fondo c=1107551 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+        "pocos colores c=49 t=1",
+        "MAE=71.6501 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=71.65 t=0)"
+      ],
+      "resourceCycle": null,
+      "cause": "filtro PCF de 9 taps frente al PCF hardware de r188",
+      "fixFile": "pkg/cherry3d/host.web/gl/lights.blood"
+    },
+    {
+      "id": "lights_1@gl2",
+      "label": "1 luz puntual · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "1 luz puntual; 1920x1080; 5 cargas alternas × 240 frames; webgl2; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.066,
+        "interval": [
+          0.064,
+          0.069
+        ],
+        "samples": [
+          0.064,
+          0.069,
+          0.066,
+          0.071,
+          0.064
+        ],
+        "wallMs": 0.066,
+        "cpuMs": 0.009,
+        "gpuMs": 0.054,
+        "stability": {
+          "p95": 0.8,
+          "p99": 0.8,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 18629681,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 1,
+            "triangles": 5602,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70647808
+          },
+          "three": {
+            "draws": 1,
+            "triangles": 5602,
+            "geometries": 1,
+            "textures": 1
+          }
+        }
+      },
+      "three": {
+        "median": 0.1,
+        "interval": [
+          0.1,
+          0.102
+        ],
+        "samples": [
+          0.105,
+          0.099,
+          0.102,
+          0.1,
+          0.1
+        ],
+        "wallMs": 0.1,
+        "cpuMs": 0.005,
+        "gpuMs": 0.082,
+        "stability": {
+          "p95": 0.6,
+          "p99": 0.6,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 69964896,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 1,
+          "triangles": 5602,
+          "geometries": 1,
+          "textures": 1
+        }
+      },
+      "ratio": 1.515,
+      "verdict": "gana",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 0.9889,
+        "max": 74,
+        "exactRatio": 0.9201,
+        "resizeSizes": null,
+        "diffPixels": 95928,
+        "darkBias": 0,
+        "brightBias": 95928,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 1107551,
+          "nonBgPct": 53.412,
+          "distinctColors": 50,
+          "meanLum": 9.04,
+          "draws": 1,
+          "triangles": 5602,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 1107551,
+          "nonBgPct": 53.412,
+          "distinctColors": 22,
+          "meanLum": 8.05,
+          "draws": 1,
+          "triangles": 5602,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": true,
+        "valid": true,
+        "problems": []
+      },
+      "invalidReasons": null,
+      "resourceCycle": null,
+      "cause": "modelo de atenuación/fórmula de luz frente a PointLight de r188",
+      "fixFile": "pkg/cherry3d/host.web/gl/instanced.blood"
+    },
+    {
+      "id": "lights_1@wgpu",
+      "label": "1 luz puntual · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "1 luz puntual; 1920x1080; 5 cargas alternas × 240 frames; webgpu; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.128,
+        "interval": [
+          0.128,
+          0.128
+        ],
+        "samples": [
+          0.128,
+          0.128,
+          0.128,
+          0.128,
+          0.127
+        ],
+        "wallMs": 0.175,
+        "cpuMs": 0.024,
+        "gpuMs": 0.128,
+        "stability": {
+          "p95": 0.2,
+          "p99": 0.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -19347,
+        "jsHeapBytes": 16778849,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 976,
+            "triangles": 5467552,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70647808
+          },
+          "three": {
+            "draws": 976,
+            "triangles": 5602,
+            "geometries": 1,
+            "textures": 1
+          }
+        }
+      },
+      "three": {
+        "median": 0.1,
+        "interval": [
+          0.099,
+          0.1
+        ],
+        "samples": [
+          0.1,
+          0.099,
+          0.1,
+          0.099,
+          0.1
+        ],
+        "wallMs": 0.158,
+        "cpuMs": 0.017,
+        "gpuMs": 0.1,
+        "stability": {
+          "p95": 0.2,
+          "p99": 0.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 79668320,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 976,
+          "triangles": 5602,
+          "geometries": 1,
+          "textures": 1
+        }
+      },
+      "ratio": 0.781,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 9.036,
+        "max": 140,
+        "exactRatio": 0.4543,
+        "resizeSizes": null,
+        "diffPixels": 1063281,
+        "darkBias": 0,
+        "brightBias": 1063281,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 1107551,
+          "nonBgPct": 53.412,
+          "distinctColors": 50,
+          "meanLum": 9.04,
+          "draws": 1,
+          "triangles": 5602,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            0,
+            0,
+            0
+          ],
+          "nonBg": 0,
+          "nonBgPct": 0,
+          "distinctColors": 1,
+          "meanLum": 0,
+          "draws": 977,
+          "triangles": 5602,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws distintos c=1 t=977",
+          "píxeles no fondo c=1107551 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+          "pocos colores c=50 t=1",
+          "MAE=9.036 > 2 (1063281 píxeles difieren >6; cherry más oscuro en 0, más claro en 1063281; luminancia media c=9.04 t=0)"
+        ]
+      },
+      "invalidReasons": [
+        "draws distintos c=1 t=977",
+        "píxeles no fondo c=1107551 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+        "pocos colores c=50 t=1",
+        "MAE=9.036 > 2 (1063281 píxeles difieren >6; cherry más oscuro en 0, más claro en 1063281; luminancia media c=9.04 t=0)"
+      ],
+      "resourceCycle": null,
+      "cause": "modelo de atenuación/fórmula de luz frente a PointLight de r188",
+      "fixFile": "pkg/cherry3d/host.web/gl/instanced.blood"
+    },
+    {
+      "id": "lights_64@gl2",
+      "label": "64 luces puntuales · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "64 luces puntuales; 1920x1080; 5 cargas alternas × 240 frames; webgl2; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 1.42,
+        "interval": [
+          1.418,
+          1.485
+        ],
+        "samples": [
+          1.327,
+          1.485,
+          1.42,
+          1.552,
+          1.418
+        ],
+        "wallMs": 1.42,
+        "cpuMs": 0.018,
+        "gpuMs": 1.501,
+        "stability": {
+          "p95": 2.6,
+          "p99": 2.6,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -21456,
+        "jsHeapBytes": 14029383,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 1,
+            "triangles": 5602,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70647808
+          },
+          "three": {
+            "draws": 1,
+            "triangles": 5602,
+            "geometries": 1,
+            "textures": 1
+          }
+        }
+      },
+      "three": {
+        "median": 1.971,
+        "interval": [
+          1.956,
+          2.005
+        ],
+        "samples": [
+          1.954,
+          1.956,
+          2.005,
+          1.971,
+          2.027
+        ],
+        "wallMs": 1.971,
+        "cpuMs": 0.015,
+        "gpuMs": null,
+        "stability": {
+          "p95": 64.9,
+          "p99": 64.9,
+          "droppedFrames": 1
+        },
+        "garbageBytesPerFrame": -23247,
+        "jsHeapBytes": 15838703,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 1,
+          "triangles": 5602,
+          "geometries": 1,
+          "textures": 1
+        }
+      },
+      "ratio": 1.388,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 27.918,
+        "max": 74,
+        "exactRatio": 0.5343,
+        "resizeSizes": null,
+        "diffPixels": 939107,
+        "darkBias": 0,
+        "brightBias": 939107,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 1106275,
+          "nonBgPct": 53.35,
+          "distinctColors": 290,
+          "meanLum": 57.36,
+          "draws": 1,
+          "triangles": 5602,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 1104380,
+          "nonBgPct": 53.259,
+          "distinctColors": 447,
+          "meanLum": 29.44,
+          "draws": 1,
+          "triangles": 5602,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "MAE=27.918 > 2 (939107 píxeles difieren >6; cherry más oscuro en 0, más claro en 939107; luminancia media c=57.36 t=29.44)"
+        ]
+      },
+      "invalidReasons": [
+        "MAE=27.918 > 2 (939107 píxeles difieren >6; cherry más oscuro en 0, más claro en 939107; luminancia media c=57.36 t=29.44)"
+      ],
+      "resourceCycle": null,
+      "cause": "bucle de luces por fragmento y coste de uniforms",
+      "fixFile": "pkg/cherry3d/host.web/gl/instanced.blood"
+    },
+    {
+      "id": "lights_64@wgpu",
+      "label": "64 luces puntuales · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "64 luces puntuales; 1920x1080; 5 cargas alternas × 240 frames; webgpu; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 1.998,
+        "interval": [
+          1.988,
+          1.999
+        ],
+        "samples": [
+          1.998,
+          2,
+          1.988,
+          1.975,
+          1.999
+        ],
+        "wallMs": 1.985,
+        "cpuMs": 0.033,
+        "gpuMs": 1.998,
+        "stability": {
+          "p95": 1.966,
+          "p99": 1.966,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -62822,
+        "jsHeapBytes": 14500074,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 976,
+            "triangles": 5467552,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70647808
+          },
+          "three": {
+            "draws": 976,
+            "triangles": 5602,
+            "geometries": 1,
+            "textures": 1
+          }
+        }
+      },
+      "three": {
+        "median": 1.771,
+        "interval": [
+          1.732,
+          1.784
+        ],
+        "samples": [
+          1.731,
+          1.771,
+          1.784,
+          1.732,
+          1.803
+        ],
+        "wallMs": 1.801,
+        "cpuMs": 0.032,
+        "gpuMs": 1.771,
+        "stability": {
+          "p95": 1.732,
+          "p99": 1.732,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -31823,
+        "jsHeapBytes": 15305394,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 976,
+          "triangles": 5602,
+          "geometries": 1,
+          "textures": 1
+        }
+      },
+      "ratio": 0.886,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 57.3545,
+        "max": 255,
+        "exactRatio": 0.0684,
+        "resizeSizes": null,
+        "diffPixels": 1905300,
+        "darkBias": 0,
+        "brightBias": 1905300,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 1106277,
+          "nonBgPct": 53.351,
+          "distinctColors": 291,
+          "meanLum": 57.35,
+          "draws": 1,
+          "triangles": 5602,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            0,
+            0,
+            0
+          ],
+          "nonBg": 0,
+          "nonBgPct": 0,
+          "distinctColors": 1,
+          "meanLum": 0,
+          "draws": 977,
+          "triangles": 5602,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws distintos c=1 t=977",
+          "píxeles no fondo c=1106277 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+          "pocos colores c=291 t=1",
+          "MAE=57.3545 > 2 (1905300 píxeles difieren >6; cherry más oscuro en 0, más claro en 1905300; luminancia media c=57.35 t=0)"
+        ]
+      },
+      "invalidReasons": [
+        "draws distintos c=1 t=977",
+        "píxeles no fondo c=1106277 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+        "pocos colores c=291 t=1",
+        "MAE=57.3545 > 2 (1905300 píxeles difieren >6; cherry más oscuro en 0, más claro en 1905300; luminancia media c=57.35 t=0)"
+      ],
+      "resourceCycle": null,
+      "cause": "bucle de luces por fragmento y coste de uniforms",
+      "fixFile": "pkg/cherry3d/host.web/gl/instanced.blood"
+    },
+    {
+      "id": "lights_256@gl2",
+      "label": "256 luces puntuales · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "256 luces puntuales; 1920x1080; 5 cargas alternas × 32 frames; webgl2; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 5.741,
+        "interval": [
+          5.734,
+          5.753
+        ],
+        "samples": [
+          5.528,
+          5.741,
+          5.753,
+          5.756,
+          5.734
+        ],
+        "wallMs": 5.741,
+        "cpuMs": 0.056,
+        "gpuMs": 5.774,
+        "stability": {
+          "p95": 6.7,
+          "p99": 6.7,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -208385,
+        "jsHeapBytes": 12593653,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 1,
+            "triangles": 5602,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70647808
+          }
+        }
+      },
+      "three": {
+        "median": null,
+        "interval": [
+          null,
+          null
+        ],
+        "samples": [],
+        "wallMs": null,
+        "cpuMs": null,
+        "gpuMs": null,
+        "stability": null,
+        "garbageBytesPerFrame": null,
+        "jsHeapBytes": null,
+        "gpuAllocBytes": null,
+        "info": null
+      },
+      "ratio": null,
+      "verdict": "no soportado",
+      "unsupported": "three: three: forward WebGL2 no compila 256 PointLights (límite de uniforms): FRAGMENT shader uniforms count exceeds MAX_FRAGMENT_UNIFORM_VECTORS(1024)\n",
+      "setupError": null,
+      "validation": null,
+      "invalidReasons": null,
+      "resourceCycle": null,
+      "cause": "bucle de 256 luces por fragmento; r188 no compila forward WebGL2",
+      "fixFile": "pkg/cherry3d/host.web/gl/instanced.blood"
+    },
+    {
+      "id": "lights_256@wgpu",
+      "label": "256 luces puntuales · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "256 luces puntuales; 1920x1080; 5 cargas alternas × 32 frames; webgpu; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 7.654,
+        "interval": [
+          7.608,
+          7.696
+        ],
+        "samples": [
+          7.607,
+          7.704,
+          7.654,
+          7.696,
+          7.608
+        ],
+        "wallMs": 7.7,
+        "cpuMs": 0.109,
+        "gpuMs": 7.654,
+        "stability": {
+          "p95": 7.671,
+          "p99": 7.671,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -532868,
+        "jsHeapBytes": 15726724,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 144,
+            "triangles": 806688,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70647808
+          },
+          "three": {
+            "draws": 144,
+            "triangles": 5602,
+            "geometries": 1,
+            "textures": 1
+          }
+        }
+      },
+      "three": {
+        "median": 8.145,
+        "interval": [
+          8.144,
+          8.149
+        ],
+        "samples": [
+          8.144,
+          8.149,
+          8.185,
+          8.138,
+          8.145
+        ],
+        "wallMs": 8.216,
+        "cpuMs": 0.109,
+        "gpuMs": 8.145,
+        "stability": {
+          "p95": 8.185,
+          "p99": 8.185,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -105900,
+        "jsHeapBytes": 16077188,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 144,
+          "triangles": 5602,
+          "geometries": 1,
+          "textures": 1
+        }
+      },
+      "ratio": 1.064,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 93.3936,
+        "max": 255,
+        "exactRatio": 0.0666,
+        "resizeSizes": null,
+        "diffPixels": 1918220,
+        "darkBias": 0,
+        "brightBias": 1918220,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 1106659,
+          "nonBgPct": 53.369,
+          "distinctColors": 326,
+          "meanLum": 93.39,
+          "draws": 1,
+          "triangles": 5602,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            0,
+            0,
+            0
+          ],
+          "nonBg": 0,
+          "nonBgPct": 0,
+          "distinctColors": 1,
+          "meanLum": 0,
+          "draws": 145,
+          "triangles": 5602,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws distintos c=1 t=145",
+          "píxeles no fondo c=1106659 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+          "pocos colores c=326 t=1",
+          "MAE=93.3936 > 2 (1918220 píxeles difieren >6; cherry más oscuro en 0, más claro en 1918220; luminancia media c=93.39 t=0)"
+        ]
+      },
+      "invalidReasons": [
+        "draws distintos c=1 t=145",
+        "píxeles no fondo c=1106659 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+        "pocos colores c=326 t=1",
+        "MAE=93.3936 > 2 (1918220 píxeles difieren >6; cherry más oscuro en 0, más claro en 1918220; luminancia media c=93.39 t=0)"
+      ],
+      "resourceCycle": null,
+      "cause": "bucle de 256 luces por fragmento; r188 no compila forward WebGL2",
+      "fixFile": "pkg/cherry3d/host.web/gl/instanced.blood"
+    },
+    {
+      "id": "post@gl2",
+      "label": "post completo (SSAO+bloom+DoF+TAA+FXAA) · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "post completo (SSAO+bloom+DoF+TAA+FXAA); 1920x1080; 5 cargas alternas × 240 frames; webgl2; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 1.748,
+        "interval": [
+          1.748,
+          1.752
+        ],
+        "samples": [
+          1.744,
+          1.748,
+          1.748,
+          1.755,
+          1.752
+        ],
+        "wallMs": 1.748,
+        "cpuMs": 0.015,
+        "gpuMs": 1.742,
+        "stability": {
+          "p95": 4.4,
+          "p99": 4.4,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -36139,
+        "jsHeapBytes": 15844828,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 22,
+            "triangles": 16825,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70647808
+          },
+          "three": {
+            "draws": 2,
+            "triangles": 11204,
+            "geometries": 2,
+            "textures": 20,
+            "postPasses": 8
+          }
+        }
+      },
+      "three": {
+        "median": 1.225,
+        "interval": [
+          1.221,
+          1.225
+        ],
+        "samples": [
+          1.225,
+          1.221,
+          1.225,
+          1.219,
+          1.225
+        ],
+        "wallMs": 1.225,
+        "cpuMs": 0.107,
+        "gpuMs": 1.219,
+        "stability": {
+          "p95": 2.5,
+          "p99": 2.5,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -61552,
+        "jsHeapBytes": 19503968,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "triangles": 11204,
+          "geometries": 2,
+          "textures": 20,
+          "postPasses": 8
+        }
+      },
+      "ratio": 0.701,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 59.0879,
+        "max": 146,
+        "exactRatio": 0,
+        "resizeSizes": null,
+        "diffPixels": 2072004,
+        "darkBias": 578969,
+        "brightBias": 1493035,
+        "cherry": {
+          "background": [
+            63,
+            69,
+            85
+          ],
+          "nonBg": 1113568,
+          "nonBgPct": 53.702,
+          "distinctColors": 55,
+          "meanLum": 94.91,
+          "draws": 22,
+          "triangles": 16825,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 1107551,
+          "nonBgPct": 53.412,
+          "distinctColors": 67,
+          "meanLum": 77.26,
+          "draws": 2,
+          "triangles": 11204,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws distintos c=22 t=2",
+          "triángulos distintos c=16825 t=11204",
+          "MAE=59.0879 > 2 (2072004 píxeles difieren >6; cherry más oscuro en 578969, más claro en 1493035; luminancia media c=94.91 t=77.26)"
+        ]
+      },
+      "invalidReasons": [
+        "draws distintos c=22 t=2",
+        "triángulos distintos c=16825 t=11204",
+        "MAE=59.0879 > 2 (2072004 píxeles difieren >6; cherry más oscuro en 578969, más claro en 1493035; luminancia media c=94.91 t=77.26)"
+      ],
+      "resourceCycle": null,
+      "cause": "algoritmos de post propios frente a los pases de r188",
+      "fixFile": "examples/web-runtime/post.blood"
+    },
+    {
+      "id": "post@wgpu",
+      "label": "post completo (SSAO+bloom+DoF+TAA+FXAA) · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "post completo (SSAO+bloom+DoF+TAA+FXAA); 1920x1080; 5 cargas alternas × 240 frames; webgpu; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.079,
+        "interval": [
+          0.076,
+          0.081
+        ],
+        "samples": [
+          0.081,
+          0.083,
+          0.079,
+          0.076,
+          0.075
+        ],
+        "wallMs": 0.16,
+        "cpuMs": 0.079,
+        "gpuMs": 0,
+        "stability": {
+          "p95": 0.2,
+          "p99": 0.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -39455,
+        "jsHeapBytes": 16580745,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 2928,
+            "triangles": 16402656,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70647808
+          }
+        }
+      },
+      "three": {
+        "median": null,
+        "interval": [
+          null,
+          null
+        ],
+        "samples": [],
+        "wallMs": null,
+        "cpuMs": null,
+        "gpuMs": null,
+        "stability": null,
+        "garbageBytesPerFrame": null,
+        "jsHeapBytes": null,
+        "gpuAllocBytes": null,
+        "info": null
+      },
+      "ratio": null,
+      "verdict": "no soportado",
+      "unsupported": "three: three: EffectComposer (WebGL2) no compostea sobre WebGPURenderer en r188",
+      "setupError": null,
+      "validation": null,
+      "invalidReasons": null,
+      "resourceCycle": null,
+      "cause": "algoritmos de post propios frente a los pases de r188",
+      "fixFile": "examples/web-runtime/post.blood"
+    },
+    {
+      "id": "lines@gl2",
+      "label": "400 líneas de 6 px · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "400 líneas de 6 px; 1920x1080; 5 cargas alternas × 240 frames; webgl2; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.015,
+        "interval": [
+          0.015,
+          0.016
+        ],
+        "samples": [
+          0.015,
+          0.018,
+          0.016,
+          0.014,
+          0.015
+        ],
+        "wallMs": 0.015,
+        "cpuMs": 0.003,
+        "gpuMs": 0.008,
+        "stability": {
+          "p95": 0.6,
+          "p99": 0.6,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 67160812,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 1,
+            "triangles": 800,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70254592
+          },
+          "three": {
+            "draws": 1,
+            "triangles": 2400,
+            "geometries": 1,
+            "textures": 0
+          }
+        }
+      },
+      "three": {
+        "median": 0.024,
+        "interval": [
+          0.024,
+          0.025
+        ],
+        "samples": [
+          0.028,
+          0.025,
+          0.024,
+          0.024,
+          0.022
+        ],
+        "wallMs": 0.024,
+        "cpuMs": 0.003,
+        "gpuMs": 0.009,
+        "stability": {
+          "p95": 0.5,
+          "p99": 0.5,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 67160812,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 1,
+          "triangles": 2400,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 1.6,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 0.4691,
+        "max": 242,
+        "exactRatio": 0.9903,
+        "resizeSizes": null,
+        "diffPixels": 17272,
+        "darkBias": 15777,
+        "brightBias": 1495,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 110956,
+          "nonBgPct": 5.351,
+          "distinctColors": 74,
+          "meanLum": 29.19,
+          "draws": 1,
+          "triangles": 800,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 109479,
+          "nonBgPct": 5.28,
+          "distinctColors": 2,
+          "meanLum": 29.57,
+          "draws": 1,
+          "triangles": 2400,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": true,
+        "valid": false,
+        "problems": [
+          "triángulos distintos c=800 t=2400",
+          "pocos colores c=74 t=2"
+        ]
+      },
+      "invalidReasons": [
+        "triángulos distintos c=800 t=2400",
+        "pocos colores c=74 t=2"
+      ],
+      "resourceCycle": null,
+      "cause": "ancho de línea y antialiasing frente a Line2 de r188",
+      "fixFile": "pkg/cherry3d/host.web/gl/prim.blood"
+    },
+    {
+      "id": "lines@wgpu",
+      "label": "400 líneas de 6 px · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "400 líneas de 6 px; 1920x1080; 5 cargas alternas × 240 frames; webgpu; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.012,
+        "interval": [
+          0.012,
+          0.012
+        ],
+        "samples": [
+          0.014,
+          0.012,
+          0.012,
+          0.012,
+          0.012
+        ],
+        "wallMs": 0.152,
+        "cpuMs": 0.01,
+        "gpuMs": 0.012,
+        "stability": {
+          "p95": 0.2,
+          "p99": 0.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21795710,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 0,
+            "triangles": 0,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70254592
+          },
+          "three": {
+            "draws": 976,
+            "triangles": 0,
+            "geometries": 1,
+            "textures": 0
+          }
+        }
+      },
+      "three": {
+        "median": 0.015,
+        "interval": [
+          0.015,
+          0.016
+        ],
+        "samples": [
+          0.026,
+          0.013,
+          0.015,
+          0.016,
+          0.015
+        ],
+        "wallMs": 0.149,
+        "cpuMs": 0.015,
+        "gpuMs": 0.009,
+        "stability": {
+          "p95": 0.1,
+          "p99": 0.1,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 37381580,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 976,
+          "triangles": 0,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 1.25,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 29.1882,
+        "max": 255,
+        "exactRatio": 0,
+        "resizeSizes": null,
+        "diffPixels": 2073600,
+        "darkBias": 0,
+        "brightBias": 2073600,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 110956,
+          "nonBgPct": 5.351,
+          "distinctColors": 74,
+          "meanLum": 29.19,
+          "draws": 0,
+          "triangles": 0,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            0,
+            0,
+            0
+          ],
+          "nonBg": 0,
+          "nonBgPct": 0,
+          "distinctColors": 1,
+          "meanLum": 0,
+          "draws": 977,
+          "triangles": 0,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws c=0 t=977",
+          "triángulos c=0 t=0",
+          "draws distintos c=0 t=977",
+          "píxeles no fondo c=110956 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+          "pocos colores c=74 t=1",
+          "MAE=29.1882 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=29.19 t=0)"
+        ]
+      },
+      "invalidReasons": [
+        "draws c=0 t=977",
+        "triángulos c=0 t=0",
+        "draws distintos c=0 t=977",
+        "píxeles no fondo c=110956 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+        "pocos colores c=74 t=1",
+        "MAE=29.1882 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=29.19 t=0)"
+      ],
+      "resourceCycle": null,
+      "cause": "ancho de línea y antialiasing frente a Line2 de r188",
+      "fixFile": "pkg/cherry3d/host.web/gl/prim.blood"
+    },
+    {
+      "id": "points@gl2",
+      "label": "1 000 puntos · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "1 000 puntos; 1920x1080; 5 cargas alternas × 240 frames; webgl2; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.016,
+        "interval": [
+          0.016,
+          0.017
+        ],
+        "samples": [
+          0.015,
+          0.016,
+          0.017,
+          0.016,
+          0.017
+        ],
+        "wallMs": 0.016,
+        "cpuMs": 0.003,
+        "gpuMs": 0.008,
+        "stability": {
+          "p95": 0.5,
+          "p99": 0.5,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21692817,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 1,
+            "triangles": 2000,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70254592
+          },
+          "three": {
+            "draws": 1,
+            "triangles": 0,
+            "geometries": 1,
+            "textures": 0
+          }
+        }
+      },
+      "three": {
+        "median": 0.02,
+        "interval": [
+          0.02,
+          0.021
+        ],
+        "samples": [
+          0.02,
+          0.018,
+          0.02,
+          0.021,
+          0.028
+        ],
+        "wallMs": 0.02,
+        "cpuMs": 0.004,
+        "gpuMs": 0.006,
+        "stability": {
+          "p95": 0.6,
+          "p99": 0.6,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21692817,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 1,
+          "triangles": 0,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 1.25,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 1.1029,
+        "max": 240,
+        "exactRatio": 0.9905,
+        "resizeSizes": null,
+        "diffPixels": 19165,
+        "darkBias": 19165,
+        "brightBias": 0,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 107831,
+          "nonBgPct": 5.2,
+          "distinctColors": 52,
+          "meanLum": 24.27,
+          "draws": 1,
+          "triangles": 2000,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 120336,
+          "nonBgPct": 5.803,
+          "distinctColors": 2,
+          "meanLum": 25.38,
+          "draws": 1,
+          "triangles": 0,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": true,
+        "valid": false,
+        "problems": [
+          "triángulos c=2000 t=0",
+          "triángulos distintos c=2000 t=0",
+          "pocos colores c=52 t=2"
+        ]
+      },
+      "invalidReasons": [
+        "triángulos c=2000 t=0",
+        "triángulos distintos c=2000 t=0",
+        "pocos colores c=52 t=2"
+      ],
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "points@wgpu",
+      "label": "1 000 puntos · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "1 000 puntos; 1920x1080; 5 cargas alternas × 240 frames; webgpu; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.011,
+        "interval": [
+          0.011,
+          0.011
+        ],
+        "samples": [
+          0.011,
+          0.011,
+          0.011,
+          0.012,
+          0.011
+        ],
+        "wallMs": 0.16,
+        "cpuMs": 0.011,
+        "gpuMs": 0.011,
+        "stability": {
+          "p95": 0.2,
+          "p99": 0.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 15198005,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 0,
+            "triangles": 0,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70254592
+          },
+          "three": {
+            "draws": 976,
+            "triangles": 0,
+            "geometries": 1,
+            "textures": 0
+          }
+        }
+      },
+      "three": {
+        "median": 0.015,
+        "interval": [
+          0.015,
+          0.022
+        ],
+        "samples": [
+          0.03,
+          0.022,
+          0.015,
+          0.015,
+          0.015
+        ],
+        "wallMs": 0.153,
+        "cpuMs": 0.015,
+        "gpuMs": 0.008,
+        "stability": {
+          "p95": 0.2,
+          "p99": 0.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 18058077,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 976,
+          "triangles": 0,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 1.364,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 24.2731,
+        "max": 255,
+        "exactRatio": 0,
+        "resizeSizes": null,
+        "diffPixels": 2073600,
+        "darkBias": 0,
+        "brightBias": 2073600,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 107831,
+          "nonBgPct": 5.2,
+          "distinctColors": 52,
+          "meanLum": 24.27,
+          "draws": 0,
+          "triangles": 0,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            0,
+            0,
+            0
+          ],
+          "nonBg": 0,
+          "nonBgPct": 0,
+          "distinctColors": 1,
+          "meanLum": 0,
+          "draws": 977,
+          "triangles": 0,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws c=0 t=977",
+          "triángulos c=0 t=0",
+          "draws distintos c=0 t=977",
+          "píxeles no fondo c=107831 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+          "pocos colores c=52 t=1",
+          "MAE=24.2731 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=24.27 t=0)"
+        ]
+      },
+      "invalidReasons": [
+        "draws c=0 t=977",
+        "triángulos c=0 t=0",
+        "draws distintos c=0 t=977",
+        "píxeles no fondo c=107831 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+        "pocos colores c=52 t=1",
+        "MAE=24.2731 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=24.27 t=0)"
+      ],
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "sprites@gl2",
+      "label": "600 sprites · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "600 sprites; 1920x1080; 5 cargas alternas × 240 frames; webgl2; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.134,
+        "interval": [
+          0.133,
+          0.139
+        ],
+        "samples": [
+          0.134,
+          0.139,
+          0.133,
+          0.145,
+          0.133
+        ],
+        "wallMs": 0.134,
+        "cpuMs": 0.136,
+        "gpuMs": 0.052,
+        "stability": {
+          "p95": 0.7,
+          "p99": 0.7,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 30302870,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 1,
+            "triangles": 1200,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70254592
+          },
+          "three": {
+            "draws": 600,
+            "triangles": 1200,
+            "geometries": 1,
+            "textures": 0
+          }
+        }
+      },
+      "three": {
+        "median": 10.491,
+        "interval": [
+          10.49,
+          10.492
+        ],
+        "samples": [
+          10.581,
+          10.49,
+          10.491,
+          10.492,
+          10.49
+        ],
+        "wallMs": 10.491,
+        "cpuMs": 0.54,
+        "gpuMs": null,
+        "stability": {
+          "p95": 1985.4,
+          "p99": 1985.4,
+          "droppedFrames": 1
+        },
+        "garbageBytesPerFrame": -7665,
+        "jsHeapBytes": 32807542,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 600,
+          "triangles": 1200,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 78.291,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 140.1421,
+        "max": 232,
+        "exactRatio": 0,
+        "resizeSizes": null,
+        "diffPixels": 2073600,
+        "darkBias": 2073600,
+        "brightBias": 0,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 256779,
+          "nonBgPct": 12.383,
+          "distinctColors": 52,
+          "meanLum": 29.86,
+          "draws": 1,
+          "triangles": 1200,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            51,
+            204,
+            255
+          ],
+          "nonBg": 0,
+          "nonBgPct": 0,
+          "distinctColors": 1,
+          "meanLum": 170,
+          "draws": 600,
+          "triangles": 1200,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws distintos c=1 t=600",
+          "píxeles no fondo c=256779 t=0 (mín 300)",
+          "pocos colores c=52 t=1",
+          "MAE=140.1421 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 2073600, más claro en 0; luminancia media c=29.86 t=170)"
+        ]
+      },
+      "invalidReasons": [
+        "draws distintos c=1 t=600",
+        "píxeles no fondo c=256779 t=0 (mín 300)",
+        "pocos colores c=52 t=1",
+        "MAE=140.1421 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 2073600, más claro en 0; luminancia media c=29.86 t=170)"
+      ],
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "sprites@wgpu",
+      "label": "600 sprites · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "600 sprites; 1920x1080; 5 cargas alternas × 240 frames; webgpu; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.143,
+        "interval": [
+          0.14,
+          0.147
+        ],
+        "samples": [
+          0.147,
+          0.151,
+          0.138,
+          0.14,
+          0.143
+        ],
+        "wallMs": 0.168,
+        "cpuMs": 0.143,
+        "gpuMs": 0.012,
+        "stability": {
+          "p95": 0.4,
+          "p99": 0.4,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -5316,
+        "jsHeapBytes": 17484119,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 0,
+            "triangles": 0,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70254592
+          },
+          "three": {
+            "draws": 976,
+            "triangles": 1200,
+            "geometries": 1,
+            "textures": 0
+          }
+        }
+      },
+      "three": {
+        "median": 10.518,
+        "interval": [
+          10.518,
+          10.518
+        ],
+        "samples": [
+          10.518,
+          10.518,
+          10.518,
+          10.518,
+          10.518
+        ],
+        "wallMs": 10.546,
+        "cpuMs": 0.476,
+        "gpuMs": 10.518,
+        "stability": {
+          "p95": 10.532,
+          "p99": 10.532,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -9580,
+        "jsHeapBytes": 15987419,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 976,
+          "triangles": 1200,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 73.552,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 29.8579,
+        "max": 234,
+        "exactRatio": 0,
+        "resizeSizes": null,
+        "diffPixels": 2073600,
+        "darkBias": 0,
+        "brightBias": 2073600,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 256779,
+          "nonBgPct": 12.383,
+          "distinctColors": 52,
+          "meanLum": 29.86,
+          "draws": 0,
+          "triangles": 0,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            0,
+            0,
+            0
+          ],
+          "nonBg": 0,
+          "nonBgPct": 0,
+          "distinctColors": 1,
+          "meanLum": 0,
+          "draws": 977,
+          "triangles": 1200,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws c=0 t=977",
+          "triángulos c=0 t=1200",
+          "draws distintos c=0 t=977",
+          "triángulos distintos c=0 t=1200",
+          "píxeles no fondo c=256779 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+          "pocos colores c=52 t=1",
+          "MAE=29.8579 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=29.86 t=0)"
+        ]
+      },
+      "invalidReasons": [
+        "draws c=0 t=977",
+        "triángulos c=0 t=1200",
+        "draws distintos c=0 t=977",
+        "triángulos distintos c=0 t=1200",
+        "píxeles no fondo c=256779 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+        "pocos colores c=52 t=1",
+        "MAE=29.8579 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=29.86 t=0)"
+      ],
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "text@gl2",
+      "label": "texto SDF · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "texto SDF; 1920x1080; 5 cargas alternas × 240 frames; webgl2; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.018,
+        "interval": [
+          0.017,
+          0.022
+        ],
+        "samples": [
+          0.017,
+          0.027,
+          0.017,
+          0.022,
+          0.018
+        ],
+        "wallMs": 0.018,
+        "cpuMs": 0.007,
+        "gpuMs": 0.463,
+        "stability": {
+          "p95": 0.9,
+          "p99": 0.9,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21365301,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 1,
+            "triangles": 56,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70254592
+          }
+        }
+      },
+      "three": {
+        "median": null,
+        "interval": [
+          null,
+          null
+        ],
+        "samples": [],
+        "wallMs": null,
+        "cpuMs": null,
+        "gpuMs": null,
+        "stability": null,
+        "garbageBytesPerFrame": null,
+        "jsHeapBytes": null,
+        "gpuAllocBytes": null,
+        "info": null
+      },
+      "ratio": null,
+      "verdict": "no soportado",
+      "unsupported": "three: three: sin primitiva de texto SDF en r188 core (requiere TextGeometry + fuente JSON externa)",
+      "setupError": null,
+      "validation": null,
+      "invalidReasons": null,
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "text@wgpu",
+      "label": "texto SDF · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "texto SDF; 1920x1080; 5 cargas alternas × 240 frames; webgpu; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.013,
+        "interval": [
+          0.012,
+          0.019
+        ],
+        "samples": [
+          0.019,
+          0.012,
+          0.012,
+          0.02,
+          0.013
+        ],
+        "wallMs": 0.167,
+        "cpuMs": 0.013,
+        "gpuMs": 0.01,
+        "stability": {
+          "p95": 0.1,
+          "p99": 0.1,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21733470,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 0,
+            "triangles": 0,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70254592
+          }
+        }
+      },
+      "three": {
+        "median": null,
+        "interval": [
+          null,
+          null
+        ],
+        "samples": [],
+        "wallMs": null,
+        "cpuMs": null,
+        "gpuMs": null,
+        "stability": null,
+        "garbageBytesPerFrame": null,
+        "jsHeapBytes": null,
+        "gpuAllocBytes": null,
+        "info": null
+      },
+      "ratio": null,
+      "verdict": "no soportado",
+      "unsupported": "three: three: sin primitiva de texto SDF en r188 core (requiere TextGeometry + fuente JSON externa)",
+      "setupError": null,
+      "validation": null,
+      "invalidReasons": null,
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "picking@gl2",
+      "label": "picking / raycast malla grande · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "picking / raycast malla grande; 1920x1080; 5 cargas alternas × 240 frames; webgl2; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.02,
+        "interval": [
+          0.017,
+          0.02
+        ],
+        "samples": [
+          0.024,
+          0.02,
+          0.017,
+          0.02,
+          0.017
+        ],
+        "wallMs": 0.02,
+        "cpuMs": 0.003,
+        "gpuMs": 0.012,
+        "stability": {
+          "p95": 0.6,
+          "p99": 0.6,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 21338011,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 1,
+            "triangles": 1472,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70320128
+          },
+          "three": {
+            "draws": 1,
+            "triangles": 1472,
+            "geometries": 1,
+            "textures": 0
+          }
+        }
+      },
+      "three": {
+        "median": 0.131,
+        "interval": [
+          0.129,
+          0.133
+        ],
+        "samples": [
+          0.144,
+          0.131,
+          0.129,
+          0.133,
+          0.127
+        ],
+        "wallMs": 0.131,
+        "cpuMs": 0.096,
+        "gpuMs": 0.012,
+        "stability": {
+          "p95": 0.8,
+          "p99": 0.8,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 69797459,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 1,
+          "triangles": 1472,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 6.55,
+      "verdict": "gana",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 0,
+        "max": 1,
+        "exactRatio": 0.9999,
+        "resizeSizes": null,
+        "diffPixels": 0,
+        "darkBias": 0,
+        "brightBias": 0,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 744064,
+          "nonBgPct": 35.883,
+          "distinctColors": 45,
+          "meanLum": 47.43,
+          "draws": 1,
+          "triangles": 1472,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 744064,
+          "nonBgPct": 35.883,
+          "distinctColors": 45,
+          "meanLum": 47.43,
+          "draws": 1,
+          "triangles": 1472,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": true,
+        "valid": true,
+        "problems": []
+      },
+      "invalidReasons": null,
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "picking@wgpu",
+      "label": "picking / raycast malla grande · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "picking / raycast malla grande; 1920x1080; 5 cargas alternas × 240 frames; webgpu; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.017,
+        "interval": [
+          0.017,
+          0.017
+        ],
+        "samples": [
+          0.017,
+          0.017,
+          0.017,
+          0.017,
+          0.017
+        ],
+        "wallMs": 0.152,
+        "cpuMs": 0.009,
+        "gpuMs": 0.017,
+        "stability": {
+          "p95": 0.2,
+          "p99": 0.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 23042258,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 1,
+            "triangles": 1472,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70320128
+          },
+          "three": {
+            "draws": 976,
+            "triangles": 1472,
+            "geometries": 1,
+            "textures": 0
+          }
+        }
+      },
+      "three": {
+        "median": 0.119,
+        "interval": [
+          0.119,
+          0.124
+        ],
+        "samples": [
+          0.131,
+          0.119,
+          0.117,
+          0.119,
+          0.124
+        ],
+        "wallMs": 0.163,
+        "cpuMs": 0.119,
+        "gpuMs": 0.017,
+        "stability": {
+          "p95": 0.3,
+          "p99": 0.3,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 43287947,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 976,
+          "triangles": 1472,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 7,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 47.4267,
+        "max": 255,
+        "exactRatio": 0,
+        "resizeSizes": null,
+        "diffPixels": 2073600,
+        "darkBias": 0,
+        "brightBias": 2073600,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 744064,
+          "nonBgPct": 35.883,
+          "distinctColors": 45,
+          "meanLum": 47.43,
+          "draws": 0,
+          "triangles": 0,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            0,
+            0,
+            0
+          ],
+          "nonBg": 0,
+          "nonBgPct": 0,
+          "distinctColors": 1,
+          "meanLum": 0,
+          "draws": 977,
+          "triangles": 1472,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws c=0 t=977",
+          "triángulos c=0 t=1472",
+          "draws distintos c=0 t=977",
+          "triángulos distintos c=0 t=1472",
+          "píxeles no fondo c=744064 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+          "pocos colores c=45 t=1",
+          "MAE=47.4267 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=47.43 t=0)"
+        ]
+      },
+      "invalidReasons": [
+        "draws c=0 t=977",
+        "triángulos c=0 t=1472",
+        "draws distintos c=0 t=977",
+        "triángulos distintos c=0 t=1472",
+        "píxeles no fondo c=744064 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+        "pocos colores c=45 t=1",
+        "MAE=47.4267 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=47.43 t=0)"
+      ],
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "dyn_geometry@gl2",
+      "label": "actualización de geometría dinámica · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "actualización de geometría dinámica; 1920x1080; 5 cargas alternas × 240 frames; webgl2; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.014,
+        "interval": [
+          0.014,
+          0.017
+        ],
+        "samples": [
+          0.014,
+          0.014,
+          0.019,
+          0.017,
+          0.013
+        ],
+        "wallMs": 0.014,
+        "cpuMs": 0.007,
+        "gpuMs": 0.029,
+        "stability": {
+          "p95": 0.5,
+          "p99": 0.5,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 88373128,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 1,
+            "triangles": 12,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70320128
+          },
+          "three": {
+            "draws": 1,
+            "triangles": 12,
+            "geometries": 1,
+            "textures": 0
+          }
+        }
+      },
+      "three": {
+        "median": 0.025,
+        "interval": [
+          0.024,
+          0.025
+        ],
+        "samples": [
+          0.024,
+          0.027,
+          0.025,
+          0.024,
+          0.025
+        ],
+        "wallMs": 0.025,
+        "cpuMs": 0.009,
+        "gpuMs": 0.025,
+        "stability": {
+          "p95": 0.4,
+          "p99": 0.4,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 88373128,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 1,
+          "triangles": 12,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 1.786,
+      "verdict": "gana",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 0,
+        "max": 0,
+        "exactRatio": 1,
+        "resizeSizes": null,
+        "diffPixels": 0,
+        "darkBias": 0,
+        "brightBias": 0,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 120562,
+          "nonBgPct": 5.814,
+          "distinctColors": 4,
+          "meanLum": 21.12,
+          "draws": 1,
+          "triangles": 12,
+          "glError": 0,
+          "animDiff": 1.11,
+          "animValid": true
+        },
+        "three": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 120562,
+          "nonBgPct": 5.814,
+          "distinctColors": 4,
+          "meanLum": 21.12,
+          "draws": 1,
+          "triangles": 12,
+          "glError": 0,
+          "animDiff": 1.11,
+          "animValid": true
+        },
+        "sameImage": true,
+        "valid": true,
+        "problems": []
+      },
+      "invalidReasons": null,
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "dyn_geometry@wgpu",
+      "label": "actualización de geometría dinámica · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "actualización de geometría dinámica; 1920x1080; 5 cargas alternas × 240 frames; webgpu; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.015,
+        "interval": [
+          0.014,
+          0.015
+        ],
+        "samples": [
+          0.015,
+          0.014,
+          0.015,
+          0.014,
+          0.015
+        ],
+        "wallMs": 0.173,
+        "cpuMs": 0.015,
+        "gpuMs": 0.009,
+        "stability": {
+          "p95": 0.1,
+          "p99": 0.1,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -8671,
+        "jsHeapBytes": 13459560,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 976,
+            "triangles": 11712,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70320128
+          },
+          "three": {
+            "draws": 976,
+            "triangles": 12,
+            "geometries": 1,
+            "textures": 0
+          }
+        }
+      },
+      "three": {
+        "median": 0.02,
+        "interval": [
+          0.019,
+          0.022
+        ],
+        "samples": [
+          0.022,
+          0.02,
+          0.018,
+          0.019,
+          0.025
+        ],
+        "wallMs": 0.167,
+        "cpuMs": 0.02,
+        "gpuMs": 0.009,
+        "stability": {
+          "p95": 0.2,
+          "p99": 0.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 19724976,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 976,
+          "triangles": 12,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 1.333,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 21.1204,
+        "max": 228,
+        "exactRatio": 0,
+        "resizeSizes": null,
+        "diffPixels": 2073600,
+        "darkBias": 0,
+        "brightBias": 2073600,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 120562,
+          "nonBgPct": 5.814,
+          "distinctColors": 4,
+          "meanLum": 21.12,
+          "draws": 1,
+          "triangles": 12,
+          "glError": 0,
+          "animDiff": 1.11,
+          "animValid": true
+        },
+        "three": {
+          "background": [
+            0,
+            0,
+            0
+          ],
+          "nonBg": 0,
+          "nonBgPct": 0,
+          "distinctColors": 1,
+          "meanLum": 0,
+          "draws": 977,
+          "triangles": 12,
+          "glError": 0,
+          "animDiff": 0,
+          "animValid": false
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws distintos c=1 t=977",
+          "píxeles no fondo c=120562 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+          "pocos colores c=4 t=1",
+          "sin cambio entre frames c=1.11 t=0",
+          "MAE=21.1204 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=21.12 t=0)"
+        ]
+      },
+      "invalidReasons": [
+        "draws distintos c=1 t=977",
+        "píxeles no fondo c=120562 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+        "pocos colores c=4 t=1",
+        "sin cambio entre frames c=1.11 t=0",
+        "MAE=21.1204 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=21.12 t=0)"
+      ],
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "textures_large@gl2",
+      "label": "textura 2048² · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "textura 2048²; 1920x1080; 5 cargas alternas × 240 frames; webgl2; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.035,
+        "interval": [
+          0.035,
+          0.036
+        ],
+        "samples": [
+          0.035,
+          0.046,
+          0.036,
+          0.035,
+          0.035
+        ],
+        "wallMs": 0.035,
+        "cpuMs": 0.005,
+        "gpuMs": 0.031,
+        "stability": {
+          "p95": 0.7,
+          "p99": 0.7,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 24353555,
+        "gpuAllocBytes": 131262204,
+        "info": {
+          "cherry": {
+            "draws": 2,
+            "triangles": 24,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70385664
+          },
+          "three": {
+            "draws": 2,
+            "triangles": 24,
+            "geometries": 1,
+            "textures": 4
+          }
+        }
+      },
+      "three": {
+        "median": 0.035,
+        "interval": [
+          0.034,
+          0.039
+        ],
+        "samples": [
+          0.039,
+          0.034,
+          0.035,
+          0.033,
+          0.04
+        ],
+        "wallMs": 0.035,
+        "cpuMs": 0.01,
+        "gpuMs": 0.03,
+        "stability": {
+          "p95": 0.7,
+          "p99": 0.7,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 25444753,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "triangles": 24,
+          "geometries": 1,
+          "textures": 4
+        }
+      },
+      "ratio": 1,
+      "verdict": "empata",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 1.2216,
+        "max": 62,
+        "exactRatio": 0.9492,
+        "resizeSizes": null,
+        "diffPixels": 105436,
+        "darkBias": 19479,
+        "brightBias": 85957,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 105436,
+          "nonBgPct": 5.085,
+          "distinctColors": 61,
+          "meanLum": 20.71,
+          "draws": 2,
+          "triangles": 24,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 80984,
+          "nonBgPct": 3.905,
+          "distinctColors": 52,
+          "meanLum": 20.01,
+          "draws": 2,
+          "triangles": 24,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": true,
+        "valid": true,
+        "problems": []
+      },
+      "invalidReasons": null,
+      "resourceCycle": null,
+      "cause": "muestreo de textura grande en el fragment shader PBR",
+      "fixFile": "pkg/cherry3d/host.web/gl/pbr.blood"
+    },
+    {
+      "id": "textures_large@wgpu",
+      "label": "textura 2048² · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "textura 2048²; 1920x1080; 5 cargas alternas × 240 frames; webgpu; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.025,
+        "interval": [
+          0.025,
+          0.025
+        ],
+        "samples": [
+          0.025,
+          0.025,
+          0.025,
+          0.025,
+          0.025
+        ],
+        "wallMs": 0.191,
+        "cpuMs": 0.013,
+        "gpuMs": 0.025,
+        "stability": {
+          "p95": 0.2,
+          "p99": 0.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -11437,
+        "jsHeapBytes": 33493332,
+        "gpuAllocBytes": 93717,
+        "info": {
+          "cherry": {
+            "draws": 1952,
+            "triangles": 23424,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70385664
+          },
+          "three": {
+            "draws": 976,
+            "triangles": 12,
+            "geometries": 1,
+            "textures": 2
+          }
+        }
+      },
+      "three": {
+        "median": 0.018,
+        "interval": [
+          0.018,
+          0.018
+        ],
+        "samples": [
+          0.018,
+          0.017,
+          0.018,
+          0.018,
+          0.019
+        ],
+        "wallMs": 0.173,
+        "cpuMs": 0.018,
+        "gpuMs": 0.015,
+        "stability": {
+          "p95": 0.2,
+          "p99": 0.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 38115824,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 976,
+          "triangles": 12,
+          "geometries": 1,
+          "textures": 2
+        }
+      },
+      "ratio": 0.72,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 20.7121,
+        "max": 159,
+        "exactRatio": 0,
+        "resizeSizes": null,
+        "diffPixels": 2073600,
+        "darkBias": 0,
+        "brightBias": 2073600,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 105436,
+          "nonBgPct": 5.085,
+          "distinctColors": 61,
+          "meanLum": 20.71,
+          "draws": 2,
+          "triangles": 24,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            0,
+            0,
+            0
+          ],
+          "nonBg": 0,
+          "nonBgPct": 0,
+          "distinctColors": 1,
+          "meanLum": 0,
+          "draws": 977,
+          "triangles": 12,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws distintos c=2 t=977",
+          "triángulos distintos c=24 t=12",
+          "píxeles no fondo c=105436 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+          "pocos colores c=61 t=1",
+          "MAE=20.7121 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=20.71 t=0)"
+        ]
+      },
+      "invalidReasons": [
+        "draws distintos c=2 t=977",
+        "triángulos distintos c=24 t=12",
+        "píxeles no fondo c=105436 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+        "pocos colores c=61 t=1",
+        "MAE=20.7121 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=20.71 t=0)"
+      ],
+      "resourceCycle": null,
+      "cause": "muestreo de textura grande en el fragment shader PBR",
+      "fixFile": "pkg/cherry3d/host.web/gl/pbr.blood"
+    },
+    {
+      "id": "resize@gl2",
+      "label": "redimensionado · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "redimensionado; 1920x1080; 5 cargas alternas × 240 frames; webgl2; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.199,
+        "interval": [
+          0.189,
+          0.245
+        ],
+        "samples": [
+          0.189,
+          0.178,
+          0.199,
+          0.245,
+          0.299
+        ],
+        "wallMs": 0.199,
+        "cpuMs": 0.195,
+        "gpuMs": 0.135,
+        "stability": {
+          "p95": 0.6,
+          "p99": 0.6,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -3971,
+        "jsHeapBytes": 37246637,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 1,
+            "triangles": 12,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70320128
+          },
+          "three": {
+            "draws": 1,
+            "triangles": 12,
+            "geometries": 1,
+            "textures": 0
+          }
+        }
+      },
+      "three": {
+        "median": 0.223,
+        "interval": [
+          0.199,
+          0.252
+        ],
+        "samples": [
+          0.182,
+          0.199,
+          0.223,
+          0.252,
+          0.305
+        ],
+        "wallMs": 0.223,
+        "cpuMs": 0.21,
+        "gpuMs": 0.134,
+        "stability": {
+          "p95": 0.4,
+          "p99": 0.4,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -5478,
+        "jsHeapBytes": 17242922,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 1,
+          "triangles": 12,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 1.121,
+      "verdict": "empata",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 0,
+        "max": 0,
+        "exactRatio": 1,
+        "resizeSizes": {
+          "cherry": [
+            [
+              1920,
+              1080
+            ],
+            [
+              1280,
+              720
+            ]
+          ],
+          "three": [
+            [
+              1920,
+              1080
+            ],
+            [
+              1280,
+              720
+            ]
+          ]
+        },
+        "diffPixels": 0,
+        "darkBias": 0,
+        "brightBias": 0,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 105436,
+          "nonBgPct": 5.085,
+          "distinctColors": 4,
+          "meanLum": 20.56,
+          "draws": 1,
+          "triangles": 12,
+          "glError": 0,
+          "animDiff": 6.526,
+          "animValid": true
+        },
+        "three": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 105436,
+          "nonBgPct": 5.085,
+          "distinctColors": 4,
+          "meanLum": 20.56,
+          "draws": 1,
+          "triangles": 12,
+          "glError": 0,
+          "animDiff": 6.526,
+          "animValid": true
+        },
+        "sameImage": true,
+        "valid": true,
+        "problems": []
+      },
+      "invalidReasons": null,
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "resize@wgpu",
+      "label": "redimensionado · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "redimensionado; 1920x1080; 5 cargas alternas × 240 frames; webgpu; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.015,
+        "interval": [
+          0.013,
+          0.025
+        ],
+        "samples": [
+          0.013,
+          0.025,
+          0.015
+        ],
+        "wallMs": 0.482,
+        "cpuMs": 0.015,
+        "gpuMs": 0.005,
+        "stability": {
+          "p95": 0.1,
+          "p99": 0.1,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -12969,
+        "jsHeapBytes": 13929035,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 49,
+            "triangles": 588,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70320128
+          },
+          "three": {
+            "draws": 976,
+            "triangles": 12,
+            "geometries": 1,
+            "textures": 0
+          }
+        }
+      },
+      "three": {
+        "median": 0.048,
+        "interval": [
+          0.028,
+          0.068
+        ],
+        "samples": [
+          0.068,
+          0.028
+        ],
+        "wallMs": 1.587,
+        "cpuMs": 0.048,
+        "gpuMs": 0.005,
+        "stability": {
+          "p95": 0.2,
+          "p99": 0.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -17127,
+        "jsHeapBytes": 14689539,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 976,
+          "triangles": 12,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 3.2,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": "error: OperationError: A valid external Instance reference no longer exists.",
+      "validation": {
+        "mae": 20.5606,
+        "max": 228,
+        "exactRatio": 0,
+        "resizeSizes": {
+          "cherry": [
+            [
+              1920,
+              1080
+            ],
+            [
+              1280,
+              720
+            ]
+          ],
+          "three": [
+            [
+              1920,
+              1080
+            ],
+            [
+              1280,
+              720
+            ]
+          ]
+        },
+        "diffPixels": 2073600,
+        "darkBias": 0,
+        "brightBias": 2073600,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 105436,
+          "nonBgPct": 5.085,
+          "distinctColors": 4,
+          "meanLum": 20.56,
+          "draws": 0,
+          "triangles": 0,
+          "glError": 0,
+          "animDiff": 5.691,
+          "animValid": true
+        },
+        "three": {
+          "background": [
+            0,
+            0,
+            0
+          ],
+          "nonBg": 0,
+          "nonBgPct": 0,
+          "distinctColors": 1,
+          "meanLum": 0,
+          "draws": 977,
+          "triangles": 12,
+          "glError": 0,
+          "animDiff": 0,
+          "animValid": false
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws c=0 t=977",
+          "triángulos c=0 t=12",
+          "draws distintos c=0 t=977",
+          "triángulos distintos c=0 t=12",
+          "píxeles no fondo c=105436 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+          "pocos colores c=4 t=1"
+        ]
+      },
+      "invalidReasons": [
+        "error: OperationError: A valid external Instance reference no longer exists."
+      ],
+      "resourceCycle": null,
+      "cause": null,
+      "fixFile": null
+    },
+    {
+      "id": "leaks@gl2",
+      "label": "crear/destruir recursos (20×/frame) · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "crear/destruir recursos (20×/frame); 1920x1080; 5 cargas alternas × 240 frames; webgl2; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.012,
+        "interval": [
+          0.01,
+          0.013
+        ],
+        "samples": [
+          0.015,
+          0.01,
+          0.012,
+          0.013,
+          0.01
+        ],
+        "wallMs": 0.012,
+        "cpuMs": 0.004,
+        "gpuMs": 0.004,
+        "stability": {
+          "p95": 0.5,
+          "p99": 0.5,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 19999251,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 1,
+            "triangles": 12,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70320128
+          },
+          "three": {
+            "draws": 1,
+            "triangles": 12,
+            "geometries": 1,
+            "textures": 0
+          }
+        }
+      },
+      "three": {
+        "median": 0.154,
+        "interval": [
+          0.151,
+          0.163
+        ],
+        "samples": [
+          0.198,
+          0.163,
+          0.151,
+          0.149,
+          0.154
+        ],
+        "wallMs": 0.154,
+        "cpuMs": 0.13,
+        "gpuMs": 0.004,
+        "stability": {
+          "p95": 0.9,
+          "p99": 0.9,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 24424055,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 1,
+          "triangles": 12,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 12.833,
+      "verdict": "gana",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 0.0054,
+        "max": 6,
+        "exactRatio": 0.998,
+        "resizeSizes": null,
+        "diffPixels": 0,
+        "darkBias": 0,
+        "brightBias": 0,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 4198,
+          "nonBgPct": 0.202,
+          "distinctColors": 4,
+          "meanLum": 17.14,
+          "draws": 1,
+          "triangles": 12,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 4198,
+          "nonBgPct": 0.202,
+          "distinctColors": 4,
+          "meanLum": 17.14,
+          "draws": 1,
+          "triangles": 12,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": true,
+        "valid": true,
+        "problems": []
+      },
+      "invalidReasons": null,
+      "resourceCycle": {
+        "cherry": {
+          "median": 11.86,
+          "interval": [
+            11.78,
+            11.92
+          ],
+          "samples": [
+            12.84,
+            11.86,
+            11.78,
+            11,
+            11.92
+          ]
+        },
+        "three": {
+          "median": 9.48,
+          "interval": [
+            9.18,
+            10.16
+          ],
+          "samples": [
+            54.68,
+            7.92,
+            10.16,
+            9.18,
+            9.48
+          ]
+        },
+        "cherryHeapGrowth": {
+          "median": -442020,
+          "interval": [
+            -686188,
+            363401
+          ],
+          "samples": [
+            363401,
+            850968,
+            -703974,
+            -442020,
+            -686188
+          ]
+        },
+        "threeHeapGrowth": {
+          "median": 171208,
+          "interval": [
+            161646,
+            427031
+          ],
+          "samples": [
+            171208,
+            0,
+            427031,
+            161646,
+            427848
+          ]
+        }
+      },
+      "cause": "api.js no libera ranuras de geometría/material (topes fijos 32/32)",
+      "fixFile": "js/web/api.js, examples/web-runtime/abi.blood"
+    },
+    {
+      "id": "leaks@wgpu",
+      "label": "crear/destruir recursos (20×/frame) · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "crear/destruir recursos (20×/frame); 1920x1080; 5 cargas alternas × 240 frames; webgpu; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.009,
+        "interval": [
+          0.009,
+          0.01
+        ],
+        "samples": [
+          0.01,
+          0.009,
+          0.01,
+          0.009,
+          0.009
+        ],
+        "wallMs": 0.158,
+        "cpuMs": 0.009,
+        "gpuMs": 0.007,
+        "stability": {
+          "p95": 0.2,
+          "p99": 0.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 25913021,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 1,
+            "triangles": 12,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 70320128
+          },
+          "three": {
+            "draws": 976,
+            "triangles": 12,
+            "geometries": 1,
+            "textures": 0
+          }
+        }
+      },
+      "three": {
+        "median": 0.155,
+        "interval": [
+          0.152,
+          0.155
+        ],
+        "samples": [
+          0.163,
+          0.15,
+          0.155,
+          0.155,
+          0.152
+        ],
+        "wallMs": 0.196,
+        "cpuMs": 0.155,
+        "gpuMs": 0.007,
+        "stability": {
+          "p95": 0.3,
+          "p99": 0.3,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 26938505,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 976,
+          "triangles": 12,
+          "geometries": 1,
+          "textures": 0
+        }
+      },
+      "ratio": 17.222,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 17.1383,
+        "max": 228,
+        "exactRatio": 0,
+        "resizeSizes": null,
+        "diffPixels": 2073600,
+        "darkBias": 0,
+        "brightBias": 2073600,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 4198,
+          "nonBgPct": 0.202,
+          "distinctColors": 4,
+          "meanLum": 17.14,
+          "draws": 0,
+          "triangles": 0,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            0,
+            0,
+            0
+          ],
+          "nonBg": 0,
+          "nonBgPct": 0,
+          "distinctColors": 1,
+          "meanLum": 0,
+          "draws": 977,
+          "triangles": 12,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws c=0 t=977",
+          "triángulos c=0 t=12",
+          "draws distintos c=0 t=977",
+          "triángulos distintos c=0 t=12",
+          "píxeles no fondo c=4198 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+          "pocos colores c=4 t=1",
+          "MAE=17.1383 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=17.14 t=0)"
+        ]
+      },
+      "invalidReasons": [
+        "draws c=0 t=977",
+        "triángulos c=0 t=12",
+        "draws distintos c=0 t=977",
+        "triángulos distintos c=0 t=12",
+        "píxeles no fondo c=4198 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+        "pocos colores c=4 t=1",
+        "MAE=17.1383 > 2 (2073600 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073600; luminancia media c=17.14 t=0)"
+      ],
+      "resourceCycle": {
+        "cherry": {
+          "median": 70.42,
+          "interval": [
+            68.56,
+            70.48
+          ],
+          "samples": [
+            70.42,
+            70.48,
+            67.86,
+            71.08,
+            68.56
+          ]
+        },
+        "three": {
+          "median": 67.04,
+          "interval": [
+            66.08,
+            67.14
+          ],
+          "samples": [
+            73.02,
+            67.04,
+            66.08,
+            64.38,
+            67.14
+          ]
+        },
+        "cherryHeapGrowth": {
+          "median": 374710,
+          "interval": [
+            76258,
+            556264
+          ],
+          "samples": [
+            921081,
+            374710,
+            -2162609,
+            76258,
+            556264
+          ]
+        },
+        "threeHeapGrowth": {
+          "median": -87608,
+          "interval": [
+            -91900,
+            113974
+          ],
+          "samples": [
+            -351148,
+            194983,
+            -87608,
+            113974,
+            -91900
+          ]
+        }
+      },
+      "cause": "api.js no libera ranuras de geometría/material (topes fijos 32/32)",
+      "fixFile": "js/web/api.js, examples/web-runtime/abi.blood"
+    },
+    {
+      "id": "pbr_accuracy@gl2",
+      "label": "exactitud PBR (DamagedHelmet+HDR) · WebGL2",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "wall (1 sync GPU/batch)",
+      "conditions": "exactitud PBR (DamagedHelmet+HDR); 1920x1080; 5 cargas alternas × 240 frames; webgl2; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.061,
+        "interval": [
+          0.061,
+          0.062
+        ],
+        "samples": [
+          0.068,
+          0.061,
+          0.061,
+          0.061,
+          0.062
+        ],
+        "wallMs": 0.061,
+        "cpuMs": 0.005,
+        "gpuMs": 0.056,
+        "stability": {
+          "p95": 0.9,
+          "p99": 0.9,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 75754420,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 2,
+            "triangles": 30904,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 81788928
+          },
+          "three": {
+            "draws": 2,
+            "triangles": 30904,
+            "geometries": 1,
+            "textures": 9
+          }
+        }
+      },
+      "three": {
+        "median": 0.057,
+        "interval": [
+          0.055,
+          0.058
+        ],
+        "samples": [
+          0.061,
+          0.055,
+          0.055,
+          0.057,
+          0.058
+        ],
+        "wallMs": 0.057,
+        "cpuMs": 0.013,
+        "gpuMs": 0.05,
+        "stability": {
+          "p95": 0.8,
+          "p99": 0.8,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": 0,
+        "jsHeapBytes": 61853854,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 2,
+          "triangles": 30904,
+          "geometries": 1,
+          "textures": 9
+        }
+      },
+      "ratio": 0.934,
+      "verdict": "pierde",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 0.4727,
+        "max": 175,
+        "exactRatio": 0.9236,
+        "resizeSizes": null,
+        "diffPixels": 67993,
+        "darkBias": 64933,
+        "brightBias": 3060,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 153080,
+          "nonBgPct": 7.382,
+          "distinctColors": 2716,
+          "meanLum": 22.65,
+          "draws": 2,
+          "triangles": 30904,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 150746,
+          "nonBgPct": 7.27,
+          "distinctColors": 2659,
+          "meanLum": 23.07,
+          "draws": 2,
+          "triangles": 30904,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": true,
+        "valid": true,
+        "problems": []
+      },
+      "invalidReasons": null,
+      "resourceCycle": null,
+      "cause": "diferencias de BRDF / IBL / tono frente a r188",
+      "fixFile": "pkg/cherry3d/host.web/gl/pbr.blood"
+    },
+    {
+      "id": "pbr_accuracy@wgpu",
+      "label": "exactitud PBR (DamagedHelmet+HDR) · WebGPU",
+      "metric": "ms/frame",
+      "unit": "ms",
+      "primary": "max(CPU, GPU timestamp-query)",
+      "conditions": "exactitud PBR (DamagedHelmet+HDR); 1920x1080; 5 cargas alternas × 240 frames; webgpu; three variante=default",
+      "threeVariant": "default",
+      "threeVariants": [
+        "default"
+      ],
+      "cherry": {
+        "median": 0.056,
+        "interval": [
+          0.056,
+          0.056
+        ],
+        "samples": [
+          0.056,
+          0.056,
+          0.056,
+          0.056,
+          0.056
+        ],
+        "wallMs": 0.198,
+        "cpuMs": 0.012,
+        "gpuMs": 0.056,
+        "stability": {
+          "p95": 0.2,
+          "p99": 0.2,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -16875,
+        "jsHeapBytes": 100079933,
+        "gpuAllocBytes": null,
+        "info": {
+          "cherry": {
+            "draws": 1952,
+            "triangles": 30162304,
+            "fallback": 0,
+            "dropped": 0,
+            "wasmBytes": 81788928
+          },
+          "three": {
+            "draws": 1994,
+            "triangles": 15453,
+            "geometries": 2,
+            "textures": 9
+          }
+        }
+      },
+      "three": {
+        "median": 0.048,
+        "interval": [
+          0.047,
+          0.057
+        ],
+        "samples": [
+          0.064,
+          0.057,
+          0.048,
+          0.047,
+          0.046
+        ],
+        "wallMs": 0.218,
+        "cpuMs": 0.048,
+        "gpuMs": 0.037,
+        "stability": {
+          "p95": 0.3,
+          "p99": 0.3,
+          "droppedFrames": 0
+        },
+        "garbageBytesPerFrame": -29082,
+        "jsHeapBytes": 101891865,
+        "gpuAllocBytes": null,
+        "info": {
+          "draws": 1994,
+          "triangles": 15453,
+          "geometries": 2,
+          "textures": 9
+        }
+      },
+      "ratio": 0.857,
+      "verdict": "no válida",
+      "unsupported": null,
+      "setupError": null,
+      "validation": {
+        "mae": 22.6651,
+        "max": 255,
+        "exactRatio": 0,
+        "resizeSizes": null,
+        "diffPixels": 2073102,
+        "darkBias": 0,
+        "brightBias": 2073102,
+        "cherry": {
+          "background": [
+            13,
+            15,
+            23
+          ],
+          "nonBg": 152952,
+          "nonBgPct": 7.376,
+          "distinctColors": 2723,
+          "meanLum": 22.67,
+          "draws": 2,
+          "triangles": 30904,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "three": {
+          "background": [
+            0,
+            0,
+            0
+          ],
+          "nonBg": 0,
+          "nonBgPct": 0,
+          "distinctColors": 1,
+          "meanLum": 0,
+          "draws": 1996,
+          "triangles": 15453,
+          "glError": 0,
+          "animDiff": null,
+          "animValid": null
+        },
+        "sameImage": false,
+        "valid": false,
+        "problems": [
+          "draws distintos c=2 t=1996",
+          "triángulos distintos c=30904 t=15453",
+          "píxeles no fondo c=152952 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+          "pocos colores c=2723 t=1",
+          "MAE=22.6651 > 2 (2073102 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073102; luminancia media c=22.67 t=0)"
+        ]
+      },
+      "invalidReasons": [
+        "draws distintos c=2 t=1996",
+        "triángulos distintos c=30904 t=15453",
+        "píxeles no fondo c=152952 t=0 (mín 300) (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)",
+        "pocos colores c=2723 t=1",
+        "MAE=22.6651 > 2 (2073102 píxeles difieren >6; cherry más oscuro en 0, más claro en 2073102; luminancia media c=22.67 t=0)"
+      ],
+      "resourceCycle": null,
+      "cause": "diferencias de BRDF / IBL / tono frente a r188",
+      "fixFile": "pkg/cherry3d/host.web/gl/pbr.blood"
+    },
+    {
+      "id": "first_frame@gl2",
+      "label": "tiempo hasta primer frame (GLB+HDR) · WebGL2",
+      "metric": "ms hasta primer frame",
+      "unit": "ms",
+      "primary": "mount → 1 frame sync",
+      "conditions": "tiempo hasta primer frame (GLB+HDR); 5 cargas alternas; 1920x1080; webgl2",
+      "cherry": {
+        "median": 555.2,
+        "interval": [
+          445.7,
+          577.4
+        ],
+        "samples": [
+          577.4,
+          441.6,
+          555.2,
+          588.4,
+          445.7
+        ],
+        "wallMs": 555.2
+      },
+      "three": {
+        "median": 623.9,
+        "interval": [
+          472.2,
+          679.6
+        ],
+        "samples": [
+          679.6,
+          623.9,
+          472.2,
+          755.9,
+          430.3
+        ],
+        "wallMs": 623.9
+      },
+      "ratio": 1.124,
+      "verdict": "empata",
+      "cause": "carga GLB+HDR y compilación de shaders en el arranque",
+      "fixFile": "js/web/load.js, examples/web-runtime/gltf_load.blood"
+    },
+    {
+      "id": "first_frame@wgpu",
+      "label": "tiempo hasta primer frame (GLB+HDR) · WebGPU",
+      "metric": "ms hasta primer frame",
+      "unit": "ms",
+      "primary": "mount → 1 frame sync",
+      "conditions": "tiempo hasta primer frame (GLB+HDR); 5 cargas alternas; 1920x1080; webgpu",
+      "cherry": {
+        "median": 545.3,
+        "interval": [
+          500.6,
+          551.5
+        ],
+        "samples": [
+          642.8,
+          551.5,
+          545.3,
+          500.6,
+          497.7
+        ],
+        "wallMs": 545.3
+      },
+      "three": {
+        "median": 574.4,
+        "interval": [
+          561.8,
+          576.2
+        ],
+        "samples": [
+          574.4,
+          576.2,
+          561.8,
+          627.5,
+          494.7
+        ],
+        "wallMs": 574.4
+      },
+      "ratio": 1.053,
+      "verdict": "gana",
+      "cause": "carga GLB+HDR y compilación de shaders en el arranque",
+      "fixFile": "js/web/load.js, examples/web-runtime/gltf_load.blood"
+    }
+  ]
+}
