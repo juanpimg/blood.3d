@@ -8,8 +8,15 @@ export BLOOD_WASM_LD="$PWD/js/web/wasm-ld-undef.sh"
 mkdir -p js/web/dist
 cp js/web/workers.js js/web/dist/workers.js
 cp js/web/load.js js/web/dist/load.js
-blood build examples/web-runtime --emit cdylib --target wasm32-unknown-unknown --release \
-    -o js/web/dist/cherry3d-web.wasm
+for pair in \
+    "examples/web-runtime:cherry3d-web.wasm" \
+    "examples/web-core:cherry3d-core.wasm" \
+    "examples/web-gltf-lite:cherry3d-gltf.wasm"; do
+    pkg=${pair%%:*}
+    out=${pair##*:}
+    blood build "$pkg" --emit cdylib --target wasm32-unknown-unknown --release \
+        -o "js/web/dist/$out"
+done
 if [ "${CHERRY3D_SKIP_CODECS:-0}" != "1" ]; then
     need=0
     for f in js/web/dist/cherry3d-draco.wasm js/web/dist/cherry3d-ktx2.wasm; do

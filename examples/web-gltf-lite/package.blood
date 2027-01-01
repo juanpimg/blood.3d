@@ -1,0 +1,20 @@
+Package {
+    name: "web_gltf_lite"
+    version: "0.1.0"
+    entry: "web_gltf_lite.main"
+    deps: [
+        Dep { name: "cherry3d.loaders.textures", source: .Path { path: "../../pkg/cherry3d/loaders/textures" } }
+        Dep { name: "cherry3d.render.cpu", source: .Path { path: "../../pkg/cherry3d/render/cpu" } }
+        Dep { name: "cherry3d.material", source: .Path { path: "../../pkg/cherry3d/material" } }
+        Dep { name: "cherry3d.host.web.gl", source: .Path { path: "../../pkg/cherry3d/host.web/gl" }, allow_ffi: true }
+        Dep { name: "cherry3d.loaders.gltf", source: .Path { path: "../../pkg/cherry3d/loaders/gltf" } }
+        Dep { name: "cherry3d.geometry", source: .Path { path: "../../pkg/cherry3d/geometry" } }
+        Dep { name: "cherry3d.controls", source: .Path { path: "../../pkg/cherry3d/controls" } }
+        Dep { name: "cherry3d.pick", source: .Path { path: "../../pkg/cherry3d/pick" } }
+        Dep { name: "cherry3d.render", source: .Path { path: "../../pkg/cherry3d/render" } }
+        Dep { name: "math", source: .Blood }
+    ]
+    ffi: Ffi {
+        symbols: ["cherry3d_sdk_*", "sdk_gl_*", "sdk_codec"]
+    }
+}

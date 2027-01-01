@@ -1,0 +1,401 @@
+namespace web_gltf_lite
+
+// The whole SDK state lives in four caller-owned linear-memory slices. No
+// mutable globals, no hidden singletons: JS holds the buffers and passes them
+// back on every export call.
+
+/// Magic that marks an initialized state block.
+const MAGIC: u32 = 0x43335744u32
+/// Format version of the state and command protocol.
+const VERSION: u32 = 1u32
+/// Length in f32 words of the state float slice.
+const SF_LEN: u64 = 12288u64
+/// Length in u32 words of the state integer slice.
+const SI_LEN: u64 = 16384u64
+/// Length in u32 words of the raw event slice.
+const EV_LEN: u64 = 2048u64
+/// Length in u32 words of the GL command output slice.
+const CMD_LEN: u64 = 262144u64
+/// Classic per-mesh capacity; extra meshes go to the store.
+const MAX_MESHES: u32 = 128u32
+/// Max materials in one scene; the first `MAT_INLINE` live inline in `sf`, the
+/// rest grow on demand in a wasm-heap table behind a `std.hot` handle in `si`.
+const MAX_MATERIALS: u32 = 4096u32
+/// Materials stored inline in `sf` at `F_MAT_BASE` (4 f32 each).
+const MAT_INLINE: u32 = 32u32
+/// `si` word: low half of the extended material table handle.
+const I_MAT_LO: u64 = 808u64
+/// `si` word: high half of the extended material table handle.
+const I_MAT_HI: u64 = 809u64
+/// `si` word: `MAGIC` when the extended material table handle is valid.
+const I_MAT_MAGIC: u64 = 810u64
+/// Max geometries in one scene.
+const MAX_GEOMETRIES: u32 = 32u32
+/// u32 words per raw event.
+const EV_WORDS: u64 = 8u64
+
+/// Event kinds written by the JS bridge.
+const EV_POINTER_DOWN: u32 = 1u32
+/// Pointer pressed.
+const EV_POINTER_MOVE: u32 = 2u32
+/// Pointer moved.
+const EV_POINTER_UP: u32 = 3u32
+/// Pointer released or canceled.
+const EV_WHEEL: u32 = 4u32
+/// Wheel or pinch zoom.
+const EV_RESIZE: u32 = 5u32
+/// Drawing buffer resized.
+const EV_CONTEXT_LOST: u32 = 6u32
+/// WebGL context lost.
+const EV_CONTEXT_RESTORED: u32 = 7u32
+
+/// Float state offsets: simulation clock in seconds.
+const F_TIME: u64 = 0u64
+/// Fixed timestep in seconds.
+const F_DT: u64 = 1u64
+/// Orbit yaw in radians.
+const F_CAM_YAW: u64 = 3u64
+/// Orbit pitch in radians.
+const F_CAM_PITCH: u64 = 4u64
+/// Orbit distance.
+const F_CAM_DIST: u64 = 5u64
+/// Orbit target X.
+const F_TARGET_X: u64 = 6u64
+/// Orbit target Y.
+const F_TARGET_Y: u64 = 7u64
+/// Orbit target Z.
+const F_TARGET_Z: u64 = 8u64
+/// Vertical field of view in radians.
+const F_FOV: u64 = 9u64
+/// Near plane.
+const F_NEAR: u64 = 10u64
+/// Far plane.
+const F_FAR: u64 = 11u64
+/// Aspect ratio.
+const F_ASPECT: u64 = 12u64
+/// Ambient light red.
+const F_AMB_R: u64 = 13u64
+/// Ambient light green.
+const F_AMB_G: u64 = 14u64
+/// Ambient light blue.
+const F_AMB_B: u64 = 15u64
+/// Directional light direction X.
+const F_LDIR_X: u64 = 16u64
+/// Directional light direction Y.
+const F_LDIR_Y: u64 = 17u64
+/// Directional light direction Z.
+const F_LDIR_Z: u64 = 18u64
+/// Directional light colour red.
+const F_LCOL_R: u64 = 19u64
+/// Directional light colour green.
+const F_LCOL_G: u64 = 20u64
+/// Directional light colour blue.
+const F_LCOL_B: u64 = 21u64
+/// Clear colour red.
+const F_CLEAR_R: u64 = 22u64
+/// Clear colour green.
+const F_CLEAR_G: u64 = 23u64
+/// Clear colour blue.
+const F_CLEAR_B: u64 = 24u64
+/// Camera world X, cached for draw sorting.
+const F_CAM_X: u64 = 25u64
+/// Camera world Y, cached for draw sorting.
+const F_CAM_Y: u64 = 26u64
+/// Camera world Z, cached for draw sorting.
+const F_CAM_Z: u64 = 27u64
+/// Pinch distance from the previous event.
+const F_LAST_PINCH: u64 = 28u64
+/// Base of the material table (4 f32 per material).
+const F_MAT_BASE: u64 = 64u64
+/// Base of the mesh model matrices (16 f32 per mesh).
+const F_MESH_BASE: u64 = 192u64
+/// Base of geometry params (12 f32 per geometry).
+const F_GEOM_BASE: u64 = 2240u64
+/// f32 words per geometry: 4 params + 3 min + 3 max + 2 spare.
+const F_GEOM_STRIDE: u64 = 12u64
+/// Base of custom vertex scratch (interleaved pos+normal).
+const F_CUSTOM_BASE: u64 = 2688u64
+/// Capacity in f32 words of the custom vertex scratch area.
+const F_CUSTOM_CAP: u64 = 8192u64
+
+/// `si` offset: state magic.
+const I_MAGIC: u64 = 0u64
+/// State format version.
+const I_VERSION: u64 = 1u64
+/// Number of frames rendered.
+const I_FRAME: u64 = 2u64
+/// Drawing buffer width in device pixels.
+const I_CANVAS_W: u64 = 3u64
+/// Drawing buffer height in device pixels.
+const I_CANVAS_H: u64 = 4u64
+/// Number of raw events pending.
+const I_EV_COUNT: u64 = 5u64
+/// Number of meshes in the scene.
+const I_MESH_COUNT: u64 = 6u64
+/// Number of materials in the scene.
+const I_MAT_COUNT: u64 = 7u64
+/// Number of geometries in the scene.
+const I_GEOM_COUNT: u64 = 8u64
+/// Cached GL blend state (0 or 1).
+const I_GL_BLEND: u64 = 9u64
+/// Cached GL depth-write state (0 or 1).
+const I_GL_DEPTH_WRITE: u64 = 10u64
+/// Cached GL cull-face state (0 or 1).
+const I_GL_CULL: u64 = 11u64
+/// Cached GL program state.
+const I_GL_PROGRAM: u64 = 12u64
+/// Cached bound VAO key.
+const I_GL_VAO: u64 = 13u64
+/// Flag selecting the imports command path for benchmarking.
+const I_USE_IMPORTS: u64 = 14u64
+/// Number of gl.drawElements calls in the last frame.
+const I_DRAW_CALLS: u64 = 15u64
+/// Result of the last click pick, or u32.MAX on a miss.
+const I_LAST_PICK: u64 = 16u64
+/// Sequence number incremented on every pick.
+const I_PICK_SEQ: u64 = 17u64
+/// Per-geometry upload flag (0 = pending, 1 = resident).
+const I_GEOM_UPLOADED_BASE: u64 = 32u64
+/// Per-geometry custom vertex word offset.
+const I_GEOM_VERT_OFF_BASE: u64 = 64u64
+/// Per-geometry vertex count.
+const I_GEOM_VERT_COUNT_BASE: u64 = 96u64
+/// Per-geometry custom index word offset.
+const I_GEOM_INDEX_OFF_BASE: u64 = 128u64
+/// Per-geometry index count.
+const I_GEOM_INDEX_COUNT_BASE: u64 = 160u64
+/// Per-geometry kind (0 box, 1 sphere, 2 plane, 3 custom).
+const I_GEOM_KIND_BASE: u64 = 192u64
+/// Per-geometry array buffer slot.
+const I_GEOM_ARRAY_SLOT_BASE: u64 = 224u64
+/// Per-geometry index buffer slot.
+const I_GEOM_INDEX_SLOT_BASE: u64 = 256u64
+/// Per-mesh (geometry_id, material_id) pairs.
+const I_MESH_BASE: u64 = 320u64
+/// Per-mesh visibility flag.
+const I_MESH_VISIBLE_BASE: u64 = 576u64
+/// App scratch integers.
+const I_APP_BASE: u64 = 768u64
+/// Custom index scratch area.
+const I_CUSTOM_IDX_BASE: u64 = 1024u64
+/// Capacity in u32 words of the custom index scratch area.
+const I_CUSTOM_IDX_CAP: u64 = 6144u64
+
+/// Command magic written to the head of the output buffer.
+const CMD_MAGIC: u32 = 0x43334D44u32
+/// Word count in the command buffer header.
+const CMD_WORDS: u64 = 1u64
+/// Draw calls in the command buffer header.
+const CMD_DRAWS: u64 = 2u64
+/// Opaque draw count in the command buffer header.
+const CMD_OPAQUE: u64 = 3u64
+/// Header word: `WG_NO_*` decline reasons (0 = drawn).
+const CMD_FALLBACK: u64 = 4u64
+/// Header word: a command did not fit the output buffer.
+const CMD_DROPPED: u64 = 5u64
+/// Header word: meshes rejected since last frame (`C3D_MESH_*`, 0 = none).
+const CMD_SCENE_ERROR: u64 = 6u64
+/// First command word offset.
+const CMD_FIRST: u64 = 8u64
+/// Uniform view_proj (mat4).
+const U_VIEW_PROJ: u32 = 0u32
+/// Uniform model (mat4).
+const U_MODEL: u32 = 1u32
+/// Uniform normal_matrix (mat3).
+const U_NORMAL: u32 = 2u32
+/// Uniform base_color (vec4).
+const U_COLOR: u32 = 3u32
+/// Uniform light_dir (vec3).
+const U_LIGHT_DIR: u32 = 4u32
+/// Uniform light_color (vec3).
+const U_LIGHT_COLOR: u32 = 5u32
+/// Uniform ambient (vec3).
+const U_AMBIENT: u32 = 6u32
+
+/// GL command opcodes.
+const OP_CLEAR: u32 = 1u32
+/// Set blend, depth-write, cull and depth-test state.
+const OP_STATE: u32 = 2u32
+/// Select the program.
+const OP_PROGRAM: u32 = 3u32
+/// Upload a vertex or index buffer (inline payload).
+const OP_UPLOAD: u32 = 4u32
+/// Bind an array + index buffer pair.
+const OP_BIND: u32 = 5u32
+/// Set a mat4 uniform (16 f32 payload words follow).
+const OP_UNIFORM_MAT4: u32 = 6u32
+/// Set a vec4 uniform (4 f32 payload words follow).
+const OP_UNIFORM_VEC4: u32 = 7u32
+/// Set a vec3 uniform (4 f32 payload words follow).
+const OP_UNIFORM_VEC3: u32 = 8u32
+/// Set a float uniform, bits in `a`.
+const OP_UNIFORM_1F: u32 = 9u32
+/// Set a mat3 uniform (9 f32, padded to 12).
+const OP_UNIFORM_MAT3: u32 = 11u32
+/// Issue one indexed triangle draw.
+const OP_DRAW: u32 = 10u32
+/// Opcode: post-processing GPU operation (sub-op in `a`).
+const OP_GPU: u32 = 23u32
+/// Words in every fixed command header.
+const CMD_HEADER: u64 = 5u64
+
+/// Header word: command capacity (0 = `OUT_DRAWS`).
+const CMD_CAP: u64 = 7u64
+
+/// Word index of the mesh id inside a draw record.
+const D_MESH_ID: u64 = 29u64
+/// Word index of the blend flag inside a draw record.
+const D_BLEND: u64 = 30u64
+/// Word index of the normal matrix inside a draw record.
+const D_NORMAL: u64 = 16u64
+/// Base of the packed draw records in the command output.
+const OUT_DRAWS: u64 = 131072u64
+/// Number of opaque draws in the command header.
+const OUT_OPAQUE_COUNT: u64 = CMD_OPAQUE
+/// f32 words per draw record.
+const DRAW_STRIDE: u64 = 32u64
+
+/// `sf` offset of the 16-word model matrix of `mesh_id`.
+fn mesh_matrix_off(mesh_id: u32) -> u64 { F_MESH_BASE + mesh_id.to_u64() * 16u64 }
+
+/// `si` offset of `(geometry, material)` of `mesh_id`.
+fn mesh_ref_off(mesh_id: u32) -> u64 { I_MESH_BASE + mesh_id.to_u64() * 2u64 }
+
+/// `si` offset of the visibility flag of `mesh_id`.
+fn mesh_visible_off(mesh_id: u32) -> u64 { I_MESH_VISIBLE_BASE + mesh_id.to_u64() }
+
+/// True when `si` holds an initialized state block.
+fn state_valid(sf: [f32], si: [u32]) -> bool {
+    sf.len() >= SF_LEN && si.len() >= SI_LEN
+        && si[I_MAGIC] == MAGIC && si[I_VERSION] == VERSION
+}
+
+/// Initializes state with default camera, lights and clear colour.
+fn state_init(mut sf: [f32], mut si: [u32], width: u32, height: u32) {
+    let i = 0u64
+    while i < SF_LEN {
+        sf[i] = 0.0f32
+        i += 1u64
+    }
+    let k = 0u64
+    while k < SI_LEN {
+        si[k] = 0u32
+        k += 1u64
+    }
+    si[I_MAGIC] = MAGIC
+    si[I_VERSION] = VERSION
+    si[I_CANVAS_W] = width
+    si[I_CANVAS_H] = height
+    sf[F_DT] = 1.0f32 / 60.0f32
+    sf[F_CAM_YAW] = 0.55f32
+    sf[F_CAM_PITCH] = 0.30f32
+    sf[F_CAM_DIST] = 4.5f32
+    sf[F_TARGET_Y] = 0.3f32
+    sf[F_FOV] = 0.9f32
+    sf[F_NEAR] = 0.1f32
+    sf[F_FAR] = 100.0f32
+    sf[F_ASPECT] = width.to_f32() / height.to_f32()
+    sf[F_AMB_R] = 0.14f32
+    sf[F_AMB_G] = 0.15f32
+    sf[F_AMB_B] = 0.18f32
+    sf[F_LDIR_X] = 0.25f32
+    sf[F_LDIR_Y] = 0.45f32
+    sf[F_LDIR_Z] = 0.85f32
+    sf[F_LCOL_R] = 1.0f32
+    sf[F_LCOL_G] = 1.0f32
+    sf[F_LCOL_B] = 1.0f32
+    sf[F_CLEAR_R] = 0.05f32
+    sf[F_CLEAR_G] = 0.06f32
+    sf[F_CLEAR_B] = 0.09f32
+    sf[F_ENV_INTENSITY] = 1.0f32
+}
+
+/// Writes the orbit camera pose.
+fn state_camera(mut sf: [f32], yaw: f32, pitch: f32, distance: f32,
+                    tx: f32, ty: f32, tz: f32) {
+    sf[F_CAM_YAW] = yaw
+    sf[F_CAM_PITCH] = pitch
+    sf[F_CAM_DIST] = distance
+    sf[F_TARGET_X] = tx
+    sf[F_TARGET_Y] = ty
+    sf[F_TARGET_Z] = tz
+}
+
+/// Handle of the on-demand extended material table, creating it on first use.
+fn mat_ext_handle(mut si: [u32]) -> u64 {
+    if si[I_MAT_MAGIC] != MAGIC {
+        let h = std.hot.box_new<Vec<f32>>(Vec.new<f32>())
+        si[I_MAT_LO] = (h & 0xFFFFFFFFu64).to_u32()
+        si[I_MAT_HI] = (h >> 32u64).to_u32()
+        si[I_MAT_MAGIC] = MAGIC
+        h
+    } else {
+        si[I_MAT_LO].to_u64() | (si[I_MAT_HI].to_u64() << 32u64)
+    }
+}
+
+/// Appends a material and returns its id, or `u32.MAX` when full.
+fn state_add_material(mut sf: [f32], mut si: [u32], rgba: [f32]) -> u32 {
+    let n = si[I_MAT_COUNT]
+    if n >= MAX_MATERIALS { return u32.MAX }
+    if n < MAT_INLINE {
+        let o = F_MAT_BASE + n.to_u64() * 4u64
+        sf[o] = rgba[0u64]
+        sf[o + 1u64] = rgba[1u64]
+        sf[o + 2u64] = rgba[2u64]
+        sf[o + 3u64] = rgba[3u64]
+    } else {
+        material_set_rgba(n, mut si, rgba)
+    }
+    si[I_MAT_COUNT] = n + 1u32
+    n
+}
+
+/// Returns the RGBA colour of `mat`; the first `MAT_INLINE` come from `sf`,
+/// the rest from the table that grows only as materials are added.
+fn material_rgba(mat: u32, sf: [f32], si: [u32]) -> [f32; 4] {
+    if mat < MAT_INLINE {
+        let o = F_MAT_BASE + mat.to_u64() * 4u64
+        return [sf[o], sf[o + 1u64], sf[o + 2u64], sf[o + 3u64]]
+    }
+    let h = si[I_MAT_LO].to_u64() | (si[I_MAT_HI].to_u64() << 32u64)
+    let v = std.hot.box_take<Vec<f32>>(h)
+    let o = (mat.to_u64() - MAT_INLINE.to_u64()) * 4u64
+    let c = [v[o], v[o + 1u64], v[o + 2u64], v[o + 3u64]]
+    std.hot.box_put<Vec<f32>>(h, move v)
+    c
+}
+
+/// Sets the RGBA colour of `mat` (inline for the first `MAT_INLINE`, extended
+/// table otherwise); returns 1 on success, 0 when out of range.
+fn material_set_rgba(mat: u32, mut si: [u32], rgba: [f32]) -> u32 {
+    if mat >= MAX_MATERIALS { return 0u32 }
+    if mat < MAT_INLINE { return 0u32 }
+    let h = mat_ext_handle(mut si)
+    let v = std.hot.box_take<Vec<f32>>(h)
+    let o = (mat.to_u64() - MAT_INLINE.to_u64()) * 4u64
+    if v.len() < o + 4u64 {
+        v.reserve(o + 4u64 - v.len())
+        while v.len() < o + 4u64 { v.push(0.0f32) }
+    }
+    v[o] = rgba[0u64]
+    v[o + 1u64] = rgba[1u64]
+    v[o + 2u64] = rgba[2u64]
+    v[o + 3u64] = rgba[3u64]
+    std.hot.box_put<Vec<f32>>(h, move v)
+    1u32
+}
+
+/// Sets ambient, directional direction and directional colour.
+fn state_set_lights(mut sf: [f32], ambient: [f32], light_dir: [f32], light_color: [f32]) {
+    sf[F_AMB_R] = ambient[0u64]; sf[F_AMB_G] = ambient[1u64]; sf[F_AMB_B] = ambient[2u64]
+    sf[F_LDIR_X] = light_dir[0u64]; sf[F_LDIR_Y] = light_dir[1u64]; sf[F_LDIR_Z] = light_dir[2u64]
+    sf[F_LCOL_R] = light_color[0u64]; sf[F_LCOL_G] = light_color[1u64]; sf[F_LCOL_B] = light_color[2u64]
+}
+
+/// Sets the clear colour.
+fn state_set_clear(mut sf: [f32], rgb: [f32]) {
+    sf[F_CLEAR_R] = rgb[0u64]
+    sf[F_CLEAR_G] = rgb[1u64]
+    sf[F_CLEAR_B] = rgb[2u64]
+}

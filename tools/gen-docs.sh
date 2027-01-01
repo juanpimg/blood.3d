@@ -354,18 +354,13 @@ def render_index(packages, apis):
         "",
         "## Qué es",
         "",
-        "Gráficos 3D en tiempo real en **Blood 0.0.28**, paridad con three.js; "
-        "wasm y nativo Linux/macOS, sin GC ni allocs en caliente. Presupuestos "
-        "en `bench/budgets.blood` y `size-budget.json`.",
-        "",
-        "Índice generado de los doc comments `///`; manda el código.",
+        "Gráficos 3D en **Blood 0.0.28** (paridad con three.js), wasm y nativo, "
+        "sin GC ni allocs en caliente.",
         "",
         "## Estado",
         "",
-        "**%s** ([`README.md`](../README.md)); estado y deudas en "
-        "[`docs/state.md`](state.md); roadmap (29 hitos) en "
-        "[`docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md`]"
-        "(../docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md); mapa en "
+        "**%s**: [`README.md`](../README.md), [`docs/state.md`](state.md), "
+        "[roadmap](../docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md), "
         "[`AGENTS.md`](../AGENTS.md)." % milestone(),
         "",
         "## Paquetes",
@@ -390,19 +385,17 @@ def render_index(packages, apis):
         )
     lines += [
         "",
-        "Total: %d items `pub` documentados en %d paquetes; API por paquete en "
-        "`docs/llms-full/<paquete>.md`, tabla de rutas/capas/runtime en "
-        "[`docs/packages.md`](packages.md)." % (
+        "Total: %d items `pub` en %d paquetes; API en `docs/llms-full/<paquete>.md`, "
+        "capas en [`docs/packages.md`](packages.md)." % (
             sum(len(apis[p["name"]]) for p in packages), len(packages)),
         "",
         "## Comandos",
         "",
-        "Toolchain pinneada: Blood 0.0.28 (`workspace.blood`). En la máquina "
-        "de desarrollo vive en `~/.blood/bin/blood` y no está en `PATH`.",
+        "Blood 0.0.28 (`workspace.blood`) en `~/.blood/bin/blood`.",
         "",
         "```sh",
         "export PATH=\"$HOME/.blood/bin:$PATH\"",
-        "blood --version        # blood 0.0.28",
+
         "",
         "blood check            # typecheck y ownership de todo el workspace",
         "blood test             # tests de todos los miembros",
@@ -418,13 +411,13 @@ def render_index(packages, apis):
         "",
         "```sh",
         "tools/ai-gates.sh <gate>               # check lint test goldens size bench docs no-gpu",
-        "tools/ai-gates.sh no-gpu              # la verificación sin GPU",
+
         "tools/check-docs.sh                   # errores C3D, doc comments, contexto, docs generadas",
-        "tools/gen-docs.sh --check             # docs/llms*.txt y llms-full/*.md al día",
-        "tools/parity/check.sh                 # paridad contra el manifiesto",
+
+
         "tools/deps-check.sh                   # cada pkg/* del roadmap existe",
         "tools/size-check.sh dist/wasm-smoke.wasm   # bytes brotli contra size-budget.json",
-        "tools/gen-packages.sh --check         # docs/packages.md al día",
+
         "tools/spikes-check.sh                 # los 12 spikes verdes o con fallback adoptado",
         "```",
         "",

@@ -4,13 +4,11 @@
 
 ## Qué es
 
-Gráficos 3D en tiempo real en **Blood 0.0.28**, paridad con three.js; wasm y nativo Linux/macOS, sin GC ni allocs en caliente. Presupuestos en `bench/budgets.blood` y `size-budget.json`.
-
-Índice generado de los doc comments `///`; manda el código.
+Gráficos 3D en **Blood 0.0.28** (paridad con three.js), wasm y nativo, sin GC ni allocs en caliente.
 
 ## Estado
 
-**v0.1.0 pre-release** ([`README.md`](../README.md)); estado y deudas en [`docs/state.md`](state.md); roadmap (29 hitos) en [`docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md`](../docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md); mapa en [`AGENTS.md`](../AGENTS.md).
+**v0.1.0 pre-release**: [`README.md`](../README.md), [`docs/state.md`](state.md), [roadmap](../docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md), [`AGENTS.md`](../AGENTS.md).
 
 ## Paquetes
 
@@ -70,7 +68,9 @@ Gráficos 3D en tiempo real en **Blood 0.0.28**, paridad con three.js; wasm y na
 | `showcase` | app | nativo + wasm | `showcase.main` | cherry3d.video, cherry3d.render, cherry3d.render.cpu, cherry3d.render.post, cherry3d.scene, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.animation, math | [llms-full/showcase.md](llms-full/showcase.md) | [AGENTS.md](../films/showcase/AGENTS.md) |
 | `showcase_pt` | app | nativo | `showcase_pt.main` | pt_showcase, cherry3d.video, cherry3d.render, cherry3d.render.cpu, cherry3d.render.pt, cherry3d.material, cherry3d.resource, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.core, math | [llms-full/showcase_pt.md](llms-full/showcase_pt.md) | [AGENTS.md](../films/showcase-pt/AGENTS.md) |
 | `wasm_smoke` | app | wasm32 | `wasm_smoke.main` | cherry3d.core | [llms-full/wasm_smoke.md](llms-full/wasm_smoke.md) | [AGENTS.md](../examples/wasm-smoke/AGENTS.md) |
+| `web_core` | — | — | `web_core.main` | cherry3d.geometry, cherry3d.controls, cherry3d.pick, cherry3d.render, math | [llms-full/web_core.md](llms-full/web_core.md) | [AGENTS.md](../examples/web-core/AGENTS.md) |
 | `web_gltf` | app | wasm32 | `web_gltf.main` | cherry3d.host.web.gl, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.loaders.gltf, cherry3d.core, math | [llms-full/web_gltf.md](llms-full/web_gltf.md) | [AGENTS.md](../examples/web-gltf/AGENTS.md) |
+| `web_gltf_lite` | — | — | `web_gltf_lite.main` | cherry3d.loaders.textures, cherry3d.render.cpu, cherry3d.material, cherry3d.host.web.gl, cherry3d.loaders.gltf, cherry3d.geometry, cherry3d.controls, cherry3d.pick, cherry3d.render, math | [llms-full/web_gltf_lite.md](llms-full/web_gltf_lite.md) | [AGENTS.md](../examples/web-gltf-lite/AGENTS.md) |
 | `web_instanced` | app | wasm32 | `web_instanced.main` | cherry3d.host.web.gl, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.core, math | [llms-full/web_instanced.md](llms-full/web_instanced.md) | [AGENTS.md](../examples/web-instanced/AGENTS.md) |
 | `web_many` | app | wasm32 | `web_many.main` | cherry3d.host.web.gl, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.core, math | [llms-full/web_many.md](llms-full/web_many.md) | [AGENTS.md](../examples/web-many/AGENTS.md) |
 | `web_probe` | app | wasm32 | `web_probe.main` | cherry3d.host.web, cherry3d.core, cherry3d.render, cherry3d.render.cpu, math, image | [llms-full/web_probe.md](llms-full/web_probe.md) | [AGENTS.md](../examples/web-probe/AGENTS.md) |
@@ -79,15 +79,14 @@ Gráficos 3D en tiempo real en **Blood 0.0.28**, paridad con three.js; wasm y na
 | `web_shadow` | app | wasm32 | `web_shadow.main` | cherry3d.host.web.gl, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.core, math | [llms-full/web_shadow.md](llms-full/web_shadow.md) | [AGENTS.md](../examples/web-shadow/AGENTS.md) |
 | `web_wgpu` | app | wasm32 | `web_wgpu.main` | cherry3d.host.web.wgpu, cherry3d.render.gpu | [llms-full/web_wgpu.md](llms-full/web_wgpu.md) | [AGENTS.md](../examples/web-wgpu/AGENTS.md) |
 
-Total: 4179 items `pub` documentados en 62 paquetes; API por paquete en `docs/llms-full/<paquete>.md`, tabla de rutas/capas/runtime en [`docs/packages.md`](packages.md).
+Total: 4187 items `pub` en 64 paquetes; API en `docs/llms-full/<paquete>.md`, capas en [`docs/packages.md`](packages.md).
 
 ## Comandos
 
-Toolchain pinneada: Blood 0.0.28 (`workspace.blood`). En la máquina de desarrollo vive en `~/.blood/bin/blood` y no está en `PATH`.
+Blood 0.0.28 (`workspace.blood`) en `~/.blood/bin/blood`.
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-blood --version        # blood 0.0.28
 
 blood check            # typecheck y ownership de todo el workspace
 blood test             # tests de todos los miembros
@@ -103,13 +102,9 @@ Puertas de calidad (las mismas que la CI):
 
 ```sh
 tools/ai-gates.sh <gate>               # check lint test goldens size bench docs no-gpu
-tools/ai-gates.sh no-gpu              # la verificación sin GPU
 tools/check-docs.sh                   # errores C3D, doc comments, contexto, docs generadas
-tools/gen-docs.sh --check             # docs/llms*.txt y llms-full/*.md al día
-tools/parity/check.sh                 # paridad contra el manifiesto
 tools/deps-check.sh                   # cada pkg/* del roadmap existe
 tools/size-check.sh dist/wasm-smoke.wasm   # bytes brotli contra size-budget.json
-tools/gen-packages.sh --check         # docs/packages.md al día
 tools/spikes-check.sh                 # los 12 spikes verdes o con fallback adoptado
 ```
 

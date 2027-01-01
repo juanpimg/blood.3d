@@ -52,9 +52,12 @@ function compose(sf, o, p, r, s) {
 /** Creates a cherry3d scene on `canvas` with zero bundler configuration.
  *  By default the wasm and its workers are resolved next to this module. */
 export async function createScene(canvas, options = {}) {
+  const full = options.backend === 'webgpu' || options.light || options.post
+    || options.crowd || options.onPick || options.pointLight;
+  const variant = full ? 'web' : (options.gltf || options.env) ? 'gltf' : 'core';
   const wasmUrl = options.wasmUrl
     ? new URL(options.wasmUrl, location.href)
-    : new URL('./dist/cherry3d-web.wasm', import.meta.url);
+    : new URL(`./dist/cherry3d-${variant}.wasm`, import.meta.url);
   const gltfUrl = options.gltf ? new URL(options.gltf, location.href) : undefined;
   const envUrl = options.env ? new URL(options.env, location.href) : undefined;
   if (options.backend === 'webgpu') canvas.dataset.backend = 'webgpu';

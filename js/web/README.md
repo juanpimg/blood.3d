@@ -8,11 +8,16 @@ en `examples/web-runtime` (Blood).
 ## Uso
 
 ```sh
-bash js/web/build.sh          # genera cherry3d-web.wasm y los códecs on-demand
+bash js/web/build.sh          # genera los 3 wasm (web, core, gltf) y los códecs on-demand
 python3 -m http.server 8000   # desde la raíz del repo
 ```
 
-`build.sh` compila el wasm base (`dist/cherry3d-web.wasm`) y llama a
+ `build.sh` compila tres wasm con la misma ABI: `dist/cherry3d-web.wasm`
+(completo), `dist/cherry3d-core.wasm` (escena, geometrías, cámara, materiales y
+luz básica) y `dist/cherry3d-gltf.wasm` (núcleo + glTF/PBR/IBL). `index.js`
+elige `core` o `gltf` automáticamente según `data-gltf`/`data-env`/`data-features`
+y `api.js` según las opciones de `createScene`; las opciones avanzadas cargan
+el runtime completo, de modo que la API y la imagen no cambian. Llama a
 `build-codecs.sh`, que descarga con versiones fijadas Draco 1.5.9 y
 KTX-Software 4.4.2 + wasi-sdk en `CHERRY3D_WEB_CODEC_DEPS` (por defecto
 `/tmp/opencode/c3d-web-codecs`) y genera `dist/cherry3d-draco.wasm` y
@@ -38,7 +43,7 @@ tarball para instalar en proyectos locales sin publicar en npm ni crear tokens.
 sobre la memoria compartida del wasm: `createScene`, `mesh`, `geometry`,
 `material`, `light`, `pointLight`, `camera`, `crowd`, `clip`, `post`, `animate`,
 `onPick`, `resize`, `frame`, `pause`, `resume`, `dispose`. `index.js` sigue en
-5084 B brotli de 5120; `api.js` añade 3855 B brotli propios. Funciona sin configuración
+5119 B brotli de 5120; `api.js` añade 4035 B brotli propios. Funciona sin configuración
 con `<script type="module">` y con Vite. Guía y tabla three.js → cherry3d en
 `docs/migration-threejs.md` del repositorio.
 
@@ -152,7 +157,7 @@ y `node test/bench-wgpu-three-fx.mjs --three <three@0.188.0> --repo <raíz>`.
 
 ## Puente
 
-`index.js` está minificado y cabe en ≤ 5120 B brotli (hoy 5084 B; la carga de
+`index.js` está minificado y cabe en ≤ 5120 B brotli (hoy 5119 B; la carga de
 HDR/GLB, los códecs y el despacho KTX2 viven en `dist/load.js` y `dist/ktx2.js`, bajo
 demanda). Carga el
 wasm, ejecuta el búfer lineal de comandos GL en una pasada (una sola llamada

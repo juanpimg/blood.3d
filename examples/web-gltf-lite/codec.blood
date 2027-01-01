@@ -1,0 +1,284 @@
+namespace web_gltf_lite
+
+// Host bridge to the on-demand compressed-asset codecs. The base wasm module
+// never carries Draco or Basis Universal; it asks JS to run the sidecar wasm
+// module that the bridge downloads only when a GLB needs it.
+
+/// Codec operations understood by `sdk_codec` in the JS bridge.
+const CODEC_OP_CAPS: u32 = 0u32
+/// Decode KHR_draco_mesh_compression primitives from a GLB.
+const CODEC_OP_DRACO: u32 = 1u32
+/// Transcode one KTX2 image (ETC1S or UASTC) to a GPU format.
+const CODEC_OP_KTX2: u32 = 2u32
+/// Bridge return value when the requested sidecar wasm is not loaded yet.
+const CODEC_MISSING: u32 = 0xFFFFFFFFu32
+/// Bridge return value when the sidecar rejected corrupt/unsupported input.
+const CODEC_FAILED: u32 = 0xFFFFFFFEu32
+/// Bridge return value when the caller-provided output buffer is too small.
+const CODEC_TOO_SMALL: u32 = 0xFFFFFFFDu32
+/// Ready bit of `CODEC_OP_CAPS`: `cherry3d-draco.wasm` is loaded.
+const CODEC_READY_DRACO: u32 = 8u32
+/// Ready bit of `CODEC_OP_CAPS`: `cherry3d-ktx2.wasm` is loaded.
+const CODEC_READY_KTX2: u32 = 16u32
+/// `aux` bit: the bridge keeps the payload, returns its length and indexes
+/// the transcoded blob by image.
+const CODEC_FLAG_HOST_PAYLOAD: u32 = 0x1000000u32
+/// `flags` bit: reserve staging from the KTX2 header alone so wasm can parse
+/// the GLB while workers transcode.
+const CODEC_FLAG_DEFER_KTX2: u32 = 0x2000000u32
+/// Internal return code: JS must grow `db` and retry the load.
+const CODE_NEED_DB: u32 = 72u32
+/// Internal return code: JS must download `cherry3d-draco.wasm` and retry.
+const CODE_NEED_DRACO: u32 = 70u32
+/// Internal return code: JS must download `cherry3d-ktx2.wasm` and retry.
+const CODE_NEED_KTX2: u32 = 71u32
+/// `C3D-0081`: corrupt or unsupported Draco bitstream.
+const CODE_DRACO_CORRUPT: u32 = 81u32
+/// `C3D-0082`: corrupt or unsupported KTX2/Basis Universal image.
+const CODE_KTX2_INVALID: u32 = 82u32
+
+/// Compressed-asset codec bridge (layered so tests can inject a fake).
+service Codec {
+    /// Runs `op` on `input` and writes up to `output.len()` bytes into
+    /// `output`; returns the byte count, or `CODEC_MISSING`/`CODEC_FAILED`.
+    fn run(op: u32, input: [u8], output: [u8], aux: u32) -> u32
+}
+
+/// Host imports used by the compressed-asset codec bridge.
+extern service CodecHost {
+    /// Runs `op` on `input` and writes up to `output.len()` bytes into
+    /// `output`; returns the byte count, or `CODEC_MISSING`/`CODEC_FAILED`.
+    fn run(op: u32, input: [u8], output: [u8], aux: u32) -> u32 = "sdk_codec"
+}
+
+/// Native/wasm host layer forwarding to the JS bridge's `sdk_codec` import.
+layer Codec.Host(): Codec needs { CodecHost } {
+    fn run(op: u32, input: [u8], output: [u8], aux: u32) -> u32 {
+        CodecHost.run(op, input, output, aux)
+    }
+}
+
+fn read_f32s(b: [u8], start: u64, count: u64) -> Vec<f32> {
+    let out = Vec.with_capacity<f32>(count)
+    let i = 0u64
+    while i < count {
+        out.push(std.f32.from_bits(std.bytes.load_u32_le(b, start + i * 4u64)))
+        i += 1u64
+    }
+    out
+}
+
+fn read_u32s(b: [u8], start: u64, count: u64) -> Vec<u32> {
+    let out = Vec.with_capacity<u32>(count)
+    let i = 0u64
+    while i < count {
+        out.push(std.bytes.load_u32_le(b, start + i * 4u64))
+        i += 1u64
+    }
+    out
+}
+
+fn read_u16s(b: [u8], start: u64, count: u64) -> Vec<u16> {
+    let out = Vec.with_capacity<u16>(count)
+    let i = 0u64
+    while i < count {
+        out.push(std.bytes.load_u16_le(b, start + i * 2u64))
+        i += 1u64
+    }
+    out
+}
+
+fn json_has_lit(j: [u8], lit: str) -> bool {
+    let n = lit.len()
+    if j.len() < n { return false }
+    let i = 0u64
+    while i + n <= j.len() {
+        let k = 0u64
+        while k < n && j[i + k] == lit.byte(k) { k += 1u64 }
+        if k == n { return true }
+        i += 1u64
+    }
+    false
+}
+
+/// Bitmask of codecs needed by the GLB JSON chunk: 1 Draco, 2 KTX2.
+fn glb_codec_needs(bytes: [u8]) -> u32 {
+    let chunks: Result<cherry3d.loaders.gltf.GlbChunks, cherry3d.loaders.gltf.GltfError> =
+        try { .Ok(cherry3d.loaders.gltf.parse_glb(bytes)?) } catch { _ => return 0u32 }
+    let ch = match chunks {
+        .Ok(v) => v,
+        .Err(_) => return 0u32,
+    }
+    let j = cherry3d.loaders.gltf.slice_of(bytes, ch.json)
+    let out = 0u32
+    if json_has_lit(j, "KHR_draco_mesh_compression") { out |= 1u32 }
+    if json_has_lit(j, "image/ktx2") || json_has_lit(j, "KHR_texture_basisu") {
+        out |= 2u32
+    }
+    out
+}
+
+/// Decodes every `KHR_draco_mesh_compression` primitive through the sidecar.
+/// Returns an empty vector when the GLB has no Draco primitive.
+fn codec_draco_decode(bytes: [u8], mut db: [u8], mut si: [u32], scratch: u64, needs: u32)
+    -> Result<Vec<Option<cherry3d.loaders.gltf.DracoDecoded>>, u32> needs { Codec } {
+    if (needs & 1u32) == 0u32 { return .Ok(Vec.new()) }
+    if scratch + 4u64 > db.len() {
+        si[I_GLTF_NEED_BYTES] = (scratch + 4u64).to_u32()
+        return .Err(CODE_NEED_DB)
+    }
+    let n = Codec.run(CODEC_OP_DRACO, bytes, db[scratch..db.len()], 0u32)
+    if n == CODEC_MISSING { return .Err(CODE_NEED_DRACO) }
+    if n == CODEC_TOO_SMALL { return .Err(CODE_NEED_DB) }
+    if n == CODEC_FAILED || n < 4u32 { return .Err(CODE_DRACO_CORRUPT) }
+    let nb = n.to_u64()
+    if scratch + nb > db.len() {
+        si[I_GLTF_NEED_BYTES] = (scratch + nb).to_u32()
+        return .Err(CODE_NEED_DB)
+    }
+    let out = db[scratch..(scratch + nb)]
+    let nprims = std.bytes.load_u32_le(out, 0u64).to_u64()
+    if nprims > 100000u64 { return .Err(CODE_DRACO_CORRUPT) }
+    let res: Vec<Option<cherry3d.loaders.gltf.DracoDecoded>> =
+        Vec.with_capacity(nprims)
+    let off = 4u64
+    let pi = 0u64
+    while pi < nprims {
+        if off + 4u64 > nb { return .Err(CODE_DRACO_CORRUPT) }
+        let has = std.bytes.load_u32_le(out, off)
+        off += 4u64
+        if has == 0u32 {
+            res.push(.None)
+        } else if has != 1u32 {
+            return .Err(CODE_DRACO_CORRUPT)
+        } else {
+            if off + 16u64 > nb { return .Err(CODE_DRACO_CORRUPT) }
+            let nverts = std.bytes.load_u32_le(out, off).to_u64()
+            let nidx = std.bytes.load_u32_le(out, off + 4u64).to_u64()
+            let flags = std.bytes.load_u32_le(out, off + 8u64)
+            off += 16u64
+            if nverts == 0u64 || nidx == 0u64 || (nidx % 3u64) != 0u64
+                || (flags & 0xFFFFFFF8u32) != 0u32 {
+                return .Err(CODE_DRACO_CORRUPT)
+            }
+            let need_pos = nverts * 12u64
+            let need_nrm = if (flags & 1u32) != 0u32 { nverts * 12u64 } else { 0u64 }
+            let need_uv = if (flags & 2u32) != 0u32 { nverts * 8u64 } else { 0u64 }
+            let need_skin = if (flags & 4u32) != 0u32 { nverts * 24u64 } else { 0u64 }
+            let need_idx = nidx * 4u64
+            if need_pos + need_nrm + need_uv + need_skin + need_idx > nb - off {
+                return .Err(CODE_DRACO_CORRUPT)
+            }
+            let positions = read_f32s(out, off, nverts * 3u64)
+            off += need_pos
+            let normals = if need_nrm != 0u64 {
+                read_f32s(out, off, nverts * 3u64)
+            } else { Vec.new() }
+            off += need_nrm
+            let uvs = if need_uv != 0u64 {
+                read_f32s(out, off, nverts * 2u64)
+            } else { Vec.new() }
+            off += need_uv
+            let joints: Vec<u16> = if need_skin != 0u64 {
+                read_u16s(out, off, nverts * 4u64)
+            } else { Vec.new() }
+            let weights: Vec<f32> = if need_skin != 0u64 {
+                read_f32s(out, off + nverts * 8u64, nverts * 4u64)
+            } else { Vec.new() }
+            off += need_skin
+            let indices = read_u32s(out, off, nidx)
+            off += need_idx
+            res.push(.Some(cherry3d.loaders.gltf.DracoDecoded {
+                positions, normals, uvs, indices, joints, weights,
+            }))
+        }
+        pi += 1u64
+    }
+    if off != nb { return .Err(CODE_DRACO_CORRUPT) }
+    .Ok(res)
+}
+
+/// True when `bytes` starts with the 12-byte KTX2 identifier.
+fn is_ktx2(bytes: [u8]) -> bool {
+    if bytes.len() < 80u64 { return false }
+    bytes[0u64] == 0xABu8 && bytes[1u64] == 0x4Bu8
+        && bytes[2u64] == 0x54u8 && bytes[3u64] == 0x58u8
+        && bytes[4u64] == 0x20u8 && bytes[5u64] == 0x32u8
+        && bytes[6u64] == 0x30u8 && bytes[7u64] == 0xBBu8
+        && bytes[8u64] == 0x0Du8 && bytes[9u64] == 0x0Au8
+        && bytes[10u64] == 0x1Au8 && bytes[11u64] == 0x0Au8
+}
+
+/// Host KTX2 target format code: 0 RGBA8, 1 ASTC 4x4, 2 BC7, 3 ETC2 EAC.
+fn codec_ktx2_target() -> u32 needs { Codec } {
+    let empty: Vec<u8> = Vec.new()
+    let caps = Codec.run(CODEC_OP_CAPS, empty.view_of(), empty.view_of(), 0u32)
+    if (caps & 1u32) != 0u32 { 1u32 }
+    else if (caps & 2u32) != 0u32 { 2u32 }
+    else if (caps & 4u32) != 0u32 { 3u32 }
+    else { 0u32 }
+}
+
+/// Exact transcoded output size for a KTX2 header and target, or 0 when the
+/// header is not usable (the sidecar reports `C3D-0082` later).
+fn ktx2_output_size(bytes: [u8], target: u32) -> u64 {
+    if !is_ktx2(bytes) { return 0u64 }
+    let w = std.bytes.load_u32_le(bytes, 20u64).to_u64()
+    let h = std.bytes.load_u32_le(bytes, 24u64).to_u64()
+    let lv = std.bytes.load_u32_le(bytes, 40u64).to_u64()
+    if w == 0u64 || h == 0u64 || lv == 0u64 || lv > 16u64 { return 0u64 }
+    let total = 20u64 + lv * 4u64
+    let l = 0u64
+    while l < lv {
+        let lw = w >> l
+        let lh = h >> l
+        if lw == 0u64 { lw = 1u64 }
+        if lh == 0u64 { lh = 1u64 }
+        let sz = if target == 0u32 {
+            lw * lh * 4u64
+        } else {
+            ((lw + 3u64) / 4u64) * ((lh + 3u64) / 4u64) * 16u64
+        }
+        if sz > 0x3FFFFFFFu64 { return 0u64 }
+        total += sz
+        if total > 0x7FFFFFFFu64 { return 0u64 }
+        l += 1u64
+    }
+    total
+}
+
+/// Transcodes one KTX2 image through the sidecar directly into `db` at
+/// `cursor`, choosing ASTC, BC7, ETC2 or the RGBA8 fallback from host caps.
+/// `image` travels in the high bits of `aux`, so the bridge can serve the
+/// payload its workers already transcoded. Returns the new cursor and the
+/// staged blob length.
+fn codec_ktx2_transcode(bytes: [u8], image: u64, mut db: [u8], mut si: [u32], cursor: u64,
+    flags: u32 = 0u32) -> Result<(u64, u32), u32> needs { Codec } {
+    if !is_ktx2(bytes) { return .Err(CODE_KTX2_INVALID) }
+    if cursor + 20u64 > db.len() {
+        si[I_GLTF_NEED_BYTES] = (cursor + 20u64).to_u32()
+        return .Err(CODE_NEED_DB)
+    }
+    let empty: Vec<u8> = Vec.new()
+    let caps = Codec.run(CODEC_OP_CAPS, empty.view_of(), empty.view_of(), 0u32)
+    let target = if (caps & 1u32) != 0u32 { 1u32 }
+        else if (caps & 2u32) != 0u32 { 2u32 }
+        else if (caps & 4u32) != 0u32 { 3u32 }
+        else { 0u32 }
+    if (flags & CODEC_FLAG_DEFER_KTX2) != 0u32 {
+        let sz = ktx2_output_size(bytes, target)
+        if sz == 0u64 { return .Err(CODE_KTX2_INVALID) }
+        if cursor + sz > db.len() {
+            si[I_GLTF_NEED_BYTES] = (cursor + sz).to_u32()
+            return .Err(CODE_NEED_DB)
+        }
+        let n = sz.to_u32()
+        return .Ok((cursor + n.to_u64(), n))
+    }
+    let n = Codec.run(CODEC_OP_KTX2, bytes, db[cursor..db.len()],
+        target | (image.to_u32() << 8u32) | CODEC_FLAG_HOST_PAYLOAD)
+    if n == CODEC_MISSING { return .Err(CODE_NEED_KTX2) }
+    if n == CODEC_TOO_SMALL { return .Err(CODE_NEED_DB) }
+    if n == CODEC_FAILED || n < 20u32 { return .Err(CODE_KTX2_INVALID) }
+    .Ok((cursor + n.to_u64(), n))
+}
