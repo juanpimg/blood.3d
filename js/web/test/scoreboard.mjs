@@ -386,11 +386,12 @@ async function main() {
   console.error(`scoreboard: three r${env.threeVersion}, ${W}x${H}, ${selected.length} cases, loads=${LOADS}, frames=${FRAMES}`);
   try {
     for (const dl of downloads) cases.push(dl);
-    let caseIdx = 0;
     for (const c of selected.filter(x => x.kind === 'frame')) for (const backend of BACKENDS) {
-      // Chrome's GPU process degrades after many 1920x1080 contexts; restart
-      // cleanly every 8 cases so later rows are not poisoned by earlier ones.
-      if (caseIdx++ % 8 === 0) { await s.close(); s = await openSession(); }
+      // Chrome's GPU process keeps memory/contexts of navigated-away pages
+      // until the browser exits; a 1920x1080 WebGL2 or WebGPU case plus its
+      // five loads can drop the WebGPU instance of the next case. Restart
+      // cleanly for every backend case so rows are independent.
+      await s.close(); s = await openSession();
       const id = c.id + '@' + (backend === 'webgl2' ? 'gl2' : 'wgpu');
       const spec = { id: c.id, backend, ...SPEC, ...(c.id === 'pbr_accuracy' ? { gltf: SPEC.pbrGltf } : {}) };
       const frames = c.heavy ? Math.min(32, FRAMES) : FRAMES;
@@ -402,6 +403,7 @@ async function main() {
         const order = load % 2 === 0 ? ['cherry', 'three'] : ['three', 'cherry'];
         try {
           // Fresh document per load: Chrome caps live WebGL contexts per page.
+          await s.evalJS('window.scoreDispose && window.scoreDispose()').catch(() => {});
           await s.goto('/score.html', 'window.scoreReady === true');
           await new Promise(r => setTimeout(r, 60));
           if (load === 0 && !setupDone) {
@@ -418,6 +420,7 @@ async function main() {
               bestV = Object.entries(scores).sort((a, b) => a[1] - b[1])[0][0];
               variants = scores;
               // Rebuild with only the winning variant to release extra contexts.
+              await s.evalJS('window.scoreDispose && window.scoreDispose()').catch(() => {});
               await s.goto('/score.html', 'window.scoreReady === true');
             }
           }

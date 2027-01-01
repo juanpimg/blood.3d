@@ -301,6 +301,9 @@ function wrapCherry(canvas, app, extra = {}) {
     },
     dispose: () => {
       try { app.dispose(); } catch {}
+      if (backend !== 'webgpu' && gl) {
+        try { gl.getExtension('WEBGL_lose_context')?.loseContext(); } catch {}
+      }
       canvas.remove();
     },
   };
@@ -389,9 +392,11 @@ function wrapThree(b, update, extra = {}) {
       triangles: b.renderer.info.render.triangles,
       geometries: b.renderer.info.memory.geometries, textures: b.renderer.info.memory.textures, ...extra }),
     dispose: () => {
-      try { b.renderer.dispose(); } catch {}
+      let p = null;
+      try { p = b.renderer.dispose(); } catch {}
       if (b.backend === 'webgl2') { try { b.renderer.forceContextLoss(); } catch {} }
       b.canvas.remove();
+      return p;
     },
   };
 }
@@ -869,15 +874,19 @@ const builders = {
     const sizes = [[W, H], [1280, 720], [800, 450], [960, 540]];
     const sizeAt = t => sizes[Math.floor((t || 0) * 3) % sizes.length];
     const origC = cherry.step, ct = wrapThree(b), origT = ct.step;
+    let lastC = '', lastT = '';
     cherry.step = (t) => {
-      const [w, h] = sizeAt(t);
-      cherry.canvas.style.width = w + 'px'; cherry.canvas.style.height = h + 'px';
+      const [w, h] = sizeAt(t), key = w + 'x' + h;
+      if (key !== lastC) { lastC = key; cherry.canvas.style.width = w + 'px'; cherry.canvas.style.height = h + 'px'; }
       origC(t);
     };
     ct.step = (t) => {
-      const [w, h] = sizeAt(t);
-      b.renderer.setSize(w, h, false);
-      b.cam.aspect = w / h; b.cam.updateProjectionMatrix();
+      const [w, h] = sizeAt(t), key = w + 'x' + h;
+      if (key !== lastT) {
+        lastT = key;
+        b.renderer.setSize(w, h, false);
+        b.cam.aspect = w / h; b.cam.updateProjectionMatrix();
+      }
       origT(t);
     };
     return { cherry, three: ct };
@@ -959,11 +968,20 @@ async function skinningCase(backend, spec, count) {
     root.add(clone);
     if (clip) { const mixer = new THREE.AnimationMixer(clone); mixer.clipAction(clip).play(); mixers.push(mixer); }
   }
+  const skeletons = new Set();
+  root.traverse(o => { if (o.isSkinnedMesh) skeletons.add(o.skeleton); });
   b.scene.add(root); matchShadowPass(b, root); gltfLighting(b);
   const sf = cherry.app.sf(), d = sf[5], cp = Math.cos(sf[4]);
   b.cam.position.set(d * cp * Math.sin(sf[3]), d * Math.sin(sf[4]), d * cp * Math.cos(sf[3]));
   b.cam.lookAt(sf[6], sf[7], sf[8]); b.cam.updateMatrixWorld();
-  return { cherry, three: wrapThree(b, t => { for (const m of mixers) m.setTime(t); }) };
+  // WebGPURenderer updates a skeleton once per NodeFrame frameId, which only
+  // advances on requestAnimationFrame. The harness steps several simulation
+  // times synchronously, so update the bones here for each step.
+  return { cherry, three: wrapThree(b, t => {
+    for (const m of mixers) m.setTime(t);
+    b.scene.updateMatrixWorld(true);
+    for (const sk of skeletons) sk.update();
+  }) };
 }
 async function lightsCase(backend, spec, n) {
   const cherry = await cherryBase(backend, { n: 1, gltf: spec.gltf });
@@ -1330,4 +1348,16 @@ window.scoreEnvironment = async () => {
 };
 window.__gc = () => { if (typeof gc === 'function') gc(); };
 window.__err = [];
+// Release every engine (and its GPU device/context) before the scoreboard
+// navigates to a fresh document. Chrome keeps GPU-process memory of pages that
+// were navigated away until GC; without this, repeated loads exhaust the
+// process and WebGPU instances are dropped mid-case.
+window.scoreDispose = async () => {
+  const sc = window.score;
+  window.score = null;
+  if (sc) await Promise.all([...new Set(Object.values(sc.engines || {}))].map(async e => {
+    try { await e?.dispose?.(); } catch {}
+  }));
+  if (typeof gc === 'function') { gc(); await new Promise(r => setTimeout(r, 0)); }
+};
 window.scoreReady = true;
