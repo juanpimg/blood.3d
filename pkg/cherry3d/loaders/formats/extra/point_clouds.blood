@@ -1,0 +1,638 @@
+namespace cherry3d.loaders.extra
+
+// XYZ, PCD (ascii / binary / binary_compressed LZF) and PDB parsers.
+// Output colors are linear RGB, matching three.js Color.setRGB(..., SRGBColorSpace).
+
+/// Parses XYZ point clouds (`XYZ` and `XYZRGB` layouts).
+///
+/// Lines starting with `#` are ignored. 3-token lines add positions; 6-token
+/// lines also add linear RGB colors (byte values `/ 255`, sRGB-decoded).
+pub fn parse_xyz(text: str) -> PointCloud fails { cherry3d.loaders.formats.FormatError } {
+    let positions: Vec<f32> = Vec.new()
+    let colors: Vec<f32> = Vec.new()
+    let lines = split_lines(text)
+    let i = 0u64
+    while i < lines.len() {
+        let line = trim_ascii(lines[i])
+        if line.len() > 0u64 && line.byte(0u64) != 35u8 {
+            let tok = split_ws(line)
+            if tok.len() == 3u64 {
+                let k = 0u64
+                while k < 3u64 {
+                    let v = parse_f64_ascii(tok[k]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: i }
+                    positions.push(v.to_f32())
+                    k += 1u64
+                }
+            } else if tok.len() == 6u64 {
+                let k = 0u64
+                while k < 3u64 {
+                    let v = parse_f64_ascii(tok[k]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: i }
+                    positions.push(v.to_f32())
+                    k += 1u64
+                }
+                let rgb = [0.0f32, 0.0f32, 0.0f32]
+                let k = 0u64
+                while k < 3u64 {
+                    let v = parse_f64_ascii(tok[k + 3u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: i }
+                    rgb[k] = v.to_f32() / 255.0f32
+                    k += 1u64
+                }
+                let lin = srgb_to_linear(rgb)
+                colors.push(lin[0u64]); colors.push(lin[1u64]); colors.push(lin[2u64])
+            }
+        }
+        i += 1u64
+    }
+    PointCloud {
+        positions: move positions,
+        normals: Vec.new(),
+        colors: move colors,
+        intensities: Vec.new(),
+        labels: Vec.new(),
+    }
+}
+
+struct PcdHeader {
+    fields: Vec<str>
+    sizes: Vec<u64>
+    types: Vec<str>
+    counts: Vec<u64>
+    offsets: Vec<u64>
+    points: u64
+    row_size: u64
+    header_len: u64
+    format: str
+}
+
+fn pcd_line_value(line: str, key: str) -> Option<Vec<str>> {
+    let tok = split_ws(trim_ascii(line))
+    if tok.len() == 0u64 { return .None }
+    if tok[0u64] == key { .Some(split_ws(trim_ascii(substr(line, key.len(), line.len())))) }
+    else { .None }
+}
+
+fn pcd_parse_header(bytes: [u8]) -> PcdHeader fails { cherry3d.loaders.formats.FormatError } {
+    let header_len = 0u64
+    let fmt = ""
+    let line_start = 0u64
+    let i = 0u64
+    while i < bytes.len() {
+        let b = bytes[i]
+        if b == 10u8 || b == 13u8 {
+            let line = trim_ascii(ascii_str(bytes[line_start..i])?)
+            let low = ascii_lower(line)
+            if low.starts_with("data ") || low.starts_with("data\t") {
+                let t = split_ws(low)
+                if t.len() < 2u64 { fail cherry3d.loaders.formats.FormatError.BadHeader { offset: i } }
+                fmt = t[1u64].clone()
+                header_len = i + 1u64
+                break
+            }
+            line_start = i + 1u64
+        }
+        i += 1u64
+    }
+    if header_len == 0u64 || bytes.len() < header_len {
+        fail cherry3d.loaders.formats.FormatError.BadHeader { offset: 0u64 }
+    }
+    if fmt != "ascii" && fmt != "binary" && fmt != "binary_compressed" {
+        fail cherry3d.loaders.formats.FormatError.UnsupportedVariant
+    }
+    let header = ascii_str(bytes[0u64..header_len])?
+    let fields: Vec<str> = Vec.new()
+    let sizes: Vec<u64> = Vec.new()
+    let types: Vec<str> = Vec.new()
+    let counts: Vec<u64> = Vec.new()
+    let points = 0u64
+    let width = 0u64
+    let height = 0u64
+    let lines = split_lines(header)
+    let li = 0u64
+    while li < lines.len() {
+        let line = lines[li]
+        if line.len() > 0u64 && line.byte(0u64) != 35u8 {
+            let t = split_ws(trim_ascii(line))
+            if t.len() >= 2u64 {
+                if t[0u64] == "FIELDS" { fields = t }
+                else if t[0u64] == "SIZE" {
+                    let k = 1u64
+                    while k < t.len() {
+                        sizes.push(parse_u64_ascii(t[k]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li })
+                        k += 1u64
+                    }
+                } else if t[0u64] == "TYPE" { types = t }
+                else if t[0u64] == "COUNT" {
+                    let k = 1u64
+                    while k < t.len() {
+                        counts.push(parse_u64_ascii(t[k]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li })
+                        k += 1u64
+                    }
+                } else if t[0u64] == "WIDTH" {
+                    width = parse_u64_ascii(t[1u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+                } else if t[0u64] == "HEIGHT" {
+                    height = parse_u64_ascii(t[1u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+                } else if t[0u64] == "POINTS" {
+                    points = parse_u64_ascii(t[1u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+                }
+            }
+        }
+        li += 1u64
+    }
+    if fields.len() == 0u64 || types.len() == 0u64 {
+        fail cherry3d.loaders.formats.FormatError.BadHeader { offset: 0u64 }
+    }
+    let nf = fields.len() - 1u64
+    if nf == 0u64 || sizes.len() != nf || types.len() - 1u64 != nf {
+        fail cherry3d.loaders.formats.FormatError.BadHeader { offset: 0u64 }
+    }
+    if counts.len() == 0u64 {
+        let k = 0u64
+        while k < nf { counts.push(1u64); k += 1u64 }
+    } else if counts.len() != nf {
+        fail cherry3d.loaders.formats.FormatError.BadHeader { offset: 0u64 }
+    }
+    if points == 0u64 { points = width * height }
+    if points == 0u64 || width * height != points {
+        fail cherry3d.loaders.formats.FormatError.BadHeader { offset: 0u64 }
+    }
+    let offsets: Vec<u64> = Vec.new()
+    let off = 0u64
+    let k = 0u64
+    while k < nf {
+        offsets.push(off)
+        let ck = counts[k]
+        if fmt == "ascii" { off += ck }
+        else {
+            let sz = sizes[k]
+            if sz != 1u64 && sz != 2u64 && sz != 4u64 && sz != 8u64 {
+                fail cherry3d.loaders.formats.FormatError.UnsupportedVariant
+            }
+            off += sz * ck
+        }
+        k += 1u64
+    }
+    PcdHeader {
+        fields: move fields,
+        sizes: move sizes,
+        types: move types,
+        counts: move counts,
+        offsets: move offsets,
+        points,
+        row_size: off,
+        header_len,
+        format: fmt,
+    }
+}
+
+fn pcd_field_index(h: PcdHeader, name: str) -> Option<u64> {
+    let i = 0u64
+    while i < h.fields.len() - 1u64 {
+        if h.fields[i + 1u64] == name { return .Some(i) }
+        i += 1u64
+    }
+    .None
+}
+
+fn pcd_color_from_rgb(rgb: i64) -> [f32; 3] {
+    let r = ((rgb >> 16) & 0xFFi64).to_f32() / 255.0f32
+    let g = ((rgb >> 8) & 0xFFi64).to_f32() / 255.0f32
+    let b = (rgb & 0xFFi64).to_f32() / 255.0f32
+    srgb_to_linear([r, g, b])
+}
+
+fn pcd_dv(b: [u8], at: u64, typ: str, size: u64) -> f64 fails { cherry3d.loaders.formats.FormatError } {
+    if at + size > b.len() { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: at + size, available: b.len() } }
+    if typ == "F" {
+        if size == 8u64 {
+            let lo = u32_le(b, at).to_u64()
+            let hi = u32_le(b, at + 4u64).to_u64()
+            std.f64.from_bits(lo | (hi << 32u64))
+        } else if size == 4u64 { f32_le(b, at).to_f64() }
+        else { fail cherry3d.loaders.formats.FormatError.UnsupportedVariant }
+    } else if typ == "U" {
+        if size == 1u64 { b[at].to_f64() }
+        else if size == 2u64 { u16_le(b, at).to_f64() }
+        else if size == 4u64 { u32_le(b, at).to_f64() }
+        else { fail cherry3d.loaders.formats.FormatError.UnsupportedVariant }
+    } else if typ == "I" {
+        if size == 1u64 { b[at].to_i8().to_f64() }
+        else if size == 2u64 { u16_le(b, at).to_i16().to_f64() }
+        else if size == 4u64 { u32_le(b, at).to_i32().to_f64() }
+        else { fail cherry3d.loaders.formats.FormatError.UnsupportedVariant }
+    } else { fail cherry3d.loaders.formats.FormatError.UnsupportedVariant }
+}
+
+fn pcd_lzf_decompress(inp: [u8], out_len: u64) -> Vec<u8> fails { cherry3d.loaders.formats.FormatError } {
+    let out: Vec<u8> = Vec.with_capacity(out_len)
+    let in_ptr = 0u64
+    let out_ptr = 0u64
+    while in_ptr < inp.len() {
+        let ctrl = inp[in_ptr]
+        in_ptr += 1u64
+        if ctrl < 32u8 {
+            let n = (ctrl + 1u8).to_u64()
+            if out_ptr + n > out_len { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: out_ptr + n, available: out_len } }
+            if in_ptr + n > inp.len() { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: in_ptr + n, available: inp.len() } }
+            let k = 0u64
+            while k < n {
+                out.push(inp[in_ptr + k])
+                k += 1u64
+            }
+            in_ptr += n
+            out_ptr += n
+        } else {
+            let length = (ctrl >> 5u8).to_u64()
+            let ref_pos = out_ptr.to_i64() - ((ctrl & 0x1Fu8).to_i64() << 8i64) - 1i64
+            if in_ptr >= inp.len() { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: in_ptr + 1u64, available: inp.len() } }
+            if length == 7u64 {
+                length += inp[in_ptr].to_u64()
+                in_ptr += 1u64
+                if in_ptr >= inp.len() { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: in_ptr + 1u64, available: inp.len() } }
+            }
+            ref_pos -= inp[in_ptr].to_i64()
+            in_ptr += 1u64
+            if out_ptr + length + 2u64 > out_len {
+                fail cherry3d.loaders.formats.FormatError.Truncated { wanted: out_ptr + length + 2u64, available: out_len }
+            }
+            if ref_pos < 0i64 || ref_pos >= out_ptr.to_i64() {
+                fail cherry3d.loaders.formats.FormatError.InvalidData { offset: in_ptr }
+            }
+            let k = 0u64
+            while k < length + 2u64 {
+                out.push(out[(ref_pos.to_u64() + k)])
+                k += 1u64
+            }
+            out_ptr += length + 2u64
+        }
+    }
+    if out_ptr != out_len { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: out_len, available: out_ptr } }
+    out
+}
+
+/// Parses a PCD point cloud in `ascii`, `binary` or `binary_compressed` (LZF).
+pub fn parse_pcd(bytes: [u8]) -> PointCloud fails { cherry3d.loaders.formats.FormatError } {
+    let h = pcd_parse_header(bytes)?
+    let positions: Vec<f32> = Vec.new()
+    let normals: Vec<f32> = Vec.new()
+    let colors: Vec<f32> = Vec.new()
+    let intensities: Vec<f32> = Vec.new()
+    let labels: Vec<u32> = Vec.new()
+    let ix = pcd_field_index(h, "x")
+    let iy = pcd_field_index(h, "y")
+    let iz = pcd_field_index(h, "z")
+    let irgb = pcd_field_index(h, "rgb")
+    let inx = pcd_field_index(h, "normal_x")
+    let iny = pcd_field_index(h, "normal_y")
+    let inz = pcd_field_index(h, "normal_z")
+    let ii = pcd_field_index(h, "intensity")
+    let il = pcd_field_index(h, "label")
+    if ix.is_some() && (!iy.is_some() || !iz.is_some()) { fail cherry3d.loaders.formats.FormatError.BadHeader { offset: 0u64 } }
+    if irgb.is_some() && (h.sizes[irgb ?? 0u64] != 4u64) { fail cherry3d.loaders.formats.FormatError.UnsupportedVariant }
+
+    if h.format == "ascii" {
+        let payload = ascii_str(bytes[h.header_len..bytes.len()])?
+        let toks = split_ws(payload)
+        let ncols = h.offsets.len()
+        let per_point = if ncols == 0u64 { 0u64 } else { h.offsets[ncols - 1u64] + h.counts[ncols - 1u64] }
+        if toks.len() < h.points * per_point {
+            fail cherry3d.loaders.formats.FormatError.Truncated { wanted: h.points * per_point, available: toks.len() }
+        }
+        let p = 0u64
+        let r = 0u64
+        while r < h.points {
+            let base = p
+            if ix.is_some() {
+                let x = parse_f64_ascii(toks[base + (h.offsets[ix ?? 0u64])]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: p }
+                let y = parse_f64_ascii(toks[base + (h.offsets[iy ?? 0u64])]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: p }
+                let z = parse_f64_ascii(toks[base + (h.offsets[iz ?? 0u64])]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: p }
+                positions.push(x.to_f32()); positions.push(y.to_f32()); positions.push(z.to_f32())
+            }
+            if irgb.is_some() {
+                let fi = irgb ?? 0u64
+                let rgb = 0i64
+                if h.types[fi + 1u64] == "F" {
+                    let f = parse_f64_ascii(toks[base + h.offsets[fi]]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: p }
+                    rgb = f.to_f32().to_bits().to_i32().to_i64()
+                } else {
+                    rgb = parse_i64_ascii(toks[base + h.offsets[fi]]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: p }
+                }
+                let lin = pcd_color_from_rgb(rgb)
+                colors.push(lin[0u64]); colors.push(lin[1u64]); colors.push(lin[2u64])
+            }
+            if inx.is_some() {
+                let x = parse_f64_ascii(toks[base + h.offsets[inx ?? 0u64]]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: p }
+                let y = parse_f64_ascii(toks[base + h.offsets[iny ?? 0u64]]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: p }
+                let z = parse_f64_ascii(toks[base + h.offsets[inz ?? 0u64]]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: p }
+                normals.push(x.to_f32()); normals.push(y.to_f32()); normals.push(z.to_f32())
+            }
+            if ii.is_some() {
+                let v = parse_f64_ascii(toks[base + h.offsets[ii ?? 0u64]]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: p }
+                intensities.push(v.to_f32())
+            }
+            if il.is_some() {
+                let v = parse_u64_ascii(toks[base + h.offsets[il ?? 0u64]]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: p }
+                labels.push(v.to_u32())
+            }
+            p += per_point
+            r += 1u64
+        }
+    } else {
+        let data: Vec<u8> = Vec.new()
+        if h.format == "binary" {
+            let need = h.points * h.row_size
+            if bytes.len() - h.header_len < need {
+                fail cherry3d.loaders.formats.FormatError.Truncated { wanted: need, available: bytes.len() - h.header_len }
+            }
+            std.Vec.push_bytes(mut data, bytes[h.header_len..(h.header_len + need)])
+        } else {
+            let hdr = h.header_len
+            if bytes.len() < hdr + 8u64 { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: hdr + 8u64, available: bytes.len() } }
+            let comp_len = u32_le(bytes, hdr).to_u64()
+            let raw_len = u32_le(bytes, hdr + 4u64).to_u64()
+            if bytes.len() < hdr + 8u64 + comp_len {
+                fail cherry3d.loaders.formats.FormatError.Truncated { wanted: hdr + 8u64 + comp_len, available: bytes.len() }
+            }
+            data = pcd_lzf_decompress(bytes[(hdr + 8u64)..(hdr + 8u64 + comp_len)], raw_len)?
+        }
+        let d = data.view_of()
+        let i = 0u64
+        while i < h.points {
+            if ix.is_some() {
+                let xf = ix ?? 0u64
+                let yf = iy ?? 0u64
+                let zf = iz ?? 0u64
+                let at = if h.format == "binary_compressed" {
+                    h.points * h.offsets[xf] + h.sizes[xf] * i
+                } else { i * h.row_size + h.offsets[xf] }
+                let ay = if h.format == "binary_compressed" {
+                    h.points * h.offsets[yf] + h.sizes[yf] * i
+                } else { i * h.row_size + h.offsets[yf] }
+                let az = if h.format == "binary_compressed" {
+                    h.points * h.offsets[zf] + h.sizes[zf] * i
+                } else { i * h.row_size + h.offsets[zf] }
+                positions.push(pcd_dv(d, at, h.types[xf + 1u64], h.sizes[xf])?.to_f32())
+                positions.push(pcd_dv(d, ay, h.types[yf + 1u64], h.sizes[yf])?.to_f32())
+                positions.push(pcd_dv(d, az, h.types[zf + 1u64], h.sizes[zf])?.to_f32())
+            }
+            if irgb.is_some() {
+                let rf = irgb ?? 0u64
+                let at = if h.format == "binary_compressed" {
+                    h.points * h.offsets[rf] + h.sizes[rf] * i
+                } else { i * h.row_size + h.offsets[rf] }
+                if at + 4u64 > d.len() { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: at + 4u64, available: d.len() } }
+                let lin = srgb_to_linear([
+                    d[at + 2u64].to_f32() / 255.0f32,
+                    d[at + 1u64].to_f32() / 255.0f32,
+                    d[at].to_f32() / 255.0f32,
+                ])
+                colors.push(lin[0u64]); colors.push(lin[1u64]); colors.push(lin[2u64])
+            }
+            if inx.is_some() {
+                let xf = inx ?? 0u64
+                let yf = iny ?? 0u64
+                let zf = inz ?? 0u64
+                let at = if h.format == "binary_compressed" {
+                    h.points * h.offsets[xf] + h.sizes[xf] * i
+                } else { i * h.row_size + h.offsets[xf] }
+                let ay = if h.format == "binary_compressed" {
+                    h.points * h.offsets[yf] + h.sizes[yf] * i
+                } else { i * h.row_size + h.offsets[yf] }
+                let az = if h.format == "binary_compressed" {
+                    h.points * h.offsets[zf] + h.sizes[zf] * i
+                } else { i * h.row_size + h.offsets[zf] }
+                normals.push(pcd_dv(d, at, h.types[xf + 1u64], h.sizes[xf])?.to_f32())
+                normals.push(pcd_dv(d, ay, h.types[yf + 1u64], h.sizes[yf])?.to_f32())
+                normals.push(pcd_dv(d, az, h.types[zf + 1u64], h.sizes[zf])?.to_f32())
+            }
+            if ii.is_some() {
+                let fi = ii ?? 0u64
+                let at = if h.format == "binary_compressed" {
+                    h.points * h.offsets[fi] + h.sizes[fi] * i
+                } else { i * h.row_size + h.offsets[fi] }
+                intensities.push(pcd_dv(d, at, h.types[fi + 1u64], h.sizes[fi])?.to_f32())
+            }
+            if il.is_some() {
+                let fi = il ?? 0u64
+                let at = if h.format == "binary_compressed" {
+                    h.points * h.offsets[fi] + h.sizes[fi] * i
+                } else { i * h.row_size + h.offsets[fi] }
+                labels.push(pcd_dv(d, at, h.types[fi + 1u64], h.sizes[fi])?.to_u32())
+            }
+            i += 1u64
+        }
+    }
+    PointCloud {
+        positions: move positions,
+        normals: move normals,
+        colors: move colors,
+        intensities: move intensities,
+        labels: move labels,
+    }
+}
+
+fn ascii_lower(s: str) -> str {
+    let out = ""
+    let i = 0u64
+    while i < s.len() {
+        let b = s.byte(i)
+        if b >= 65u8 && b <= 90u8 { out.push_byte(b + 32u8) }
+        else if b < 128u8 { out.push_byte(b) }
+        i += 1u64
+    }
+    out
+}
+
+fn pdb_slice(line: str, start: u64, len: u64, line_no: u64) -> str fails { cherry3d.loaders.formats.FormatError } {
+    if start + len > line.len() { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: start + len, available: line.len() } }
+    trim_ascii(substr(line, start, start + len))
+}
+
+fn cpk_linear(e: str) -> [f32; 3] fails { cherry3d.loaders.formats.FormatError } {
+    srgb_to_linear(match e {
+        "h" => [255.0f32 / 255.0f32, 255.0f32 / 255.0f32, 255.0f32 / 255.0f32]
+        "d" => [255.0f32 / 255.0f32, 255.0f32 / 255.0f32, 192.0f32 / 255.0f32]
+        "he" => [217.0f32 / 255.0f32, 255.0f32 / 255.0f32, 255.0f32 / 255.0f32]
+        "li" => [204.0f32 / 255.0f32, 128.0f32 / 255.0f32, 255.0f32 / 255.0f32]
+        "be" => [194.0f32 / 255.0f32, 255.0f32 / 255.0f32, 0.0f32 / 255.0f32]
+        "b" => [255.0f32 / 255.0f32, 181.0f32 / 255.0f32, 181.0f32 / 255.0f32]
+        "c" => [144.0f32 / 255.0f32, 144.0f32 / 255.0f32, 144.0f32 / 255.0f32]
+        "n" => [48.0f32 / 255.0f32, 80.0f32 / 255.0f32, 248.0f32 / 255.0f32]
+        "o" => [255.0f32 / 255.0f32, 13.0f32 / 255.0f32, 13.0f32 / 255.0f32]
+        "f" => [144.0f32 / 255.0f32, 224.0f32 / 255.0f32, 80.0f32 / 255.0f32]
+        "ne" => [179.0f32 / 255.0f32, 227.0f32 / 255.0f32, 245.0f32 / 255.0f32]
+        "na" => [171.0f32 / 255.0f32, 92.0f32 / 255.0f32, 242.0f32 / 255.0f32]
+        "mg" => [138.0f32 / 255.0f32, 255.0f32 / 255.0f32, 0.0f32 / 255.0f32]
+        "al" => [191.0f32 / 255.0f32, 166.0f32 / 255.0f32, 166.0f32 / 255.0f32]
+        "si" => [240.0f32 / 255.0f32, 200.0f32 / 255.0f32, 160.0f32 / 255.0f32]
+        "p" => [255.0f32 / 255.0f32, 128.0f32 / 255.0f32, 0.0f32 / 255.0f32]
+        "s" => [255.0f32 / 255.0f32, 255.0f32 / 255.0f32, 48.0f32 / 255.0f32]
+        "cl" => [31.0f32 / 255.0f32, 240.0f32 / 255.0f32, 31.0f32 / 255.0f32]
+        "ar" => [128.0f32 / 255.0f32, 209.0f32 / 255.0f32, 227.0f32 / 255.0f32]
+        "k" => [143.0f32 / 255.0f32, 64.0f32 / 255.0f32, 212.0f32 / 255.0f32]
+        "ca" => [61.0f32 / 255.0f32, 255.0f32 / 255.0f32, 0.0f32 / 255.0f32]
+        "sc" => [230.0f32 / 255.0f32, 230.0f32 / 255.0f32, 230.0f32 / 255.0f32]
+        "ti" => [191.0f32 / 255.0f32, 194.0f32 / 255.0f32, 199.0f32 / 255.0f32]
+        "v" => [166.0f32 / 255.0f32, 166.0f32 / 255.0f32, 171.0f32 / 255.0f32]
+        "cr" => [138.0f32 / 255.0f32, 153.0f32 / 255.0f32, 199.0f32 / 255.0f32]
+        "mn" => [156.0f32 / 255.0f32, 122.0f32 / 255.0f32, 199.0f32 / 255.0f32]
+        "fe" => [224.0f32 / 255.0f32, 102.0f32 / 255.0f32, 51.0f32 / 255.0f32]
+        "co" => [240.0f32 / 255.0f32, 144.0f32 / 255.0f32, 160.0f32 / 255.0f32]
+        "ni" => [80.0f32 / 255.0f32, 208.0f32 / 255.0f32, 80.0f32 / 255.0f32]
+        "cu" => [200.0f32 / 255.0f32, 128.0f32 / 255.0f32, 51.0f32 / 255.0f32]
+        "zn" => [125.0f32 / 255.0f32, 128.0f32 / 255.0f32, 176.0f32 / 255.0f32]
+        "ga" => [194.0f32 / 255.0f32, 143.0f32 / 255.0f32, 143.0f32 / 255.0f32]
+        "ge" => [102.0f32 / 255.0f32, 143.0f32 / 255.0f32, 143.0f32 / 255.0f32]
+        "as" => [189.0f32 / 255.0f32, 128.0f32 / 255.0f32, 227.0f32 / 255.0f32]
+        "se" => [255.0f32 / 255.0f32, 161.0f32 / 255.0f32, 0.0f32 / 255.0f32]
+        "br" => [166.0f32 / 255.0f32, 41.0f32 / 255.0f32, 41.0f32 / 255.0f32]
+        "kr" => [92.0f32 / 255.0f32, 184.0f32 / 255.0f32, 209.0f32 / 255.0f32]
+        "rb" => [112.0f32 / 255.0f32, 46.0f32 / 255.0f32, 176.0f32 / 255.0f32]
+        "sr" => [0.0f32 / 255.0f32, 255.0f32 / 255.0f32, 0.0f32 / 255.0f32]
+        "y" => [148.0f32 / 255.0f32, 255.0f32 / 255.0f32, 255.0f32 / 255.0f32]
+        "zr" => [148.0f32 / 255.0f32, 224.0f32 / 255.0f32, 224.0f32 / 255.0f32]
+        "nb" => [115.0f32 / 255.0f32, 194.0f32 / 255.0f32, 201.0f32 / 255.0f32]
+        "mo" => [84.0f32 / 255.0f32, 181.0f32 / 255.0f32, 181.0f32 / 255.0f32]
+        "tc" => [59.0f32 / 255.0f32, 158.0f32 / 255.0f32, 158.0f32 / 255.0f32]
+        "ru" => [36.0f32 / 255.0f32, 143.0f32 / 255.0f32, 143.0f32 / 255.0f32]
+        "rh" => [10.0f32 / 255.0f32, 125.0f32 / 255.0f32, 140.0f32 / 255.0f32]
+        "pd" => [0.0f32 / 255.0f32, 105.0f32 / 255.0f32, 133.0f32 / 255.0f32]
+        "ag" => [192.0f32 / 255.0f32, 192.0f32 / 255.0f32, 192.0f32 / 255.0f32]
+        "cd" => [255.0f32 / 255.0f32, 217.0f32 / 255.0f32, 143.0f32 / 255.0f32]
+        "in" => [166.0f32 / 255.0f32, 117.0f32 / 255.0f32, 115.0f32 / 255.0f32]
+        "sn" => [102.0f32 / 255.0f32, 128.0f32 / 255.0f32, 128.0f32 / 255.0f32]
+        "sb" => [158.0f32 / 255.0f32, 99.0f32 / 255.0f32, 181.0f32 / 255.0f32]
+        "te" => [212.0f32 / 255.0f32, 122.0f32 / 255.0f32, 0.0f32 / 255.0f32]
+        "i" => [148.0f32 / 255.0f32, 0.0f32 / 255.0f32, 148.0f32 / 255.0f32]
+        "xe" => [66.0f32 / 255.0f32, 158.0f32 / 255.0f32, 176.0f32 / 255.0f32]
+        "cs" => [87.0f32 / 255.0f32, 23.0f32 / 255.0f32, 143.0f32 / 255.0f32]
+        "ba" => [0.0f32 / 255.0f32, 201.0f32 / 255.0f32, 0.0f32 / 255.0f32]
+        "la" => [112.0f32 / 255.0f32, 212.0f32 / 255.0f32, 255.0f32 / 255.0f32]
+        "ce" => [255.0f32 / 255.0f32, 255.0f32 / 255.0f32, 199.0f32 / 255.0f32]
+        "pr" => [217.0f32 / 255.0f32, 255.0f32 / 255.0f32, 199.0f32 / 255.0f32]
+        "nd" => [199.0f32 / 255.0f32, 255.0f32 / 255.0f32, 199.0f32 / 255.0f32]
+        "pm" => [163.0f32 / 255.0f32, 255.0f32 / 255.0f32, 199.0f32 / 255.0f32]
+        "sm" => [143.0f32 / 255.0f32, 255.0f32 / 255.0f32, 199.0f32 / 255.0f32]
+        "eu" => [97.0f32 / 255.0f32, 255.0f32 / 255.0f32, 199.0f32 / 255.0f32]
+        "gd" => [69.0f32 / 255.0f32, 255.0f32 / 255.0f32, 199.0f32 / 255.0f32]
+        "tb" => [48.0f32 / 255.0f32, 255.0f32 / 255.0f32, 199.0f32 / 255.0f32]
+        "dy" => [31.0f32 / 255.0f32, 255.0f32 / 255.0f32, 199.0f32 / 255.0f32]
+        "ho" => [0.0f32 / 255.0f32, 255.0f32 / 255.0f32, 156.0f32 / 255.0f32]
+        "er" => [0.0f32 / 255.0f32, 230.0f32 / 255.0f32, 117.0f32 / 255.0f32]
+        "tm" => [0.0f32 / 255.0f32, 212.0f32 / 255.0f32, 82.0f32 / 255.0f32]
+        "yb" => [0.0f32 / 255.0f32, 191.0f32 / 255.0f32, 56.0f32 / 255.0f32]
+        "lu" => [0.0f32 / 255.0f32, 171.0f32 / 255.0f32, 36.0f32 / 255.0f32]
+        "hf" => [77.0f32 / 255.0f32, 194.0f32 / 255.0f32, 255.0f32 / 255.0f32]
+        "ta" => [77.0f32 / 255.0f32, 166.0f32 / 255.0f32, 255.0f32 / 255.0f32]
+        "w" => [33.0f32 / 255.0f32, 148.0f32 / 255.0f32, 214.0f32 / 255.0f32]
+        "re" => [38.0f32 / 255.0f32, 125.0f32 / 255.0f32, 171.0f32 / 255.0f32]
+        "os" => [38.0f32 / 255.0f32, 102.0f32 / 255.0f32, 150.0f32 / 255.0f32]
+        "ir" => [23.0f32 / 255.0f32, 84.0f32 / 255.0f32, 135.0f32 / 255.0f32]
+        "pt" => [208.0f32 / 255.0f32, 208.0f32 / 255.0f32, 224.0f32 / 255.0f32]
+        "au" => [255.0f32 / 255.0f32, 209.0f32 / 255.0f32, 35.0f32 / 255.0f32]
+        "hg" => [184.0f32 / 255.0f32, 184.0f32 / 255.0f32, 208.0f32 / 255.0f32]
+        "tl" => [166.0f32 / 255.0f32, 84.0f32 / 255.0f32, 77.0f32 / 255.0f32]
+        "pb" => [87.0f32 / 255.0f32, 89.0f32 / 255.0f32, 97.0f32 / 255.0f32]
+        "bi" => [158.0f32 / 255.0f32, 79.0f32 / 255.0f32, 181.0f32 / 255.0f32]
+        "po" => [171.0f32 / 255.0f32, 92.0f32 / 255.0f32, 0.0f32 / 255.0f32]
+        "at" => [117.0f32 / 255.0f32, 79.0f32 / 255.0f32, 69.0f32 / 255.0f32]
+        "rn" => [66.0f32 / 255.0f32, 130.0f32 / 255.0f32, 150.0f32 / 255.0f32]
+        "fr" => [66.0f32 / 255.0f32, 0.0f32 / 255.0f32, 102.0f32 / 255.0f32]
+        "ra" => [0.0f32 / 255.0f32, 125.0f32 / 255.0f32, 0.0f32 / 255.0f32]
+        "ac" => [112.0f32 / 255.0f32, 171.0f32 / 255.0f32, 250.0f32 / 255.0f32]
+        "th" => [0.0f32 / 255.0f32, 186.0f32 / 255.0f32, 255.0f32 / 255.0f32]
+        "pa" => [0.0f32 / 255.0f32, 161.0f32 / 255.0f32, 255.0f32 / 255.0f32]
+        "u" => [0.0f32 / 255.0f32, 143.0f32 / 255.0f32, 255.0f32 / 255.0f32]
+        "np" => [0.0f32 / 255.0f32, 128.0f32 / 255.0f32, 255.0f32 / 255.0f32]
+        "pu" => [0.0f32 / 255.0f32, 107.0f32 / 255.0f32, 255.0f32 / 255.0f32]
+        "am" => [84.0f32 / 255.0f32, 92.0f32 / 255.0f32, 242.0f32 / 255.0f32]
+        "cm" => [120.0f32 / 255.0f32, 92.0f32 / 255.0f32, 227.0f32 / 255.0f32]
+        "bk" => [138.0f32 / 255.0f32, 79.0f32 / 255.0f32, 227.0f32 / 255.0f32]
+        "cf" => [161.0f32 / 255.0f32, 54.0f32 / 255.0f32, 212.0f32 / 255.0f32]
+        "es" => [179.0f32 / 255.0f32, 31.0f32 / 255.0f32, 212.0f32 / 255.0f32]
+        "fm" => [179.0f32 / 255.0f32, 31.0f32 / 255.0f32, 186.0f32 / 255.0f32]
+        "md" => [179.0f32 / 255.0f32, 13.0f32 / 255.0f32, 166.0f32 / 255.0f32]
+        "no" => [189.0f32 / 255.0f32, 13.0f32 / 255.0f32, 135.0f32 / 255.0f32]
+        "lr" => [199.0f32 / 255.0f32, 0.0f32 / 255.0f32, 102.0f32 / 255.0f32]
+        "rf" => [204.0f32 / 255.0f32, 0.0f32 / 255.0f32, 89.0f32 / 255.0f32]
+        "db" => [209.0f32 / 255.0f32, 0.0f32 / 255.0f32, 79.0f32 / 255.0f32]
+        "sg" => [217.0f32 / 255.0f32, 0.0f32 / 255.0f32, 69.0f32 / 255.0f32]
+        "bh" => [224.0f32 / 255.0f32, 0.0f32 / 255.0f32, 56.0f32 / 255.0f32]
+        "hs" => [230.0f32 / 255.0f32, 0.0f32 / 255.0f32, 46.0f32 / 255.0f32]
+        "mt" => [235.0f32 / 255.0f32, 0.0f32 / 255.0f32, 38.0f32 / 255.0f32]
+        "ds" => [235.0f32 / 255.0f32, 0.0f32 / 255.0f32, 38.0f32 / 255.0f32]
+        "rg" => [235.0f32 / 255.0f32, 0.0f32 / 255.0f32, 38.0f32 / 255.0f32]
+        "cn" => [235.0f32 / 255.0f32, 0.0f32 / 255.0f32, 38.0f32 / 255.0f32]
+        "uut" => [235.0f32 / 255.0f32, 0.0f32 / 255.0f32, 38.0f32 / 255.0f32]
+        "uuq" => [235.0f32 / 255.0f32, 0.0f32 / 255.0f32, 38.0f32 / 255.0f32]
+        "uup" => [235.0f32 / 255.0f32, 0.0f32 / 255.0f32, 38.0f32 / 255.0f32]
+        "uuh" => [235.0f32 / 255.0f32, 0.0f32 / 255.0f32, 38.0f32 / 255.0f32]
+        "uus" => [235.0f32 / 255.0f32, 0.0f32 / 255.0f32, 38.0f32 / 255.0f32]
+        "uuo" => [235.0f32 / 255.0f32, 0.0f32 / 255.0f32, 38.0f32 / 255.0f32]
+        "x" => [255.0f32 / 255.0f32, 20.0f32 / 255.0f32, 147.0f32 / 255.0f32]
+        _ => fail cherry3d.loaders.formats.FormatError.InvalidData { offset: 76u64 }
+    })
+}
+
+/// Parses a PDB file (`ATOM`, `HETATM`, `CONECT`) with CPK colors and bond segments.
+pub fn parse_pdb(text: str) -> PdbResult fails { cherry3d.loaders.formats.FormatError } {
+    let positions: Vec<f32> = Vec.new()
+    let colors: Vec<f32> = Vec.new()
+    let bonds: Vec<f32> = Vec.new()
+    let by_index: std.Map<i64, [f32; 3]> = std.Map.new()
+    let seen: std.Map<str, bool> = std.Map.new()
+    let lines = split_lines(text)
+    let li = 0u64
+    while li < lines.len() {
+        let line = lines[li]
+        if line.starts_with("ATOM") || line.starts_with("HETATM") {
+            let x = parse_f64_ascii(pdb_slice(line, 30u64, 8u64, li)?) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+            let y = parse_f64_ascii(pdb_slice(line, 38u64, 8u64, li)?) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+            let z = parse_f64_ascii(pdb_slice(line, 46u64, 8u64, li)?) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+            let idx = parse_i64_ascii(pdb_slice(line, 6u64, 5u64, li)?) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+            let elem_field = pdb_slice(line, 76u64, 2u64, li)?
+            let e = ascii_lower(if elem_field.len() == 0u64 {
+                pdb_slice(line, 12u64, 2u64, li)?
+            } else { elem_field })
+            let lin = cpk_linear(e)?
+            let pos = [x.to_f32(), y.to_f32(), z.to_f32()]
+            by_index.insert(idx, pos)
+            positions.push(pos[0u64]); positions.push(pos[1u64]); positions.push(pos[2u64])
+            colors.push(lin[0u64]); colors.push(lin[1u64]); colors.push(lin[2u64])
+        } else if line.starts_with("CONECT") {
+            let satom = parse_i64_ascii(pdb_slice(line, 6u64, 5u64, li)?) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+            let col = 0u64
+            while col < 4u64 {
+                let start = 11u64 + col * 5u64
+                if start + 5u64 > line.len() { break }
+                let tok = pdb_slice(line, start, 5u64, li)?
+                if tok.len() > 0u64 {
+                    let eatom = parse_i64_ascii(tok) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+                    if eatom != 0i64 {
+                        let lo = if satom < eatom { satom } else { eatom }
+                        let hi = if satom < eatom { eatom } else { satom }
+                        let key = "s${std.text.show(lo)}e${std.text.show(hi)}"
+                        if !seen.contains(key) {
+                            seen.insert(key, true)
+                            let a = by_index.lookup(satom) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+                            let b = by_index.lookup(eatom) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+                            bonds.push(a[0u64]); bonds.push(a[1u64]); bonds.push(a[2u64])
+                            bonds.push(b[0u64]); bonds.push(b[1u64]); bonds.push(b[2u64])
+                        }
+                    }
+                }
+                col += 1u64
+            }
+        }
+        li += 1u64
+    }
+    PdbResult {
+        cloud: PointCloud {
+            positions: move positions,
+            normals: Vec.new(),
+            colors: move colors,
+            intensities: Vec.new(),
+            labels: Vec.new(),
+        },
+        bonds: move bonds,
+    }
+}

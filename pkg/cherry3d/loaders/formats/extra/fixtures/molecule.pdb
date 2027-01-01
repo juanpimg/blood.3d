@@ -1,0 +1,7 @@
+REMARK   small molecule
+ATOM      1  O   HOH A   1       0.000   0.000   0.000  1.00  0.00           O
+ATOM      2  C   MET A   2       1.000   0.000   0.000  1.00  0.00           C
+HETATM    3  N   NH3 A   3       0.000   1.000   0.000  1.00  0.00           N
+CONECT    1    2    3
+CONECT    2    1
+END

@@ -1,9 +1,14 @@
 # Huecos de paridad con three.js
 
-> **Estado v0.1.0 (30 dic 2026):** 330/330 familias cubiertas y **43 huecos**
-> reales (`docs/parity-status.json`). Los huecos de esta lista son de API y
-> utilidades frente a three.js r188; no describen los efectos en vivo del
-> runtime web, que se detallan en `docs/state.md` y `js/web/README.md`.
+> **Estado v0.1.0 (rama `feat/gaps`):** 330/330 familias cubiertas
+> (`docs/parity-status.json`) y **43 huecos del acta**, de los que **16 están
+> cerrados con test** (14 nuevos + 2 históricos cuya fila se eliminó sin
+> descontar el titular) y **27 quedan como exclusión por diseño**. El registro
+> fichero a fichero con estado, test y alcance real está en
+> `docs/parity-gaps.json`, verificado por `tools/parity/gaps-check.sh`.
+> Los huecos de esta lista son de API y utilidades frente a three.js r188; no
+> describen los efectos en vivo del runtime web, que se detallan en
+> `docs/state.md` y `js/web/README.md`.
 >
 > **Nota histórica (M0):** este documento refleja la partición inicial de 313
 > filas. La partición vigente tras el cierre de 17 huecos añadidos como familias
@@ -38,8 +43,14 @@ Resultado del cruce en M0 y reconciliación con las 330 filas vigentes:
 |---|---:|---:|---:|---|
 | Citados por alguna familia | 711 | 717 | 734 | tienen fila en el inventario (+6 en Release 1.0, +17 en el cierre P2) |
 | Tripas de una familia | 466 | 466 | 466 | sin fila propia, pero la familia existe y los cubre |
-| **Huecos reales** | **75** | **69** | **43** | feature de three.js sin familia y sin entrada de cola |
+| **Huecos reales** | **75** | **69** | **43** | acta histórica: 16 cerrados con test, 27 exclusiones por diseño |
 | Barriles y re-exports | 10 | 10 | 10 | `src/Three*.js`, `Addons.js`, `Geometries.js`… sin feature propia |
+
+**Corrección del cómputo:** la tabla de la edición anterior sumaba 41 filas
+mientras el titular decía 43. Los dos ficheros desaparecidos de la tabla
+(`FrustumArray` y `TeapotGeometry`) ya estaban cerrados con test antes de
+reducir el titular a 43. `docs/parity-gaps.json` los contabiliza como
+`closed` para que el total de 43 cuadre sin inflar los huecos abiertos.
 
 Los 466 «tripas» no son un hueco: son la implementación de algo que sí está
 particionado. Por ejemplo `src/renderers/common/` (68 de 72 ficheros) es el
@@ -48,27 +59,48 @@ nodos que `S-05` declara diferencia intencional; `src/renderers/webgl-fallback/`
 (11 de 12) es el backend de `R-02`. La familia existe; lo que no existe es una
 fila por fichero, y no la habrá: la partición es por familia, no por fichero.
 
-Los 43 huecos vigentes se reparten así (entre paréntesis, los que había antes
-del cierre de 17 ficheros):
+Los 27 huecos que quedan abiertos (y los 16 ya cerrados) se reparten así
+(entre paréntesis, los que había antes del cierre de 17 ficheros):
 
-| Grupo | Ficheros | Tier / familia | Motivo |
+| Grupo | Abiertos (cerrados) | Tier / familia | Motivo o cobertura |
 |---|---:|---|---|
 | MaterialX (`MaterialXLoader` + `loaders/materialx/`) | 13 | ninguna | intérprete de grafos en runtime; choca con D-05 y `B-WASM-P1` lo excluye |
-| Utilidades de `examples/jsm/utils/` | 4 (10) | 6 familias P2 cerradas | `GeometryUtils`, `GeometryCompressionUtils`, `SortUtils`, `CameraUtils`, `GaussianSplatUtils`, `SceneUtils`; el resto son helpers de app o DOM/GPU |
+| Utilidades de `examples/jsm/utils/` | 4 (6) | 6 familias P2 cerradas | `ImpostorAtlas`, `LDrawUtils`, `WebGLTextureUtils`, `WebGPUTextureUtils`: helpers de app o DOM/GPU |
 | Utilidades de `examples/jsm/math/` | 0 (9) | 4 familias P2 cerradas | `OBB`/`Capsule`, ruido y `Halton`, `Lut`/`ColorConverter`/`ColorSpaces`, `MeshSurfaceSampler` |
-| Escena JSON de three.js (`ObjectLoader`, `MaterialLoader`…) | 6 | ninguna | serialización con `is*` y herencia; viola D-01 |
-| Loaders de nicho (VRML, JXL, KMZ, LDraw, TTF) | 5 | LD-16 (P1, un solo slot) | C1-09 admite **un** formato extra; el que se elija desplaza al resto |
-| Nubes de puntos y volúmenes científicos (PCD, PDB, XYZ, VTK, NRRD) | 5 | ninguna | formatos de dominio, fuera del corpus del plan |
+| Escena JSON de three.js (`ObjectLoader`…) | 3 (3) | ninguna | `parse_scene_json` convierte object/material/geometry; `AnimationLoader`, `AudioLoader` y `LoaderUtils` siguen fuera (D-01, sin audio) |
+| Loaders de nicho (VRML, JXL, KMZ, LDraw, TTF) | 1 (4) | LD-16 (P1) | JXL requiere códec externo fuera de `B-WASM-P1`; VRML/KMZ/LDraw/TTF cerrados |
+| Nubes de puntos y volúmenes científicos (PCD, PDB, XYZ, VTK, NRRD) | 0 (5) | — | los 5 cerrados en `cherry3d.loaders.extra` |
 | LightWave LWO | 0 (4) | — | cubierto por `parse_lwo` (LWO2) en `cherry3d.loaders.formats` |
 | Collada | 0 (3) | — | cubierto por `parse_collada` en `cherry3d.loaders.formats` |
 | Geometrías de examples (BoxLine, Loft, Teapot) | 0 (3) | 1 familia P2 cerrada | `BoxLineGeometry`/`LoftGeometry`/`TeapotGeometry` cubiertos |
-| Materiales de examples (LDraw, WoodNodeMaterial) | 3 | ninguna | acoplados a LDraw o al sistema de nodos |
-| Captura BVH y MDD | 2 | ninguna | MOCAP y vertex cache pregrabados |
+| Materiales de examples (LDraw, WoodNodeMaterial) | 3 | ninguna | acoplados a LDraw o al sistema de nodos (D-05) |
+| Captura BVH y MDD | 0 (2) | — | cerrados en `cherry3d.loaders.extra`, convertibles a `cherry3d.animation.Clip` |
 | Sondas de capacidad (`capabilities/WebGL`, `WebGPU`) | 2 | ninguna | el host consulta capacidades y las pasa como dato (R-04) |
 | `ProjectorLight` | 0 (1) | `P2-light-projector` | descriptor de proyector y matriz/UV en `cherry3d.scene` |
 | `FlakesTexture` | 0 (1) | `P2-texture-flakes` | generador determinista sembrado en `cherry3d.loaders.textures` |
 | `src/utils.js` | 1 | ninguna | helpers privados (heaps, typed arrays) |
-| `FrustumArray` | 0 | P2-camera-array | cubierto por `FrustumArray` en `cherry3d.scene` |
+| `FrustumArray` | 0 (1) | P2-camera-array | cerrado con test; no se descontó del titular 43 |
+
+## Cierre de 14 huecos de carga, captura y escena JSON (paquete `cherry3d.loaders.extra`)
+
+Código puro y determinista en Blood, sin `std.sys`, DOM ni FFI; errores
+malformados con `FormatError` (`C3D-0056..0059`) sin traps. Comparación con la
+salida de r188 sobre los ficheros pequeños de
+`pkg/cherry3d/loaders/formats/extra/fixtures/` mediante
+`node tools/parity/threejs-extra-ref.mjs` (salida registrada en
+`tools/parity/extra-ref.json`); para TTF, donde `TTFLoader` importa
+`opentype.js` desde CDN, la referencia se calculó con `fontTools` sobre el
+mismo `.ttf`. El parseo binario de VTK y el `hex` de NRRD se contrastan con los
+bytes generados por `tools/parity/gen-extra-fixtures.py`: los parsers binarios
+de r188 en esos dos formatos no leen correctamente nuestra cabecera mínima.
+
+| Huecos cerrados | API pública | Alcance real y test |
+|---|---|---|
+| PCD, PDB, XYZ (3) | `parse_pcd`, `parse_pdb`, `parse_xyz` | `PointCloud`: ascii/binario/binario_comprimido LZF, CPK completo, `CONECT`, colores lineales sRGB. `pkg/cherry3d/loaders/formats/extra/point_clouds_tests.blood` |
+| VTK, NRRD (2) | `parse_vtk`, `parse_nrrd` | `POLYDATA` legacy ASCII/binario y volúmenes `raw`/`ascii`/`hex`/`gzip`; sin VTK XML ni NRRD `bz2`. `pkg/cherry3d/loaders/formats/extra/volumes_tests.blood` |
+| BVH, MDD (2) | `parse_bvh`, `parse_mdd`, `bvh_to_clip`, `mdd_to_clip` | jerarquía/canales/quaterniones y morph targets big-endian → `cherry3d.animation.Clip`. `pkg/cherry3d/loaders/formats/extra/mocap_tests.blood` |
+| LDraw, VRML, KMZ, TTF (4) | `parse_ldraw`, `parse_vrml`, `parse_kmz`, `parse_ttf` | subficheros en memoria y transformación 4×4; subconjunto VRML 2.0; ZIP stored/deflate → `parse_collada`; sfnt/cmap 4 y 12/glyf simple. Sin `LDConfig.ldr`, `ROUTE`/eventos VRML ni CFF. `pkg/cherry3d/loaders/formats/extra/cad_formats_tests.blood`, `ttf_tests.blood` |
+| Escena JSON de three.js (3 de 6) | `parse_scene_json` | conversor de `ObjectLoader`/`MaterialLoader`/`BufferGeometryLoader` a `JsonScene`; sin `is*`/herencia (D-01), texturas externas, audio ni clips de `AnimationLoader`. `pkg/cherry3d/loaders/formats/extra/scene_json_tests.blood` |
 
 ## Los seis huecos del manifiesto: estado y alcance real
 
@@ -183,8 +215,10 @@ pinneada), pero el sujeto ya apunta al módulo real y conviene saberlo:
   de normal/alfa); y `Distance` escribe profundidad normalizada en gris lineal
   `[0,1]`, no el empaquetado RGBA de `packDepthToRGBA` para point lights.
 - No afirma que la partición del acta de M0 fuera completa: los seis huecos del
-  manifiesto y 17 huecos adicionales están cerrados; las 52 entradas restantes
-  son decisiones o exclusiones documentadas arriba.
+  manifiesto y 17 huecos adicionales están cerrados, más 14 huecos de
+  `docs/parity-gaps.json` (y 2 históricos no descontados del titular); las 27
+  entradas restantes son decisiones o exclusiones documentadas arriba y en
+  `docs/parity-gaps.json`.
 - No hay verificación automática del cruce fichero↔familia con el árbol de
   r188. El cruce se hizo una sola vez sobre el árbol de referencia; la
   partición en `main` es autosuficiente y no descarga nada en CI.

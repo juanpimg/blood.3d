@@ -19,7 +19,7 @@
 - **Paquetes:** 54 paquetes en `pkg/` y `examples/` (incluido
   `examples/web-runtime`) + 3 películas en `films/` (66 filas en
   `docs/packages.md`, 19 apps).
-- **Tests:** **1698/1698**, goldens PNG (19 tests golden) bit-exactos en
+- **Tests:** **1727/1727**, goldens PNG (19 tests golden) bit-exactos en
   `--dev`/`--release`/`--release --guard`, `blood lint` 0 findings; MCP de
   vídeo 53/53 tests (51 de contrato + 2 de layout modular), sin Chrome real.
 - **Puertas:** 8 subórdenes en `tools/ai-gates.sh` (`check lint test goldens
@@ -36,7 +36,7 @@
   `bench/perf-log.jsonl` (33 entradas), `docs/GLOSSARY.md`, `docs/style.md`.
 - **Presupuestos y paridad:** 51 `B-*` (31 congelados, 11 calibrados, 9
   provisionales) sin cambios de techo; 330/330 familias frente a three.js r188
-  (43 huecos documentados en `docs/parity-gaps.md`); **83 códigos `C3D`**;
+  (43 del acta: 16 cerrados con test y 27 exclusiones en `docs/parity-gaps.json`); **83 códigos `C3D`**;
   34 layouts; `docs/llms.txt` 26 621 B (techo 32 KiB).
 - **Tamaños medidos:** `js/web/index.js` 5084 B brotli (techo 5120),
   `js/web/api.js` 3855 B brotli, `js/web/dist/cherry3d-web.wasm` 219 876 B
@@ -51,7 +51,7 @@ SSAO/TAA (GTAO + YCoCg/Catmull-Rom), luces puntuales/focales/cascadas y draw
 dirigido por GPU en WebGPU, envoltura `sdk_dynres`, causa del hash de
 determinismo del PT showcase y limpieza de actas a `docs/history/`.
 
-- **Verificación:** `blood check`, `blood lint` (0), `blood test` (1698/1698),
+- **Verificación:** `blood check`, `blood lint` (0), `blood test` (1727/1727),
   `tools/ai-gates.sh no-gpu`/`docs`/`size`, `tools/check-repo.sh`,
   `sh js/web/test/api-npm-check.sh` (26→29 ficheros en `npm pack`, con
   LICENSE/NOTICE/THIRD-PARTY-NOTICES.md) y los
@@ -262,7 +262,7 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   y `gen-packages.sh --check`. **1466/1466 tests**. Sin Chrome ni renders.
 - **Deudas abiertas:** D1/D2 GPU (modo exacto CPU-autoritativo logrado; shading
   GPU propio M1/M2 pendiente), destellos menores del zorro en f405,
-  43 huecos intencionales de paridad, T1–T6 sin medir, IBL PT residual.
+  27 exclusiones de paridad documentadas, T1–T6 sin medir, IBL PT residual.
   Render GPU 900 frames sobre v9: **WebGL2 y WebGPU verificados en Ola 16**.
 
 ## Ola 13 (integrada en `main`: 13A / 13B / 13C)

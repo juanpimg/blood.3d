@@ -1,0 +1,419 @@
+namespace cherry3d.loaders.extra
+
+// Minimal TrueType (sfnt) parser yielding three.js TTFLoader-compatible
+// typeface glyph data. CFF/OpenType outlines and composite glyphs are refused
+// with C3D-0059.
+
+/// One glyph of a parsed TrueType font, in TTFLoader / FontLoader notation.
+@derive(Eq)
+pub struct TtfGlyph {
+    /// Unicode scalar as a one-character string.
+    pub ch: str
+    /// Scaled advance width (`ha`).
+    pub advance: i64
+    /// Scaled glyph bounding box X min (`x_min`).
+    pub x_min: i64
+    /// Scaled glyph bounding box X max (`x_max`).
+    pub x_max: i64
+    /// FontLoader path commands (`m`, `l`, `q`, `z` with rounded integers).
+    pub path: str
+}
+
+/// Typeface JSON equivalent produced by `TTFLoader`.
+@derive(Eq)
+pub struct TtfFont {
+    /// Full name from the `name` table (empty when absent).
+    pub family_name: str
+    /// Scaled ascender.
+    pub ascender: i64
+    /// Scaled descender.
+    pub descender: i64
+    /// Raw `post.underlinePosition`.
+    pub underline_position: i64
+    /// Raw `post.underlineThickness`.
+    pub underline_thickness: i64
+    /// Raw `head` bounding box `[xMin, yMin, xMax, yMax]`.
+    pub bounding_box: [i64; 4]
+    /// Fixed resolution (1000), as in r188.
+    pub resolution: u64
+    /// Number of glyphs declared by `maxp`.
+    pub glyph_count: u64
+    /// Mapped Unicode glyphs.
+    pub glyphs: Vec<TtfGlyph>
+}
+
+fn ttf_table(bytes: [u8], tag: str) -> (u64, u64) fails { cherry3d.loaders.formats.FormatError } {
+    if bytes.len() < 12u64 { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: 12u64, available: bytes.len() } }
+    let num = u16_be(bytes, 4u64).to_u64()
+    if 12u64 + num * 16u64 > bytes.len() {
+        fail cherry3d.loaders.formats.FormatError.Truncated { wanted: 12u64 + num * 16u64, available: bytes.len() }
+    }
+    let i = 0u64
+    while i < num {
+        let at = 12u64 + i * 16u64
+        if bytes[at] == tag.byte(0u64) && bytes[at + 1u64] == tag.byte(1u64)
+            && bytes[at + 2u64] == tag.byte(2u64) && bytes[at + 3u64] == tag.byte(3u64) {
+            let off = u32_be(bytes, at + 8u64).to_u64()
+            let len = u32_be(bytes, at + 12u64).to_u64()
+            if off + len > bytes.len() {
+                fail cherry3d.loaders.formats.FormatError.Truncated { wanted: off + len, available: bytes.len() }
+            }
+            return (off, len)
+        }
+        i += 1u64
+    }
+    fail cherry3d.loaders.formats.FormatError.BadHeader { offset: 4u64 }
+}
+
+fn ttf_i16(b: [u8], at: u64) -> i64 fails { cherry3d.loaders.formats.FormatError } {
+    if at + 2u64 > b.len() { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: at + 2u64, available: b.len() } }
+    u16_be(b, at).to_i16().to_i64()
+}
+
+fn ttf_u16(b: [u8], at: u64) -> u64 fails { cherry3d.loaders.formats.FormatError } {
+    if at + 2u64 > b.len() { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: at + 2u64, available: b.len() } }
+    u16_be(b, at).to_u64()
+}
+
+fn ttf_u32(b: [u8], at: u64) -> u64 fails { cherry3d.loaders.formats.FormatError } {
+    if at + 4u64 > b.len() { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: at + 4u64, available: b.len() } }
+    u32_be(b, at).to_u64()
+}
+
+fn ttf_round(v: f64) -> i64 {
+    if v >= 0.0f64 { std.f64.floor(v + 0.5f64).to_i64() }
+    else { -std.f64.floor(-v + 0.5f64).to_i64() }
+}
+
+fn ttf_push_i64(mut s: str, v: i64) {
+    s.push(std.text.show(v))
+    s.push(" ")
+}
+
+@derive(Copy, Eq)
+struct CmapEntry { ch: u64, glyph_id: u64 }
+
+fn ttf_cmap(bytes: [u8]) -> Vec<CmapEntry> fails { cherry3d.loaders.formats.FormatError } {
+    let (base, _len) = ttf_table(bytes, "cmap")?
+    let nt = ttf_u16(bytes, base + 2u64)?
+    if base + 4u64 + nt * 8u64 > bytes.len() {
+        fail cherry3d.loaders.formats.FormatError.Truncated { wanted: base + 4u64 + nt * 8u64, available: bytes.len() }
+    }
+    let best = 0u64
+    let best_fmt = 0u64
+    let i = 0u64
+    while i < nt {
+        let rec = base + 4u64 + i * 8u64
+        let plat = ttf_u16(bytes, rec)?
+        let enc = ttf_u16(bytes, rec + 2u64)?
+        let off = base + ttf_u32(bytes, rec + 4u64)?
+        let fmt = ttf_u16(bytes, off)?
+        let score = if plat == 3u64 && (enc == 10u64 || enc == 1u64) && (fmt == 12u64 || fmt == 4u64) { 3u64 }
+            else if plat == 0u64 && (fmt == 12u64 || fmt == 4u64) { 2u64 }
+            else { 0u64 }
+        if score > best_fmt { best_fmt = score; best = off }
+        i += 1u64
+    }
+    if best == 0u64 || best_fmt == 0u64 { fail cherry3d.loaders.formats.FormatError.UnsupportedVariant }
+    let fmt = ttf_u16(bytes, best)?
+    let out: Vec<CmapEntry> = Vec.new()
+    if fmt == 4u64 {
+        let seg_x2 = ttf_u16(bytes, best + 6u64)?
+        let segs = seg_x2 / 2u64
+        let end_at = best + 14u64
+        let start_at = end_at + seg_x2 + 2u64
+        let delta_at = start_at + seg_x2
+        let range_at = delta_at + seg_x2
+        let s = 0u64
+        while s < segs {
+            let end_code = ttf_u16(bytes, end_at + s * 2u64)?
+            let start_code = ttf_u16(bytes, start_at + s * 2u64)?
+            let delta = ttf_u16(bytes, delta_at + s * 2u64)?.to_i32()
+            let range_off = ttf_u16(bytes, range_at + s * 2u64)?
+            let c = start_code
+            while c <= end_code && out.len() < 4096u64 {
+                let gid = 0u64
+                if range_off == 0u64 {
+                    gid = ((c.to_i32() + delta) & 0xFFFFi32).to_u64()
+                } else {
+                    let addr = range_at + s * 2u64 + range_off + (c - start_code) * 2u64
+                    let v = ttf_u16(bytes, addr)?
+                    if v != 0u64 { gid = ((v.to_i32() + delta) & 0xFFFFi32).to_u64() }
+                }
+                if gid != 0u64 && c < 0xD800u64 || (gid != 0u64 && c > 0xDFFFu64) {
+                    out.push(CmapEntry { ch: c, glyph_id: gid })
+                }
+                c += 1u64
+            }
+            s += 1u64
+        }
+    } else if fmt == 12u64 {
+        let groups = ttf_u32(bytes, best + 12u64)?
+        let g = 0u64
+        while g < groups && out.len() < 4096u64 {
+            let at = best + 16u64 + g * 12u64
+            let start = ttf_u32(bytes, at)?
+            let end = ttf_u32(bytes, at + 4u64)?
+            let gid0 = ttf_u32(bytes, at + 8u64)?
+            let c = start
+            while c <= end && out.len() < 4096u64 && c <= 0x10FFFFu64 {
+                out.push(CmapEntry { ch: c, glyph_id: gid0 + (c - start) })
+                c += 1u64
+            }
+            g += 1u64
+        }
+    } else { fail cherry3d.loaders.formats.FormatError.UnsupportedVariant }
+    out
+}
+
+fn ttf_name_full(bytes: [u8]) -> str {
+    let tbl = try { ttf_table(bytes, "name")? } catch { _ => return "" }
+    let base = tbl.0
+    let count = try { ttf_u16(bytes, base + 2u64)? } catch { _ => return "" }
+    let string_off = try { ttf_u16(bytes, base + 4u64)? } catch { _ => return "" }
+    let i = 0u64
+    while i < count {
+        let at = base + 6u64 + i * 12u64
+        let plat = try { ttf_u16(bytes, at)? } catch { _ => break }
+        let nid = try { ttf_u16(bytes, at + 6u64)? } catch { _ => break }
+        let len = try { ttf_u16(bytes, at + 8u64)? } catch { _ => break }
+        let off = try { ttf_u16(bytes, at + 10u64)? } catch { _ => break }
+        if nid == 4u64 && (plat == 3u64 || plat == 0u64) {
+            let start = base + string_off + off
+            if start + len <= bytes.len() {
+                let out = ""
+                let k = 0u64
+                while k + 1u64 < len {
+                    let ch = u16_be(bytes, start + k)
+                    if ch > 0u64 && ch < 128u64 { out.push_byte(ch.to_u8()) }
+                    k += 2u64
+                }
+                return out
+            }
+        }
+        i += 1u64
+    }
+    ""
+}
+
+fn ttf_utf8(c: u64) -> str {
+    let out = ""
+    if c < 0x80u64 { out.push_byte((c & 0x7Fu64).to_u8()) }
+    else if c < 0x800u64 {
+        out.push_byte(((0xC0u64 | (c >> 6u64)) & 0x7Fu64).to_u8())
+        out.push_byte(((0x80u64 | (c & 0x3Fu64)) & 0x7Fu64).to_u8())
+    } else if c < 0x10000u64 {
+        out.push_byte(((0xE0u64 | (c >> 12u64)) & 0x7Fu64).to_u8())
+        out.push_byte(((0x80u64 | ((c >> 6u64) & 0x3Fu64)) & 0x7Fu64).to_u8())
+        out.push_byte(((0x80u64 | (c & 0x3Fu64)) & 0x7Fu64).to_u8())
+    } else {
+        out.push_byte(((0xF0u64 | (c >> 18u64)) & 0x7Fu64).to_u8())
+        out.push_byte(((0x80u64 | ((c >> 12u64) & 0x3Fu64)) & 0x7Fu64).to_u8())
+        out.push_byte(((0x80u64 | ((c >> 6u64) & 0x3Fu64)) & 0x7Fu64).to_u8())
+        out.push_byte(((0x80u64 | (c & 0x3Fu64)) & 0x7Fu64).to_u8())
+    }
+    out
+}
+
+@derive(Copy, Eq)
+struct TtfPt { x: i64, y: i64, on: bool }
+
+fn ttf_glyph_path(pts: Vec<TtfPt>, scale: f64) -> str {
+    let out = ""
+    let n = pts.len()
+    if n == 0u64 { return out }
+    let first = 0u64
+    let implied = false
+    let start = TtfPt { x: pts[0u64].x, y: pts[0u64].y, on: pts[0u64].on }
+    if !pts[0u64].on {
+        if pts[n - 1u64].on {
+            first = n - 1u64
+            start = pts[n - 1u64]
+        } else {
+            implied = true
+            start = TtfPt { x: (pts[0u64].x + pts[n - 1u64].x) / 2i64,
+                y: (pts[0u64].y + pts[n - 1u64].y) / 2i64, on: true }
+        }
+    }
+    out.push("m ")
+    ttf_push_i64(mut out, ttf_round(start.x.to_f64() * scale))
+    ttf_push_i64(mut out, ttf_round(start.y.to_f64() * scale))
+    let prev = start
+    let k = (first + 1u64) % n
+    let steps = 0u64
+    while steps < n - 1u64 {
+        let p = pts[k]
+        if !p.on {
+            if !prev.on {
+                let mid = TtfPt { x: (prev.x + p.x) / 2i64, y: (prev.y + p.y) / 2i64, on: true }
+                out.push("q ")
+                ttf_push_i64(mut out, ttf_round(mid.x.to_f64() * scale))
+                ttf_push_i64(mut out, ttf_round(mid.y.to_f64() * scale))
+                ttf_push_i64(mut out, ttf_round(prev.x.to_f64() * scale))
+                ttf_push_i64(mut out, ttf_round(prev.y.to_f64() * scale))
+            }
+            prev = p
+        } else {
+            if !prev.on {
+                out.push("q ")
+                ttf_push_i64(mut out, ttf_round(p.x.to_f64() * scale))
+                ttf_push_i64(mut out, ttf_round(p.y.to_f64() * scale))
+                ttf_push_i64(mut out, ttf_round(prev.x.to_f64() * scale))
+                ttf_push_i64(mut out, ttf_round(prev.y.to_f64() * scale))
+            } else {
+                out.push("l ")
+                ttf_push_i64(mut out, ttf_round(p.x.to_f64() * scale))
+                ttf_push_i64(mut out, ttf_round(p.y.to_f64() * scale))
+            }
+            prev = p
+        }
+        k = (k + 1u64) % n
+        steps += 1u64
+    }
+    if !prev.on && n > 1u64 {
+        out.push("q ")
+        ttf_push_i64(mut out, ttf_round(start.x.to_f64() * scale))
+        ttf_push_i64(mut out, ttf_round(start.y.to_f64() * scale))
+        ttf_push_i64(mut out, ttf_round(prev.x.to_f64() * scale))
+        ttf_push_i64(mut out, ttf_round(prev.y.to_f64() * scale))
+    }
+    out.push("z ")
+    let _ = implied
+    out
+}
+
+fn ttf_glyph(bytes: [u8], glyf: u64, loca: u64, short_loca: bool, gid: u64,
+    advance: u64, scale: f64, num_hmetrics: u64) -> (i64, i64, i64, str) fails { cherry3d.loaders.formats.FormatError } {
+    let start = if short_loca { ttf_u16(bytes, loca + gid * 2u64)? * 2u64 } else { ttf_u32(bytes, loca + gid * 4u64)? }
+    let end = if short_loca { ttf_u16(bytes, loca + (gid + 1u64) * 2u64)? * 2u64 } else { ttf_u32(bytes, loca + (gid + 1u64) * 4u64)? }
+    if start == end { return (ttf_round(advance.to_f64() * scale), 0i64, 0i64, "") }
+    let off = glyf + start
+    if off + 10u64 > bytes.len() || end < start || glyf + end > bytes.len() {
+        fail cherry3d.loaders.formats.FormatError.Truncated { wanted: off + 10u64, available: bytes.len() }
+    }
+    let num_contours = ttf_i16(bytes, off)?
+    if num_contours < 0i64 { fail cherry3d.loaders.formats.FormatError.UnsupportedVariant }
+    let x_min = ttf_i16(bytes, off + 2u64)?
+    let x_max = ttf_i16(bytes, off + 6u64)?
+    let end_pts = off + 10u64
+    let npts = if num_contours == 0i64 { 0u64 } else { ttf_u16(bytes, end_pts + (num_contours - 1i64).to_u64() * 2u64)? + 1u64 }
+    let inst_len_at = end_pts + num_contours.to_u64() * 2u64
+    let flags_at = inst_len_at + 2u64 + ttf_u16(bytes, inst_len_at)?
+    let flags: Vec<u8> = Vec.new()
+    let p = flags_at
+    while flags.len() < npts {
+        if p >= bytes.len() { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: p + 1u64, available: bytes.len() } }
+        let f = bytes[p]
+        p += 1u64
+        flags.push(f)
+        if (f & 0x08u8) != 0u8 {
+            if p >= bytes.len() { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: p + 1u64, available: bytes.len() } }
+            let rep = bytes[p].to_u64()
+            p += 1u64
+            let k = 0u64
+            while k < rep { flags.push(f); k += 1u64 }
+        }
+    }
+    let xs: Vec<i64> = Vec.new()
+    let x = 0i64
+    let i = 0u64
+    while i < npts {
+        let f = flags[i]
+        if (f & 0x02u8) != 0u8 {
+            if p >= bytes.len() { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: p + 1u64, available: bytes.len() } }
+            let d = bytes[p].to_i64()
+            p += 1u64
+            x += if (f & 0x10u8) != 0u8 { d } else { -d }
+        } else if (f & 0x10u8) == 0u8 {
+            if p + 2u64 > bytes.len() { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: p + 2u64, available: bytes.len() } }
+            x += ttf_i16(bytes, p)?
+            p += 2u64
+        }
+        xs.push(x)
+        i += 1u64
+    }
+    let ys: Vec<i64> = Vec.new()
+    let y = 0i64
+    let i = 0u64
+    while i < npts {
+        let f = flags[i]
+        if (f & 0x04u8) != 0u8 {
+            if p >= bytes.len() { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: p + 1u64, available: bytes.len() } }
+            let d = bytes[p].to_i64()
+            p += 1u64
+            y += if (f & 0x20u8) != 0u8 { d } else { -d }
+        } else if (f & 0x20u8) == 0u8 {
+            if p + 2u64 > bytes.len() { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: p + 2u64, available: bytes.len() } }
+            y += ttf_i16(bytes, p)?
+            p += 2u64
+        }
+        ys.push(y)
+        i += 1u64
+    }
+    let pts: Vec<TtfPt> = Vec.new()
+    let i = 0u64
+    while i < npts { pts.push(TtfPt { x: xs[i], y: ys[i], on: (flags[i] & 0x01u8) != 0u8 }); i += 1u64 }
+    let path = ""
+    let c = 0i64
+    let from = 0u64
+    while c < num_contours {
+        let to = ttf_u16(bytes, end_pts + c.to_u64() * 2u64)?
+        let contour: Vec<TtfPt> = Vec.new()
+        let k = from
+        while k <= to { contour.push(pts[k]); k += 1u64 }
+        path.push(ttf_glyph_path(contour, scale))
+        from = to + 1u64
+        c += 1i64
+    }
+    (ttf_round(advance.to_f64() * scale), ttf_round(x_min.to_f64() * scale), ttf_round(x_max.to_f64() * scale), path)
+}
+
+/// Parses a TrueType font into three.js `TTFLoader`-compatible typeface data.
+pub fn parse_ttf(bytes: [u8]) -> TtfFont fails { cherry3d.loaders.formats.FormatError } {
+    let magic = ttf_u32(bytes, 0u64)?
+    if magic != 0x00010000u64 && magic != 0x74727565u64 {
+        fail cherry3d.loaders.formats.FormatError.BadHeader { offset: 0u64 }
+    }
+    let (head, _) = ttf_table(bytes, "head")?
+    let (hhea, _) = ttf_table(bytes, "hhea")?
+    let (hmtx, _) = ttf_table(bytes, "hmtx")?
+    let (maxp, _) = ttf_table(bytes, "maxp")?
+    let (post, _) = ttf_table(bytes, "post")?
+    let (glyf, _) = ttf_table(bytes, "glyf")?
+    let (loca, _) = ttf_table(bytes, "loca")?
+    let units = ttf_u16(bytes, head + 18u64)?
+    if units == 0u64 { fail cherry3d.loaders.formats.FormatError.BadHeader { offset: head + 18u64 } }
+    let scale = 100000.0f64 / (units.to_f64() * 72.0f64)
+    let bbox = [ttf_i16(bytes, head + 36u64)?, ttf_i16(bytes, head + 38u64)?,
+        ttf_i16(bytes, head + 40u64)?, ttf_i16(bytes, head + 42u64)?]
+    let short_loca = ttf_i16(bytes, head + 50u64)? == 0i64
+    let ascender = ttf_i16(bytes, hhea + 4u64)?
+    let descender = ttf_i16(bytes, hhea + 6u64)?
+    let num_hmetrics = ttf_u16(bytes, hhea + 34u64)?
+    let glyph_count = ttf_u16(bytes, maxp + 4u64)?
+    let underline_position = ttf_i16(bytes, post + 4u64)?
+    let underline_thickness = ttf_i16(bytes, post + 6u64)?
+    let cmap = ttf_cmap(bytes)?
+    let glyphs: Vec<TtfGlyph> = Vec.new()
+    let i = 0u64
+    while i < cmap.len() {
+        let e = cmap[i]
+        if e.glyph_id >= glyph_count { fail cherry3d.loaders.formats.FormatError.InvalidData { offset: i } }
+        let adv_at = hmtx + if e.glyph_id < num_hmetrics { e.glyph_id } else { num_hmetrics - 1u64 } * 4u64
+        let advance = ttf_u16(bytes, adv_at)?
+        let (ha, x_min, x_max, path) = ttf_glyph(bytes, glyf, loca, short_loca, e.glyph_id, advance, scale, num_hmetrics)?
+        glyphs.push(TtfGlyph { ch: ttf_utf8(e.ch), advance: ha, x_min, x_max, path })
+        i += 1u64
+    }
+    TtfFont {
+        family_name: ttf_name_full(bytes),
+        ascender: ttf_round(ascender.to_f64() * scale),
+        descender: ttf_round(descender.to_f64() * scale),
+        underline_position,
+        underline_thickness,
+        bounding_box: bbox,
+        resolution: 1000u64,
+        glyph_count,
+        glyphs: move glyphs,
+    }
+}

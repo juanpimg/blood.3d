@@ -1023,13 +1023,30 @@ enum	cherry3d.loaders.formats	FbxProp	pub enum FbxProp	One property of a binary 
 enum	cherry3d.loaders.formats	FormatError	pub enum FormatError	Typed error reported by secondary mesh loaders (`C3D-0056..0059`).	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	FormatError.c3d_id	pub fn FormatError.c3d_id(e: FormatError) -> str	Stable diagnostic code of `e`: `C3D-0056` .. `C3D-0059`.	docs/llms-full/cherry3d.loaders.formats.md
 struct	cherry3d.loaders.formats	GcodeMove	pub struct GcodeMove	One linear toolpath move parsed from G-code (P3-loader-vox-gcode).	docs/llms-full/cherry3d.loaders.formats.md
+struct	cherry3d.loaders.formats	JsonGeometry	pub struct JsonGeometry	Geometry decoded from a JSON `BufferGeometry`.	docs/llms-full/cherry3d.loaders.formats.md
+struct	cherry3d.loaders.formats	JsonMaterial	pub struct JsonMaterial	Material parameters decoded by `MaterialLoader` semantics.	docs/llms-full/cherry3d.loaders.formats.md
+struct	cherry3d.loaders.formats	JsonNode	pub struct JsonNode	One node of the converted scene graph, in preorder.	docs/llms-full/cherry3d.loaders.formats.md
+struct	cherry3d.loaders.formats	JsonScene	pub struct JsonScene	Plain-data conversion of a three.js JSON scene.	docs/llms-full/cherry3d.loaders.formats.md
+struct	cherry3d.loaders.formats	LdrawResult	pub struct LdrawResult	Faces and line segments decoded from an LDraw model.	docs/llms-full/cherry3d.loaders.formats.md
 struct	cherry3d.loaders.formats	LoadedMaterial	pub struct LoadedMaterial	Decoded Wavefront MTL material entry.	docs/llms-full/cherry3d.loaders.formats.md
 struct	cherry3d.loaders.formats	LoadedMesh	pub struct LoadedMesh	Decoded triangle mesh produced by OBJ, PLY, or STL loaders (M21).	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	LoadedMesh.triangle_count	pub fn LoadedMesh.triangle_count(m: LoadedMesh) -> u64	Number of triangles in `m`.	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	LoadedMesh.vertex_count	pub fn LoadedMesh.vertex_count(m: LoadedMesh) -> u64	Number of vertices in `m`.	docs/llms-full/cherry3d.loaders.formats.md
+struct	cherry3d.loaders.formats	LoadedVolume	pub struct LoadedVolume	Scalar volume decoded from NRRD, or point/triangle set from VTK.	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	LoadedVolume.voxel_count	pub fn LoadedVolume.voxel_count(v: LoadedVolume) -> u64	Number of voxels in `v`.	docs/llms-full/cherry3d.loaders.formats.md
+struct	cherry3d.loaders.formats	MddData	pub struct MddData	MDD morph target cache.	docs/llms-full/cherry3d.loaders.formats.md
+struct	cherry3d.loaders.formats	MocapClip	pub struct MocapClip	Decoded BVH motion clip.	docs/llms-full/cherry3d.loaders.formats.md
+struct	cherry3d.loaders.formats	MocapJoint	pub struct MocapJoint	One joint of a BVH hierarchy, in preorder (matching r188 Skeleton order).	docs/llms-full/cherry3d.loaders.formats.md
 struct	cherry3d.loaders.formats	Mp4Box	pub struct Mp4Box	One top-level ISO BMFF / MP4 box (P3-libs-demuxer-mp4).	docs/llms-full/cherry3d.loaders.formats.md
+struct	cherry3d.loaders.formats	PdbResult	pub struct PdbResult	PDB result: atoms as a `PointCloud` plus packed XYZ bond segment endpoints.	docs/llms-full/cherry3d.loaders.formats.md
+struct	cherry3d.loaders.formats	PointCloud	pub struct PointCloud	Point cloud decoded from XYZ, PCD or PDB.	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	PointCloud.count	pub fn PointCloud.count(c: PointCloud) -> u64	Number of points in `c`.	docs/llms-full/cherry3d.loaders.formats.md
 struct	cherry3d.loaders.formats	SplatRecord	pub struct SplatRecord	One decoded 32-byte Gaussian splat record (`SPLATLoader`).	docs/llms-full/cherry3d.loaders.formats.md
+struct	cherry3d.loaders.formats	TtfFont	pub struct TtfFont	Typeface JSON equivalent produced by `TTFLoader`.	docs/llms-full/cherry3d.loaders.formats.md
+struct	cherry3d.loaders.formats	TtfGlyph	pub struct TtfGlyph	One glyph of a parsed TrueType font, in TTFLoader / FontLoader notation.	docs/llms-full/cherry3d.loaders.formats.md
 struct	cherry3d.loaders.formats	ZlibHeader	pub struct ZlibHeader	A zlib stream header (P3-libs-fflate).	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	ascii_str	pub fn ascii_str(b: [u8]) -> str fails { cherry3d.loaders.formats.FormatError }	Converts `[u8]` to ASCII `str`, returning `FormatError.InvalidData` on non-ASCII.	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	bvh_to_clip	pub fn bvh_to_clip(move m: MocapClip) -> cherry3d.animation.Clip	Converts a BVH clip to `cherry3d.animation.Clip` (linear translation and rotation tracks).	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	count_3mf_mesh_elements	pub fn count_3mf_mesh_elements(xml: str) -> (u32, u32)	Counts `<vertex` and `<triangle` XML mesh tags in a 3MF model stream (`3MFLoader`, slot `LD-16`).	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	count_svg_commands	pub fn count_svg_commands(d: str) -> u32	Counts path commands (`M`, `L`, `H`, `V`, `Z`) in an SVG path `d` string (`SVGLoader`).	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	decode_fbx_mesh	pub fn decode_fbx_mesh(bytes: [u8]) -> LoadedMesh fails { FormatError }	Extracts the first `Geometry` node's vertices and polygon indices into `LoadedMesh`.	docs/llms-full/cherry3d.loaders.formats.md
@@ -1037,21 +1054,52 @@ fn	cherry3d.loaders.formats	export_draco_container	pub fn export_draco_container
 fn	cherry3d.loaders.formats	export_ply_ascii	pub fn export_ply_ascii(mesh: LoadedMesh) -> str	Exports a `LoadedMesh` as ASCII PLY (`PLYExporter`).	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	export_stl_ascii	pub fn export_stl_ascii(mesh: LoadedMesh, name: str) -> str	Exports a `LoadedMesh` as ASCII STL (`STLExporter`).	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	export_stl_binary	pub fn export_stl_binary(mesh: LoadedMesh) -> Vec<u8>	Exports a `LoadedMesh` as binary little-endian STL (`84 + 50 * tris` bytes).	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	f32_be	pub fn f32_be(b: [u8], at: u64) -> f32	Big-endian f32 from `b` at `at`.	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	f32_le	pub fn f32_le(b: [u8], at: u64) -> f32	Little-endian f32 from `b` at `at`.	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	inflate_stored	pub fn inflate_stored(bytes: [u8]) -> Vec<u8> fails { FormatError }	Copies uncompressed (BTYPE=00) DEFLATE stored blocks after the zlib header. Compressed Huffman blocks are refused with `C3D-0059` for an external codec.	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	is_ws	pub fn is_ws(b: u8) -> bool	ASCII whitespace predicate.	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	mdd_to_clip	pub fn mdd_to_clip(move m: MddData) -> cherry3d.animation.Clip	Converts MDD morph targets to `cherry3d.animation.Clip` (morph influences).	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	parse_bvh	pub fn parse_bvh(text: str) -> MocapClip fails { cherry3d.loaders.formats.FormatError }	Parses a BVH file into a joint hierarchy and sampled position/quaternion tracks.	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	parse_collada	pub fn parse_collada(text: str) -> LoadedMesh fails { FormatError }	Parses a Collada (`.dae`) mesh: POSITION `float_array` and the first `<triangles>` or `<polylist>` index list (fan-triangulated).	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	parse_f64_ascii	pub fn parse_f64_ascii(s: str) -> Option<f64>	Parses an ASCII float (optional sign, fraction, exponent); `.None` on junk.	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	parse_fbx	pub fn parse_fbx(bytes: [u8]) -> FbxDoc fails { FormatError }	Parses a binary FBX file (magic `Kaydara FBX Binary \0\x1a\0`).	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	parse_gcode	pub fn parse_gcode(text: str) -> Vec<GcodeMove>	Parses `G0`/`G1` moves from ASCII G-code, tracking absolute coordinates.	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	parse_i64_ascii	pub fn parse_i64_ascii(s: str) -> Option<i64>	Parses an ASCII signed integer with checked magnitude.	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	parse_kmz	pub fn parse_kmz(bytes: [u8]) -> cherry3d.loaders.formats.LoadedMesh fails { cherry3d.loaders.formats.FormatError }	Parses a KMZ archive: `doc.kml` `<href>` reference or first `.dae` entry, decoded with `cherry3d.loaders.formats.parse_collada`.	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	parse_ldraw	pub fn parse_ldraw(text: str, parts: [(str, str)]) -> LdrawResult fails { cherry3d.loaders.formats.FormatError }	Parses an LDraw `.ldr`/`.dat` model with in-memory subfile parts `(name, text)`.	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	parse_lwo	pub fn parse_lwo(bytes: [u8]) -> LoadedMesh fails { FormatError }	Parses a LightWave Object (`LWO2`) mesh (M21).	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	parse_mdd	pub fn parse_mdd(bytes: [u8]) -> MddData fails { cherry3d.loaders.formats.FormatError }	Parses a big-endian MDD vertex cache (`frames`, `points`, times, positions).	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	parse_mp4_boxes	pub fn parse_mp4_boxes(bytes: [u8]) -> Vec<Mp4Box> fails { FormatError }	Walks top-level MP4 boxes (`ftyp`, `moov`, `mdat`, ...).	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	parse_mtl	pub fn parse_mtl(text: str) -> Vec<LoadedMaterial> fails { FormatError }	Parses Wavefront MTL material definitions (`newmtl`, `Ka`, `Kd`, `Ks`, `d`).	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	parse_nrrd	pub fn parse_nrrd(bytes: [u8]) -> LoadedVolume fails { cherry3d.loaders.formats.FormatError }	Parses an NRRD scalar volume (`raw`, `ascii`, `text`, `txt`, `hex`, `gzip`).	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	parse_obj	pub fn parse_obj(text: str) -> LoadedMesh fails { FormatError }	Parses a Wavefront OBJ document (`v`, `vn`, `vt`, `f` tri/quad/n-gon fan).	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	parse_pcd	pub fn parse_pcd(bytes: [u8]) -> PointCloud fails { cherry3d.loaders.formats.FormatError }	Parses a PCD point cloud in `ascii`, `binary` or `binary_compressed` (LZF).	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	parse_pdb	pub fn parse_pdb(text: str) -> PdbResult fails { cherry3d.loaders.formats.FormatError }	Parses a PDB file (`ATOM`, `HETATM`, `CONECT`) with CPK colors and bond segments.	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	parse_ply	pub fn parse_ply(bytes: [u8]) -> LoadedMesh fails { FormatError }	Parses an ASCII or `binary_little_endian` PLY mesh (M21, `LD-06`).	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	parse_scene_json	pub fn parse_scene_json(bytes: [u8]) -> JsonScene fails { cherry3d.loaders.formats.FormatError }	Converts a three.js `ObjectLoader` JSON document into plain `JsonScene` data. Textures and external images are not resolved.	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	parse_splat_records	pub fn parse_splat_records(bytes: [u8]) -> Vec<SplatRecord>	Decodes tightly packed 32-byte `.splat` records (`SPLATLoader`).	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	parse_stl	pub fn parse_stl(bytes: [u8]) -> LoadedMesh fails { FormatError }	Parses a binary or ASCII STL mesh (M21, `LD-07`).	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	parse_ttf	pub fn parse_ttf(bytes: [u8]) -> TtfFont fails { cherry3d.loaders.formats.FormatError }	Parses a TrueType font into three.js `TTFLoader`-compatible typeface data.	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	parse_u64_ascii	pub fn parse_u64_ascii(s: str) -> Option<u64>	Parses an ASCII unsigned integer with checked arithmetic.	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	parse_usd_ascii	pub fn parse_usd_ascii(text: str) -> LoadedMesh fails { FormatError }	Parses a minimal ASCII USDA file (`def Mesh`, `point3f[] points`, `int[] faceVertexIndices`) into `LoadedMesh` (P2-loader-usd).	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	parse_vox_dimensions	pub fn parse_vox_dimensions(bytes: [u8]) -> (u32, u32, u32) fails { FormatError }	Reads the three dimensions from a MagicaVoxel `.vox` header (P3-loader-vox-gcode).	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	parse_vrml	pub fn parse_vrml(text: str) -> cherry3d.loaders.formats.LoadedMesh fails { cherry3d.loaders.formats.FormatError }	Parses a VRML 2.0 ASCII subset with `Transform`, `Group`, `Shape`, `IndexedFaceSet`, `Material` and `DEF`/`USE`.	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	parse_vtk	pub fn parse_vtk(bytes: [u8]) -> cherry3d.loaders.formats.LoadedMesh fails { cherry3d.loaders.formats.FormatError }	Parses a legacy VTK `POLYDATA` file in ASCII or big-endian binary form.	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	parse_xyz	pub fn parse_xyz(text: str) -> PointCloud fails { cherry3d.loaders.formats.FormatError }	Parses XYZ point clouds (`XYZ` and `XYZRGB` layouts).	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	parse_zip	pub fn parse_zip(bytes: [u8]) -> Vec<(str, Vec<u8>)> fails { cherry3d.loaders.formats.FormatError }	Extracts all entries of a ZIP archive (method 0 stored or 8 raw deflate).	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	parse_zlib_header	pub fn parse_zlib_header(bytes: [u8]) -> ZlibHeader fails { FormatError }	Parses the two-byte RFC 1950 zlib header, verifying the FCHECK checksum.	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	sample_volume	pub fn sample_volume(voxels: [f32], side: u32, p: [f32; 3]) -> f32	Trilinearly samples a 3D scalar volume (P3-misc-volume).	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	split_byte	pub fn split_byte(s: str, sep: u8) -> Vec<str>	Splits `s` on ASCII byte `sep` (preserving empty segments).	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	split_lines	pub fn split_lines(s: str) -> Vec<str>	Splits `s` by lines, trimming trailing `\r`.	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	split_ws	pub fn split_ws(s: str) -> Vec<str>	Splits `s` into non-empty whitespace-separated tokens.	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	srgb_to_linear	pub fn srgb_to_linear(c: [f32; 3]) -> [f32; 3]	Converts packed sRGB RGB to linear RGB, matching three.js `Color.setRGB`.	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	srgb_to_linear_channel	pub fn srgb_to_linear_channel(x: f32) -> f32	Converts one sRGB channel in `[0,1]` to linear (`Color.setRGB(..., SRGBColorSpace)`).	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	substr	pub fn substr(s: str, start: u64, end: u64) -> str	Owned ASCII substring `[start, end)`.	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	trim_ascii	pub fn trim_ascii(s: str) -> str	Trims ASCII whitespace from both ends.	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	u16_be	pub fn u16_be(b: [u8], at: u64) -> u16	Big-endian u16 from `b` at `at`.	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	u16_le	pub fn u16_le(b: [u8], at: u64) -> u16	Little-endian u16 from `b` at `at`.	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	u32_be	pub fn u32_be(b: [u8], at: u64) -> u32	Big-endian u32 from `b` at `at`.	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	u32_le	pub fn u32_le(b: [u8], at: u64) -> u32	Little-endian u32 from `b` at `at`.	docs/llms-full/cherry3d.loaders.formats.md
 struct	cherry3d.loaders.gltf	AnimChannelData	pub struct AnimChannelData	One decoded glTF animation channel.	docs/llms-full/cherry3d.loaders.gltf.md
 struct	cherry3d.loaders.gltf	AnimClipData	pub struct AnimClipData	One decoded glTF animation clip.	docs/llms-full/cherry3d.loaders.gltf.md
 enum	cherry3d.loaders.gltf	AnimInterp	pub enum AnimInterp	Interpolation mode of one glTF animation channel.	docs/llms-full/cherry3d.loaders.gltf.md

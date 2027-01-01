@@ -1,0 +1,297 @@
+namespace cherry3d.loaders.extra
+
+// Conversor de la escena JSON de three.js (ObjectLoader / MaterialLoader /
+// BufferGeometryLoader) a una representación plana de cherry3d, sin `is*`,
+// herencia ni setters mágicos (D-01).
+
+@derive(std.Json)
+struct RawAttr {
+    itemSize: Option<u64>
+    type: Option<str>
+    array: Vec<f64>
+}
+
+@derive(std.Json)
+struct RawIndex {
+    type: Option<str>
+    array: Vec<u64>
+}
+
+@derive(std.Json)
+struct RawGeomData {
+    attributes: Option<std.Map<str, RawAttr>>
+    index: Option<RawIndex>
+}
+
+@derive(std.Json)
+struct RawGeom {
+    uuid: str
+    type: str
+    data: RawGeomData
+}
+
+@derive(std.Json)
+struct RawMaterial {
+    uuid: str
+    type: str
+    color: Option<u64>
+    roughness: Option<f64>
+    metalness: Option<f64>
+    opacity: Option<f64>
+    transparent: Option<bool>
+}
+
+@derive(std.Json)
+struct RawObject {
+    uuid: Option<str>
+    type: str
+    name: Option<str>
+    matrix: Option<Vec<f64>>
+    position: Option<Vec<f64>>
+    quaternion: Option<Vec<f64>>
+    scale: Option<Vec<f64>>
+    geometry: Option<str>
+    material: Option<str>
+    color: Option<u64>
+    intensity: Option<f64>
+    fov: Option<f64>
+    aspect: Option<f64>
+    near: Option<f64>
+    far: Option<f64>
+    children: Option<Vec<RawObject>>
+}
+
+@derive(std.Json)
+struct RawScene {
+    geometries: Option<Vec<RawGeom>>
+    materials: Option<Vec<RawMaterial>>
+    object: Option<RawObject>
+}
+
+/// Geometry decoded from a JSON `BufferGeometry`.
+@derive(Eq)
+pub struct JsonGeometry {
+    /// Packed XYZ positions.
+    pub positions: Vec<f32>
+    /// Packed XYZ normals (empty when absent).
+    pub normals: Vec<f32>
+    /// Packed UV coordinates (empty when absent).
+    pub uvs: Vec<f32>
+    /// Packed linear RGB colors (empty when absent).
+    pub colors: Vec<f32>
+    /// Triangle / polygon indices.
+    pub indices: Vec<u32>
+}
+
+/// Material parameters decoded by `MaterialLoader` semantics.
+@derive(Eq)
+pub struct JsonMaterial {
+    /// three.js material class name.
+    pub kind: str
+    /// Hex RGB color.
+    pub color: u64
+    /// Roughness (`MeshStandardMaterial` / `MeshPhysicalMaterial`).
+    pub roughness: f32
+    /// Metalness (`MeshStandardMaterial` / `MeshPhysicalMaterial`).
+    pub metalness: f32
+    /// Opacity.
+    pub opacity: f32
+    /// Transparent flag.
+    pub transparent: bool
+}
+
+/// One node of the converted scene graph, in preorder.
+@derive(Eq)
+pub struct JsonNode {
+    /// three.js class name (`Group`, `Mesh`, `PerspectiveCamera`, ...).
+    pub kind: str
+    /// Node name.
+    pub name: str
+    /// Local 4×4 matrix in column-major order (r188 convention).
+    pub matrix: [f32; 16]
+    /// Geometry index into `JsonScene.geometries`, when present.
+    pub geometry: Option<u64>
+    /// Material index into `JsonScene.materials`, when present.
+    pub material: Option<u64>
+    /// Hex color (lights).
+    pub color: u64
+    /// Light intensity.
+    pub intensity: f32
+    /// Camera vertical FOV in degrees.
+    pub fov: f32
+    /// Camera aspect ratio.
+    pub aspect: f32
+    /// Camera near plane.
+    pub near: f32
+    /// Camera far plane.
+    pub far: f32
+    /// Parent node index, or `-1` for the root.
+    pub parent: i64
+}
+
+/// Plain-data conversion of a three.js JSON scene.
+@derive(Eq)
+pub struct JsonScene {
+    /// Decoded geometries, in declaration order.
+    pub geometries: Vec<JsonGeometry>
+    /// Decoded materials, in declaration order.
+    pub materials: Vec<JsonMaterial>
+    /// Flattened scene graph, in preorder.
+    pub nodes: Vec<JsonNode>
+}
+
+fn jmat_id() -> [f32; 16] {
+    [1.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32,
+     0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32]
+}
+
+fn jfloats(v: Vec<f64>) -> Vec<f32> {
+    let out: Vec<f32> = Vec.new()
+    let i = 0u64
+    while i < v.len() { out.push(v[i].to_f32()); i += 1u64 }
+    out
+}
+
+fn push_f64_to_f32(mut out: Vec<f32>, src: [f64]) {
+    let i = 0u64
+    while i < src.len() { out.push(src[i].to_f32()); i += 1u64 }
+}
+
+fn jgeometry(g: RawGeom) -> JsonGeometry fails { cherry3d.loaders.formats.FormatError } {
+    if g.type != "BufferGeometry" { fail cherry3d.loaders.formats.FormatError.UnsupportedVariant }
+    let positions: Vec<f32> = Vec.new()
+    let normals: Vec<f32> = Vec.new()
+    let uvs: Vec<f32> = Vec.new()
+    let colors: Vec<f32> = Vec.new()
+    let indices: Vec<u32> = Vec.new()
+    let attrs = g.data.attributes
+    if attrs is .Some(map) {
+        let p = map.lookup("position") ?? fail cherry3d.loaders.formats.FormatError.BadHeader { offset: 0u64 }
+        push_f64_to_f32(mut positions, p.array.view_of())
+        let n = map.lookup("normal")
+        if n is .Some(a) { push_f64_to_f32(mut normals, a.array.view_of()) }
+        let u = map.lookup("uv")
+        if u is .Some(a) { push_f64_to_f32(mut uvs, a.array.view_of()) }
+        let c = map.lookup("color")
+        if c is .Some(a) { push_f64_to_f32(mut colors, a.array.view_of()) }
+    }
+    let idx = g.data.index
+    if idx is .Some(ix) {
+        let i = 0u64
+        while i < ix.array.len() { indices.push(ix.array[i].to_u32()); i += 1u64 }
+    }
+    JsonGeometry {
+        positions: move positions,
+        normals: move normals,
+        uvs: move uvs,
+        colors: move colors,
+        indices: move indices,
+    }
+}
+
+fn jmaterial(m: RawMaterial) -> JsonMaterial {
+    JsonMaterial {
+        kind: m.type.clone(),
+        color: m.color ?? 0xFFFFFFu64,
+        roughness: (m.roughness ?? 1.0f64).to_f32(),
+        metalness: (m.metalness ?? 0.0f64).to_f32(),
+        opacity: (m.opacity ?? 1.0f64).to_f32(),
+        transparent: m.transparent ?? false,
+    }
+}
+
+fn jnode_matrix(o: RawObject) -> [f32; 16] fails { cherry3d.loaders.formats.FormatError } {
+    if o.matrix is .Some(m) {
+        if m.len() != 16u64 { fail cherry3d.loaders.formats.FormatError.InvalidData { offset: 0u64 } }
+        let out = [0.0f32; 16]
+        let i = 0u64
+        while i < 16u64 { out[i] = m[i].to_f32(); i += 1u64 }
+        return out
+    }
+    let out = jmat_id()
+    if o.position is .Some(p) && p.len() >= 3u64 {
+        out[12u64] = p[0u64].to_f32(); out[13u64] = p[1u64].to_f32(); out[14u64] = p[2u64].to_f32()
+    }
+    if o.quaternion is .Some(q) && q.len() >= 4u64 {
+        let x = q[0u64].to_f32(); let y = q[1u64].to_f32()
+        let z = q[2u64].to_f32(); let w = q[3u64].to_f32()
+        let x2 = x + x; let y2 = y + y; let z2 = z + z
+        let xx = x * x2; let xy = x * y2; let xz = x * z2
+        let yy = y * y2; let yz = y * z2; let zz = z * z2
+        let wx = w * x2; let wy = w * y2; let wz = w * z2
+        out[0u64] = 1.0f32 - (yy + zz); out[1u64] = xy + wz; out[2u64] = xz - wy
+        out[4u64] = xy - wz; out[5u64] = 1.0f32 - (xx + zz); out[6u64] = yz + wx
+        out[8u64] = xz + wy; out[9u64] = yz - wx; out[10u64] = 1.0f32 - (xx + yy)
+    }
+    if o.scale is .Some(s) && s.len() >= 3u64 {
+        out[0u64] *= s[0u64].to_f32(); out[1u64] *= s[0u64].to_f32(); out[2u64] *= s[0u64].to_f32()
+        out[4u64] *= s[1u64].to_f32(); out[5u64] *= s[1u64].to_f32(); out[6u64] *= s[1u64].to_f32()
+        out[8u64] *= s[2u64].to_f32(); out[9u64] *= s[2u64].to_f32(); out[10u64] *= s[2u64].to_f32()
+    }
+    out
+}
+
+fn jwalk(move o: RawObject, parent: i64, geoms: std.Map<str, u64>, mats: std.Map<str, u64>,
+    mut nodes: Vec<JsonNode>) fails { cherry3d.loaders.formats.FormatError } {
+    let idx = nodes.len()
+    let gi = Option<u64>.None
+    let mi = Option<u64>.None
+    if o.geometry is .Some(guid) {
+        gi = .Some(geoms.lookup(guid) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: idx })
+    }
+    if o.material is .Some(muid) {
+        mi = .Some(mats.lookup(muid) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: idx })
+    }
+    nodes.push(JsonNode {
+        kind: o.type.clone(),
+        name: (o.name ?? "").clone(),
+        matrix: jnode_matrix(o)?,
+        geometry: gi,
+        material: mi,
+        color: o.color ?? 0xFFFFFFu64,
+        intensity: (o.intensity ?? 1.0f64).to_f32(),
+        fov: (o.fov ?? 50.0f64).to_f32(),
+        aspect: (o.aspect ?? 1.0f64).to_f32(),
+        near: (o.near ?? 0.1f64).to_f32(),
+        far: (o.far ?? 2000.0f64).to_f32(),
+        parent,
+    })
+    if o.children is .Some(children) {
+        let i = 0u64
+        while i < children.len() {
+            jwalk(children[i].clone(), idx.to_i64(), geoms, mats, mut nodes)?
+            i += 1u64
+        }
+    }
+}
+
+/// Converts a three.js `ObjectLoader` JSON document into plain `JsonScene` data.
+/// Textures and external images are not resolved.
+pub fn parse_scene_json(bytes: [u8]) -> JsonScene fails { cherry3d.loaders.formats.FormatError } {
+    let doc: RawScene = std.json.decode_bytes(bytes) catch { _ => fail cherry3d.loaders.formats.FormatError.BadHeader { offset: 0u64 } }
+    let geometries: Vec<JsonGeometry> = Vec.new()
+    let geoms: std.Map<str, u64> = std.Map.new()
+    if doc.geometries is .Some(list) {
+        let i = 0u64
+        while i < list.len() {
+            geoms.insert(list[i].uuid.clone(), geometries.len())
+            geometries.push(jgeometry(list[i])?)
+            i += 1u64
+        }
+    }
+    let materials: Vec<JsonMaterial> = Vec.new()
+    let mats: std.Map<str, u64> = std.Map.new()
+    if doc.materials is .Some(list) {
+        let i = 0u64
+        while i < list.len() {
+            mats.insert(list[i].uuid.clone(), materials.len())
+            materials.push(jmaterial(list[i]))
+            i += 1u64
+        }
+    }
+    let nodes: Vec<JsonNode> = Vec.new()
+    if doc.object is .Some(root) {
+        jwalk(move root, -1i64, geoms, mats, mut nodes)?
+    }
+    JsonScene { geometries: move geometries, materials: move materials, nodes: move nodes }
+}

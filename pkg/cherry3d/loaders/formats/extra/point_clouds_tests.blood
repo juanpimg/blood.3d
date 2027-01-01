@@ -1,0 +1,125 @@
+namespace cherry3d.loaders.extra
+
+fn read_fixture(name: str) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.read("pkg/cherry3d/loaders/formats/extra/fixtures/${name}")?
+}
+
+fn near(a: f32, b: f32, eps: f32) -> bool {
+    std.f32.abs(a - b) < eps
+}
+
+fn near_vec(a: [f32; 3], b: [f32; 3], eps: f32) -> bool {
+    near(a[0u64], b[0u64], eps) && near(a[1u64], b[1u64], eps) && near(a[2u64], b[2u64], eps)
+}
+
+test "XYZLoader parity: XYZ positions and XYZRGB linear colors match r188" {
+    provide { std.sys.Host } {
+        let c = parse_xyz(ascii_str(read_fixture("points.xyz")?)?)?
+        assert c.count() == 5u64
+        assert near(c.positions[9u64], 1.0f32, 0.00001f32)
+        assert near(c.positions[14u64], 6.0f32, 0.00001f32)
+        assert c.colors.len() == 6u64
+        // r188: Color.setRGB(255/255, 0, 0, SRGBColorSpace) = (1,0,0)
+        assert near_vec([c.colors[0u64], c.colors[1u64], c.colors[2u64]], [1.0f32, 0.0f32, 0.0f32], 0.00001f32)
+        // r188: 128/255 sRGB -> 0.215861 linear
+        assert near_vec([c.colors[3u64], c.colors[4u64], c.colors[5u64]],
+            [0.0f32, 0.215861f32, 1.0f32], 0.00001f32)
+    }
+}
+
+test "XYZLoader malformed input returns C3D-0058 without trapping" {
+    let got: Option<cherry3d.loaders.formats.FormatError> =
+        try { let _ = parse_xyz("1 2 oops\n")?; Option<cherry3d.loaders.formats.FormatError>.None }
+        catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }
+    if got is .Some(e) { assert e.c3d_id() == "C3D-0058" } else { assert false }
+    let empty = parse_xyz("# only comment\n")?
+    assert empty.count() == 0u64
+}
+
+test "PCDLoader parity: ascii, binary and binary_compressed (LZF) match r188" {
+    provide { std.sys.Host } {
+        let a = parse_pcd(read_fixture("cloud.pcd")?.view_of())?
+        assert a.count() == 3u64
+        assert a.positions.len() == 9u64
+        assert a.normals.len() == 9u64
+        assert a.colors.len() == 9u64
+        assert a.intensities.len() == 3u64
+        assert near(a.colors[0u64], 1.0f32, 0.00001f32)
+        assert near(a.colors[4u64], 1.0f32, 0.00001f32)
+        assert near(a.colors[8u64], 1.0f32, 0.00001f32)
+        assert near(a.intensities[2u64], 0.75f32, 0.00001f32)
+        let b = parse_pcd(read_fixture("cloud_bin.pcd")?.view_of())?
+        let c = parse_pcd(read_fixture("cloud_lzf.pcd")?.view_of())?
+        assert b.count() == 3u64 && c.count() == 3u64
+        let i = 0u64
+        while i < 9u64 {
+            assert near(a.positions[i], b.positions[i], 0.00001f32)
+            assert near(a.positions[i], c.positions[i], 0.00001f32)
+            i += 1u64
+        }
+    }
+}
+
+test "PCDLoader malformed input: bad header, truncated binary and corrupt LZF" {
+    let bad: Option<cherry3d.loaders.formats.FormatError> =
+        try { let _ = parse_pcd("VERSION 0.7\nDATA ascii\n")?; Option<cherry3d.loaders.formats.FormatError>.None }
+        catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }
+    if bad is .Some(e) { assert e.c3d_id() == "C3D-0056" } else { assert false }
+    provide { std.sys.Host } {
+        let cut = read_fixture("cloud_bin.pcd")?
+        let trunc: Option<cherry3d.loaders.formats.FormatError> =
+            try { let _ = parse_pcd(cut.view_of()[0u64..(cut.len() - 4u64)])?; Option<cherry3d.loaders.formats.FormatError>.None }
+            catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }
+        if trunc is .Some(e) { assert e.c3d_id() == "C3D-0057" } else { assert false }
+        let lzf = read_fixture("cloud_lzf.pcd")?
+        let broken = lzf.clone()
+        let at = pcd_parse_header(broken.view_of())?.header_len + 8u64
+        broken[at] = 255u8
+        let r: Option<cherry3d.loaders.formats.FormatError> =
+            try { let _ = parse_pcd(broken.view_of())?; Option<cherry3d.loaders.formats.FormatError>.None }
+            catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }
+        if r is .Some(e) { assert e.c3d_id() == "C3D-0058" } else { assert false }
+    }
+    let variant: Option<cherry3d.loaders.formats.FormatError> =
+        try { let _ = parse_pcd("DATA gnuplot\n")?; Option<cherry3d.loaders.formats.FormatError>.None }
+        catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }
+    if variant is .Some(e) { assert e.c3d_id() == "C3D-0059" } else { assert false }
+}
+
+test "PDBLoader parity: CPK atom colors and CONECT bond segments match r188" {
+    provide { std.sys.Host } {
+        let r = parse_pdb(ascii_str(read_fixture("molecule.pdb")?)?)?
+        assert r.cloud.count() == 3u64
+        assert r.cloud.positions.len() == 9u64
+        // r188: O (255,13,13), C (144,144,144), N (48,80,248) in linear RGB.
+        assert near_vec([r.cloud.colors[0u64], r.cloud.colors[1u64], r.cloud.colors[2u64]],
+            [1.0f32, 0.004025f32, 0.004025f32], 0.00001f32)
+        assert near_vec([r.cloud.colors[3u64], r.cloud.colors[4u64], r.cloud.colors[5u64]],
+            [0.278894f32, 0.278894f32, 0.278894f32], 0.00001f32)
+        assert near_vec([r.cloud.colors[6u64], r.cloud.colors[7u64], r.cloud.colors[8u64]],
+            [0.029557f32, 0.08022f32, 0.938686f32], 0.00001f32)
+        assert r.bonds.len() == 12u64
+        assert near(r.bonds[3u64], 1.0f32, 0.00001f32)
+        assert near(r.bonds[10u64], 1.0f32, 0.00001f32)
+    }
+}
+
+test "PDBLoader malformed input: short line and unknown element" {
+    let short: Option<cherry3d.loaders.formats.FormatError> =
+        try { let _ = parse_pdb("ATOM      1  O   HOH A   1       0.000\n")?; Option<cherry3d.loaders.formats.FormatError>.None }
+        catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }
+    if short is .Some(e) { assert e.c3d_id() == "C3D-0057" } else { assert false }
+    let elem = "ATOM      1  Q   QQQ A   1       0.000   0.000   0.000  1.00  0.00           Q\n"
+    let r: Option<cherry3d.loaders.formats.FormatError> =
+        try { let _ = parse_pdb(elem)?; Option<cherry3d.loaders.formats.FormatError>.None }
+        catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }
+    if r is .Some(e) { assert e.c3d_id() == "C3D-0058" } else { assert false }
+}
+
+test "PCDLoader ascii: label field decodes to integer labels" {
+    let txt = "FIELDS x y z label\nSIZE 4 4 4 4\nTYPE F F F I\nCOUNT 1 1 1 1\nWIDTH 2\nHEIGHT 1\nPOINTS 2\nDATA ascii\n0 0 0 7\n1 2 3 42\n"
+    let c = parse_pcd(std.bytes.of_str(txt).view_of())?
+    assert c.count() == 2u64
+    assert c.labels.len() == 2u64
+    assert c.labels[0u64] == 7u32 && c.labels[1u64] == 42u32
+}

@@ -1,0 +1,48 @@
+namespace cherry3d.loaders.extra
+
+test "TTFLoader parity: sfnt/cmap/glyf commands match fontTools reference on tiny.ttf" {
+    provide { std.sys.Host } {
+        let bytes = std.sys.Fs.read("pkg/cherry3d/loaders/formats/extra/fixtures/tiny.ttf")?
+        let font = parse_ttf(bytes.view_of())?
+        assert font.family_name == "Tiny Regular"
+        assert font.ascender == 1111i64
+        assert font.descender == -278i64
+        assert font.underline_position == 0i64
+        assert font.underline_thickness == 0i64
+        assert font.resolution == 1000u64
+        assert font.glyph_count == 3u64
+        assert font.glyphs.len() == 2u64
+        let a = font.glyphs[0u64]
+        let b = font.glyphs[1u64]
+        assert a.ch == "A" && b.ch == "B"
+        assert a.advance == 764i64 && a.x_min == 139i64 && a.x_max == 556i64
+        assert a.path == "m 139 0 l 556 0 l 347 972 z "
+        assert b.advance == 764i64 && b.x_min == 139i64
+        assert b.path == "m 139 0 l 556 0 q 556 972 625 486 l 139 972 z "
+    }
+}
+
+test "TTFLoader malformed input: bad magic, truncated table and bad cmap" {
+    let bad: Option<cherry3d.loaders.formats.FormatError> =
+        try { let _ = parse_ttf(std.bytes.of_str("not a font").view_of())?; Option<cherry3d.loaders.formats.FormatError>.None }
+        catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }
+    if bad is .Some(e) { assert e.c3d_id() == "C3D-0056" || e.c3d_id() == "C3D-0057" } else { assert false }
+    provide { std.sys.Host } {
+        let bytes = std.sys.Fs.read("pkg/cherry3d/loaders/formats/extra/fixtures/tiny.ttf")?
+        let cut: Option<cherry3d.loaders.formats.FormatError> =
+            try { let _ = parse_ttf(bytes.view_of()[0u64..(bytes.len() - 32u64)])?; Option<cherry3d.loaders.formats.FormatError>.None }
+            catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }
+        if cut is .Some(e) { assert e.c3d_id() == "C3D-0057" } else { assert false }
+    }
+}
+
+test "TTFLoader cmap format 12: Windows full-repertoire subtable matches fontTools" {
+    provide { std.sys.Host } {
+        let bytes = std.sys.Fs.read("pkg/cherry3d/loaders/formats/extra/fixtures/tiny12.ttf")?
+        let font = parse_ttf(bytes.view_of())?
+        assert font.family_name == "Tiny12 Regular"
+        assert font.glyphs.len() == 2u64
+        assert font.glyphs[0u64].ch == "A"
+        assert font.glyphs[0u64].path == "m 139 0 l 556 0 l 347 972 z "
+    }
+}

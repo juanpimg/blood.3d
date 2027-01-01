@@ -358,7 +358,7 @@ def render_index(packages, apis):
         "wasm y nativo Linux/macOS, sin GC ni allocs en caliente. Presupuestos "
         "en `bench/budgets.blood` y `size-budget.json`.",
         "",
-        "Índice generado de los doc comments `///`; manda el código.",
+        "Generado de los doc comments `///`; manda el código.",
         "",
         "## Estado",
         "",
@@ -397,8 +397,7 @@ def render_index(packages, apis):
         "",
         "## Comandos",
         "",
-        "Toolchain pinneada: Blood 0.0.28 (`workspace.blood`). En la máquina "
-        "de desarrollo vive en `~/.blood/bin/blood` y no está en `PATH`.",
+        "Blood 0.0.28 (`workspace.blood`) vive en `~/.blood/bin/blood`, fuera de `PATH`.",
         "",
         "```sh",
         "export PATH=\"$HOME/.blood/bin:$PATH\"",

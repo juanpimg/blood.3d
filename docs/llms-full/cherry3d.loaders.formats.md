@@ -10,12 +10,12 @@
 | Target | nativo + wasm |
 | Runtime | core |
 | Entry | — |
-| Deps | cherry3d.core |
+| Deps | cherry3d.core, cherry3d.geometry, cherry3d.animation |
 | Test deps | verify |
 
 Contexto local: [pkg/cherry3d/loaders/formats/AGENTS.md](../../pkg/cherry3d/loaders/formats/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 35 items en 11 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 83 items en 18 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/cherry3d/loaders/formats/ascii_extras.blood`
 
@@ -62,6 +62,325 @@ Exports a `LoadedMesh` as ASCII STL (`STLExporter`).
 ### `pub fn export_stl_binary(mesh: LoadedMesh) -> Vec<u8>`
 
 Exports a `LoadedMesh` as binary little-endian STL (`84 + 50 * tris` bytes).
+
+## `pkg/cherry3d/loaders/formats/extra/cad_formats.blood`
+
+### `pub struct LdrawResult`
+
+Faces and line segments decoded from an LDraw model.
+
+**Miembros:**
+
+- `mesh`: Triangulated faces with linear per-vertex colors.
+- `lines`: Packed XYZ endpoints of type-2/5 edge lines (`line_count * 6`).
+
+### `pub fn parse_kmz(bytes: [u8]) -> cherry3d.loaders.formats.LoadedMesh fails { cherry3d.loaders.formats.FormatError }`
+
+Parses a KMZ archive: `doc.kml` `<href>` reference or first `.dae` entry,
+decoded with `cherry3d.loaders.formats.parse_collada`.
+
+### `pub fn parse_ldraw(text: str, parts: [(str, str)]) -> LdrawResult fails { cherry3d.loaders.formats.FormatError }`
+
+Parses an LDraw `.ldr`/`.dat` model with in-memory subfile parts `(name, text)`.
+
+### `pub fn parse_vrml(text: str) -> cherry3d.loaders.formats.LoadedMesh fails { cherry3d.loaders.formats.FormatError }`
+
+Parses a VRML 2.0 ASCII subset with `Transform`, `Group`, `Shape`,
+`IndexedFaceSet`, `Material` and `DEF`/`USE`.
+
+### `pub fn parse_zip(bytes: [u8]) -> Vec<(str, Vec<u8>)> fails { cherry3d.loaders.formats.FormatError }`
+
+Extracts all entries of a ZIP archive (method 0 stored or 8 raw deflate).
+
+## `pkg/cherry3d/loaders/formats/extra/mocap.blood`
+
+### `pub struct MddData`
+
+MDD morph target cache.
+
+**Miembros:**
+
+- `times`: One time per frame.
+- `morph_targets`: Per-frame packed XYZ positions (`point_count * 3` each).
+
+### `pub struct MocapClip`
+
+Decoded BVH motion clip.
+
+**Miembros:**
+
+- `name`: Clip name (always `"animation"`, as in r188).
+- `duration`: Duration in seconds (last frame time).
+- `frame_time`: Seconds between frames.
+- `joints`: Joints in preorder.
+- `times`: One time per frame.
+- `samples`: Per frame, per animated joint: packed `[px, py, pz, qx, qy, qz, qw]`.
+
+### `pub struct MocapJoint`
+
+One joint of a BVH hierarchy, in preorder (matching r188 Skeleton order).
+
+**Miembros:**
+
+- `name`: Node name (`ENDSITE` for end sites).
+- `offset`: Local OFFSET vector.
+- `parent`: Index of the parent joint, or `-1` for the root.
+- `end_site`: True for `End Site` nodes (they carry no motion channels).
+
+### `pub fn bvh_to_clip(move m: MocapClip) -> cherry3d.animation.Clip`
+
+Converts a BVH clip to `cherry3d.animation.Clip` (linear translation and rotation tracks).
+
+### `pub fn mdd_to_clip(move m: MddData) -> cherry3d.animation.Clip`
+
+Converts MDD morph targets to `cherry3d.animation.Clip` (morph influences).
+
+### `pub fn parse_bvh(text: str) -> MocapClip fails { cherry3d.loaders.formats.FormatError }`
+
+Parses a BVH file into a joint hierarchy and sampled position/quaternion tracks.
+
+### `pub fn parse_mdd(bytes: [u8]) -> MddData fails { cherry3d.loaders.formats.FormatError }`
+
+Parses a big-endian MDD vertex cache (`frames`, `points`, times, positions).
+
+## `pkg/cherry3d/loaders/formats/extra/point_clouds.blood`
+
+### `pub fn parse_pcd(bytes: [u8]) -> PointCloud fails { cherry3d.loaders.formats.FormatError }`
+
+Parses a PCD point cloud in `ascii`, `binary` or `binary_compressed` (LZF).
+
+### `pub fn parse_pdb(text: str) -> PdbResult fails { cherry3d.loaders.formats.FormatError }`
+
+Parses a PDB file (`ATOM`, `HETATM`, `CONECT`) with CPK colors and bond segments.
+
+### `pub fn parse_xyz(text: str) -> PointCloud fails { cherry3d.loaders.formats.FormatError }`
+
+Parses XYZ point clouds (`XYZ` and `XYZRGB` layouts).
+
+Lines starting with `#` are ignored. 3-token lines add positions; 6-token
+lines also add linear RGB colors (byte values `/ 255`, sRGB-decoded).
+
+## `pkg/cherry3d/loaders/formats/extra/scene_json.blood`
+
+### `pub struct JsonGeometry`
+
+Geometry decoded from a JSON `BufferGeometry`.
+
+**Miembros:**
+
+- `positions`: Packed XYZ positions.
+- `normals`: Packed XYZ normals (empty when absent).
+- `uvs`: Packed UV coordinates (empty when absent).
+- `colors`: Packed linear RGB colors (empty when absent).
+- `indices`: Triangle / polygon indices.
+
+### `pub struct JsonMaterial`
+
+Material parameters decoded by `MaterialLoader` semantics.
+
+**Miembros:**
+
+- `kind`: three.js material class name.
+- `color`: Hex RGB color.
+- `roughness`: Roughness (`MeshStandardMaterial` / `MeshPhysicalMaterial`).
+- `metalness`: Metalness (`MeshStandardMaterial` / `MeshPhysicalMaterial`).
+- `opacity`: Opacity.
+- `transparent`: Transparent flag.
+
+### `pub struct JsonNode`
+
+One node of the converted scene graph, in preorder.
+
+**Miembros:**
+
+- `kind`: three.js class name (`Group`, `Mesh`, `PerspectiveCamera`, ...).
+- `name`: Node name.
+- `matrix`: Local 4×4 matrix in column-major order (r188 convention).
+- `geometry`: Geometry index into `JsonScene.geometries`, when present.
+- `material`: Material index into `JsonScene.materials`, when present.
+- `color`: Hex color (lights).
+- `intensity`: Light intensity.
+- `fov`: Camera vertical FOV in degrees.
+- `aspect`: Camera aspect ratio.
+- `near`: Camera near plane.
+- `far`: Camera far plane.
+- `parent`: Parent node index, or `-1` for the root.
+
+### `pub struct JsonScene`
+
+Plain-data conversion of a three.js JSON scene.
+
+**Miembros:**
+
+- `geometries`: Decoded geometries, in declaration order.
+- `materials`: Decoded materials, in declaration order.
+- `nodes`: Flattened scene graph, in preorder.
+
+### `pub fn parse_scene_json(bytes: [u8]) -> JsonScene fails { cherry3d.loaders.formats.FormatError }`
+
+Converts a three.js `ObjectLoader` JSON document into plain `JsonScene` data.
+Textures and external images are not resolved.
+
+## `pkg/cherry3d/loaders/formats/extra/ttf.blood`
+
+### `pub struct TtfFont`
+
+Typeface JSON equivalent produced by `TTFLoader`.
+
+**Miembros:**
+
+- `family_name`: Full name from the `name` table (empty when absent).
+- `ascender`: Scaled ascender.
+- `descender`: Scaled descender.
+- `underline_position`: Raw `post.underlinePosition`.
+- `underline_thickness`: Raw `post.underlineThickness`.
+- `bounding_box`: Raw `head` bounding box `[xMin, yMin, xMax, yMax]`.
+- `resolution`: Fixed resolution (1000), as in r188.
+- `glyph_count`: Number of glyphs declared by `maxp`.
+- `glyphs`: Mapped Unicode glyphs.
+
+### `pub struct TtfGlyph`
+
+One glyph of a parsed TrueType font, in TTFLoader / FontLoader notation.
+
+**Miembros:**
+
+- `ch`: Unicode scalar as a one-character string.
+- `advance`: Scaled advance width (`ha`).
+- `x_min`: Scaled glyph bounding box X min (`x_min`).
+- `x_max`: Scaled glyph bounding box X max (`x_max`).
+- `path`: FontLoader path commands (`m`, `l`, `q`, `z` with rounded integers).
+
+### `pub fn parse_ttf(bytes: [u8]) -> TtfFont fails { cherry3d.loaders.formats.FormatError }`
+
+Parses a TrueType font into three.js `TTFLoader`-compatible typeface data.
+
+## `pkg/cherry3d/loaders/formats/extra/types.blood`
+
+### `pub struct LoadedVolume`
+
+Scalar volume decoded from NRRD, or point/triangle set from VTK.
+
+**Miembros:**
+
+- `sizes`: Dimensions `[x, y, z]`.
+- `spacing`: Axis spacings `[sx, sy, sz]`.
+- `data`: Scalar values in x-fastest order.
+- `space`: Coordinate space string from the header (empty when absent).
+
+### `pub fn LoadedVolume.voxel_count(v: LoadedVolume) -> u64`
+
+Number of voxels in `v`.
+
+### `pub struct PdbResult`
+
+PDB result: atoms as a `PointCloud` plus packed XYZ bond segment endpoints.
+
+**Miembros:**
+
+- `cloud`: Atoms (positions and linear CPK colors).
+- `bonds`: Packed XYZ endpoints of every CONECT bond (`bond_count * 6`).
+
+### `pub struct PointCloud`
+
+Point cloud decoded from XYZ, PCD or PDB.
+
+**Miembros:**
+
+- `positions`: Packed XYZ positions (`point_count * 3`).
+- `normals`: Packed XYZ normals (`point_count * 3`, empty when absent).
+- `colors`: Packed linear RGB colors (`point_count * 3`, empty when absent).
+- `intensities`: Per-point intensity (empty when absent).
+- `labels`: Per-point integer labels (empty when absent).
+
+### `pub fn PointCloud.count(c: PointCloud) -> u64`
+
+Number of points in `c`.
+
+### `pub fn ascii_str(b: [u8]) -> str fails { cherry3d.loaders.formats.FormatError }`
+
+Converts `[u8]` to ASCII `str`, returning `FormatError.InvalidData` on non-ASCII.
+
+### `pub fn f32_be(b: [u8], at: u64) -> f32`
+
+Big-endian f32 from `b` at `at`.
+
+### `pub fn f32_le(b: [u8], at: u64) -> f32`
+
+Little-endian f32 from `b` at `at`.
+
+### `pub fn is_ws(b: u8) -> bool`
+
+ASCII whitespace predicate.
+
+### `pub fn parse_f64_ascii(s: str) -> Option<f64>`
+
+Parses an ASCII float (optional sign, fraction, exponent); `.None` on junk.
+
+### `pub fn parse_i64_ascii(s: str) -> Option<i64>`
+
+Parses an ASCII signed integer with checked magnitude.
+
+### `pub fn parse_u64_ascii(s: str) -> Option<u64>`
+
+Parses an ASCII unsigned integer with checked arithmetic.
+
+### `pub fn split_byte(s: str, sep: u8) -> Vec<str>`
+
+Splits `s` on ASCII byte `sep` (preserving empty segments).
+
+### `pub fn split_lines(s: str) -> Vec<str>`
+
+Splits `s` by lines, trimming trailing `\r`.
+
+### `pub fn split_ws(s: str) -> Vec<str>`
+
+Splits `s` into non-empty whitespace-separated tokens.
+
+### `pub fn srgb_to_linear(c: [f32; 3]) -> [f32; 3]`
+
+Converts packed sRGB RGB to linear RGB, matching three.js `Color.setRGB`.
+
+### `pub fn srgb_to_linear_channel(x: f32) -> f32`
+
+Converts one sRGB channel in `[0,1]` to linear (`Color.setRGB(..., SRGBColorSpace)`).
+
+### `pub fn substr(s: str, start: u64, end: u64) -> str`
+
+Owned ASCII substring `[start, end)`.
+
+### `pub fn trim_ascii(s: str) -> str`
+
+Trims ASCII whitespace from both ends.
+
+### `pub fn u16_be(b: [u8], at: u64) -> u16`
+
+Big-endian u16 from `b` at `at`.
+
+### `pub fn u16_le(b: [u8], at: u64) -> u16`
+
+Little-endian u16 from `b` at `at`.
+
+### `pub fn u32_be(b: [u8], at: u64) -> u32`
+
+Big-endian u32 from `b` at `at`.
+
+### `pub fn u32_le(b: [u8], at: u64) -> u32`
+
+Little-endian u32 from `b` at `at`.
+
+## `pkg/cherry3d/loaders/formats/extra/volumes.blood`
+
+### `pub fn parse_nrrd(bytes: [u8]) -> LoadedVolume fails { cherry3d.loaders.formats.FormatError }`
+
+Parses an NRRD scalar volume (`raw`, `ascii`, `text`, `txt`, `hex`, `gzip`).
+
+### `pub fn parse_vtk(bytes: [u8]) -> cherry3d.loaders.formats.LoadedMesh fails { cherry3d.loaders.formats.FormatError }`
+
+Parses a legacy VTK `POLYDATA` file in ASCII or big-endian binary form.
+
+Supports `POINTS`, `POLYGONS`, `TRIANGLE_STRIPS`, `POINT_DATA`,
+`COLOR_SCALARS ... 3` and `NORMALS ... float`. XML VTK is refused.
 
 ## `pkg/cherry3d/loaders/formats/fbx.blood`
 

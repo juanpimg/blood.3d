@@ -21,6 +21,10 @@ Cargadores secundarios de malla en Blood puro, fuera del core (M21).
   de índices y rechazo de arrays comprimidos (`C3D-0059`, LD-09).
 - Aritmética checked en los parses ASCII (`u64`/`i64`/`i32`, incluido
   `i64::MIN`): desbordamientos devuelven `.None` → `FormatError`.
+- **`extra/`** (`namespace cherry3d.loaders.extra`, ver `extra/AGENTS.md`): PCD,
+  PDB, XYZ, VTK, NRRD, LDraw, VRML, KMZ, TTF, BVH, MDD y conversor de escena
+  JSON de `ObjectLoader`/`MaterialLoader`; 14 huecos de paridad cerrados con
+  tests y fixtures compartidos con la referencia de r188.
 - Errores tipados `FormatError` (`C3D-0056..0059`), nunca traps ante truncamiento.
 
 ## Cómo probar

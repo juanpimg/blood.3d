@@ -1,0 +1,642 @@
+namespace cherry3d.loaders.extra
+
+// LDraw, VRML 2.0 (ASCII subset) and KMZ loaders.
+// All three produce deterministic geometry without DOM, FFI or global state.
+
+/// Faces and line segments decoded from an LDraw model.
+@derive(Eq)
+pub struct LdrawResult {
+    /// Triangulated faces with linear per-vertex colors.
+    pub mesh: cherry3d.loaders.formats.LoadedMesh
+    /// Packed XYZ endpoints of type-2/5 edge lines (`line_count * 6`).
+    pub lines: Vec<f32>
+}
+
+fn ld_color_linear(code: u64, colors: std.Map<u64, [f32; 3]>) -> [f32; 3] {
+    match colors.lookup(code) {
+        .Some(c) => c
+        .None => {
+            if code == 16u64 { srgb_to_linear([1.0f32, 0.501961f32, 0.501961f32]) }
+            else if code == 24u64 { srgb_to_linear([0.627451f32, 0.627451f32, 0.627451f32]) }
+            else { [1.0f32, 0.0f32, 1.0f32] }
+        }
+    }
+}
+
+fn ld_parse_colors(text: str) -> std.Map<u64, [f32; 3]> {
+    let out: std.Map<u64, [f32; 3]> = std.Map.new()
+    let lines = split_lines(text)
+    let i = 0u64
+    while i < lines.len() {
+        let line = trim_ascii(lines[i])
+        if line.starts_with("0 !COLOUR") {
+            let tok = split_ws(line)
+            let code = 0u64
+            let rgb = [1.0f32, 0.0f32, 1.0f32]
+            let k = 0u64
+            while k + 1u64 < tok.len() {
+                if tok[k] == "CODE" { code = parse_u64_ascii(tok[k + 1u64]) ?? 0u64 }
+                else if tok[k] == "VALUE" && tok[k + 1u64].len() >= 7u64
+                    && tok[k + 1u64].byte(0u64) == 35u8 {
+                    let h = tok[k + 1u64]
+                    let r = ld_hex2(substr(h, 1u64, 3u64)) / 255.0f32
+                    let g = ld_hex2(substr(h, 3u64, 5u64)) / 255.0f32
+                    let b = ld_hex2(substr(h, 5u64, 7u64)) / 255.0f32
+                    rgb = srgb_to_linear([r, g, b])
+                }
+                k += 1u64
+            }
+            if code != 0u64 { out.insert(code, rgb) }
+        }
+        i += 1u64
+    }
+    out
+}
+
+fn ld_hex2(s: str) -> f32 {
+    let acc = 0u64
+    let i = 0u64
+    while i < s.len() {
+        let c = s.byte(i)
+        let d = if c >= 48u8 && c <= 57u8 { (c - 48u8).to_u64() }
+            else if c >= 97u8 && c <= 102u8 { (c - 87u8).to_u64() }
+            else if c >= 65u8 && c <= 70u8 { (c - 55u8).to_u64() }
+            else { 0u64 }
+        acc = acc * 16u64 + d
+        i += 1u64
+    }
+    acc.to_f32()
+}
+
+fn ld_vec3(tok: Vec<str>, from: u64, line_no: u64) -> [f32; 3] fails { cherry3d.loaders.formats.FormatError } {
+    let v = [0.0f32, 0.0f32, 0.0f32]
+    let k = 0u64
+    while k < 3u64 {
+        v[k] = (parse_f64_ascii(tok[from + k]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: line_no }).to_f32()
+        k += 1u64
+    }
+    v
+}
+
+fn ld_apply(m: [f32; 12], v: [f32; 3]) -> [f32; 3] {
+    [
+        m[3u64] * v[0u64] + m[4u64] * v[1u64] + m[5u64] * v[2u64] + m[0u64],
+        m[6u64] * v[0u64] + m[7u64] * v[1u64] + m[8u64] * v[2u64] + m[1u64],
+        m[9u64] * v[0u64] + m[10u64] * v[1u64] + m[11u64] * v[2u64] + m[2u64],
+    ]
+}
+
+fn ld_compose(a: [f32; 12], b: [f32; 12]) -> [f32; 12] {
+    let p = ld_apply(a, [b[0u64], b[1u64], b[2u64]])
+    let out = [0.0f32; 12]
+    let row = 0u64
+    while row < 3u64 {
+        let col = 0u64
+        while col < 3u64 {
+            out[3u64 + row * 3u64 + col] = a[3u64 + row * 3u64] * b[3u64 + col]
+                + a[3u64 + row * 3u64 + 1u64] * b[6u64 + col]
+                + a[3u64 + row * 3u64 + 2u64] * b[9u64 + col]
+            col += 1u64
+        }
+        row += 1u64
+    }
+    out[0u64] = p[0u64]; out[1u64] = p[1u64]; out[2u64] = p[2u64]
+    out
+}
+
+fn ld_identity() -> [f32; 12] { [0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32] }
+
+fn ld_push_triangle(mut positions: Vec<f32>, mut colors: Vec<f32>, mut indices: Vec<u32>,
+    a: [f32; 3], b: [f32; 3], c: [f32; 3], col: [f32; 3]) {
+    let base = positions.len() / 3u64
+    positions.push(a[0u64]); positions.push(a[1u64]); positions.push(a[2u64])
+    positions.push(b[0u64]); positions.push(b[1u64]); positions.push(b[2u64])
+    positions.push(c[0u64]); positions.push(c[1u64]); positions.push(c[2u64])
+    let k = 0u64
+    while k < 3u64 {
+        colors.push(col[0u64]); colors.push(col[1u64]); colors.push(col[2u64])
+        k += 1u64
+    }
+    indices.push(base.to_u32()); indices.push((base + 1u64).to_u32()); indices.push((base + 2u64).to_u32())
+}
+
+fn ld_walk(text: str, parts: [(str, str)], colors: std.Map<u64, [f32; 3]>,
+    xform: [f32; 12], depth: u64, mut positions: Vec<f32>, mut colors_out: Vec<f32>,
+    mut indices: Vec<u32>, mut lines: Vec<f32>) fails { cherry3d.loaders.formats.FormatError } {
+    if depth > 16u64 { fail cherry3d.loaders.formats.FormatError.UnsupportedVariant }
+    let lns = split_lines(text)
+    let i = 0u64
+    while i < lns.len() {
+        let line = trim_ascii(lns[i])
+        let tok = split_ws(line)
+        if tok.len() == 0u64 { i += 1u64; continue }
+        let kind = parse_u64_ascii(tok[0u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: i }
+        if kind == 0u64 || kind == 5u64 {
+            // Comments, metadata and optional lines (type 5) are ignored here.
+        } else if kind == 1u64 {
+            if tok.len() < 14u64 { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: 14u64, available: tok.len() } }
+            let _code = parse_u64_ascii(tok[1u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: i }
+            let m = [0.0f32; 12]
+            let k = 0u64
+            while k < 12u64 {
+                m[k] = (parse_f64_ascii(tok[2u64 + k]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: i }).to_f32()
+                k += 1u64
+            }
+            let name = tok[14u64].clone()
+            let found = Option<str>.None
+            let p = 0u64
+            while p < parts.len() {
+                if parts[p].0 == name { found = .Some(parts[p].1.clone()); break }
+                p += 1u64
+            }
+            if found is .Some(sub) {
+                ld_walk(sub, parts, colors, ld_compose(xform, m), depth + 1u64,
+                    mut positions, mut colors_out, mut indices, mut lines)?
+            } else {
+                fail cherry3d.loaders.formats.FormatError.InvalidData { offset: i }
+            }
+        } else if kind == 2u64 {
+            if tok.len() < 8u64 { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: 8u64, available: tok.len() } }
+            let a = ld_apply(xform, ld_vec3(tok, 2u64, i)?)
+            let b = ld_apply(xform, ld_vec3(tok, 5u64, i)?)
+            lines.push(a[0u64]); lines.push(a[1u64]); lines.push(a[2u64])
+            lines.push(b[0u64]); lines.push(b[1u64]); lines.push(b[2u64])
+        } else if kind == 3u64 || kind == 4u64 {
+            let nv = if kind == 3u64 { 3u64 } else { 4u64 }
+            if tok.len() < 1u64 + nv * 3u64 {
+                fail cherry3d.loaders.formats.FormatError.Truncated { wanted: 1u64 + nv * 3u64, available: tok.len() }
+            }
+            let code = parse_u64_ascii(tok[1u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: i }
+            let col = ld_color_linear(code, colors)
+            let vs: Vec<[f32; 3]> = Vec.new()
+            let k = 0u64
+            while k < nv {
+                vs.push(ld_apply(xform, ld_vec3(tok, 2u64 + k * 3u64, i)?))
+                k += 1u64
+            }
+            let j = 1u64
+            while j + 1u64 < nv {
+                ld_push_triangle(mut positions, mut colors_out, mut indices, vs[0u64], vs[j], vs[j + 1u64], col)
+                j += 1u64
+            }
+        } else {
+            fail cherry3d.loaders.formats.FormatError.InvalidData { offset: i }
+        }
+        i += 1u64
+    }
+}
+
+/// Parses an LDraw `.ldr`/`.dat` model with in-memory subfile parts `(name, text)`.
+pub fn parse_ldraw(text: str, parts: [(str, str)]) -> LdrawResult fails { cherry3d.loaders.formats.FormatError } {
+    let colors = ld_parse_colors(text)
+    let positions: Vec<f32> = Vec.new()
+    let cols: Vec<f32> = Vec.new()
+    let indices: Vec<u32> = Vec.new()
+    let lines: Vec<f32> = Vec.new()
+    ld_walk(text, parts, colors, ld_identity(), 0u64,
+        mut positions, mut cols, mut indices, mut lines)?
+    LdrawResult {
+        mesh: cherry3d.loaders.formats.LoadedMesh {
+            positions: move positions,
+            normals: Vec.new(),
+            uvs: Vec.new(),
+            colors: move cols,
+            indices: move indices,
+        },
+        lines: move lines,
+    }
+}
+
+// KMZ: ZIP container (stored / raw deflate) delegating the .dae payload to parse_collada.
+
+fn zip_find_eocd(bytes: [u8]) -> u64 fails { cherry3d.loaders.formats.FormatError } {
+    if bytes.len() < 22u64 { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: 22u64, available: bytes.len() } }
+    let at = bytes.len() - 22u64
+    loop {
+        if u32_le(bytes, at) == 0x06054b50u32 { return at }
+        if at == 0u64 { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: 22u64, available: bytes.len() } }
+        at -= 1u64
+    }
+}
+
+/// Extracts all entries of a ZIP archive (method 0 stored or 8 raw deflate).
+pub fn parse_zip(bytes: [u8]) -> Vec<(str, Vec<u8>)> fails { cherry3d.loaders.formats.FormatError } {
+    let eocd = zip_find_eocd(bytes)?
+    let entries = u16_le(bytes, eocd + 10u64).to_u64()
+    let cursor = u32_le(bytes, eocd + 16u64).to_u64()
+    let out: Vec<(str, Vec<u8>)> = Vec.new()
+    let i = 0u64
+    while i < entries {
+        if cursor + 46u64 > bytes.len() {
+            fail cherry3d.loaders.formats.FormatError.Truncated { wanted: cursor + 46u64, available: bytes.len() }
+        }
+        if u32_le(bytes, cursor) != 0x02014b50u32 {
+            fail cherry3d.loaders.formats.FormatError.BadHeader { offset: cursor }
+        }
+        let method = u16_le(bytes, cursor + 10u64)
+        let comp_len = u32_le(bytes, cursor + 20u64).to_u64()
+        let raw_len = u32_le(bytes, cursor + 24u64).to_u64()
+        let name_len = u16_le(bytes, cursor + 28u64).to_u64()
+        let extra_len = u16_le(bytes, cursor + 30u64).to_u64()
+        let comment_len = u16_le(bytes, cursor + 32u64).to_u64()
+        let local = u32_le(bytes, cursor + 42u64).to_u64()
+        let name_at = cursor + 46u64
+        if name_at + name_len > bytes.len() {
+            fail cherry3d.loaders.formats.FormatError.Truncated { wanted: name_at + name_len, available: bytes.len() }
+        }
+        let name = ascii_str(bytes[name_at..(name_at + name_len)])?
+        if local + 30u64 > bytes.len() {
+            fail cherry3d.loaders.formats.FormatError.Truncated { wanted: local + 30u64, available: bytes.len() }
+        }
+        if u32_le(bytes, local) != 0x04034b50u32 {
+            fail cherry3d.loaders.formats.FormatError.BadHeader { offset: local }
+        }
+        let data_at = local + 30u64 + u16_le(bytes, local + 26u64).to_u64()
+            + u16_le(bytes, local + 28u64).to_u64()
+        if data_at + comp_len > bytes.len() {
+            fail cherry3d.loaders.formats.FormatError.Truncated { wanted: data_at + comp_len, available: bytes.len() }
+        }
+        let data: Vec<u8> = Vec.new()
+        if method == 0u16 {
+            std.Vec.push_bytes(mut data, bytes[data_at..(data_at + comp_len)])
+        } else if method == 8u16 {
+            data = std.compress.deflate.inflate_raw(bytes[data_at..(data_at + comp_len)], raw_len) catch { _ => fail cherry3d.loaders.formats.FormatError.InvalidData { offset: data_at } }
+        } else {
+            fail cherry3d.loaders.formats.FormatError.UnsupportedVariant
+        }
+        if data.len() != raw_len {
+            fail cherry3d.loaders.formats.FormatError.InvalidData { offset: data_at }
+        }
+        out.push((name, move data))
+        cursor = name_at + name_len + extra_len + comment_len
+        i += 1u64
+    }
+    out
+}
+
+fn zip_entry(entries: [(str, Vec<u8>)], name: str) -> Option<Vec<u8>> {
+    let i = 0u64
+    while i < entries.len() {
+        if entries[i].0 == name { return .Some(entries[i].1.clone()) }
+        i += 1u64
+    }
+    .None
+}
+
+/// Parses a KMZ archive: `doc.kml` `<href>` reference or first `.dae` entry,
+/// decoded with `cherry3d.loaders.formats.parse_collada`.
+pub fn parse_kmz(bytes: [u8]) -> cherry3d.loaders.formats.LoadedMesh fails { cherry3d.loaders.formats.FormatError } {
+    let entries = parse_zip(bytes)?
+    let target = ""
+    let kml = zip_entry(entries.view_of(), "doc.kml")
+    if kml is .Some(kml_bytes) {
+        let txt = ascii_str(kml_bytes.view_of())?
+        let a = txt.find("<href>") ?? fail cherry3d.loaders.formats.FormatError.BadHeader { offset: 0u64 }
+        let start = a + 6u64
+        let b = txt.find_from("</href>", start) ?? fail cherry3d.loaders.formats.FormatError.Truncated { wanted: start, available: txt.len() }
+        target = trim_ascii(substr(txt, start, b))
+    } else {
+        let i = 0u64
+        while i < entries.len() {
+            if entries[i].0.ends_with(".dae") { target = entries[i].0.clone(); break }
+            i += 1u64
+        }
+    }
+    let dae = zip_entry(entries.view_of(), target) ?? fail cherry3d.loaders.formats.FormatError.BadHeader { offset: 0u64 }
+    cherry3d.loaders.formats.parse_collada(ascii_str(dae.view_of())?)?
+}
+
+// VRML 2.0 ASCII subset: Transform, Group, Shape, IndexedFaceSet, Material, DEF/USE.
+
+fn vrml_tokenize(text: str) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    let i = 0u64
+    let n = text.len()
+    while i < n {
+        let b = text.byte(i)
+        if b == 35u8 {
+            while i < n && text.byte(i) != 10u8 { i += 1u64 }
+        } else if is_ws(b) || b == 44u8 {
+            i += 1u64
+        } else if b == 123u8 || b == 125u8 || b == 91u8 || b == 93u8 {
+            let s = ""
+            s.push_byte(b)
+            out.push(s)
+            i += 1u64
+        } else {
+            let start = i
+            while i < n && !is_ws(text.byte(i)) && text.byte(i) != 44u8
+                && text.byte(i) != 123u8 && text.byte(i) != 125u8
+                && text.byte(i) != 91u8 && text.byte(i) != 93u8 {
+                i += 1u64
+            }
+            out.push(substr(text, start, i))
+        }
+    }
+    out
+}
+
+fn mat_mul(a: [f32; 16], b: [f32; 16]) -> [f32; 16] {
+    let out = [0.0f32; 16]
+    let c = 0u64
+    while c < 4u64 {
+        let r = 0u64
+        while r < 4u64 {
+            let acc = 0.0f32
+            let k = 0u64
+            while k < 4u64 {
+                acc += a[k * 4u64 + r] * b[c * 4u64 + k]
+                k += 1u64
+            }
+            out[c * 4u64 + r] = acc
+            r += 1u64
+        }
+        c += 1u64
+    }
+    out
+}
+
+fn mat_xform(m: [f32; 16], v: [f32; 3]) -> [f32; 3] {
+    [m[0u64] * v[0u64] + m[4u64] * v[1u64] + m[8u64] * v[2u64] + m[12u64],
+     m[1u64] * v[0u64] + m[5u64] * v[1u64] + m[9u64] * v[2u64] + m[13u64],
+     m[2u64] * v[0u64] + m[6u64] * v[1u64] + m[10u64] * v[2u64] + m[14u64]]
+}
+
+fn mat_translate(t: [f32; 3]) -> [f32; 16] {
+    [1.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32,
+     0.0f32, 0.0f32, 1.0f32, 0.0f32, t[0u64], t[1u64], t[2u64], 1.0f32]
+}
+
+fn mat_scale(s: [f32; 3]) -> [f32; 16] {
+    [s[0u64], 0.0f32, 0.0f32, 0.0f32, 0.0f32, s[1u64], 0.0f32, 0.0f32,
+     0.0f32, 0.0f32, s[2u64], 0.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32]
+}
+
+fn mat_rotate(axis: [f32; 3], angle: f32) -> [f32; 16] {
+    let len = std.f64.sqrt(axis[0u64].to_f64() * axis[0u64].to_f64()
+        + axis[1u64].to_f64() * axis[1u64].to_f64()
+        + axis[2u64].to_f64() * axis[2u64].to_f64()).to_f32()
+    if len == 0.0f32 { return mat_identity() }
+    let x = axis[0u64] / len
+    let y = axis[1u64] / len
+    let z = axis[2u64] / len
+    let c = angle.cos()
+    let s = angle.sin()
+    let t = 1.0f32 - c
+    [t * x * x + c, t * x * y + s * z, t * x * z - s * y, 0.0f32,
+     t * x * y - s * z, t * y * y + c, t * y * z + s * x, 0.0f32,
+     t * x * z + s * y, t * y * z - s * x, t * z * z + c, 0.0f32,
+     0.0f32, 0.0f32, 0.0f32, 1.0f32]
+}
+
+fn mat_identity() -> [f32; 16] {
+    [1.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32,
+     0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32]
+}
+
+// `pos` lives in a one-element Vec handle so mutations are shared across
+// by-value copies of VrmlCtx in recursive descent.
+struct VrmlCtx {
+    toks: Vec<str>
+    pos: Vec<u64>
+    positions: Vec<f32>
+    colors: Vec<f32>
+    indices: Vec<u32>
+    defs: Vec<(str, (Vec<f32>, Vec<f32>, Vec<u32>))>
+}
+
+fn vr_pos(c: VrmlCtx) -> u64 { c.pos[0u64] }
+fn vr_set(mut c: VrmlCtx, p: u64) { c.pos[0u64] = p }
+fn vr_advance(mut c: VrmlCtx) { c.pos[0u64] += 1u64 }
+fn vr_tok(c: VrmlCtx) -> str {
+    if vr_pos(c) >= c.toks.len() { return "" }
+    c.toks[vr_pos(c)].clone()
+}
+fn vr_done(c: VrmlCtx) -> bool { vr_pos(c) >= c.toks.len() }
+
+fn vr_num(mut c: VrmlCtx) -> f32 fails { cherry3d.loaders.formats.FormatError } {
+    if vr_done(c) {
+        fail cherry3d.loaders.formats.FormatError.Truncated { wanted: vr_pos(c) + 1u64, available: c.toks.len() }
+    }
+    let v = (parse_f64_ascii(vr_tok(c))
+        ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: vr_pos(c) }).to_f32()
+    vr_advance(mut c)
+    v
+}
+
+fn vr_triplet(mut c: VrmlCtx) -> [f32; 3] fails { cherry3d.loaders.formats.FormatError } {
+    let x = vr_num(mut c)?
+    let y = vr_num(mut c)?
+    let z = vr_num(mut c)?
+    [x, y, z]
+}
+
+fn vr_parse_shape(mut c: VrmlCtx, m: [f32; 16], color: [f32; 3]) fails { cherry3d.loaders.formats.FormatError } {
+    let col = srgb_to_linear(color)
+    let pts: Vec<[f32; 3]> = Vec.new()
+    let face_idx: Vec<Vec<u64>> = Vec.new()
+    let steps = 0u64
+    let depth = 0u64
+    let opened = false
+    while !vr_done(c) {
+        steps += 1u64
+        if steps > 4096u64 { fail cherry3d.loaders.formats.FormatError.UnsupportedVariant }
+        let t = vr_tok(c)
+        vr_advance(mut c)
+        if t == "{" { depth += 1u64; opened = true }
+        else if t == "}" {
+            if depth == 0u64 { break }
+            depth -= 1u64
+            if depth == 0u64 && opened { break }
+        }
+        else if t == "Material" {
+            while !vr_done(c) {
+                steps += 1u64
+                if steps > 4096u64 { fail cherry3d.loaders.formats.FormatError.UnsupportedVariant }
+                let k = vr_tok(c)
+                vr_advance(mut c)
+                if k == "}" { break }
+                else if k == "diffuseColor" {
+                    col = srgb_to_linear(vr_triplet(mut c)?)
+                }
+            }
+        } else if t == "Coordinate" {
+            while !vr_done(c) {
+                steps += 1u64
+                if steps > 4096u64 { fail cherry3d.loaders.formats.FormatError.UnsupportedVariant }
+                let k = vr_tok(c)
+                vr_advance(mut c)
+                if k == "}" { break }
+                else if k == "point" {
+                    let stop = vr_pos(c) + c.toks.len()
+                    while !vr_done(c) && vr_tok(c) != "]" {
+                        steps += 1u64
+                        if steps > 4096u64 || vr_pos(c) > stop {
+                            fail cherry3d.loaders.formats.FormatError.UnsupportedVariant
+                        }
+                        if vr_tok(c) == "[" { vr_advance(mut c); continue }
+                        pts.push(mat_xform(m, vr_triplet(mut c)?))
+                    }
+                    if !vr_done(c) { vr_advance(mut c) }
+                }
+            }
+        } else if t == "coordIndex" {
+            let stop = vr_pos(c) + c.toks.len()
+            while !vr_done(c) && vr_tok(c) != "]" {
+                steps += 1u64
+                if steps > 4096u64 || vr_pos(c) > stop {
+                    fail cherry3d.loaders.formats.FormatError.UnsupportedVariant
+                }
+                if vr_tok(c) == "[" { vr_advance(mut c); continue }
+                let idx = parse_i64_ascii(vr_tok(c))
+                    ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: vr_pos(c) }
+                vr_advance(mut c)
+                if idx < 0i64 {
+                    if face_idx.len() > 0u64 { break }
+                } else {
+                    if idx.to_u64() >= pts.len() {
+                        fail cherry3d.loaders.formats.FormatError.InvalidData { offset: vr_pos(c) }
+                    }
+                    if face_idx.len() == 0u64 { face_idx.push(Vec.new()) }
+                    let last = face_idx.len() - 1u64
+                    face_idx[last].push(idx.to_u64())
+                }
+            }
+            if !vr_done(c) { vr_advance(mut c) }
+        }
+    }
+    let fi = 0u64
+    while fi < face_idx.len() {
+        let f = face_idx[fi]
+        let j = 1u64
+        while j + 1u64 < f.len() {
+            let k = 0u64
+            while k < 3u64 {
+                let id = f[if k == 0u64 { 0u64 } else { j + k - 1u64 }]
+                let v = pts[id]
+                c.positions.push(v[0u64]); c.positions.push(v[1u64]); c.positions.push(v[2u64])
+                c.colors.push(col[0u64]); c.colors.push(col[1u64]); c.colors.push(col[2u64])
+                c.indices.push((c.positions.len() / 3u64 - 1u64).to_u32())
+                k += 1u64
+            }
+            j += 1u64
+        }
+        fi += 1u64
+    }
+}
+
+fn vr_walk(mut c: VrmlCtx, m: [f32; 16], color: [f32; 3], depth: u64) fails { cherry3d.loaders.formats.FormatError } {
+    if depth > 32u64 { fail cherry3d.loaders.formats.FormatError.UnsupportedVariant }
+    let steps = 0u64
+    while !vr_done(c) {
+        steps += 1u64
+        if steps > 4096u64 { fail cherry3d.loaders.formats.FormatError.UnsupportedVariant }
+        let t = vr_tok(c)
+        vr_advance(mut c)
+        if t == "}" || t == "]" { break }
+        else if t == "Transform" {
+            let tr = [0.0f32; 3]
+            let sc = [1.0f32; 3]
+            let ax = [0.0f32; 3]
+            let ang = 0.0f32
+            while !vr_done(c) {
+                steps += 1u64
+                if steps > 4096u64 { fail cherry3d.loaders.formats.FormatError.UnsupportedVariant }
+                let k = vr_tok(c)
+                vr_advance(mut c)
+                if k == "}" { break }
+                else if k == "translation" { tr = vr_triplet(mut c)? }
+                else if k == "scale" { sc = vr_triplet(mut c)? }
+                else if k == "rotation" {
+                    ax = vr_triplet(mut c)?
+                    ang = vr_num(mut c)?
+                } else if k == "Shape" || k == "Transform" || k == "Group" || k == "DEF" || k == "USE" {
+                    vr_set(mut c, vr_pos(c) - 1u64)
+                    let local = mat_mul(xform_of(m, tr, ax, ang, sc), m)
+                    vr_walk(mut c, local, color, depth + 1u64)?
+                }
+            }
+        } else if t == "DEF" {
+            if vr_done(c) {
+                fail cherry3d.loaders.formats.FormatError.Truncated { wanted: vr_pos(c) + 1u64, available: c.toks.len() }
+            }
+            let name = vr_tok(c).clone()
+            vr_advance(mut c)
+            let start_pos = c.positions.len()
+            let start_col = c.colors.len()
+            let start_idx = c.indices.len()
+            let node = vr_tok(c).clone()
+            vr_advance(mut c)
+            if node == "Shape" {
+                vr_parse_shape(mut c, m, color)?
+            } else {
+                // Group/Transform definitions are parsed inline; only Shape is recorded.
+                let brace = 0u64
+                while !vr_done(c) {
+                    let k = vr_tok(c)
+                    vr_advance(mut c)
+                    if k == "{" { brace += 1u64 }
+                    else if k == "}" {
+                        if brace == 0u64 { break }
+                        brace -= 1u64
+                    }
+                }
+            }
+            let p = c.positions[start_pos..c.positions.len()].to_vec()
+            let cc = c.colors[start_col..c.colors.len()].to_vec()
+            let ii = c.indices[start_idx..c.indices.len()].to_vec()
+            c.defs.push((name, (p, cc, ii)))
+        } else if t == "USE" {
+            if vr_done(c) {
+                fail cherry3d.loaders.formats.FormatError.Truncated { wanted: vr_pos(c) + 1u64, available: c.toks.len() }
+            }
+            let name = vr_tok(c).clone()
+            vr_advance(mut c)
+            let found = Option<(Vec<f32>, Vec<f32>, Vec<u32>)>.None
+            let di = 0u64
+            while di < c.defs.len() {
+                if c.defs[di].0 == name { found = .Some(c.defs[di].1.clone()); break }
+                di += 1u64
+            }
+            let d = found ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: vr_pos(c) }
+            let j = 0u64
+            while j < d.0.len() {
+                let v = mat_xform(m, [d.0[j], d.0[j + 1u64], d.0[j + 2u64]])
+                c.positions.push(v[0u64]); c.positions.push(v[1u64]); c.positions.push(v[2u64])
+                c.colors.push(d.1[j]); c.colors.push(d.1[j + 1u64]); c.colors.push(d.1[j + 2u64])
+                j += 3u64
+            }
+            let base = c.positions.len() / 3u64 - d.0.len() / 3u64
+            let k = 0u64
+            while k < d.2.len() { c.indices.push(d.2[k] + base.to_u32()); k += 1u64 }
+        } else if t == "Shape" {
+            vr_set(mut c, vr_pos(c) - 1u64)
+            vr_parse_shape(mut c, m, color)?
+        }
+    }
+}
+
+fn xform_of(m: [f32; 16], tr: [f32; 3], ax: [f32; 3], ang: f32, sc: [f32; 3]) -> [f32; 16] {
+    mat_mul(m, mat_mul(mat_translate(tr), mat_mul(mat_rotate(ax, ang), mat_scale(sc))))
+}
+
+/// Parses a VRML 2.0 ASCII subset with `Transform`, `Group`, `Shape`,
+/// `IndexedFaceSet`, `Material` and `DEF`/`USE`.
+pub fn parse_vrml(text: str) -> cherry3d.loaders.formats.LoadedMesh fails { cherry3d.loaders.formats.FormatError } {
+    let pv: Vec<u64> = Vec.new()
+    pv.push(0u64)
+    let ctx = VrmlCtx {
+        toks: vrml_tokenize(text),
+        pos: pv,
+        positions: Vec.new(), colors: Vec.new(), indices: Vec.new(),
+        defs: Vec.new(),
+    }
+    vr_walk(mut ctx, mat_identity(), [0.8f32, 0.8f32, 0.8f32], 0u64)?
+    cherry3d.loaders.formats.LoadedMesh {
+        positions: move ctx.positions,
+        normals: Vec.new(),
+        uvs: Vec.new(),
+        colors: move ctx.colors,
+        indices: move ctx.indices,
+    }
+}
