@@ -62,7 +62,8 @@ fn shade(position: vec3f, normal: vec3f, i: u32) -> V {
     // scale, which the fragment normalisation removes. Cheaper than reading a
     // precomputed normal matrix per vertex.
     let cof = mat3x3f(cross(b, c), cross(c, a), cross(a, b));
-    o.normal = cof * normal * sign(dot(a, cross(b, c)));
+    let det = dot(a, cross(b, c));
+    o.normal = cof * normal * select(1.0, -1.0, det < 0.0);
     o.color = a6;
     let world = m * vec4f(position, 1.0);
     o.world = world.xyz;
@@ -85,7 +86,8 @@ fn shade(position: vec3f, normal: vec3f, i: u32) -> V {
                     vec4f(a1.zw, a2.x, 0.0), vec4f(a2.yzw, 1.0));
     var o: V;
     let cof = mat3x3f(cross(b, c), cross(c, a), cross(a, b));
-    o.normal = cof * normal * sign(dot(a, cross(b, c)));
+    let det = dot(a, cross(b, c));
+    o.normal = cof * normal * select(1.0, -1.0, det < 0.0);
     o.color = store_records[base + 3u];
     let world = m * vec4f(position, 1.0);
     o.world = world.xyz;

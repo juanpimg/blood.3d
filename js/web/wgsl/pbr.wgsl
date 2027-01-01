@@ -162,7 +162,7 @@ fn inst_cofactor(in: InInst, n: vec3f) -> vec3f {
     let a = inst_axes(in);
     let det = dot(a[0], cross(a[1], a[2]));
     let cof = mat3x3f(cross(a[1], a[2]), cross(a[2], a[0]), cross(a[0], a[1]));
-    return cof * n * sign(det);
+    return cof * n * select(1.0, -1.0, det < 0.0);
 }
 fn inst_morph(i: u32, in: InInst) -> vec3f {
     return in.position + in.morph0_pos * draws[i].morph[0] + in.morph1_pos * draws[i].morph[1]

@@ -26,8 +26,9 @@ void main() {
     mat4 um = mat4(vec4(a, 0.0), vec4(b, 0.0), vec4(c, 0.0), vec4(a2.yzw, 1.0));
     // Cofactor of the affine basis: inverse transpose up to a positive scale.
     mat3 cof = mat3(cross(b, c), cross(c, a), cross(a, b));
+    float det = dot(a, cross(b, c));
     vec4 w = um * vec4(position, 1.0);
-    v_normal = normalize(cof * normal * sign(dot(a, cross(b, c))));
+    v_normal = normalize(cof * normal * (det < 0.0 ? -1.0 : 1.0));
     v_world_pos = w.xyz;
     v_color = a6;
     gl_Position = vp * w;

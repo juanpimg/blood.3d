@@ -1,0 +1,25 @@
+namespace web_runtime
+
+// Test/bench hook to place one mesh in the store with an explicit affine
+// matrix, so pixel tests can compare the instanced paths against the classic
+// per-mesh path for the same transform.
+
+/// Appends a store mesh of `geometry_id`/`material_id` at matrix `m0..m15`
+/// (column-major, same order as the classic `matrix` property).
+@export("cherry3d_sdk_store_mesh")
+pub fn sdk_store_mesh(mut sf: [f32], mut si: [u32], geometry_id: u32, material_id: u32,
+                      m0: f32, m1: f32, m2: f32, m3: f32,
+                      m4: f32, m5: f32, m6: f32, m7: f32,
+                      m8: f32, m9: f32, m10: f32, m11: f32,
+                      m12: f32, m13: f32, m14: f32, m15: f32) -> u32 {
+    let m = math.Mat4 {
+        x_axis: math.Vec4.new(m0, m1, m2, m3),
+        y_axis: math.Vec4.new(m4, m5, m6, m7),
+        z_axis: math.Vec4.new(m8, m9, m10, m11),
+        w_axis: math.Vec4.new(m12, m13, m14, m15),
+    }
+    let store = store_open(mut si)
+    let id = store.add(sf, si, geometry_id, material_id, m)
+    store_close(mut si, move store)
+    if id == u32.MAX { u32.MAX } else { store_mesh_id(id) }
+}

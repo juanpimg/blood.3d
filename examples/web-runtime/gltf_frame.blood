@@ -24,7 +24,8 @@ fn gltf_shadow_hash(h: u64, word: u32) -> u64 {
 /// view-projection, draw set, node worlds, cull flags and morph weights.
 fn default_shadow_sig(si: [u32], df: [f32], du: [u32],
                       draws: [GltfDrawSort], lvp: math.Mat4) -> u64 {
-    let h0 = gltf_shadow_hash(0x9e3779b97f4a7c15u64, si[I_GLTF_DRAW_COUNT])
+    let hs = gltf_shadow_hash(0x9e3779b97f4a7c15u64, SHADOW_SIZE)
+    let h0 = gltf_shadow_hash(hs, si[I_GLTF_DRAW_COUNT])
     let h1 = gltf_shadow_hash(h0, std.f32.to_bits(lvp.x_axis.x))
     let h2 = gltf_shadow_hash(h1, std.f32.to_bits(lvp.x_axis.y))
     let h3 = gltf_shadow_hash(h2, std.f32.to_bits(lvp.x_axis.z))
@@ -508,8 +509,9 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
     // in place. Lit programs never sample it (their shadows use the atlas).
     if !lit {
     // The shadow map only depends on the light projection and the scene poses.
-    // Skinned palettes are not hashed here, so skinned scenes always redraw.
-    let cacheable = si[I_GLTF_SKIN_COUNT] == 0u32
+    // Skinned palettes are not hashed here, so skinned scenes always redraw;
+    // instanced GLB casters draw after this block, so they always redraw too.
+    let cacheable = si[I_GLTF_SKIN_COUNT] == 0u32 && casters.is_empty()
     let sig = if cacheable {
         default_shadow_sig(si, df, du, draws.view_of(), lvp)
     } else { 0u64 }
