@@ -9,23 +9,22 @@
 // publishes docs/scoreboard.md + docs/scoreboard.json (< 1 MB).
 //
 // Reuses existing harnesses: js/web/test/wgpu-harness.mjs (Chrome/CDP launch),
-// bench/browser/suite-common.js (stats / comparePixels / scene constants),
-// bench/browser/exact-scene-fixture.js + exact-render.js (neutral PBR Q16
-// reference), and the scene descriptions of bench-crowd.mjs, lights-bench.mjs,
-// bench-post.mjs and bench-three.mjs (adapted in scoreboard-harness.js).
+// bench/browser/suite-common.js (stats / comparePixels), bench/browser/
+// exact-scene-fixture.js + exact-render.js (neutral PBR Q16 reference), and the
+// scene descriptions of bench-crowd.mjs, lights-bench.mjs, bench-post.mjs and
+// bench-three.mjs (adapted in scoreboard-harness.js).
 //
-// Verdict is on wall ms/frame (one GPU sync per batch, lower is better):
-// ratio = three / cherry, so > 1 means cherry3d wins; |ratio - 1| < 5% is a
-// tie. "sin equivalente" counts as a defeat (unsupported in the web runtime).
+// Every scene is validated (non-background pixels, colour diversity, animation
+// change, draws/triangles > 0 and equal, GL/console errors, MAE <= 2) before
+// timing; non-equivalent scenes are reported as "no válida", never as wins.
 
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import net from 'node:net';
 import zlib from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import { launch } from './wgpu-harness.mjs';
-import { W, H, stats, comparePixels } from '../../../bench/browser/suite-common.js';
+import { stats } from '../../../bench/browser/suite-common.js';
 import { EXACT_SCENE_FIXTURE } from '../../../bench/browser/exact-scene-fixture.js';
 import { sceneBytesJs, compareSceneBytes } from '../../../bench/browser/exact-render.js';
 
@@ -34,19 +33,18 @@ const arg = (n, d) => { const i = args.indexOf(n); return i >= 0 && i + 1 < args
 const flag = n => args.includes(n);
 const ONLY = arg('--only', '');
 const JSON_OUT = flag('--json');
-const LOADS = Math.max(1, Number(arg('--loads', '3')));
-const FRAMES = Math.max(2, Number(arg('--frames', '36')));
+const LOADS = Math.max(5, Number(arg('--loads', '5')));
+const FRAMES = Math.max(16, Number(arg('--frames', '240')));
+const W = 1920, H = 1080;
 const REPO = path.resolve(arg('--repo', path.resolve(new URL('.', import.meta.url).pathname, '../../..')));
 const TMP = process.env.TMPDIR || '/home/jp/.cache/c3d-wt/tmp';
 const FX = path.join(TMP, 'scoreboard-fixtures');
-const THREE_DIR = path.resolve(arg('--three', [
-  path.join(TMP, 'node_modules/three'),
-  path.join(TMP, 'three-r188-full'),
-  '/home/jp/.cache/c3d-wt/tmp/node_modules/three',
-].find(p => fs.existsSync(path.join(p, 'build/three.module.js'))) || ''));
+const SHOTS = path.join(TMP, 'scoreboard-shots');
+const THREE_DIR = path.resolve(arg('--three',
+  [path.join(TMP, 'node_modules/three'), '/home/jp/.cache/c3d-wt/tmp/node_modules/three']
+    .find(p => fs.existsSync(path.join(p, 'build/three.module.js'))) || ''));
 const ESBUILD = arg('--esbuild', [
   '/home/jp/.npm/_npx/1bbd4feae803c2bb/node_modules/esbuild/bin/esbuild',
-  '/home/jp/.local/share/pnpm/esbuild',
 ].find(p => fs.existsSync(p)) || '');
 if (!fs.existsSync(path.join(THREE_DIR, 'build/three.module.js'))) {
   console.error('scoreboard: three.js r188 not found; pass --three <dir>');
@@ -56,7 +54,6 @@ const ADDONS = path.join(THREE_DIR, 'examples/jsm');
 const br11 = b => zlib.brotliCompressSync(b, {
   params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: b.length },
 }).length;
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // ---- deterministic GLB / PNG fixtures (same CRC/chunk pattern as lights-bench.mjs) ----
 const crcT = (() => { const t = new Uint32Array(256);
@@ -158,46 +155,41 @@ function makeBoxPrimitive(parts, views, accessors, extras = {}) {
 }
 function makeSkinGlb() {
   const parts = [], views = [], accessors = [];
-  const joints = new Uint8Array(8 * 4); // all vertices bound to joint 0
-  const weights = new Float32Array(8 * 4);
+  const joints = new Uint8Array(8 * 4), weights = new Float32Array(8 * 4);
   for (let i = 0; i < 8; i++) weights[i * 4] = 1;
-  const jb = Buffer.from(joints), wb = Buffer.from(weights.buffer);
   const addRaw = b => { views.push({ buffer: 0, byteOffset: parts.reduce((s, x) => s + x.length, 0),
     byteLength: b.length }); parts.push(b); return views.length - 1; };
-  const vj = addRaw(jb), vw = addRaw(wb);
+  const vj = addRaw(Buffer.from(joints)), vw = addRaw(Buffer.from(weights.buffer));
   accessors.push({ bufferView: vj, componentType: 5121, count: 8, type: 'VEC4' });
   accessors.push({ bufferView: vw, componentType: 5126, count: 8, type: 'VEC4' });
   const prim = makeBoxPrimitive(parts, views, accessors, {
     attributes: { JOINTS_0: accessors.length - 2, WEIGHTS_0: accessors.length - 1 },
   });
-  const ibm = Buffer.from(new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]).buffer);
-  const vibm = addRaw(ibm);
+  prim.material = 0;
+  const vibm = addRaw(Buffer.from(new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]).buffer));
   accessors.push({ bufferView: vibm, componentType: 5126, count: 1, type: 'MAT4' });
-  const rot = new Float32Array([0, 0, 0, 0.7071068, 0.7071068, 0, 0, 1]); // 90 deg around Z
-  const vrot = addRaw(Buffer.from(rot.buffer));
+  const vrot = addRaw(Buffer.from(new Float32Array([0,0,0,1, 0,0,0.7071068,0.7071068]).buffer));
   accessors.push({ bufferView: vrot, componentType: 5126, count: 2, type: 'VEC4' });
+  const vtime = addRaw(Buffer.from(new Float32Array([0, 1]).buffer));
+  accessors.push({ bufferView: vtime, componentType: 5126, count: 2, type: 'SCALAR', min: [0], max: [1] });
   const json = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }],
     nodes: [{ mesh: 0, skin: 0, children: [1] }, { translation: [0, 0, 0], rotation: [0, 0, 0, 1] }],
     meshes: [{ primitives: [prim] }],
-    skins: [{ inverseBindMatrices: accessors.length - 2, joints: [1] }],
-    animations: [{ samplers: [{ input: accessors.length, output: accessors.length - 1, interpolation: 'LINEAR' }],
-      channels: [{ sampler: 0, target: { node: 1, path: 'rotation' } }] }],
+    skins: [{ inverseBindMatrices: vibm, joints: [1] }],
+    animations: [{ samplers: [{ input: accessors.length - 1, output: accessors.length - 2, interpolation: 'LINEAR' }],
+      channels: [{ sampler: 0, target: { node: 1, path: 'rotation' } },
+        { sampler: 0, target: { node: 0, path: 'rotation' } }] }],
     materials: [{ pbrMetallicRoughness: { baseColorFactor: [0.9, 0.38, 0.12, 1], metallicFactor: 0, roughnessFactor: 0.8 } }],
     buffers: [{ byteLength: parts.reduce((s, x) => s + x.length, 0) }], bufferViews: views, accessors };
-  // Add animation input times (0, 1) as final accessor.
-  const vtime = addRaw(Buffer.from(new Float32Array([0, 1]).buffer));
-  accessors.push({ bufferView: vtime, componentType: 5126, count: 2, type: 'SCALAR', min: [0], max: [1] });
-  json.animations[0].samplers[0].input = accessors.length - 1;
-  json.buffers[0].byteLength = parts.reduce((s, x) => s + x.length, 0);
   return makeGlb(json, Buffer.concat(parts));
 }
 function makeMorphGlb() {
   const parts = [], views = [], accessors = [];
   const prim = makeBoxPrimitive(parts, views, accessors);
+  prim.material = 0;
   const d1 = new Float32Array(8 * 3), d2 = new Float32Array(8 * 3);
   for (let i = 0; i < 8; i++) {
-    d1[i * 3 + 1] = 0.35 * (i & 2 ? 1 : -1);
-    d2[i * 3 + 0] = 0.35 * (i & 1 ? 1 : -1);
+    d1[i * 3 + 1] = 0.35 * (i & 2 ? 1 : -1); d2[i * 3 + 0] = 0.35 * (i & 1 ? 1 : -1);
   }
   const add = (b, count, type) => {
     views.push({ buffer: 0, byteOffset: parts.reduce((s, x) => s + x.length, 0), byteLength: b.length });
@@ -219,10 +211,9 @@ function makeMorphGlb() {
 function makeBigTexGlb(size = 2048) {
   const parts = [], views = [], accessors = [];
   const prim = makeBoxPrimitive(parts, views, accessors);
-  const png = pngChecker(size);
-  const off = parts.reduce((s, x) => s + x.length, 0);
-  parts.push(png);
-  views.push({ buffer: 0, byteOffset: off, byteLength: png.length });
+  prim.material = 0;
+  const png = pngChecker(size), off = parts.reduce((s, x) => s + x.length, 0);
+  parts.push(png); views.push({ buffer: 0, byteOffset: off, byteLength: png.length });
   const json = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
     meshes: [{ primitives: [prim] }],
     materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: 0.8 } }],
@@ -232,6 +223,7 @@ function makeBigTexGlb(size = 2048) {
 }
 function generateFixtures() {
   fs.mkdirSync(FX, { recursive: true });
+  fs.mkdirSync(SHOTS, { recursive: true });
   const files = { heavy: makeHeavyGlb(), skin: makeSkinGlb(), morph: makeMorphGlb(), bigtex: makeBigTexGlb() };
   for (const [k, v] of Object.entries(files)) {
     const p = path.join(FX, k + '.glb');
@@ -244,18 +236,15 @@ generateFixtures();
 function threeBundle(entry, out) {
   if (!ESBUILD) return null;
   const r = spawnSync(ESBUILD, [entry, '--bundle', '--minify', '--format=esm', '--platform=browser',
-    '--outfile=' + out, '--external:three/addons/*'], { encoding: 'utf8', cwd: TMP });
+    '--outfile=' + out], { encoding: 'utf8', cwd: TMP });
   if (r.status !== 0) throw new Error('esbuild: ' + (r.stderr || r.error));
   return fs.readFileSync(out);
 }
 function measureDownloads() {
   const repoJs = b => br11(fs.readFileSync(path.join(REPO, b)));
-  const cMinJs = repoJs('js/web/index.js');
-  const cWasm = repoJs('js/web/dist/cherry3d-web.wasm');
-  const cLoad = repoJs('js/web/dist/load.js');
-  const cWorkers = repoJs('js/web/dist/workers.js');
-  const srcDir = path.join(TMP, 'scoreboard-bundles');
-  fs.mkdirSync(srcDir, { recursive: true });
+  const cMinJs = repoJs('js/web/index.js'), cWasm = repoJs('js/web/dist/cherry3d-web.wasm');
+  const cLoad = repoJs('js/web/dist/load.js'), cWorkers = repoJs('js/web/dist/workers.js');
+  const srcDir = path.join(TMP, 'scoreboard-bundles'); fs.mkdirSync(srcDir, { recursive: true });
   fs.writeFileSync(path.join(srcDir, 'min.js'), `import * as THREE from '${path.join(THREE_DIR, 'build/three.module.js')}';
 const r = new THREE.WebGLRenderer({antialias:false});
 const s = new THREE.Scene(), c = new THREE.PerspectiveCamera(50,1,0.1,100);
@@ -271,281 +260,313 @@ l.load('a.glb', g => r.render(g.scene, new THREE.PerspectiveCamera()));`);
   const tMin = threeBundle(path.join(srcDir, 'min.js'), path.join(srcDir, 'min.out.js'));
   const tGltf = threeBundle(path.join(srcDir, 'gltf.js'), path.join(srcDir, 'gltf.out.js'));
   const row = (id, cherryBytes, threeBytes, detail) => ({
-    id, metric: id === 'download_min' ? 'descarga mínima (JS+wasm brotli q11)' : 'descarga glTF (JS+wasm+loaders brotli q11)',
+    id, label: id === 'download_min' ? 'descarga mínima' : 'descarga con glTF',
+    metric: id === 'download_min' ? 'descarga mínima (JS+wasm brotli q11)' : 'descarga glTF (JS+wasm+loaders brotli q11)',
     unit: 'bytes brotli', conditions: 'página mínima / página glTF, three.js r188 tree-shaken y minificado con esbuild',
     cherry: { median: cherryBytes, interval: [cherryBytes, cherryBytes], detail },
-    three: { median: threeBytes, interval: [threeBytes, threeBytes], detail: tMin ? 'three.module.js bundle' : 'sin esbuild' },
-    ratio: threeBytes / cherryBytes,
-    verdict: threeBytes / cherryBytes >= 1.05 ? 'gana' : threeBytes / cherryBytes <= 0.95 ? 'pierde' : 'empata <5 %',
+    three: { median: threeBytes, interval: [threeBytes, threeBytes], detail: 'three.module.js bundle' },
+    ratio: +(threeBytes / cherryBytes).toFixed(3),
+    cause: id === 'download_min' ? 'wasm de runtime completo frente al bundle ES mínimo de r188'
+      : 'wasm + loaders/workers frente al bundle glTF de r188',
+    fixFile: id === 'download_min' ? 'examples/web-runtime/main.blood, js/web/build.sh'
+      : 'js/web/load.js, examples/web-runtime/codec.blood',
+    verdict: threeBytes / cherryBytes >= 1.05 ? 'gana' : threeBytes / cherryBytes <= 0.95 ? 'pierde' : 'empata',
   });
-  const cMin = cMinJs + cWasm, cG = cMinJs + cWasm + cLoad + cWorkers;
   return [
-    { ...row('download_min', cMin, tMin ? br11(tMin) : 0,
+    row('download_min', cMinJs + cWasm, tMin ? br11(tMin) : 0,
       { 'index.js': cMinJs, 'cherry3d-web.wasm': cWasm }),
-      cause: 'wasm de runtime completo frente al bundle ES mínimo de r188',
-      fixFile: 'examples/web-runtime/main.blood, js/web/build.sh' },
-    { ...row('download_gltf', cG, tGltf ? br11(tGltf) : 0,
+    row('download_gltf', cMinJs + cWasm + cLoad + cWorkers, tGltf ? br11(tGltf) : 0,
       { 'index.js': cMinJs, 'cherry3d-web.wasm': cWasm, 'load.js': cLoad, 'workers.js': cWorkers }),
-      cause: 'wasm + loaders/workers frente al bundle glTF tree-shaken de r188',
-      fixFile: 'js/web/load.js, examples/web-runtime/codec.blood' },
   ];
 }
 
 // ---- case catalog ----
-// fixFile = where a defeat would have to be repaired; cause = measured/likely reason.
 const CASES = [
-  { id: 'download_min', label: 'tamaño de descarga mínima', kind: 'static', heavy: false,
-    cause: 'wasm de 225 KiB brotli frente al bundle ES mínimo de r188', fixFile: 'examples/web-runtime/main.blood, js/web/build.sh' },
-  { id: 'download_gltf', label: 'tamaño de descarga con glTF', kind: 'static', heavy: false,
-    cause: 'wasm + loaders/workers frente al bundle glTF de r188', fixFile: 'js/web/load.js, examples/web-runtime/codec.blood' },
-  { id: 'first_frame', label: 'tiempo hasta primer frame (GLB+HDR)', kind: 'first', heavy: false,
+  { id: 'download_min', label: 'tamaño de descarga mínima', kind: 'static' },
+  { id: 'download_gltf', label: 'tamaño de descarga con glTF', kind: 'static' },
+  { id: 'first_frame', label: 'tiempo hasta primer frame (GLB+HDR)', kind: 'first', animated: false,
     cause: 'carga GLB+HDR y compilación de shaders en el arranque', fixFile: 'js/web/load.js, examples/web-runtime/gltf_load.blood' },
-  { id: 'meshes_1', label: '1 malla', kind: 'frame', heavy: false },
-  { id: 'meshes_400', label: '400 mallas distintas', kind: 'frame', heavy: false },
-  { id: 'meshes_10000', label: '10 000 mallas distintas', kind: 'frame', heavy: true,
+  { id: 'meshes_1', label: '1 malla', kind: 'frame', animated: false },
+  { id: 'meshes_400', label: '400 mallas distintas', kind: 'frame', animated: false },
+  { id: 'meshes_10000', label: '10 000 mallas distintas', kind: 'frame', animated: false, heavy: true,
     cause: 'coste por draw call / plan de lote en el mesh store', fixFile: 'examples/web-runtime/store_frame.blood' },
-  { id: 'instanced', label: '4 000 instanciadas', kind: 'frame', heavy: false },
-  { id: 'moving_10000', label: '10 000 mallas moviéndose', kind: 'frame', heavy: true,
+  { id: 'instanced', label: '4 000 instanciadas', kind: 'frame', animated: false },
+  { id: 'moving_10000', label: '10 000 mallas moviéndose', kind: 'frame', animated: true, heavy: true,
     cause: 'actualización de 10 000 matrices por frame en Blood', fixFile: 'examples/web-runtime/crowd.blood, store.blood' },
-  { id: 'materials_many', label: '64 materiales distintos', kind: 'frame', heavy: false,
+  { id: 'materials_many', label: '64 materiales distintos', kind: 'frame', animated: false,
     cause: 'MAX_MATERIALS=32 en el estado del runtime web', fixFile: 'examples/web-runtime/abi.blood, js/web/api.js' },
-  { id: 'transparent', label: '400 transparentes ordenadas', kind: 'frame', heavy: false,
-    cause: 'orden de mezcla y profundidad de lotes transparentes (divergencia visual MAE ~11)', fixFile: 'examples/web-runtime/store_frame.blood' },
-  { id: 'skinning_1', label: 'skinning 1 personaje', kind: 'frame', heavy: false,
-    cause: 'coste del vertex shader de paletas de huesos en un personaje', fixFile: 'pkg/cherry3d/host.web/gl/pbr.blood' },
-  { id: 'skinning_50', label: 'skinning 50 personajes', kind: 'frame', heavy: true,
-    cause: 'crowd_gltf replica draws sin paletas de huesos por instancia (divergencia visual MAE ~58)', fixFile: 'examples/web-runtime/crowd.blood, gltf_anim.blood' },
-  { id: 'skinning_200', label: 'skinning 200 personajes', kind: 'frame', heavy: true,
-    cause: 'crowd_gltf replica draws sin paletas de huesos por instancia (divergencia visual MAE ~67)', fixFile: 'examples/web-runtime/crowd.blood, gltf_anim.blood' },
-  { id: 'morph', label: 'morph targets', kind: 'frame', heavy: false,
-    cause: 'evaluación de pesos morph en el vertex shader y coste de uniforms', fixFile: 'pkg/cherry3d/host.web/gl/pbr.blood, examples/web-runtime/gltf_frame.blood' },
-  { id: 'shadows', label: 'sombras (2 cascadas)', kind: 'frame', heavy: false,
-    cause: 'equivalente declarado: 2 cascadas vs 1 shadow map; filtro PCF distinto', fixFile: 'pkg/cherry3d/host.web/gl/lights.blood' },
-  { id: 'lights_1', label: '1 luz puntual', kind: 'frame', heavy: false,
+  { id: 'transparent', label: '400 transparentes ordenadas', kind: 'frame', animated: false,
+    cause: 'orden de mezcla y profundidad de lotes transparentes', fixFile: 'examples/web-runtime/store_frame.blood' },
+  { id: 'skinning_1', label: 'skinning 1 personaje', kind: 'frame', animated: true,
+    cause: 'coste del vertex shader de paletas de huesos', fixFile: 'pkg/cherry3d/host.web/gl/pbr.blood' },
+  { id: 'skinning_50', label: 'skinning 50 personajes', kind: 'frame', animated: true, heavy: true,
+    cause: 'crowd_gltf replica draws sin paletas de huesos por instancia', fixFile: 'examples/web-runtime/crowd.blood, gltf_anim.blood' },
+  { id: 'skinning_200', label: 'skinning 200 personajes', kind: 'frame', animated: true, heavy: true,
+    cause: 'crowd_gltf replica draws sin paletas de huesos por instancia', fixFile: 'examples/web-runtime/crowd.blood, gltf_anim.blood' },
+  { id: 'morph', label: 'morph targets', kind: 'frame', animated: true,
+    cause: 'evaluación de pesos morph en el vertex shader', fixFile: 'pkg/cherry3d/host.web/gl/pbr.blood' },
+  { id: 'shadows', label: 'sombras (1 cascada / 1 shadow map 1024)', kind: 'frame', animated: false,
+    cause: 'filtro PCF de 9 taps frente al PCF hardware de r188', fixFile: 'pkg/cherry3d/host.web/gl/lights.blood' },
+  { id: 'lights_1', label: '1 luz puntual', kind: 'frame', animated: false,
     cause: 'modelo de atenuación/fórmula de luz frente a PointLight de r188', fixFile: 'pkg/cherry3d/host.web/gl/instanced.blood' },
-  { id: 'lights_64', label: '64 luces puntuales', kind: 'frame', heavy: false,
+  { id: 'lights_64', label: '64 luces puntuales', kind: 'frame', animated: false,
     cause: 'bucle de luces por fragmento y coste de uniforms', fixFile: 'pkg/cherry3d/host.web/gl/instanced.blood' },
-  { id: 'lights_256', label: '256 luces puntuales', kind: 'frame', heavy: true,
-    cause: 'bucle de 256 luces por fragmento frente al batching aditivo experto de r188', fixFile: 'pkg/cherry3d/host.web/gl/instanced.blood, examples/web-runtime/lights_frame.blood' },
-  { id: 'post', label: 'post completo (SSAO+bloom+DoF+TAA+FXAA)', kind: 'frame', heavy: false,
-    cause: 'cadena de pases de post y shaders SSAO/TAA distintos a r188', fixFile: 'examples/web-runtime/post.blood' },
-  { id: 'lines', label: '400 líneas', kind: 'frame', heavy: false,
-    cause: 'ancho de línea en píxeles no equivalente a LineBasicMaterial (1 px) en r188', fixFile: 'pkg/cherry3d/host.web/gl/prim.blood' },
-  { id: 'points', label: '1 000 puntos', kind: 'frame', heavy: false },
-  { id: 'sprites', label: '600 sprites', kind: 'frame', heavy: false },
-  { id: 'text', label: 'texto SDF', kind: 'frame', heavy: false },
-  { id: 'picking', label: 'picking / raycast malla grande', kind: 'frame', heavy: false },
-  { id: 'dyn_geometry', label: 'actualización de geometría dinámica', kind: 'frame', heavy: false },
-  { id: 'textures_large', label: 'textura 2048²', kind: 'frame', heavy: false,
-    cause: 'muestreo de textura grande y estado de sampler en el fragment shader PBR', fixFile: 'pkg/cherry3d/host.web/gl/pbr.blood, js/web/index.js' },
-  { id: 'resize', label: 'redimensionado', kind: 'frame', heavy: false },
-  { id: 'leaks', label: 'crear/destruir recursos (20×/frame)', kind: 'frame', heavy: false,
+  { id: 'lights_256', label: '256 luces puntuales', kind: 'frame', animated: false, heavy: true,
+    cause: 'bucle de 256 luces por fragmento; r188 no compila forward WebGL2', fixFile: 'pkg/cherry3d/host.web/gl/instanced.blood' },
+  { id: 'post', label: 'post completo (SSAO+bloom+DoF+TAA+FXAA)', kind: 'frame', animated: false,
+    cause: 'algoritmos de post propios frente a los pases de r188', fixFile: 'examples/web-runtime/post.blood' },
+  { id: 'lines', label: '400 líneas de 6 px', kind: 'frame', animated: false,
+    cause: 'ancho de línea y antialiasing frente a Line2 de r188', fixFile: 'pkg/cherry3d/host.web/gl/prim.blood' },
+  { id: 'points', label: '1 000 puntos', kind: 'frame', animated: false },
+  { id: 'sprites', label: '600 sprites', kind: 'frame', animated: false },
+  { id: 'text', label: 'texto SDF', kind: 'frame', animated: false },
+  { id: 'picking', label: 'picking / raycast malla grande', kind: 'frame', animated: false },
+  { id: 'dyn_geometry', label: 'actualización de geometría dinámica', kind: 'frame', animated: true },
+  { id: 'textures_large', label: 'textura 2048²', kind: 'frame', animated: false,
+    cause: 'muestreo de textura grande en el fragment shader PBR', fixFile: 'pkg/cherry3d/host.web/gl/pbr.blood' },
+  { id: 'resize', label: 'redimensionado', kind: 'frame', animated: true },
+  { id: 'leaks', label: 'crear/destruir recursos (20×/frame)', kind: 'frame', animated: false,
     cause: 'api.js no libera ranuras de geometría/material (topes fijos 32/32)', fixFile: 'js/web/api.js, examples/web-runtime/abi.blood' },
-  { id: 'pbr_accuracy', label: 'exactitud PBR (DamagedHelmet+HDR)', kind: 'frame', heavy: false,
+  { id: 'pbr_accuracy', label: 'exactitud PBR (DamagedHelmet+HDR)', kind: 'frame', animated: false,
     cause: 'diferencias de BRDF / IBL / tono frente a r188', fixFile: 'pkg/cherry3d/host.web/gl/pbr.blood' },
 ];
 const BACKENDS = ['webgl2', 'webgpu'];
 const wanted = ONLY ? ONLY.split(',').map(s => s.trim()) : null;
 const select = c => !wanted || wanted.includes(c.id)
-  || (!CASES.some(x => wanted.includes(x.id)) && wanted.some(w => c.id.startsWith(w) || w === c.id.replace(/_/g, '-')));
+  || (!CASES.some(x => wanted.includes(x.id)) && wanted.some(w => c.id.startsWith(w)));
 
-// ---- neutral Q16 PBR reference (exact-scene-fixture.js) ----
 function neutralPbrReference() {
   const fx = EXACT_SCENE_FIXTURE;
-  const js = sceneBytesJs(fx);
   return { source: 'bench/browser/exact-scene-fixture.js (Q16.16 CPU reference)',
-    width: fx.width, height: fx.height, ...compareSceneBytes(fx.expected, js) };
+    width: fx.width, height: fx.height, ...compareSceneBytes(fx.expected, sceneBytesJs(fx)) };
 }
-
-// ---- browser page ----
-const PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0}</style>
+const PAGE = `<!doctype html><html><head><meta charset="utf-8">
 <script>window.__err=[];addEventListener('error',e=>__err.push(String(e.message||e.error)));
 addEventListener('unhandledrejection',e=>__err.push(String(e.reason)));</script>
 <script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/webgpu":"/three/build/three.webgpu.js","three/tsl":"/three/build/three.tsl.js","three/addons/":"/three/examples/jsm/"}}</script>
 </head><body><script type="module" src="/harness/scoreboard-harness.js"></script></body></html>`;
 
-const q = (p, v) => encodeURIComponent(p) + '=' + encodeURIComponent(Array.isArray(v) ? JSON.stringify(v) : v);
 const percentile = (a, p) => { const s = a.slice().sort((x, y) => x - y);
   return +s[Math.min(s.length - 1, Math.ceil(p * s.length) - 1)].toFixed(3); };
 const interval = a => a.length < 2 ? [a[0], a[0]] : [percentile(a, 0.25), percentile(a, 0.75)];
-const summarize = (a, unit = 'ms') => {
-  if (!a.length) return { median: null, interval: [null, null], samples: [] };
-  const med = stats(a);
-  return { median: +med.median.toFixed(3), interval: interval(a).map(v => +Number(v).toFixed(3)), samples: a.map(v => +v.toFixed(3)) };
-};
-const verdictOf = (c, t, unsupported) => {
-  if (unsupported) return 'sin equivalente';
-  if (c == null || t == null) return 'sin equivalente';
+const summarize = (a, digits = 3) => !a.length ? { median: null, interval: [null, null], samples: [] }
+  : { median: +stats(a).median.toFixed(digits), interval: interval(a).map(v => +Number(v).toFixed(digits)),
+    samples: a.map(v => +v.toFixed(digits)) };
+function verdictOf(c, t, unsupported, ci, ti) {
+  if (unsupported) return 'no soportado';
+  if (c == null || t == null) return 'no válida';
+  if (ci && ti && ci[0] <= ti[1] && ti[0] <= ci[1]) return 'empata';
   const r = t / c;
-  return r >= 1.05 ? 'gana' : r <= 0.95 ? 'pierde' : 'empata <5 %';
-};
+  return r >= 1.05 ? 'gana' : r <= 0.95 ? 'pierde' : 'empata';
+}
+const med = xs => { const s = xs.slice().sort((a, b) => a - b); return (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2; };
 
 async function main() {
   const downloads = measureDownloads();
   const selected = CASES.filter(select);
   const cases = [];
-  const s = await launch({ '/repo': REPO, '/three': THREE_DIR, '/fx': FX,
-    '/harness': path.join(REPO, 'js/web/test') },
-  { pages: { '/score.html': PAGE }, flags: ['--js-flags=--expose-gc --enable-precise-memory-info'] });
-  const env = await (async () => {
-    await s.goto('/score.html', 'window.scoreReady === true');
-    return await s.evalJS('window.scoreEnvironment()');
-  })();
-  // Harness specs are URL paths served by /fx and /repo.
+  const openSession = async () => {
+    const sess = await launch({ '/repo': REPO, '/three': THREE_DIR, '/fx': FX,
+      '/harness': path.join(REPO, 'js/web/test') },
+    { pages: { '/score.html': PAGE }, flags: ['--js-flags=--expose-gc --enable-precise-memory-info'] });
+    await sess.goto('/score.html', 'window.scoreReady === true');
+    return sess;
+  };
+  let s = await openSession();
+  const env = await s.evalJS('window.scoreEnvironment()');
   const SPEC = {
     gltf: '/fx/heavy.glb', skinGltf: '/fx/skin.glb', morphGltf: '/fx/morph.glb',
     bigtexGltf: '/fx/bigtex.glb',
     env: '/repo/films/showcase/assets/studio_small_09_1k.hdr',
     pbrGltf: '/repo/films/showcase/assets/DamagedHelmet.glb',
   };
-  console.error('scoreboard: three r' + env.threeVersion + ', ' + selected.length + ' cases, '
-    + BACKENDS.length + ' backends, loads=' + LOADS + ', frames=' + FRAMES);
+  console.error(`scoreboard: three r${env.threeVersion}, ${W}x${H}, ${selected.length} cases, loads=${LOADS}, frames=${FRAMES}`);
   try {
     for (const dl of downloads) cases.push(dl);
+    let caseIdx = 0;
     for (const c of selected.filter(x => x.kind === 'frame')) for (const backend of BACKENDS) {
+      // Chrome's GPU process degrades after many 1920x1080 contexts; restart
+      // cleanly every 8 cases so later rows are not poisoned by earlier ones.
+      if (caseIdx++ % 8 === 0) { await s.close(); s = await openSession(); }
       const id = c.id + '@' + (backend === 'webgl2' ? 'gl2' : 'wgpu');
       const spec = { id: c.id, backend, ...SPEC, ...(c.id === 'pbr_accuracy' ? { gltf: SPEC.pbrGltf } : {}) };
-      const loads = c.heavy ? Math.min(2, LOADS) : LOADS;
-      const frames = c.heavy ? Math.min(8, FRAMES) : FRAMES;
-      const cherryMs = [], threeMs = [], cherryCpu = [], threeCpu = [], cherryGpu = [], threeGpu = [];
-      const cherryStability = [], threeStability = [], cherryGarbage = [], threeGarbage = [];
-      const cherryMem = [], threeMem = [], cherryJam = [], threeJam = [];
-      let parity = null, unsupported = null, info = null;
-      const cycle = { cherry: [], three: [] };
-      for (let load = 0; load < loads; load++) {
+      const frames = c.heavy ? Math.min(32, FRAMES) : FRAMES;
+      const cherry = [], three = [], cherryCpu = [], threeCpu = [], cherryGpu = [], threeGpu = [];
+      const cherryStab = [], threeStab = [], cherryGarb = [], threeGarb = [], cherryJam = [], threeJam = [];
+      const cycle = { cherry: [], three: [] }, mem = { cherry: null, three: null };
+      let validation = null, unsupported = null, setupError = null, info = null, bestV = 'default', variants = null, setupDone = false;
+      for (let load = 0; load < LOADS; load++) {
         const order = load % 2 === 0 ? ['cherry', 'three'] : ['three', 'cherry'];
         try {
-          const setup = await s.evalJS(`window.scoreSetup(${JSON.stringify(spec)})`);
-          unsupported = setup.cherry || setup.three;
-          if (setup.cherry && !setup.three) unsupported = 'cherry: ' + setup.cherry;
+          // Fresh document per load: Chrome caps live WebGL contexts per page.
+          await s.goto('/score.html', 'window.scoreReady === true');
+          await new Promise(r => setTimeout(r, 60));
+          if (load === 0 && !setupDone) {
+            await s.evalJS(`window.scoreSetup(${JSON.stringify({ ...spec, allVariants: true })})`);
+            variants = await s.evalJS('window.score.variants');
+            if (variants.length > 1) {
+              const scores = {};
+              for (const v of variants) {
+                const xs = [];
+                for (let k = 0; k < 2; k++)
+                  xs.push((await s.evalJS(`window.scoreMeasure('three:${v}', ${frames}, {stability:false,garbage:false,gpu:false})`)).wallMs);
+                scores[v] = +med(xs).toFixed(3);
+              }
+              bestV = Object.entries(scores).sort((a, b) => a[1] - b[1])[0][0];
+              variants = scores;
+              // Rebuild with only the winning variant to release extra contexts.
+              await s.goto('/score.html', 'window.scoreReady === true');
+            }
+          }
+          await s.evalJS(`window.scoreSetup(${JSON.stringify({ ...spec, variant: bestV })})`);
+          const threeWhich = 'three:' + bestV;
+          setupDone = true;
+          const setupState = await s.evalJS(`({cherry: window.score.engines.cherry?.unsupported || null, three: window.score.engines[${JSON.stringify(threeWhich)}]?.unsupported || null})`);
+          unsupported = setupState.cherry ? 'cherry: ' + setupState.cherry
+            : setupState.three ? 'three: ' + setupState.three : null;
           for (const which of order) {
-            const r = await s.evalJS(`window.scoreMeasure(${JSON.stringify(which)}, ${frames})`);
+            if (which === 'cherry' && setupState.cherry) continue;
+            if (which === 'three' && setupState.three) continue;
+            const r = await s.evalJS(`window.scoreMeasure(${JSON.stringify(which === 'cherry' ? 'cherry' : threeWhich)}, ${frames})`);
             if (!r) continue;
             if (which === 'cherry') {
-              cherryMs.push(r.wallMs); cherryCpu.push(r.cpuMs);
+              cherry.push(r.wallMs); cherryCpu.push(r.cpuMs);
               if (r.gpuMs != null) cherryGpu.push(r.gpuMs);
-              if (r.stability) cherryStability.push(r.stability);
-              if (r.garbageBytesPerFrame != null) cherryGarbage.push(r.garbageBytesPerFrame);
-              cherryJam.push(r.jsHeapBytes || 0);
-              info = { ...info, cherry: r.info };
+              if (r.stability) cherryStab.push(r.stability);
+              if (r.garbageBytesPerFrame != null) cherryGarb.push(r.garbageBytesPerFrame);
+              cherryJam.push(r.jsHeapBytes || 0); info = { ...info, cherry: r.info };
             } else {
-              threeMs.push(r.wallMs); threeCpu.push(r.cpuMs);
+              three.push(r.wallMs); threeCpu.push(r.cpuMs);
               if (r.gpuMs != null) threeGpu.push(r.gpuMs);
-              if (r.stability) threeStability.push(r.stability);
-              if (r.garbageBytesPerFrame != null) threeGarbage.push(r.garbageBytesPerFrame);
-              threeJam.push(r.jsHeapBytes || 0);
-              info = { ...info, three: r.info };
+              if (r.stability) threeStab.push(r.stability);
+              if (r.garbageBytesPerFrame != null) threeGarb.push(r.garbageBytesPerFrame);
+              threeJam.push(r.jsHeapBytes || 0); info = { ...info, three: r.info };
             }
           }
-          if (load === 0) {
-            parity = await s.evalJS('window.scorePixels()');
-            info = await s.evalJS('(() => ({cherry: window.score.cherry?.info?.(), three: window.score.three?.info?.()}))()');
-          }
-          if (c.id === 'leaks') {
-            for (const which of order) {
-              const r = await s.evalJS(`window.scoreResourceCycle(${JSON.stringify(which)}, ${JSON.stringify(backend)}, 6)`);
-              cycle[which].push(r);
+          if (load === 0 && !unsupported) {
+            validation = await s.evalJS(`window.scoreValidate(${JSON.stringify(threeWhich)}, ${!!c.animated})`);
+            for (const [engine, w] of [['cherry', 'cherry'], ['three', threeWhich]]) {
+              const b64 = await s.evalJS(`window.scoreFramePng(${JSON.stringify(w)}, 0)`);
+              fs.writeFileSync(path.join(SHOTS, `${id}-${engine}.png`), Buffer.from(b64, 'base64'));
             }
           }
-          if (load === 0 && (c.id === 'leaks' || c.id === 'textures_large')) {
-            const mc = await s.evalJS(`window.scoreMemory('cherry')`);
-            const mt = await s.evalJS(`window.scoreMemory('three')`);
-            cherryMem.push(mc); threeMem.push(mt);
+          if (c.id === 'leaks' && !unsupported) {
+            for (const w of order) {
+              const r = await s.evalJS(`window.scoreResourceCycle(${JSON.stringify(w)}, ${JSON.stringify(backend)}, 5)`);
+              cycle[w].push(r);
+            }
+          }
+          if (load === 0 && c.id === 'textures_large' && !unsupported) {
+            mem.cherry = await s.evalJS(`window.scoreMemory('cherry')`);
+            mem.three = await s.evalJS(`window.scoreMemory('three')`);
           }
         } catch (e) {
-          unsupported = unsupported || ('error: ' + String(e.message || e).slice(0, 160));
+          setupError = setupError || ('error: ' + String(e.message || e).slice(0, 180)
+            + (s.errors.length ? ' | console: ' + s.errors.slice(-2).join(' / ').slice(0, 160) : ''));
           s.errors.length = 0;
         }
       }
-      const cMed = cherryMs.length ? summarize(cherryMs).median : null;
-      const tMed = threeMs.length ? summarize(threeMs).median : null;
-      const ratio = cMed && tMed ? +(tMed / cMed).toFixed(3) : null;
-      const v = verdictOf(cMed, tMed, unsupported);
-      const avgStab = arr => arr.length ? {
-        p95: summarize(arr.map(x => x.p95)).median,
-        p99: summarize(arr.map(x => x.p99)).median,
+      // WebGPU: exclude queue/vsync fence from the primary frame cost; use
+      // max(CPU submission, GPU timestamp-query) instead.
+      const pickPrimary = backend === 'webgpu'
+        ? (wall, cpu, gpu) => (gpu != null ? Math.max(cpu, gpu) : cpu)
+        : (wall, cpu, gpu) => wall;
+      const cPrim = cherry.map((v, k) => pickPrimary(v, cherryCpu[k] ?? v, cherryGpu[k]));
+      const tPrim = three.map((v, k) => pickPrimary(v, threeCpu[k] ?? v, threeGpu[k]));
+      const cs = summarize(cPrim), ts = summarize(tPrim);
+      let v = verdictOf(cs.median, ts.median, unsupported || setupError, cs.interval, ts.interval);
+      const invalidReasons = [];
+      if (setupError) { v = 'no válida'; invalidReasons.push(setupError); }
+      if (v !== 'no soportado' && !setupError) {
+        if (!validation || !validation.valid)
+          invalidReasons.push(...(validation?.problems || ['validación no disponible']));
+        if (!cs.median || !ts.median) invalidReasons.push('medición incompleta');
+        // Chrome's performance.now() is quantised to 0.1 ms; amortised over
+        // `frames` frames, a median below 8x that resolution is not reliable.
+        const res = 0.1 / frames;
+        if (cs.median < 8 * res || ts.median < 8 * res)
+          invalidReasons.push(`mediana bajo resolución del temporizador (${res.toFixed(4)} ms/frame amortizado)`);
+        if (invalidReasons.length) v = 'no válida';
+      }
+      const avgStab = arr => !arr.length ? null : {
+        p95: summarize(arr.map(x => x.p95)).median, p99: summarize(arr.map(x => x.p99)).median,
         droppedFrames: summarize(arr.map(x => x.dropped)).median,
-      } : null;
+      };
       const row = {
         id, label: c.label + ' · ' + (backend === 'webgl2' ? 'WebGL2' : 'WebGPU'),
         metric: 'ms/frame', unit: 'ms',
-        conditions: `${c.label}; ${W}x${H}; ${loads} cargas alternas × ${frames} frames; 1 sync GPU/batch; ${backend}`,
-        cherry: { median: cMed, interval: cherryMs.length ? summarize(cherryMs).interval : [null, null],
-          samples: cherryMs.map(x => +x.toFixed(3)), cpuMs: summarize(cherryCpu).median,
+        primary: backend === 'webgpu' ? 'max(CPU, GPU timestamp-query)' : 'wall (1 sync GPU/batch)',
+        conditions: `${c.label}; ${W}x${H}; ${LOADS} cargas alternas × ${frames} frames; ${backend}; three variante=${bestV}`,
+        threeVariant: bestV, threeVariants: variants,
+        cherry: { median: cs.median, interval: cs.interval, samples: cs.samples,
+          wallMs: summarize(cherry).median, cpuMs: summarize(cherryCpu).median,
           gpuMs: cherryGpu.length ? summarize(cherryGpu).median : null,
-          stability: avgStab(cherryStability),
-          garbageBytesPerFrame: cherryGarbage.length ? summarize(cherryGarbage).median : null,
+          stability: avgStab(cherryStab),
+          garbageBytesPerFrame: cherryGarb.length ? summarize(cherryGarb).median : null,
           jsHeapBytes: cherryJam.length ? Math.max(...cherryJam) : null,
-          gpuAllocBytes: cherryMem[0]?.gpuAllocBytes ?? null,
-          wasmBytes: info?.cherry?.wasmBytes ?? null, info: info?.cherry ?? null },
-        three: { median: tMed, interval: threeMs.length ? summarize(threeMs).interval : [null, null],
-          samples: threeMs.map(x => +x.toFixed(3)), cpuMs: summarize(threeCpu).median,
+          gpuAllocBytes: mem.cherry?.gpuAllocBytes ?? null, info },
+        three: { median: ts.median, interval: ts.interval, samples: ts.samples,
+          wallMs: summarize(three).median, cpuMs: summarize(threeCpu).median,
           gpuMs: threeGpu.length ? summarize(threeGpu).median : null,
-          stability: avgStab(threeStability),
-          garbageBytesPerFrame: threeGarbage.length ? summarize(threeGarbage).median : null,
+          stability: avgStab(threeStab),
+          garbageBytesPerFrame: threeGarb.length ? summarize(threeGarb).median : null,
           jsHeapBytes: threeJam.length ? Math.max(...threeJam) : null,
-          gpuAllocBytes: threeMem[0]?.gpuAllocBytes ?? null, info: info?.three ?? null },
-        ratio, verdict: v, unsupported, parity,
+          gpuAllocBytes: mem.three?.gpuAllocBytes ?? null, info: info?.three ?? null },
+        ratio: cs.median && ts.median ? +(ts.median / cs.median).toFixed(3) : null,
+        verdict: v, unsupported: setupError ? null : unsupported, setupError, validation,
+        invalidReasons: invalidReasons.length ? invalidReasons : null,
         resourceCycle: c.id === 'leaks' ? {
           cherry: summarize(cycle.cherry.map(x => x.msPerCycle)),
           three: summarize(cycle.three.map(x => x.msPerCycle)),
           cherryHeapGrowth: summarize(cycle.cherry.map(x => x.heapGrowthBytes)),
           threeHeapGrowth: summarize(cycle.three.map(x => x.heapGrowthBytes)),
-          cherryGpuAlloc: cycle.cherry[0]?.gpuAllocBytes ?? null,
-          threeGpuAlloc: cycle.three[0]?.gpuAllocBytes ?? null,
         } : null,
         cause: c.cause || null, fixFile: c.fixFile || null,
       };
       cases.push(row);
-      console.error(`  ${id.padEnd(28)} cherry=${String(cMed).padStart(8)} three=${String(tMed).padStart(8)} ratio=${String(ratio).padStart(6)} ${v}${unsupported ? ' :: ' + unsupported : ''}`);
+      console.error(`  ${id.padEnd(28)} c=${String(cs.median).padStart(7)} t=${String(ts.median).padStart(7)} `
+        + `ratio=${String(row.ratio).padStart(6)} ${v.padEnd(12)} var=${bestV} `
+        + `MAE=${validation ? validation.mae : '—'}${invalidReasons.length ? ' :: ' + invalidReasons[0].slice(0, 100) : ''}${unsupported ? ' :: ' + unsupported.slice(0, 100) : ''}`);
     }
-    // Time to first frame measured separately from a fresh build per engine.
+    // Time to first frame from a fresh build per engine, alternating.
     for (const c of selected.filter(x => x.kind === 'first')) for (const backend of BACKENDS) {
       const spec = { id: c.id, backend, ...SPEC };
-      const loads = LOADS;
       const ms = { cherry: [], three: [] };
-      for (let load = 0; load < loads; load++) {
+      for (let load = 0; load < LOADS; load++) {
+        if (load % 3 === 0) { await s.close(); s = await openSession(); }
+        else await s.goto('/score.html', 'window.scoreReady === true');
         for (const which of load % 2 === 0 ? ['cherry', 'three'] : ['three', 'cherry']) {
           const r = await s.evalJS(`window.scoreFirstFrame(${JSON.stringify(backend)}, ${JSON.stringify(spec)}, ${JSON.stringify(which)})`);
           if (r?.ms != null) ms[which].push(r.ms);
         }
       }
-      const a = summarize(ms.cherry), b = summarize(ms.three);
+      const a = summarize(ms.cherry, 1), b = summarize(ms.three, 1);
       const ratio = a.median && b.median ? +(b.median / a.median).toFixed(3) : null;
       cases.push({ id: c.id + '@' + (backend === 'webgl2' ? 'gl2' : 'wgpu'),
         label: c.label + ' · ' + (backend === 'webgl2' ? 'WebGL2' : 'WebGPU'),
-        metric: 'ms hasta primer frame', unit: 'ms',
-        conditions: `${c.label}; ${loads} cargas alternas; reloj desde la llamada de montaje hasta 1 frame sincronizado; ${backend}`,
-        cherry: { median: a.median, interval: a.interval, samples: a.samples },
-        three: { median: b.median, interval: b.interval, samples: b.samples },
-        ratio, verdict: verdictOf(a.median, b.median, null), parity: null,
+        metric: 'ms hasta primer frame', unit: 'ms', primary: 'mount → 1 frame sync',
+        conditions: `${c.label}; ${LOADS} cargas alternas; ${W}x${H}; ${backend}`,
+        cherry: { ...a, wallMs: a.median }, three: { ...b, wallMs: b.median },
+        ratio, verdict: verdictOf(a.median, b.median, null, a.interval, b.interval),
         cause: c.cause, fixFile: c.fixFile });
     }
-  } finally {
-    await s.close();
-  }
+  } finally { await s.close(); }
   const cpuModel = (() => { try {
     return fs.readFileSync('/proc/cpuinfo', 'utf8').match(/^model name\s*:\s*(.+)$/m)?.[1] || '';
   } catch { return ''; } })();
   const chromeVersion = (() => { try {
     return spawnSync('google-chrome-stable', ['--version'], { encoding: 'utf8' }).stdout.trim();
   } catch { return ''; } })();
-  const fullEnv = { ...env, cpuModel, chromeVersion };
-  for (const c of cases) {
-    if (c.parity && c.parity.mae > 2) {
-      c.imageWarning = `imágenes distintas (MAE ${c.parity.mae}, máx ${c.parity.max}) — comparación no equivalente`;
-    }
-  }
   const report = {
-    schema: 1, generated: new Date().toISOString(), repo: REPO, threeVersion: env.threeVersion,
-    environment: fullEnv, methodology: {
-      ratio: 'three/cherry (>1 gana cherry3d)', tie: '|ratio-1| < 5 %',
+    schema: 2, generated: new Date().toISOString(), repo: REPO, threeVersion: env.threeVersion,
+    environment: { ...env, cpuModel, chromeVersion, width: W, height: H, loads: LOADS, frames: FRAMES },
+    methodology: {
+      ratio: 'three/cherry (>1 gana cherry3d)', tie: 'intervalos p25–p75 solapados o |ratio-1| < 5 %',
+      primary: 'WebGL2: wall ms/frame con 1 sync GPU/batch; WebGPU: max(CPU, GPU timestamp-query) sin espera de cola',
       cpu: 'performance.now() alrededor de N frames sin sync interno',
-      wall: 'N frames + 1 sync GPU al final; base del veredicto',
       gpu: 'EXT_disjoint_timer_query_webgl2 / WebGPU timestamp-query',
-      memory: 'JS heap + wasm linear + GPU estimada por instrumentación de asignaciones',
-      parity: 'MAE RGB entre los dos canvas en el frame 0',
-      unsupported: 'lo que el runtime web de cherry3d no soporta cuenta como derrota',
+      validity: 'no válida si falla MAE<=2, píxeles no fondo, colores, animación, draws/triángulos iguales, getError/consola o resolución del temporizador',
+      unsupported: 'lo que un motor no soporta se publica como no soportado, no como victoria del otro',
     },
     neutralPbrReference: neutralPbrReference(), cases,
   };
@@ -553,10 +574,10 @@ async function main() {
   fs.writeFileSync(path.join(REPO, 'docs/scoreboard.json'), json + '\n');
   fs.writeFileSync(path.join(REPO, 'docs/scoreboard.md'), renderMarkdown(report));
   if (JSON_OUT) console.log(json);
-  else console.log(`scoreboard: ${cases.length} filas -> docs/scoreboard.md, docs/scoreboard.json (${(json.length / 1024).toFixed(1)} KiB)`);
+  else console.log(`scoreboard: ${cases.length} filas -> docs/scoreboard.md, docs/scoreboard.json (${(json.length / 1024).toFixed(1)} KiB); PNGs en ${SHOTS}`);
 }
 
-function renderMarkdown(r) {
+export function renderMarkdown(r) {
   const f = v => v == null ? '—' : (Math.abs(v) < 1 ? Number(v).toFixed(3)
     : Math.abs(v) < 10 ? Number(v).toFixed(2) : Number(v).toFixed(0));
   const out = [];
@@ -564,75 +585,93 @@ function renderMarkdown(r) {
   out.push('');
   out.push('Generado por `node js/web/test/scoreboard.mjs`. ' + r.generated + '.');
   out.push('');
-  out.push(`Entorno: ${r.environment.chromeVersion}, ${r.environment.cpuModel}, three.js r${r.threeVersion}, ${r.environment.webglRenderer}, `
-    + `timer WebGL2 ${r.environment.timerQuery ? 'sí' : 'no'}, `
-    + `WebGPU ${r.environment.webgpu ? (r.environment.webgpu.vendor + '/' + r.environment.webgpu.architecture + ', timestamp-query ' + (r.environment.webgpu.timestamp ? 'sí' : 'no')) : 'no'}, `
+  out.push(`Entorno: ${r.environment.chromeVersion}, ${r.environment.cpuModel}, three.js r${r.threeVersion}, `
+    + `${W}×${H}, ${r.environment.loads} cargas, ${r.environment.frames} frames/muestra, ${r.environment.webglRenderer}, `
+    + `timer WebGL2 ${r.environment.timerQuery ? 'sí' : 'no'}, WebGPU ${r.environment.webgpu ? (r.environment.webgpu.vendor + '/' + r.environment.webgpu.architecture + ', timestamp-query ' + (r.environment.webgpu.timestamp ? 'sí' : 'no')) : 'no'}, `
     + `memoria precisa ${r.environment.preciseMemory ? 'sí' : 'no'}, GC explícito ${r.environment.gc ? 'sí' : 'no'}.`);
   out.push('');
-  out.push('Veredicto sobre `wall ms/frame` (menor es mejor): `ratio = three / cherry`, '
-    + '> 1,05 gana cherry3d, < 0,95 pierde, entre ambos empata (<5 %). '
-    + '`sin equivalente` = sin equivalente en uno de los motores (lo que cherry3d no soporta cuenta como derrota y se detalla en `unsupported`). '
-    + 'Intervalo = p25–p75 de las cargas. `CPU` = envío sin sincronizar; `GPU` = timer query de GPU; '
-    + '`p95/p99` y `caídas` miden estabilidad con sync por frame; `basura` = delta de heap JS/frame.');
+  out.push('Veredicto: `ratio = three / cherry` sobre la métrica primaria (menor es mejor), '
+    + '> 1,05 gana cherry3d, < 0,95 pierde, **empata si los intervalos p25–p75 se solapan**. '
+    + 'WebGL2 usa `wall` (1 sync GPU/batch); WebGPU usa `max(CPU, GPU timestamp-query)` sin espera de cola. '
+    + 'Toda fila con escena no equivalente (MAE > 2, píxeles/colores/animación/draws/triángulos/getError) '
+    + 'lleva veredicto **`no válida`**, nunca gana/pierde. Capturas PNG por motor y escena en `$TMPDIR/scoreboard-shots/`.');
   out.push('');
-  out.push('## Derrotas y «no soportado» (por gravedad)');
+  out.push('## Derrotas reales (escenas válidas)');
   out.push('');
-  const losses = r.cases.filter(c => c.verdict === 'pierde' || c.verdict === 'sin equivalente');
-  const sev = c => (c.verdict === 'sin equivalente' && String(c.unsupported).startsWith('cherry') ? 50 : 0)
-    + (c.ratio ? Math.min(100, Math.log2(1 / c.ratio) * 12) : 0)
-    + (c.id.includes('10000') ? 10 : 0) + (c.id.includes('skinning_200') ? 5 : 0);
-  losses.sort((a, b) => sev(b) - sev(a));
-  if (!losses.length) out.push('Ninguna derrota registrada en esta ejecución.');
+  const losses = r.cases.filter(c => c.verdict === 'pierde');
+  losses.sort((a, b) => (b.ratio ? Math.log2(1 / b.ratio) : 0) - (a.ratio ? Math.log2(1 / a.ratio) : 0));
+  if (!losses.length) out.push('Ninguna.');
   else {
-    out.push('| # | id | veredicto | cherry / three (ms) | ratio | causa probable | dónde arreglarlo |');
-    out.push('|---:|---|---|---|---:|---|---|');
-    losses.forEach((c, i) => out.push(`| ${i + 1} | ${c.id} | ${c.verdict}${c.unsupported ? ' (' + String(c.unsupported).replace(/\|/g, '/').slice(0, 110) + ')' : ''} `
-      + `| ${f(c.cherry?.median)} / ${f(c.three?.median)} | ${f(c.ratio)} | ${(c.cause || 'medición directa; ver desglose CPU/GPU').replace(/\|/g, '/')} | \`${c.fixFile || 'ver harness de la escena'}\` |`));
+    out.push('| id | cherry / three (ms) | ratio | causa probable | dónde arreglarlo |');
+    out.push('|---|---|---:|---|---|');
+    for (const c of losses) out.push(`| ${c.id} | ${f(c.cherry.median)} / ${f(c.three.median)} | ${f(c.ratio)} `
+      + `| ${(c.cause || 'medición directa').replace(/\|/g, '/')} | \`${c.fixFile || 'ver harness'}\` |`);
   }
-  const cycles = r.cases.filter(c => c.resourceCycle);
-  if (cycles.length) {
-    out.push('');
-    out.push('## Crear/destruir motor completo (sin fugas)');
-    out.push('');
-    out.push('| id | cherry ms/ciclo | three ms/ciclo | ratio | crecimiento heap c/t (B) | GPU asignada c/t (B) |');
-    out.push('|---|---:|---:|---:|---|---|');
-    for (const c of cycles) {
-      const a = c.resourceCycle.cherry.median, b = c.resourceCycle.three.median;
-      out.push(`| ${c.id} | ${f(a)} | ${f(b)} | ${f(b / a)} | ${f(c.resourceCycle.cherryHeapGrowth.median)}/${f(c.resourceCycle.threeHeapGrowth.median)} `
-        + `| ${f(c.resourceCycle.cherryGpuAlloc)}/${f(c.resourceCycle.threeGpuAlloc)} |`);
+  out.push('');
+  out.push('## No soportado por motor');
+  out.push('');
+  const uns = r.cases.filter(c => c.verdict === 'no soportado');
+  if (!uns.length) out.push('Ninguno.');
+  else {
+    out.push('| id | motor | motivo |');
+    out.push('|---|---|---|');
+    for (const c of uns) {
+      const who = String(c.unsupported).startsWith('cherry') ? 'cherry3d' : 'three.js r188';
+      const why = String(c.unsupported).replace(/^(cherry|three):\s*/, '').replace(/\s*\n\s*/g, ' ').replace(/\|/g, '/');
+      out.push(`| ${c.id} | ${who} | ${why} |`);
     }
   }
-  const warned = r.cases.filter(c => c.imageWarning);
-  if (warned.length) out.push('\nAvisos de igualdad de imagen (MAE > 2): ' + warned.map(c => `${c.id} (${c.parity.mae})`).join(', ') + '.');
+  out.push('');
+  out.push('## Filas no válidas y motivo píxel a píxel');
+  out.push('');
+  const bad = r.cases.filter(c => c.verdict === 'no válida');
+  if (!bad.length) out.push('Ninguna.');
+  else {
+    out.push('| id | MAE | motivo |');
+    out.push('|---|---:|---|');
+    for (const c of bad) out.push(`| ${c.id} | ${f(c.validation?.mae)} | ${(c.invalidReasons || []).map(x => String(x).replace(/\s*\n\s*/g, ' ').replace(/\|/g, '/')).join('; ')} |`);
+  }
   out.push('');
   out.push('## Todas las métricas');
   out.push('');
-  out.push('| id | cherry mediana [p25–p75] | three mediana [p25–p75] | ratio | veredicto | CPU c/t | GPU c/t | p95 c/t | caídas c/t | basura c/t (B) | píxeles MAE |');
-  out.push('|---|---|---|---:|---|---|---|---|---|---|---|');
+  out.push('| id | cherry mediana [p25–p75] | three mediana [p25–p75] | ratio | veredicto | variante three | CPU c/t | GPU c/t | p95 c/t | caídas c/t | basura c/t (B) | MAE |');
+  out.push('|---|---|---|---:|---|---|---|---|---|---|---|---|');
   for (const c of r.cases) {
     const ci = c.cherry?.interval || [null, null], ti = c.three?.interval || [null, null];
     out.push(`| ${c.id} | ${f(c.cherry?.median)} [${f(ci[0])}–${f(ci[1])}] ${c.unit} | ${f(c.three?.median)} [${f(ti[0])}–${f(ti[1])}] ${c.unit} `
-      + `| ${f(c.ratio)} | ${c.verdict} | ${f(c.cherry?.cpuMs)}/${f(c.three?.cpuMs)} | ${f(c.cherry?.gpuMs)}/${f(c.three?.gpuMs)} `
-      + `| ${f(c.cherry?.stability?.p95)}/${f(c.three?.stability?.p95)} | ${f(c.cherry?.stability?.droppedFrames)}/${f(c.three?.stability?.droppedFrames)} `
-      + `| ${f(c.cherry?.garbageBytesPerFrame)}/${f(c.three?.garbageBytesPerFrame)} | ${c.parity ? c.parity.mae : '—'} |`);
+      + `| ${f(c.ratio)} | ${c.verdict} | ${c.threeVariant || '—'} | ${f(c.cherry?.cpuMs)}/${f(c.three?.cpuMs)} `
+      + `| ${f(c.cherry?.gpuMs)}/${f(c.three?.gpuMs)} | ${f(c.cherry?.stability?.p95)}/${f(c.three?.stability?.p95)} `
+      + `| ${f(c.cherry?.stability?.droppedFrames)}/${f(c.three?.stability?.droppedFrames)} `
+      + `| ${f(c.cherry?.garbageBytesPerFrame)}/${f(c.three?.garbageBytesPerFrame)} | ${c.validation ? c.validation.mae : '—'} |`);
   }
   out.push('');
-  out.push('## Referencia PBR neutral');
+  out.push('## Crear/destruir motor completo (sin fugas)');
+  out.push('');
+  const cycles = r.cases.filter(c => c.resourceCycle);
+  if (cycles.length) {
+    out.push('| id | cherry ms/ciclo | three ms/ciclo | ratio | crecimiento heap c/t (B) |');
+    out.push('|---|---:|---:|---:|---|');
+    for (const c of cycles) {
+      const a = c.resourceCycle.cherry.median, b = c.resourceCycle.three.median;
+      out.push(`| ${c.id} | ${f(a)} | ${f(b)} | ${f(b / a)} | ${f(c.resourceCycle.cherryHeapGrowth.median)}/${f(c.resourceCycle.threeHeapGrowth.median)} |`);
+    }
+  }
+  out.push('');
+  out.push('## Referencia PBR neutral y reproducción');
   out.push('');
   const ref = r.neutralPbrReference;
   out.push(`Fuente: \`${ref.source}\`, ${ref.width}×${ref.height}: ${Object.entries(ref)
     .filter(([k]) => !['source', 'width', 'height'].includes(k))
     .map(([k, v]) => `${k}=${v}`).join(', ')}.`);
   out.push('');
-  out.push('## Condiciones y reproducción');
-  out.push('');
   out.push('- Un solo comando: `node js/web/test/scoreboard.mjs [--only id] [--json] [--loads=N] [--frames=N]`.');
   out.push('- Arneses reutilizados: `js/web/test/wgpu-harness.mjs`, `bench/browser/suite-common.js`, '
     + '`bench/browser/exact-scene-fixture.js`, y las descripciones de escena de `bench-crowd.mjs`, '
     + '`lights-bench.mjs`, `bench-post.mjs` y `bench-three.mjs` adaptadas en `js/web/test/scoreboard-harness.js`.');
-  out.push('- Fixtures GLB deterministas en `$TMPDIR/scoreboard-fixtures` (generados por el propio script).');
-  out.push('- Datos completos (incluidas todas las cargas, heap, wasm y GPU estimada): `docs/scoreboard.json`.');
+  out.push('- Fixtures GLB deterministas en `$TMPDIR/scoreboard-fixtures`; PNGs de validación en `$TMPDIR/scoreboard-shots`.');
   return out.join('\n') + '\n';
 }
-
-main().catch(e => { console.error('scoreboard:', e.stack || e); process.exitCode = 1; });
+import { fileURLToPath } from 'node:url';
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  main().catch(e => { console.error('scoreboard:', e.stack || e); process.exitCode = 1; });
+}

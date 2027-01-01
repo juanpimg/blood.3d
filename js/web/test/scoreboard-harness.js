@@ -3,9 +3,10 @@
 // js/web/test/bench-crowd.mjs, lights-bench.mjs, bench-post.mjs, bench-three.mjs
 // and bench/browser/suite-common.js to one shared measurement protocol.
 //
-// Both engines receive the same camera, resolution, clear colour, lights and
-// geometry. Instrumentation (GPU timer queries, WebGL/WebGPU allocation tracking
-// and JS heap deltas) is installed globally so it applies equally to both.
+// Every scene is validated before timing: non-background pixels, colour
+// diversity, animation change, draws/triangles > 0 and equal in both engines,
+// GL/shader/console errors, and pixel MAE <= 2. A failing scene is reported as
+// "no válida" with a pixel-level explanation, never as a win or loss.
 
 import * as THREE from 'three';
 import * as THREE_WGPU from 'three/webgpu';
@@ -23,35 +24,34 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { mount } from '/repo/js/web/index.js';
 import { createScene } from '/repo/js/web/api.js';
 
-const W = 640, H = 360, DT = 1 / 60;
+const W = 1920, H = 1080, DT = 1 / 60;
 const YAW = 0.6, PITCH = 0.5, SPACING = 1.5;
 const COLORS = [[0.90, 0.38, 0.12], [0.20, 0.75, 0.95], [0.35, 0.80, 0.30], [0.80, 0.80, 0.82]];
 const CLEAR = [0.05, 0.06, 0.09], AMB = [0.14, 0.15, 0.18], LDIR = [0.25, 0.45, 0.85];
 const WASM = '/repo/js/web/dist/cherry3d-web.wasm';
 const DIR_LIGHT_STATE = 70000, LIGHT_STRIDE = 16, I_LIGHT_COUNT = 9000, I_CASCADES = 9006;
+const DF_SHADOW_VP = 5000; // used only for diagnostics if needed
 const sideOf = n => Math.ceil(Math.sqrt(n));
-const camDist = n => sideOf(n) * SPACING * 0.25;
+// bench-crowd's distance for grids, clamped so a single 1x1x1 object is framed
+// instead of putting the camera inside the mesh (the old MAE=0 bug).
+const camDist = n => Math.max(4.5, sideOf(n) * SPACING * 1.6);
 const linColor = c => new THREE.Color().setRGB(c[0], c[1], c[2], THREE.LinearSRGBColorSpace);
 const place = (i, n) => {
   const s = sideOf(n), col = i % s, row = Math.floor(i / s);
   return { x: (col - (s - 1) * 0.5) * SPACING, z: (row - (s - 1) * 0.5) * SPACING,
     geom: (col + row) % 2, mat: (i * 7 + Math.floor(i / 13)) % 4, rot: (i % 628) * 0.01 };
 };
+const dbOf = app => new Uint8Array(app.bridge.exports.memory.buffer, app.bridge.state.db, 67108864);
 
 // ---- uniform GPU/JS memory instrumentation (off except in memory passes) ----
 window.__trackMem = false;
 const memByOwner = { cherry: { gpu: 0, peak: 0 }, three: { gpu: 0, peak: 0 } };
 let memOwner = 'cherry';
-const trackMem = (delta) => {
+const trackMem = delta => {
   if (!window.__trackMem) return;
   const m = memByOwner[memOwner];
   m.gpu = Math.max(0, m.gpu + delta);
   if (m.gpu > m.peak) m.peak = m.gpu;
-};
-const formatBytes = f => {
-  const b = (f && typeof f === 'object' && 'byteLength' in f) ? f.byteLength :
-    (typeof f === 'number' ? f : 0);
-  return b;
 };
 {
   const orig = HTMLCanvasElement.prototype.getContext;
@@ -60,11 +60,8 @@ const formatBytes = f => {
     if (kind === 'webgl2' && ctx && !ctx.__scoreWrapped) {
       ctx.__scoreWrapped = true;
       const sizes = new WeakMap();
-      const current = () => {
-        const a = ctx.getParameter(ctx.ARRAY_BUFFER_BINDING);
-        const e = ctx.getParameter(ctx.ELEMENT_ARRAY_BUFFER_BINDING);
-        return { a, e };
-      };
+      const current = () => ({ a: ctx.getParameter(ctx.ARRAY_BUFFER_BINDING),
+        e: ctx.getParameter(ctx.ELEMENT_ARRAY_BUFFER_BINDING) });
       for (const [mk, dk] of [['createBuffer', 'deleteBuffer'], ['createTexture', 'deleteTexture'],
         ['createRenderbuffer', 'deleteRenderbuffer']]) {
         const f = ctx[mk].bind(ctx);
@@ -75,7 +72,7 @@ const formatBytes = f => {
       const ob = ctx.bufferData.bind(ctx);
       ctx.bufferData = (target, data, ...r) => {
         const o = current()[target === ctx.ELEMENT_ARRAY_BUFFER ? 'e' : 'a'];
-        const sz = formatBytes(data);
+        const sz = (data && typeof data === 'object' && 'byteLength' in data) ? data.byteLength : (typeof data === 'number' ? data : 0);
         if (o && sizes.has(o)) { trackMem(sz - sizes.get(o)); sizes.set(o, sz); }
         return ob(target, data, ...r);
       };
@@ -84,8 +81,7 @@ const formatBytes = f => {
         const o = ctx.getParameter(ctx.TEXTURE_BINDING_2D);
         const w = r[(r.length > 6 ? 2 : 1)], h = r[(r.length > 6 ? 3 : 2)];
         if (o && sizes.has(o) && typeof w === 'number' && typeof h === 'number') {
-          const sz = Math.max(4, w * h * 4);
-          trackMem(sz - sizes.get(o)); sizes.set(o, sz);
+          const sz = Math.max(4, w * h * 4); trackMem(sz - sizes.get(o)); sizes.set(o, sz);
         }
         return oti(target, level, ...r);
       };
@@ -100,9 +96,9 @@ const formatBytes = f => {
         const f = ctx[m].bind(ctx);
         ctx[m] = (target, ...r) => {
           const o = ctx.getParameter(ctx.RENDERBUFFER_BINDING);
-          const samples = m.endsWith('Multisample') ? r[0] : 1;
+          const ms = m.endsWith('Multisample') ? r[0] : 1;
           const w = r[m.endsWith('Multisample') ? 2 : 1], h = r[m.endsWith('Multisample') ? 3 : 2];
-          const sz = (typeof w === 'number' && typeof h === 'number') ? w * h * 4 * samples : 0;
+          const sz = (typeof w === 'number' && typeof h === 'number') ? w * h * 4 * ms : 0;
           if (o && sizes.has(o)) { trackMem(sz - sizes.get(o)); sizes.set(o, sz); }
           return f(target, ...r);
         };
@@ -113,27 +109,19 @@ const formatBytes = f => {
 }
 if (typeof GPUDevice !== 'undefined') {
   const gpuSizes = new WeakMap();
-  const fmtBpp = f => {
-    if (!f) return 4;
-    if (/rgba8|bgra8/.test(f)) return 4;
-    if (/rgba16|rg32/.test(f)) return 8;
-    if (/rgba32/.test(f)) return 16;
-    if (/depth24plus|depth32float|r32float/.test(f)) return 4;
-    return 4;
-  };
+  const fmtBpp = f => /rgba16|rg32/.test(f || '') ? 8 : /rgba32/.test(f || '') ? 16 : 4;
   const oc = GPUDevice.prototype.createBuffer;
   GPUDevice.prototype.createBuffer = function (d) {
-    const b = oc.call(this, d);
-    gpuSizes.set(b, d.size || 0); trackMem(d.size || 0);
+    const b = oc.call(this, d); gpuSizes.set(b, d.size || 0); trackMem(d.size || 0);
     const od = b.destroy.bind(b);
     b.destroy = (...a) => { if (gpuSizes.has(b)) { trackMem(-gpuSizes.get(b)); gpuSizes.delete(b); } return od(...a); };
     return b;
   };
   const ot = GPUDevice.prototype.createTexture;
   GPUDevice.prototype.createTexture = function (d) {
-    const t = ot.call(this, d);
-    const s = d.size || {}, w = typeof s === 'number' ? s : (s.width || 1),
-      h = typeof s === 'number' ? s : (s.height || 1), dep = typeof s === 'number' ? 1 : (s.depthOrArrayLayers || 1);
+    const t = ot.call(this, d), s = d.size || {};
+    const w = typeof s === 'number' ? s : (s.width || 1), h = typeof s === 'number' ? s : (s.height || 1);
+    const dep = typeof s === 'number' ? 1 : (s.depthOrArrayLayers || 1);
     let sz = w * h * dep * fmtBpp(d.format) * (d.sampleCount || 1);
     if (d.mipLevelCount && d.mipLevelCount > 1) sz = Math.round(sz * 4 / 3);
     gpuSizes.set(t, sz); trackMem(sz);
@@ -171,17 +159,34 @@ async function grabGpuTexture(canvas) {
   return out;
 }
 
-// ---- WebGPU timestamp-query instrumentation (off except in GPU timing passes) ----
+// ---- WebGPU draw/triangle counters (per engine, same protocol as WebGL2 out buffer) ----
+window.__gpuOwner = null;
+const gpuDraws = { cherry: 0, three: 0 }, gpuTris = { cherry: 0, three: 0 };
+for (const Klass of [typeof GPURenderPassEncoder !== 'undefined' ? GPURenderPassEncoder : null,
+  typeof GPURenderBundleEncoder !== 'undefined' ? GPURenderBundleEncoder : null]) {
+  if (!Klass) continue;
+  const oDraw = Klass.prototype.drawIndexed;
+  Klass.prototype.drawIndexed = function (indexCount, instanceCount = 1, ...r) {
+    const o = window.__gpuOwner;
+    if (o) { gpuDraws[o]++; gpuTris[o] += (indexCount / 3) * (instanceCount || 1); }
+    return oDraw.call(this, indexCount, instanceCount, ...r);
+  };
+  const oDrawInd = Klass.prototype.drawIndexedIndirect;
+  if (oDrawInd) Klass.prototype.drawIndexedIndirect = function (...r) {
+    const o = window.__gpuOwner;
+    if (o) gpuDraws[o]++;
+    return oDrawInd.apply(this, r);
+  };
+}
+
+// ---- WebGPU timestamp-query instrumentation ----
 window.__wgPending = [];
 window.__wgTimingOn = false;
-// Both engines get the same timestamp-query capability, even when one of them
-// does not request optional features on its own (measurement-only hook).
 if (typeof GPUAdapter !== 'undefined') {
   const oReq = GPUAdapter.prototype.requestDevice;
   GPUAdapter.prototype.requestDevice = function (d = {}) {
     if (this.features.has('timestamp-query')) {
-      const f = [...new Set([...(d.requiredFeatures || []), 'timestamp-query'])];
-      return oReq.call(this, { ...d, requiredFeatures: f });
+      return oReq.call(this, { ...d, requiredFeatures: [...new Set([...(d.requiredFeatures || []), 'timestamp-query'])] });
     }
     return oReq.call(this, d);
   };
@@ -194,10 +199,7 @@ if (typeof GPUCommandEncoder !== 'undefined') {
   const oCopy = GPUCommandEncoder.prototype.copyBufferToBuffer;
   GPUCommandEncoder.prototype.copyBufferToBuffer = function (...a) { if (this.__wgMark) this.__wgMark(); return oCopy.apply(this, a); };
   const oFinish = GPUCommandEncoder.prototype.finish;
-  GPUCommandEncoder.prototype.finish = function (...a) {
-    if (this.__wgEnd) this.__wgEnd();
-    return oFinish.apply(this, a);
-  };
+  GPUCommandEncoder.prototype.finish = function (...a) { if (this.__wgEnd) this.__wgEnd(); return oFinish.apply(this, a); };
   const oCreate = GPUDevice.prototype.createCommandEncoder;
   GPUDevice.prototype.createCommandEncoder = function (...a) {
     const enc = oCreate.apply(this, a);
@@ -219,59 +221,77 @@ if (typeof GPUCommandEncoder !== 'undefined') {
   };
 }
 async function drainGpuTimings() {
-  const list = window.__wgPending.splice(0);
-  const out = [];
+  const list = window.__wgPending.splice(0), out = [];
   await Promise.all(list.map(async p => {
     try {
       await p.mapbuf.mapAsync(GPUMapMode.READ);
       const t = new BigUint64Array(p.mapbuf.getMappedRange());
       out.push(Number(t[1] - t[0]) / 1e6);
       p.mapbuf.unmap();
-    } catch {} finally {
-      p.qset.destroy(); p.res.destroy(); p.mapbuf.destroy();
-    }
+    } catch {} finally { p.qset.destroy(); p.res.destroy(); p.mapbuf.destroy(); }
   }));
   return out;
 }
 
 // ---- shared engine wrappers ----
-const dbOf = app => new Uint8Array(app.bridge.exports.memory.buffer, app.bridge.state.db, 67108864);
+function cherryTriangles(out) {
+  let tri = 0, draws = 0;
+  for (let u = 8; u < out[1];) {
+    const e = out[u], t = out[u + 1], r = out[u + 2], a = out[u + 3], n = out[u + 4];
+    u += 5;
+    if (e === 13 || (e === 23 && n === 6)) u += 1;
+    if (e === 10) { draws++; tri += (t / 3) * a; }
+    else if (e === 23 && t === 5) { draws++; tri += 2 * a; } // instanced quad batch (lines/points/sprites/text)
+    else if (e === 23 && t === 4) { draws++; tri += 1; }     // post fullscreen triangle
+    else if (e === 6) u += 16;
+    else if (e === 11) u += 12;
+    else if (e === 7 || e === 8) u += 4;
+    else if (e === 4) u += (n + 3 >> 2);
+  }
+  return { draws, triangles: Math.round(tri) };
+}
 function wrapCherry(canvas, app, extra = {}) {
-  const bridge = app.bridge;
-  const backend = bridge.backend || 'webgl2';
+  const bridge = app.bridge, backend = bridge.backend || 'webgl2';
   const gl = backend === 'webgpu' ? null : canvas.getContext('webgl2');
   let frameNo = 0;
   return {
-    canvas, bridge, backend, app, gl,
-    device: bridge.device || null,
-    step: (t) => app.frame(t === undefined ? frameNo++ * DT : t),
+    canvas, bridge, backend, app, gl, device: bridge.device || null,
+    step: (t) => {
+      const prev = window.__gpuOwner;
+      if (backend === 'webgpu') window.__gpuOwner = 'cherry';
+      try { return app.frame(t === undefined ? frameNo++ * DT : t); }
+      finally { window.__gpuOwner = prev; }
+    },
     info: () => {
-      const si = app.si(), out = new Uint32Array(bridge.exports.memory.buffer, bridge.state.out, 8);
-      return { draws: si[15], fallback: out[4], dropped: out[5],
+      const si = app.si(), out = new Uint32Array(bridge.exports.memory.buffer, bridge.state.out, 262144);
+      const c = backend === 'webgpu'
+        ? { draws: gpuDraws.cherry, triangles: Math.round(gpuTris.cherry) }
+        : cherryTriangles(out);
+      return { draws: c.draws, triangles: c.triangles, fallback: out[4], dropped: out[5],
         wasmBytes: bridge.exports.memory.buffer.byteLength, ...extra };
     },
-    dispose: () => { try { app.dispose(); } catch {} canvas.remove(); },
+    dispose: () => {
+      try { app.dispose(); } catch {}
+      canvas.remove();
+    },
   };
 }
 async function cherryBase(backend, opts = {}) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   if (backend === 'webgpu') c.dataset.backend = 'webgpu';
-  const cam = opts.camera || { position: [camDist(opts.n || 1) * Math.cos(PITCH) * Math.sin(YAW),
-    camDist(opts.n || 1) * Math.sin(PITCH), camDist(opts.n || 1) * Math.cos(PITCH) * Math.cos(YAW)],
-    target: [0, 0, 0], fov: 0.9, near: 0.5, far: 4000 };
+  const d = camDist(opts.n || 1), cp = Math.cos(PITCH);
+  const cam = opts.camera || { position: [d * cp * Math.sin(YAW), d * Math.sin(PITCH), d * cp * Math.cos(YAW)],
+    target: [0, 0, 0], fov: 0.9, near: 0.5, far: opts.far || 4000 };
   const app = await createScene(c, {
     wasmUrl: WASM, backend: backend === 'webgpu' ? 'webgpu' : undefined,
-    gltf: opts.gltf, env: opts.env, autoStart: false,
-    camera: cam,
+    gltf: opts.gltf, env: opts.env, autoStart: false, camera: cam,
     light: { ambient: AMB, direction: LDIR, color: [1, 1, 1], clear: CLEAR },
   });
-  app.pause();
-  await app.whenReady();
-  app.si()[800] = 0xFFFFFFFF;
-  app.si()[8230] = 0;
+  app.pause(); await app.whenReady();
+  app.si()[800] = 0xFFFFFFFF; app.si()[8230] = 0;
   return wrapCherry(c, app);
 }
-async function threeBase(backend, n = 1) {
+async function threeBase(backend, n = 1, far = 4000) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   let renderer;
   if (backend === 'webgpu') {
@@ -283,12 +303,15 @@ async function threeBase(backend, n = 1) {
   renderer.setPixelRatio(1); renderer.setSize(W, H, false);
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
+  renderer.info.autoReset = false;
   renderer.setClearColor(new THREE.Color().setRGB(CLEAR[0], CLEAR[1], CLEAR[2], THREE.LinearSRGBColorSpace), 1);
   const scene = new THREE.Scene();
-  const cam = new THREE.PerspectiveCamera(0.9 * 180 / Math.PI, W / H, 0.5, 4000);
+  const cam = new THREE.PerspectiveCamera(0.9 * 180 / Math.PI, W / H, 0.5, far);
   const d = camDist(n), cp = Math.cos(PITCH);
   cam.position.set(d * cp * Math.sin(YAW), d * Math.sin(PITCH), d * cp * Math.cos(YAW));
   cam.lookAt(0, 0, 0); cam.updateMatrixWorld(true);
+  // Cherry's Lambert: albedo * (amb + lc*ndl). three's physically based lights
+  // divide by PI, so intensity PI reproduces the same irradiance.
   const sun = new THREE.DirectionalLight(0xffffff, Math.PI);
   sun.position.set(...LDIR); scene.add(sun);
   const amb = new THREE.AmbientLight(0xffffff, Math.PI);
@@ -301,32 +324,97 @@ function wrapThree(b, update, extra = {}) {
   let f = 0;
   return {
     canvas: b.canvas, renderer: b.renderer, backend: b.backend, gl: b.gl, device: b.device,
-    step: (t) => { const tt = t === undefined ? f++ * DT : t; if (update) update(tt); b.renderer.render(b.scene, b.cam); },
-    info: () => ({ draws: b.renderer.info?.render?.calls ?? 0,
-      geometries: b.renderer.info?.memory?.geometries ?? 0,
-      textures: b.renderer.info?.memory?.textures ?? 0, ...extra }),
-    dispose: () => { try { b.renderer.dispose(); } catch {} if (b.backend === 'webgl2') { try { b.renderer.forceContextLoss(); } catch {} } b.canvas.remove(); },
+    step: (t) => {
+      const tt = t === undefined ? f++ * DT : t;
+      const prev = window.__gpuOwner;
+      if (b.backend === 'webgpu') window.__gpuOwner = 'three';
+      try {
+        if (update) update(tt);
+        b.renderer.info.reset();
+        b.renderer.render(b.scene, b.cam);
+      } finally { window.__gpuOwner = prev; }
+    },
+    info: () => ({ draws: b.renderer.info.render.calls, triangles: b.renderer.info.render.triangles,
+      geometries: b.renderer.info.memory.geometries, textures: b.renderer.info.memory.textures, ...extra }),
+    dispose: () => {
+      try { b.renderer.dispose(); } catch {}
+      if (b.backend === 'webgl2') { try { b.renderer.forceContextLoss(); } catch {} }
+      b.canvas.remove();
+    },
   };
 }
 const geomsOf = () => [new THREE.BoxGeometry(0.8, 0.8, 0.8), new THREE.SphereGeometry(0.45, 8, 6)];
 const matsOf = () => COLORS.map(c => new THREE.MeshLambertMaterial({ color: linColor(c) }));
 
-// ---- reusable crowd builder (from bench-crowd.mjs) ----
-function crowdThree(b, n, moving, transparent = false) {
+// ---- three.js best-path variants of the crowd scene (bench-crowd.mjs) ----
+function crowdThreeVariant(b, n, moving, transparent, variant) {
   const geoms = geomsOf(), mats = matsOf();
-  if (transparent) for (const m of mats) { m.transparent = true; m.opacity = 0.5; m.depthWrite = false; }
-  const meshes = [], rot = new Float64Array(n);
+  if (transparent) for (const k of [1, 3]) { mats[k].transparent = true; mats[k].opacity = 0.5; mats[k].depthWrite = false; }
+  const dummy = new THREE.Object3D();
+  const rot = new Float64Array(n);
+  for (let i = 0; i < n; i++) rot[i] = place(i, n).rot;
+  const pose = (i, t) => {
+    const p = place(i, n);
+    dummy.position.set(p.x, moving ? 0.4 * Math.sin(t * 2 + i * 0.37) : 0, p.z);
+    dummy.rotation.set(0, rot[i] + (moving ? t : 0), 0);
+    dummy.updateMatrix();
+    return dummy.matrix;
+  };
+  if (variant === 'instanced') {
+    const items = [[], []];
+    for (let i = 0; i < n; i++) items[place(i, n).geom].push(i);
+    const imMat = new THREE.MeshLambertMaterial({ color: 0xffffff,
+      transparent: !!transparent, depthWrite: !transparent });
+    const insts = items.map((list, g) => {
+      const im = new THREE.InstancedMesh(geoms[g], imMat, list.length);
+      list.forEach((i, k) => {
+        im.setMatrixAt(k, pose(i, 0));
+        const p = place(i, n), c = COLORS[p.mat];
+        im.setColorAt(k, linColor(c));
+        if (transparent) im.instanceColor.setW(k, (p.mat === 1 || p.mat === 3) ? 0.5 : 1);
+      });
+      if (moving) im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      b.scene.add(im); return { im, list };
+    });
+    return wrapThree(b, moving ? t => {
+      for (const { im, list } of insts) {
+        for (let k = 0; k < list.length; k++) im.setMatrixAt(k, pose(list[k], t));
+        im.instanceMatrix.needsUpdate = true;
+      }
+    } : null, { variant: 'InstancedMesh' });
+  }
+  if (variant === 'batched') {
+    const vc = geoms.reduce((a, g) => a + g.attributes.position.count, 0);
+    const ic = geoms.reduce((a, g) => a + g.index.count, 0);
+    const batch = new THREE.BatchedMesh(n, vc, ic, new THREE.MeshLambertMaterial({ color: 0xffffff }));
+    batch.sortObjects = false;
+    const gids = geoms.map(g => batch.addGeometry(g));
+    const ids = [];
+    for (let i = 0; i < n; i++) {
+      const id = batch.addInstance(gids[place(i, n).geom]);
+      batch.setMatrixAt(id, pose(i, 0));
+      batch.setColorAt(id, linColor(COLORS[place(i, n).mat]));
+      ids.push(id);
+    }
+    b.scene.add(batch);
+    return wrapThree(b, moving ? t => {
+      for (let i = 0; i < n; i++) batch.setMatrixAt(ids[i], pose(i, t));
+    } : null, { variant: 'BatchedMesh' });
+  }
+  // variant === 'mesh': one Mesh per object, matrixAutoUpdate=false when static.
+  const meshes = [];
   for (let i = 0; i < n; i++) {
     const p = place(i, n), m = new THREE.Mesh(geoms[p.geom], mats[p.mat]);
-    m.position.set(p.x, 0, p.z); m.rotation.y = p.rot; rot[i] = p.rot;
+    m.position.set(p.x, 0, p.z); m.rotation.y = p.rot;
+    if (!moving) { m.matrixAutoUpdate = false; m.updateMatrix(); }
     b.scene.add(m); meshes.push(m);
   }
   return wrapThree(b, moving ? t => {
     for (let i = 0; i < n; i++) {
-      const m = meshes[i];
+      const m = meshes[i], p = place(i, n);
       m.position.y = 0.4 * Math.sin(t * 2 + i * 0.37); m.rotation.y = rot[i] + t;
     }
-  } : null);
+  } : null, { variant: moving ? 'Mesh' : 'Mesh(matrixAutoUpdate=false)' });
 }
 async function crowdCherry(backend, n, moving, transparent = false) {
   const c = await cherryBase(backend, { n });
@@ -334,8 +422,7 @@ async function crowdCherry(backend, n, moving, transparent = false) {
   return c;
 }
 
-// ---- post chain (from bench-post.mjs; SSAO/TAA shaders are the r187 stock
-// passes copied there because r188 no longer ships them) ----
+// ---- post chain (from bench-post.mjs; SSAO/TAA shaders are the r187 stock passes) ----
 const SSAO_SHADER = {
   uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, size: { value: new THREE.Vector2(W, H) },
     bias: { value: 0.01 }, intensity: { value: 0.75 } },
@@ -389,18 +476,29 @@ class HistoryPass extends Pass {
   dispose() { this.quad.dispose(); this.mat.dispose(); this.rt.dispose(); }
 }
 function threePost(b) {
-  const composer = new EffectComposer(b.renderer);
-  composer.addPass(new RenderPass(b.scene, b.cam));
+  // Dedicated scene target with depth: never attached to composer buffers, so
+  // SSAO can sample depth without a framebuffer feedback loop.
   const depth = new THREE.DepthTexture(W, H);
-  composer.renderTarget1.depthTexture = depth;
-  const ssao = new ShaderPass(SSAO_SHADER);
-  ssao.uniforms.tDepth.value = depth;
+  const sceneRT = new THREE.WebGLRenderTarget(W, H, { depthTexture: depth });
+  const copyMat = new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: null } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: 'precision highp float; uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tDiffuse, vUv); }' });
+  class SceneDepthPass extends Pass {
+    render(renderer, writeBuffer, readBuffer) {
+      renderer.setRenderTarget(sceneRT); renderer.clear(); renderer.render(b.scene, b.cam);
+      renderer.setRenderTarget(this.renderToScreen ? null : readBuffer);
+      copyMat.uniforms.tDiffuse.value = sceneRT.texture;
+      const q = new FullScreenQuad(copyMat); q.render(renderer); q.dispose();
+    }
+  }
+  const composer = new EffectComposer(b.renderer);
+  composer.addPass(new SceneDepthPass());
+  const ssao = new ShaderPass(SSAO_SHADER); ssao.uniforms.tDepth.value = depth;
   composer.addPass(ssao);
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.8, 0.4, 0.9));
   composer.addPass(new BokehPass(b.scene, b.cam, { focus: 4, aperture: 0.00015, maxblur: 0.01 }));
   const history = new THREE.WebGLRenderTarget(W, H);
-  const taa = new ShaderPass(TAA_SHADER);
-  taa.uniforms.tHistory.value = history.texture;
+  const taa = new ShaderPass(TAA_SHADER); taa.uniforms.tHistory.value = history.texture;
   composer.addPass(taa);
   composer.addPass(new HistoryPass(history));
   composer.addPass(new FXAAPass());
@@ -408,94 +506,67 @@ function threePost(b) {
   return wrapThree(b, () => composer.render(), { postPasses: composer.passes.length });
 }
 
-// ---- GLB / HDR helper ----
-async function loadGltfScene(url) {
-  const g = await new GLTFLoader().loadAsync(url);
-  return g;
-}
-function gltfBox(g, scale = 1, shadows = false) {
-  const root = g.scene;
-  root.traverse(o => { if (o.isMesh) {
-    if (shadows) { o.castShadow = true; o.receiveShadow = true; }
-  }});
-  return root;
+async function loadGltfScene(url) { return await new GLTFLoader().loadAsync(url); }
+// cherry3d's GLB path always emits a shadow depth pass (OP_SHADOW_INIT). Match
+// the draw/triangle count with an intensity-0 directional shadow caster that
+// cannot alter the lit image.
+function matchShadowPass(b, root) {
+  b.renderer.shadowMap.enabled = true;
+  b.renderer.shadowMap.type = THREE.PCFShadowMap;
+  const s = new THREE.DirectionalLight(0x000000, 0);
+  s.castShadow = true; s.shadow.mapSize.set(1, 1);
+  s.shadow.camera.left = -1; s.shadow.camera.right = 1;
+  s.shadow.camera.top = 1; s.shadow.camera.bottom = -1;
+  s.shadow.camera.near = 0.1; s.shadow.camera.far = 100;
+  b.scene.add(s);
+  root.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return s;
 }
 
-// ---- case builders: id -> async (backend, spec) => {cherry, three} ----
+// ---- case builders: id -> (backend, spec) => { cherry, three } or { cherry, threeVariants } ----
 const builders = {
   first_frame: async (backend, spec) => {
     const cherry = await cherryBase(backend, { n: 1, gltf: spec.gltf, env: spec.env });
     cherry.step(0);
     const b = await threeBase(backend, 1);
-    const g = await loadGltfScene(spec.gltf);
-    b.scene.add(g.scene);
+    const g0 = (await loadGltfScene(spec.gltf)).scene;
+    b.scene.add(g0); matchShadowPass(b, g0);
     if (spec.env) {
       const hdr = await new HDRLoader().loadAsync(spec.env);
       const pm = new THREE.PMREMGenerator(b.renderer);
       b.scene.environment = pm.fromEquirectangular(hdr).texture;
-      b.scene.environmentIntensity = 1;
-      hdr.dispose(); pm.dispose();
+      b.scene.environmentIntensity = 1; hdr.dispose(); pm.dispose();
     }
     return { cherry, three: wrapThree(b) };
   },
   meshes_1: async (backend) => {
     const cherry = await cherryBase(backend, { n: 1 });
     const g = cherry.app.geometry({ box: [1, 1, 1] });
-    const m = cherry.app.material([0.90, 0.38, 0.12, 1]);
-    const mesh = cherry.app.mesh({ geometry: g, material: m });
+    cherry.app.mesh({ geometry: g, material: cherry.app.material([0.90, 0.38, 0.12, 1]) });
     const b = await threeBase(backend, 1);
     b.scene.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1),
       new THREE.MeshLambertMaterial({ color: linColor(COLORS[0]) })));
     return { cherry, three: wrapThree(b) };
   },
-  meshes_400: async (backend) => ({
-    cherry: await crowdCherry(backend, 400, false),
-    three: crowdThree(await threeBase(backend, 400), 400, false),
-  }),
-  meshes_10000: async (backend) => ({
-    cherry: await crowdCherry(backend, 10000, false),
-    three: crowdThree(await threeBase(backend, 10000), 10000, false),
-  }),
-  instanced: async (backend) => {
-    const n = 4000;
-    const cherry = await crowdCherry(backend, n, false);
-    const b = await threeBase(backend, n);
-    const geoms = geomsOf(), mats = [new THREE.MeshLambertMaterial({ color: 0xffffff })];
-    const items = [[], []];
-    for (let i = 0; i < n; i++) items[place(i, n).geom].push(place(i, n));
-    const o = new THREE.Object3D();
-    for (let g = 0; g < 2; g++) {
-      const im = new THREE.InstancedMesh(geoms[g], mats[0], items[g].length);
-      items[g].forEach((p, k) => {
-        o.position.set(p.x, 0, p.z); o.rotation.set(0, p.rot, 0); o.updateMatrix();
-        im.setMatrixAt(k, o.matrix); im.setColorAt(k, linColor(COLORS[p.mat]));
-      });
-      b.scene.add(im);
-    }
-    return { cherry, three: wrapThree(b, null, { idiomatic: 'InstancedMesh' }) };
-  },
-  moving_10000: async (backend) => ({
-    cherry: await crowdCherry(backend, 10000, true),
-    three: crowdThree(await threeBase(backend, 10000), 10000, true),
-  }),
+  meshes_400: async (backend, spec) => crowdCase(backend, 400, false, false, ['mesh', 'instanced', 'batched'], spec),
+  meshes_10000: async (backend, spec) => crowdCase(backend, 10000, false, false, ['mesh', 'instanced', 'batched'], spec),
+  instanced: async (backend, spec) => crowdCase(backend, 4000, false, false, ['instanced', 'batched', 'mesh'], spec),
+  moving_10000: async (backend, spec) => crowdCase(backend, 10000, true, false, ['instanced', 'batched', 'mesh'], spec),
   materials_many: async (backend) => {
     const b = await threeBase(backend, 64);
     const g = new THREE.BoxGeometry(0.7, 0.7, 0.7);
     for (let i = 0; i < 64; i++) {
-      const p = place(i, 64);
-      const m = new THREE.MeshLambertMaterial({ color: linColor([(i % 8) / 8, (Math.floor(i / 8)) / 8, (i * 7 % 11) / 11]) });
-      const mesh = new THREE.Mesh(g, m);
-      mesh.position.set(p.x, 0, p.z); b.scene.add(mesh);
+      const p = place(i, 64), m = new THREE.MeshLambertMaterial({
+        color: linColor([(i % 8) / 8, Math.floor(i / 8) / 8, (i * 7 % 11) / 11]) });
+      const mesh = new THREE.Mesh(g, m); mesh.position.set(p.x, 0, p.z);
+      mesh.matrixAutoUpdate = false; mesh.updateMatrix(); b.scene.add(mesh);
     }
-    const three = wrapThree(b, null, { materials: 64 });
-    // cherry3d web runtime caps MAX_MATERIALS at 32 (examples/web-runtime/abi.blood).
-    const cherry = { unsupported: 'MAX_MATERIALS=32 en examples/web-runtime/abi.blood (64 solicitados)' };
-    return { cherry, three };
+    return { cherry: { unsupported: 'cherry: MAX_MATERIALS=32 en examples/web-runtime/abi.blood (64 solicitados)' },
+      three: wrapThree(b) };
   },
-  transparent: async (backend) => ({
-    cherry: await crowdCherry(backend, 400, false, true),
-    three: crowdThree(await threeBase(backend, 400), 400, false, true),
-  }),
+  // Transparent glass needs cherry's per-mesh depth-sorted draws; three.js
+  // 'mesh' variant is the only one that reproduces that ordering.
+  transparent: async (backend, spec) => crowdCase(backend, 400, false, true, ['mesh'], spec),
   skinning_1: async (backend, spec) => skinningCase(backend, spec, 1),
   skinning_50: async (backend, spec) => skinningCase(backend, spec, 50),
   skinning_200: async (backend, spec) => skinningCase(backend, spec, 200),
@@ -503,24 +574,47 @@ const builders = {
     const cherry = await cherryBase(backend, { n: 1, gltf: spec.morphGltf });
     const b = await threeBase(backend, 1);
     const g = await loadGltfScene(spec.morphGltf);
-    b.scene.add(g.scene);
+    b.scene.add(g.scene); matchShadowPass(b, g.scene);
     const mixer = g.animations?.length ? new THREE.AnimationMixer(g.scene) : null;
     if (mixer) mixer.clipAction(g.animations[0]).play();
     return { cherry, three: wrapThree(b, t => { if (mixer) mixer.setTime(t); }) };
   },
   shadows: async (backend, spec) => {
-    // Equivalente declarado: cherry3d usa 2 cascadas, three.js r188 una sola
-    // DirectionalLight con shadow map 512 (la diferencia visual se publica).
-    const cherry = await cherryBase(backend, { n: 1, gltf: spec.gltf });
-    cherry.app.light({ cascades: 2 });
-    const b = await threeBase(backend, 1);
+    // Same single directional shadow map: cherry cascades=1 (supported by
+    // lights_shadow.blood), three.js one DirectionalLight 1024 shadow map.
+    const cherry = await cherryBase(backend, { n: 1, gltf: spec.gltf, far: 40 });
+    cherry.app.light({ cascades: 1 });
+    const b = await threeBase(backend, 1, 40);
     b.renderer.shadowMap.enabled = true; b.renderer.shadowMap.type = THREE.PCFShadowMap;
     const g = await loadGltfScene(spec.gltf);
-    gltfBox(g, 1, true);
+    g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     b.scene.add(g.scene);
-    b.sun.castShadow = true; b.sun.shadow.mapSize.set(512, 512); b.sun.shadow.bias = -0.0015;
+    // Match cherry's cascade frustum (lights_shadow.blood) exactly.
+    const cam = b.cam, fov = cam.fov, aspect = W / H, near = cam.near, far = cam.far;
+    const f = 1 / Math.tan(fov / 2);
+    const z0 = 0, z1 = 1; // ortho-Z slice of the whole [near, far] cascade
+    const corners = [];
+    for (const k of [0, 1, 2, 3]) {
+      const nx = (k & 1) ? 1 : -1, ny = (k & 2) ? 1 : -1;
+      for (const z of [z0, z1]) {
+        const v = new THREE.Vector3(nx / (f / aspect), ny / f,
+          -(far + near) / (far - near) - 2 * far * near / ((far - near)) * 0);
+        // Use unproject for exact NDC -> world.
+        v.set(nx, ny, z * 2 - 1).unproject(cam);
+        corners.push(v);
+      }
+    }
+    const box = new THREE.Box3().setFromPoints(corners), center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    const radius = size.length() * 0.5, margin = Math.max(radius, 10);
+    const ldir = new THREE.Vector3(...LDIR).normalize();
+    const eye = center.clone().addScaledVector(ldir, radius + margin);
+    b.sun.position.copy(eye); b.sun.target.position.copy(center); b.scene.add(b.sun.target);
+    b.sun.castShadow = true; b.sun.shadow.mapSize.set(1024, 1024);
+    b.sun.shadow.bias = 0.0015; b.sun.shadow.normalBias = 0;
     const sc = b.sun.shadow.camera;
-    sc.left = -6; sc.right = 6; sc.top = 6; sc.bottom = -6; sc.near = 0.1; sc.far = 40;
+    sc.left = -radius; sc.right = radius; sc.top = radius; sc.bottom = -radius;
+    sc.near = 0.01; sc.far = 2 * radius + margin; sc.updateProjectionMatrix();
     return { cherry, three: wrapThree(b) };
   },
   lights_1: async (backend, spec) => lightsCase(backend, spec, 1),
@@ -533,49 +627,58 @@ const builders = {
     f[56] = 1; f[57] = 1; f[58] = 0.8; f[59] = 0.01; f[60] = 0.75;
     f[61] = 0.1; f[62] = 0.4; f[63] = 12; i[8240] = 3;
     const b = await threeBase(backend, 1);
-    b.scene.add(gltfBox(await loadGltfScene(spec.gltf)));
-    if (backend === 'webgpu') return { cherry, three: { unsupported: 'EffectComposer (WebGL2) no compostea sobre WebGPURenderer en r188' } };
+    const gp = (await loadGltfScene(spec.gltf)).scene;
+    b.scene.add(gp); matchShadowPass(b, gp);
+    if (backend === 'webgpu') return { cherry, three: { unsupported: 'three: EffectComposer (WebGL2) no compostea sobre WebGPURenderer en r188' } };
     return { cherry, three: threePost(b) };
   },
   lines: async (backend) => {
     const cherry = await cherryBase(backend, { n: 1 });
-    const a = dbOf(cherry.app);
-    const base = 10485760;
+    const a = dbOf(cherry.app), base = 10485760;
     for (let k = 0; k < 400; k++) {
       const f = new Float32Array(a.buffer, a.byteOffset + base + k * 64, 16);
-      const x = -2 + (k % 20) * 0.2, y = -1.8 + Math.floor(k / 20) * 0.18;
-      f.set([x, y, 0, 6, x + 0.14, y + 0.1, 0, 0, 0.9, 0.5, 0.2, 1, 0, 0, 1, 0]);
+      const x = -3 + (k % 20) * 0.3, y = -2.7 + Math.floor(k / 20) * 0.27;
+      f.set([x, y, 0, 6, x + 0.21, y + 0.15, 0, 0, 1, 1, 1, 1, 0, 0, 1, 0]);
     }
     cherry.app.si()[8250] = 400;
     const b = await threeBase(backend, 1);
     const pts = [];
     for (let k = 0; k < 400; k++) {
-      const x = -2 + (k % 20) * 0.2, y = -1.8 + Math.floor(k / 20) * 0.18;
-      pts.push(x, y, 0, x + 0.14, y + 0.1, 0);
+      const x = -3 + (k % 20) * 0.3, y = -2.7 + Math.floor(k / 20) * 0.27;
+      pts.push(x, y, 0, x + 0.21, y + 0.15, 0);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    b.scene.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xe68033 })));
+    if (backend === 'webgl2') {
+      // three.js core LineBasicMaterial is fixed at 1 px; Line2 is the
+      // idiomatic r188 equivalent for cherry3d's 6 px instanced lines.
+      const { LineSegments2 } = await import('three/addons/lines/LineSegments2.js');
+      const { LineSegmentsGeometry } = await import('three/addons/lines/LineSegmentsGeometry.js');
+      const { LineMaterial } = await import('three/addons/lines/LineMaterial.js');
+      const lg = new LineSegmentsGeometry(); lg.setPositions(pts);
+      const lm = new LineMaterial({ color: 0xffffff, linewidth: 6, resolution: new THREE.Vector2(W, H) });
+      b.scene.add(new LineSegments2(lg, lm));
+    } else b.scene.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xffffff })));
     return { cherry, three: wrapThree(b) };
   },
   points: async (backend) => {
     const cherry = await cherryBase(backend, { n: 1 });
-    const a = dbOf(cherry.app);
-    const base = 16925760;
+    const a = dbOf(cherry.app), base = 16925760;
     for (let k = 0; k < 1000; k++) {
       const f = new Float32Array(a.buffer, a.byteOffset + base + k * 64, 16);
-      const x = -2 + (k % 40) * 0.1, y = -1.8 + Math.floor(k / 40) * 0.14;
-      f.set([x, y, 0, 12, 0, 0, 2, 0.1, 1, 0.1, 0.8, 1, 0, 0, 1, 1]);
+      const x = -3 + (k % 40) * 0.15, y = -2.7 + Math.floor(k / 40) * 0.21;
+      f.set([x, y, 0, 12, 0, 0, 0, 2, 0.1, 1, 0.8, 1, 0, 0, 1, 1]);
     }
     cherry.app.si()[8251] = 1000;
     const b = await threeBase(backend, 1);
     const pts = new Float32Array(1000 * 3);
     for (let k = 0; k < 1000; k++) {
-      pts[k * 3] = -2 + (k % 40) * 0.1; pts[k * 3 + 1] = -1.8 + Math.floor(k / 40) * 0.14;
+      pts[k * 3] = -3 + (k % 40) * 0.15; pts[k * 3 + 1] = -2.7 + Math.floor(k / 40) * 0.21;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
-    b.scene.add(new THREE.Points(geo, new THREE.PointsMaterial({ size: 8, sizeAttenuation: false, color: 0x1affcc })));
+    b.scene.add(new THREE.Points(geo, new THREE.PointsMaterial({ size: 12, sizeAttenuation: false,
+      color: linColor([0.1, 1, 0.8]), transparent: true, opacity: 1 })));
     return { cherry, three: wrapThree(b) };
   },
   sprites: async (backend) => {
@@ -583,24 +686,23 @@ const builders = {
     const a = dbOf(cherry.app);
     for (let k = 0; k < 600; k++) {
       const f = new Float32Array(a.buffer, a.byteOffset + 16925760 + k * 64, 16);
-      const x = -2 + (k % 30) * 0.13, y = -1.7 + Math.floor(k / 30) * 0.17;
-      f.set([x, y, 0, 24, 24, 0, 0, 2, 0.2, 0.8, 1, 0.7, 0, 0, 1, 1]);
+      const x = -3 + (k % 30) * 0.2, y = -2.6 + Math.floor(k / 30) * 0.26;
+      f.set([x, y, 0, 24, 24, 0, 0, 2, 0.2, 0.8, 1, 0.7, 0, 0, 1, 0]);
     }
     cherry.app.si()[8251] = 600;
-    cherry.app.si()[11000] = 0; // particles off, sprite point batch only
     const b = await threeBase(backend, 1);
-    const mat = new THREE.SpriteMaterial({ color: linColor([0.2, 0.8, 1]), transparent: true, opacity: 0.7 });
+    const mat = new THREE.SpriteMaterial({ color: linColor([0.2, 0.8, 1]), transparent: true,
+      opacity: 0.7, depthWrite: false });
     for (let k = 0; k < 600; k++) {
       const s = new THREE.Sprite(mat);
-      s.position.set(-2 + (k % 30) * 0.13, -1.7 + Math.floor(k / 30) * 0.17, 0);
-      s.scale.set(0.24, 0.24, 1); b.scene.add(s);
+      s.position.set(-3 + (k % 30) * 0.2, -2.6 + Math.floor(k / 30) * 0.26, 0);
+      s.scale.set(24, 24, 1); b.scene.add(s);
     }
     return { cherry, three: wrapThree(b) };
   },
-  text: async (backend, spec) => {
+  text: async (backend) => {
     const cherry = await cherryBase(backend, { n: 1 });
-    const a = dbOf(cherry.app);
-    const url = '/repo/js/web/assets/dejavu_sdf.bin';
+    const a = dbOf(cherry.app), url = '/repo/js/web/assets/dejavu_sdf.bin';
     for (let k = 0; k < url.length; k++) a[25165568 + k] = url.charCodeAt(k);
     a[25165568 + url.length] = 0;
     cherry.app.si()[8276] = 1536; cherry.app.si()[8277] = 1536;
@@ -610,38 +712,37 @@ const builders = {
     cherry.app.sf()[11004] = 1; cherry.app.sf()[11005] = 1;
     cherry.app.sf()[11006] = 1; cherry.app.sf()[11007] = 1;
     const bytes = new TextEncoder().encode('Cherry3D 0123456789\nPBR score');
-    a.set(bytes, 23400000);
-    cherry.app.si()[8252] = bytes.length;
-    cherry.app.si()[8256] = 1;
+    a.set(bytes, 23400000); cherry.app.si()[8252] = bytes.length; cherry.app.si()[8256] = 1;
     await cherry.bridge.whenReady();
-    const b = await threeBase(backend, 1);
-    // three.js r188 core has no SDF text primitive; TextGeometry requires a
-    // typeface JSON + FontLoader (not shipped with r188).
-    return { cherry, three: { unsupported: 'sin primitiva de texto SDF en three.js r188 core (requiere TextGeometry + fuente JSON externa)' } };
+    return { cherry, three: { unsupported: 'three: sin primitiva de texto SDF en r188 core (requiere TextGeometry + fuente JSON externa)' } };
   },
-  picking: async (backend, spec) => {
+  picking: async (backend) => {
     const cherry = await cherryBase(backend, { n: 1 });
     const g = cherry.app.geometry({ sphere: [2.0, 32, 24] });
-    const m = cherry.app.material([0.90, 0.38, 0.12, 1]);
-    cherry.app.mesh({ geometry: g, material: m });
+    cherry.app.mesh({ geometry: g, material: cherry.app.material([0.90, 0.38, 0.12, 1]) });
     const b = await threeBase(backend, 1);
+    b.cam.position.set(0, 0, 5); b.cam.lookAt(0, 0, 0); b.cam.updateMatrixWorld();
+    cherry.app.camera.position = [0, 0, 5];
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(2, 32, 24),
       new THREE.MeshLambertMaterial({ color: linColor(COLORS[0]) }));
     b.scene.add(mesh);
     const raycaster = new THREE.Raycaster(), target = new THREE.Vector2(0, 0);
-    return { cherry, three: wrapThree(b, () => { raycaster.setFromCamera(target, b.cam); raycaster.intersectObject(mesh); },
-      { idiomatic: 'Raycaster.intersectObject' }) };
+    return { cherry, three: wrapThree(b, () => { raycaster.setFromCamera(target, b.cam); raycaster.intersectObject(mesh); }) };
   },
   dyn_geometry: async (backend) => {
     const cherry = await cherryBase(backend, { n: 1 });
     const g = cherry.app.geometry({ box: [1, 1, 1] });
-    const m = cherry.app.material([0.90, 0.38, 0.12, 1]);
-    cherry.app.mesh({ geometry: g, material: m });
-    const sf = cherry.app.sf();
+    cherry.app.mesh({ geometry: g, material: cherry.app.material([0.90, 0.38, 0.12, 1]) });
     const idx = 2240 + g * 12;
-    const c = wrapCherry(cherry.canvas, cherry.app, { idiomatic: 'custom geometry slot rewrite' });
+    const c = wrapCherry(cherry.canvas, cherry.app);
     const origStep = c.step;
-    c.step = (t) => { sf[idx] = 1 + 0.3 * Math.sin((t || 0) * 3); sf[idx + 1] = 1 + 0.2 * Math.cos((t || 0) * 3); origStep(t); };
+    c.step = (t) => {
+      const sf = cherry.app.sf(), si = cherry.app.si(); // fresh views (wasm memory may grow)
+      sf[idx] = 1 + 0.3 * Math.sin((t || 0) * 3);
+      sf[idx + 1] = 1 + 0.2 * Math.cos((t || 0) * 3);
+      si[32 + g] = 0; // invalidate GL geometry cache so the new vertices upload
+      origStep(t);
+    };
     const b = await threeBase(backend, 1);
     const geo = new THREE.BoxGeometry(1, 1, 1);
     const pos = geo.attributes.position, base = new Float32Array(pos.array);
@@ -651,14 +752,14 @@ const builders = {
         pos.array[k * 3] = base[k * 3] * (1 + 0.3 * Math.sin(t * 3));
         pos.array[k * 3 + 1] = base[k * 3 + 1] * (1 + 0.2 * Math.cos(t * 3));
       }
-      pos.needsUpdate = true;
-      geo.computeVertexNormals();
-    }, { idiomatic: 'BufferAttribute.needsUpdate' }) };
+      pos.needsUpdate = true; geo.computeVertexNormals();
+    }) };
   },
   textures_large: async (backend, spec) => {
     const cherry = await cherryBase(backend, { n: 1, gltf: spec.bigtexGltf });
     const b = await threeBase(backend, 1);
-    b.scene.add(gltfBox(await loadGltfScene(spec.bigtexGltf)));
+    const gt = (await loadGltfScene(spec.bigtexGltf)).scene;
+    b.scene.add(gt); matchShadowPass(b, gt);
     return { cherry, three: wrapThree(b) };
   },
   resize: async (backend) => {
@@ -668,37 +769,35 @@ const builders = {
     const b = await threeBase(backend, 1);
     b.scene.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1),
       new THREE.MeshLambertMaterial({ color: linColor(COLORS[0]) })));
-    const sizes = [[640, 360], [480, 270], [640, 360], [512, 288]];
-    let k = 0;
-    const origC = cherry.step;
-    const ct = wrapThree(b);
-    const origT = ct.step;
+    // Cherry's ge() reads clientWidth/clientHeight: canvases must be in layout.
+    for (const cv of [cherry.canvas, b.canvas]) {
+      cv.style.cssText = 'position:fixed;left:-4000px;top:0;';
+      document.body.appendChild(cv);
+    }
+    const sizes = [[W, H], [1280, 720], [800, 450], [960, 540]];
+    const sizeAt = t => sizes[Math.floor((t || 0) * 3) % sizes.length];
+    const origC = cherry.step, ct = wrapThree(b), origT = ct.step;
     cherry.step = (t) => {
-      const [w, h] = sizes[k % sizes.length];
+      const [w, h] = sizeAt(t);
       cherry.canvas.style.width = w + 'px'; cherry.canvas.style.height = h + 'px';
       origC(t);
     };
     ct.step = (t) => {
-      const [w, h] = sizes[k % sizes.length];
+      const [w, h] = sizeAt(t);
       b.renderer.setSize(w, h, false);
       b.cam.aspect = w / h; b.cam.updateProjectionMatrix();
-      origT(t); k++;
+      origT(t);
     };
     return { cherry, three: ct };
   },
   leaks: async (backend) => {
-    // Idiomatic create/destroy of geometries, materials and meshes on a scene
-    // (scoreResourceCycle below measures full engine create+dispose).
     const cherry = await cherryBase(backend, { n: 1 });
     const g = cherry.app.geometry({ box: [0.2, 0.2, 0.2] });
     const m = cherry.app.material([0.9, 0.4, 0.1, 1]);
-    const si = cherry.app.si(), sf = cherry.app.sf();
+    cherry.app.mesh({ geometry: g, material: m });
     const cstep = cherry.step;
     cherry.step = (t) => {
-      // api.js has no mesh/geometry/material deletion (fixed 128/32/32 slots;
-      // mesh.dispose() only sets visible=0). Recycle a ring of 20 mesh slots,
-      // writing the same state words api.js.mesh() writes, to keep the
-      // create/destroy loop bounded and comparable to three.js.
+      const si = cherry.app.si(), sf = cherry.app.sf();
       for (let k = 0; k < 20; k++) {
         const slot = 32 + k;
         si[320 + slot * 2] = g; si[320 + slot * 2 + 1] = m;
@@ -707,19 +806,19 @@ const builders = {
         sf[192 + slot * 16 + 10] = 1; sf[192 + slot * 16 + 15] = 1;
         sf[192 + slot * 16 + 12] = (k - 10) * 0.3;
         si[576 + slot] = 1;
-        si[576 + slot] = 0;
       }
       cstep(t);
     };
     const b = await threeBase(backend, 1);
-    const ct = wrapThree(b);
-    const origT = ct.step;
+    b.scene.add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2),
+      new THREE.MeshLambertMaterial({ color: linColor(COLORS[0]) })));
+    const ct = wrapThree(b), origT = ct.step;
     ct.step = (t) => {
       for (let k = 0; k < 20; k++) {
         const geo = new THREE.BoxGeometry(0.2, 0.2, 0.2);
         const mat = new THREE.MeshLambertMaterial({ color: 0xff8800 });
-        const m = new THREE.Mesh(geo, mat); b.scene.add(m);
-        b.scene.remove(m); geo.dispose(); mat.dispose();
+        const mesh = new THREE.Mesh(geo, mat); b.scene.add(mesh);
+        b.scene.remove(mesh); geo.dispose(); mat.dispose();
       }
       origT(t);
     };
@@ -728,54 +827,52 @@ const builders = {
   pbr_accuracy: async (backend, spec) => {
     const cherry = await cherryBase(backend, { n: 1, gltf: spec.gltf, env: spec.env });
     const b = await threeBase(backend, 1);
-    const camPos = cherry.app.camera.position;
-    b.cam.position.set(...camPos); b.cam.lookAt(0, 0, 0); b.cam.updateMatrixWorld();
+    b.cam.position.set(...cherry.app.camera.position); b.cam.lookAt(0, 0, 0); b.cam.updateMatrixWorld();
     b.renderer.outputColorSpace = THREE.SRGBColorSpace;
     b.renderer.setClearColor(new THREE.Color().setRGB(CLEAR[0], CLEAR[1], CLEAR[2], THREE.SRGBColorSpace), 1);
     const hdr = await new HDRLoader().loadAsync(spec.env);
     const pm = new THREE.PMREMGenerator(b.renderer);
     b.scene.environment = pm.fromEquirectangular(hdr).texture;
-    b.scene.environmentIntensity = 1;
-    hdr.dispose(); pm.dispose();
-    const g = await loadGltfScene(spec.gltf);
-    gltfBox(g);
-    b.scene.add(g.scene);
-    b.sun.intensity = 1;
-    b.ambient.intensity = 0.25;
+    b.scene.environmentIntensity = 1; hdr.dispose(); pm.dispose();
+    const gpbr = (await loadGltfScene(spec.gltf)).scene;
+    b.scene.add(gpbr); matchShadowPass(b, gpbr);
+    b.sun.intensity = 1; b.ambient.intensity = 0.25;
     return { cherry, three: wrapThree(b) };
   },
 };
 
+async function crowdCase(backend, n, moving, transparent, variants, spec = {}) {
+  const cherry = await crowdCherry(backend, n, moving, transparent);
+  if (spec.allVariants) {
+    const threeVariants = {};
+    for (const v of variants) threeVariants[v] = crowdThreeVariant(await threeBase(backend, n), n, moving, transparent, v);
+    return { cherry, threeVariants };
+  }
+  const v = variants.includes(spec.variant) ? spec.variant : variants[0];
+  return { cherry, three: crowdThreeVariant(await threeBase(backend, n), n, moving, transparent, v), variant: v };
+}
 async function skinningCase(backend, spec, count) {
   const cherry = await cherryBase(backend, { n: count, gltf: spec.skinGltf });
   cherry.app.crowd(count, 0);
   const b = await threeBase(backend, count);
   const g = await loadGltfScene(spec.skinGltf);
   const clip = g.animations?.[0];
-  const mixers = [];
-  const root = new THREE.Group();
-  // crowd_gltf spaces instances by sf[F_BOUNDS_R] * 1.6; use the same step.
-  const step = cherry.app.sf()[35] * 1.6 || 1.4;
-  const s = sideOf(count);
+  const mixers = [], root = new THREE.Group();
+  const step = cherry.app.sf()[35] * 1.6 || 1.4, s = sideOf(count);
   for (let i = 0; i < count; i++) {
     const clone = cloneSkinned(g.scene);
     const col = i % s, row = Math.floor(i / s);
     clone.position.set((col - (s - 1) * 0.5) * step, 0, (row - (s - 1) * 0.5) * step);
+    clone.rotation.y = (i % 628) * 0.01;
     root.add(clone);
-    if (clip) {
-      const mixer = new THREE.AnimationMixer(clone);
-      mixer.clipAction(clip).play();
-      mixers.push(mixer);
-    }
+    if (clip) { const mixer = new THREE.AnimationMixer(clone); mixer.clipAction(clip).play(); mixers.push(mixer); }
   }
-  b.scene.add(root);
-  const sf = cherry.app.sf();
-  const d = sf[5], cp = Math.cos(sf[4]);
+  b.scene.add(root); matchShadowPass(b, root);
+  const sf = cherry.app.sf(), d = sf[5], cp = Math.cos(sf[4]);
   b.cam.position.set(d * cp * Math.sin(sf[3]), d * Math.sin(sf[4]), d * cp * Math.cos(sf[3]));
   b.cam.lookAt(sf[6], sf[7], sf[8]); b.cam.updateMatrixWorld();
   return { cherry, three: wrapThree(b, t => { for (const m of mixers) m.setTime(t); }) };
 }
-
 async function lightsCase(backend, spec, n) {
   const cherry = await cherryBase(backend, { n: 1, gltf: spec.gltf });
   const side = Math.round(Math.sqrt(n));
@@ -785,61 +882,39 @@ async function lightsCase(backend, spec, n) {
     lights.push({ pos: [-2.0 + gx * 4 / Math.max(1, side - 1), -1.2 + gy * 2.4 / Math.max(1, side - 1), 0.6],
       color: [0.16, 0.14 + 0.03 * (gx / side), 0.12 + 0.03 * (gy / side)], distance: 2.8, decay: 2 });
   }
-  const df = cherry.app.df(), si = cherry.app.si();
+  const df = cherry.app.df(), si = cherry.app.si(), sf = cherry.app.sf();
   si[I_LIGHT_COUNT] = n; si[I_CASCADES] = 0;
-  cherry.app.sf()[19] = 0; cherry.app.sf()[20] = 0; cherry.app.sf()[21] = 0;
+  sf[13] = 0; sf[14] = 0; sf[15] = 0; // zero ambient, matching three.js lightsCase
+  sf[19] = 0; sf[20] = 0; sf[21] = 0;
   lights.forEach((L, i) => {
     const o = DIR_LIGHT_STATE + i * LIGHT_STRIDE;
     df.set([L.pos[0], L.pos[1], L.pos[2], L.distance, L.color[0], L.color[1], L.color[2],
       0, 0, 0, 1, L.decay, 0, 0, -1, 1], o);
   });
+  // Forward single-pass PointLights in three.js r188: intensity PI matches
+  // cherry's punctual irradiance (no 1/PI factor in its shader).
   const b = await threeBase(backend, 1);
   b.sun.intensity = 0; b.ambient.intensity = 0;
-  b.scene.add(gltfBox(await loadGltfScene(spec.gltf)));
+  b.scene.add((await loadGltfScene(spec.gltf)).scene);
+  lights.forEach(L => {
+    // Same convention as lights-bench.mjs: cherry's lights_prepare already
+    // converts df colour into three.js r188 PointLight candela units.
+    const p = new THREE.PointLight(linColor(L.color), 1, L.distance, L.decay);
+    p.position.set(...L.pos); b.scene.add(p);
+  });
   const three = wrapThree(b);
-  const batch = n > 64 ? 64 : 0;
-  if (batch) {
-    // Same depth pre-pass + additive accumulation fallback as lights-bench.mjs,
-    // the largest shader three.js r188 can compile on this GPU.
-    const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, format: THREE.RGBAFormat });
-    const pre = new THREE.Scene();
-    const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false });
-    const src = b.scene.children[0];
-    const dclone = src.clone(); dclone.traverse(o => { if (o.isMesh) o.material = depthOnly; });
-    pre.add(dclone);
-    const qcam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    const quad = new THREE.Scene();
-    quad.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-      uniforms: { t: { value: rt.texture } },
-      vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
-      fragmentShader: 'precision highp float;uniform sampler2D t;vec3 srgb(vec3 c){return mix(1.055*pow(max(c,vec3(0.)),vec3(0.4166666667))-0.055,c*12.92,vec3(lessThanEqual(c,vec3(0.0031308))));}void main(){gl_FragColor=vec4(srgb(clamp(texture(t,gl_FragCoord.xy/vec2(' + W + '.0,' + H + '.0)).rgb,0.,1.)),1.);}',
-    })));
-    const passes = [];
-    for (let k = 0; k < n; k += batch) {
-      const part = new THREE.Scene();
-      const clone = src.clone();
-      clone.traverse(o => { if (o.isMesh) { o.material = o.material.clone();
-        o.material.blending = THREE.AdditiveBlending; o.material.transparent = false; o.material.depthWrite = false; } });
-      part.add(clone);
-      lights.slice(k, k + batch).forEach(L => {
-        const p = new THREE.PointLight(linColor(L.color), 1, L.distance, L.decay);
-        p.position.set(...L.pos); part.add(p);
-      });
-      passes.push(part);
-    }
-    three.step = () => {
-      b.renderer.setRenderTarget(rt); b.renderer.autoClear = false; b.renderer.clear(true, true, true);
-      b.renderer.render(pre, b.cam);
-      for (const part of passes) b.renderer.render(part, b.cam);
-      b.renderer.setRenderTarget(null); b.renderer.autoClear = true;
-      b.renderer.render(quad, qcam);
+  // Detect r188 forward WebGL2 shader-limit failure (no fallback tricks).
+  if (backend === 'webgl2') {
+    const errs = [];
+    b.renderer.debug.onShaderError = (gl, program, vs, fs) => {
+      errs.push(String(gl.getProgramInfoLog(program) || gl.getShaderInfoLog(fs) || 'shader error').slice(0, 300));
     };
-    three.info().threePath = 'depth pre-pass + ' + Math.ceil(n / batch) + ' additive passes of ' + batch + ' lights';
-  } else {
-    lights.forEach(L => {
-      const p = new THREE.PointLight(linColor(L.color), 1, L.distance, L.decay);
-      p.position.set(...L.pos); b.scene.add(p);
-    });
+    three.step(0);
+    const glErr = b.gl.getError();
+    if (errs.length || glErr !== 0) {
+      return { cherry, three: { unsupported: 'three: forward WebGL2 no compila ' + n + ' PointLights (límite de uniforms): '
+        + (errs[0] || ('gl.getError=' + glErr)) } };
+    }
   }
   return { cherry, three };
 }
@@ -869,7 +944,7 @@ async function measureGpu(e, frames) {
     for (let i = 0; i < frames; i++) e.step((i + 1) * DT);
     gl.endQuery(ext.TIME_ELAPSED_EXT);
     let out = null;
-    for (let k = 0; k < 60; k++) {
+    for (let k = 0; k < 80; k++) {
       await new Promise(r => setTimeout(r, 5));
       if (gl.getParameter(ext.GPU_DISJOINT_EXT)) break;
       if (gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) {
@@ -890,62 +965,71 @@ async function measureGpu(e, frames) {
 
 window.scoreSetup = async (spec) => {
   if (window.score) {
-    try { window.score.cherry?.dispose?.(); } catch {}
-    try { window.score.three?.dispose?.(); } catch {}
+    for (const e of Object.values(window.score.engines || {})) { try { e?.dispose?.(); } catch {} }
     window.score = null;
   }
   window.__err.length = 0;
   const builder = builders[spec.id];
   if (!builder) throw new Error('unknown scoreboard case: ' + spec.id);
-  const build = builder(spec.backend, spec);
-  const result = await Promise.race([build, new Promise((_, j) => setTimeout(() => j(new Error('setup timeout')), 45000))]);
-  window.score = { spec, ...result };
-  // Warm up shaders once, uniformly.
-  if (result.cherry && !result.cherry.unsupported) {
-    for (let i = 0; i < 2; i++) result.cherry.step(i * DT);
-    await syncEngine(result.cherry);
+  const r = await Promise.race([builder(spec.backend, spec),
+    new Promise((_, j) => setTimeout(() => j(new Error('setup timeout')), 60000))]);
+  const engines = { cherry: r.cherry };
+  if (r.threeVariants) {
+    for (const [k, v] of Object.entries(r.threeVariants)) engines['three:' + k] = v;
+  } else {
+    engines['three:' + (r.variant || spec.variant || 'default')] = r.three;
+    engines['three:default'] = r.three;
   }
-  if (result.three && !result.three.unsupported) {
-    for (let i = 0; i < 2; i++) result.three.step(i * DT);
-    await syncEngine(result.three);
+  window.score = { spec, engines, variants: r.threeVariants ? Object.keys(r.threeVariants) : ['default'] };
+  for (const [k, e] of Object.entries(engines)) {
+    if (!e || e.unsupported) continue;
+    for (let i = 0; i < 2; i++) e.step(i * DT);
+    await syncEngine(e);
   }
-  return { cherry: result.cherry?.unsupported || null, three: result.three?.unsupported || null };
+  return { cherry: r.cherry?.unsupported || null,
+    three: r.three?.unsupported || (r.threeVariants ? null : 'unknown') };
 };
 
 window.scoreMeasure = async (which, frames, opts = {}) => {
-  const e = window.score[which];
+  const e = window.score.engines[which];
   if (!e || e.unsupported) return null;
-  const out = { backend: e.backend, info: e.info(), frames };
-  // Wall time: N frames with one GPU sync at the end (CPU submission + GPU tail).
+  const out = { backend: e.backend, frames };
   for (let i = 0; i < 2; i++) e.step(i * DT);
   await syncEngine(e);
+  // On WebGPU the primary cost is CPU submission + GPU timestamp-query;
+  // onSubmittedWorkDone() is only a fence, not included in the timed region.
   const t0 = performance.now();
   for (let i = 0; i < frames; i++) e.step((i + 2) * DT);
   await syncEngine(e);
   out.wallMs = +((performance.now() - t0) / frames).toFixed(4);
-  // CPU submission only (no GPU sync inside the timed region).
   const t1 = performance.now();
   for (let i = 0; i < frames; i++) e.step((i + 2) * DT);
   const submit = (performance.now() - t1) / frames;
   await syncEngine(e);
   out.cpuMs = +submit.toFixed(4);
-  // GPU time via EXT_disjoint_timer_query_webgl2 / WebGPU timestamp-query.
   if (opts.gpu !== false) out.gpuMs = await measureGpu(e, frames);
-  // Stability: one sync per frame, p95/p99 and frames over the 16.67 ms budget.
   if (opts.stability !== false) {
     const per = [];
-    for (let i = 0; i < 12; i++) {
-      const a = performance.now();
-      e.step((i + 2) * DT);
-      await syncEngine(e);
-      per.push(+(performance.now() - a).toFixed(3));
+    if (e.backend === 'webgpu') {
+      window.__wgPending = []; window.__wgTimingOn = true;
+      for (let i = 0; i < 12; i++) {
+        const a = performance.now(); e.step((i + 2) * DT);
+        per.push(+(performance.now() - a).toFixed(3));
+      }
+      window.__wgTimingOn = false;
+      const gpus = await drainGpuTimings();
+      for (let i = 0; i < per.length; i++) per[i] = +Math.max(per[i], gpus[i] || 0).toFixed(3);
+    } else {
+      for (let i = 0; i < 12; i++) {
+        const a = performance.now(); e.step((i + 2) * DT); await syncEngine(e);
+        per.push(+(performance.now() - a).toFixed(3));
+      }
     }
     const s = per.slice().sort((a, b) => a - b);
     const q = p => +s[Math.min(s.length - 1, Math.ceil(p * s.length) - 1)].toFixed(3);
     out.stability = { samples: per, p50: q(0.5), p95: q(0.95), p99: q(0.99),
       dropped: per.filter(v => v > 16.67).length };
   }
-  // Garbage generated per frame (JS heap delta, GC before the batch).
   if (opts.garbage !== false && typeof gc === 'function' && performance.memory) {
     gc(); await new Promise(r => setTimeout(r, 0));
     const b0 = performance.memory.usedJSHeapSize;
@@ -954,93 +1038,119 @@ window.scoreMeasure = async (which, frames, opts = {}) => {
     out.garbageBytesPerFrame = Math.round((performance.memory.usedJSHeapSize - b0) / frames);
   }
   out.jsHeapBytes = performance.memory ? performance.memory.usedJSHeapSize : null;
-  out.wasmBytes = e.info().wasmBytes || null;
+  out.info = e.info();
   return out;
 };
 
-window.scoreMemory = async (which) => {
-  const e = window.score[which];
-  if (!e || e.unsupported) return null;
-  memOwner = which;
-  memByOwner[which] = { gpu: 0, peak: 0 };
-  window.__trackMem = true;
-  const prev = window.score;
-  // Rebuild the case once with tracking enabled so every allocation is seen.
-  const spec = window.score.spec;
-  const builder = builders[spec.id];
-  const built = await builder(spec.backend, spec);
-  const fresh = built[which];
-  if (fresh && !fresh.unsupported) {
-    for (let i = 0; i < 2; i++) fresh.step(i * DT);
-    await syncEngine(fresh);
+const pixelStats = px => {
+  const n = px.length / 4, bg = [px[0], px[1], px[2]];
+  let nonBg = 0; const colors = new Set(); let sum = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    const d = Math.max(Math.abs(px[i] - bg[0]), Math.abs(px[i + 1] - bg[1]), Math.abs(px[i + 2] - bg[2]));
+    if (d > 6) nonBg++;
+    sum += px[i] + px[i + 1] + px[i + 2];
+    colors.add(((px[i] >> 3) << 10) | ((px[i + 1] >> 3) << 5) | (px[i + 2] >> 3));
   }
-  window.__trackMem = false;
-  const out = { gpuAllocBytes: memByOwner[which].gpu, gpuPeakBytes: memByOwner[which].peak,
-    canvasBytes: W * H * 8, wasmBytes: fresh?.info?.().wasmBytes || null,
-    jsHeapBytes: performance.memory ? performance.memory.usedJSHeapSize : null };
-  fresh?.dispose?.();
-  if (built.cherry && built.cherry !== fresh) built.cherry.dispose?.();
-  if (built.three && built.three !== fresh) built.three.dispose?.();
-  window.score = prev;
-  return out;
+  return { background: bg, nonBg, nonBgPct: +(100 * nonBg / Math.max(1, n)).toFixed(3),
+    distinctColors: colors.size, meanLum: +(sum / (Math.max(1, n) * 3)).toFixed(2) };
 };
-
-window.scorePixels = async () => {
-  const a = window.score.cherry, b = window.score.three;
-  if (!a || !b || a.unsupported || b.unsupported) return null;
-  a.step(0);
-  const pa = await grabEngine(a);
-  b.step(0);
-  const pb = await grabEngine(b);
-  const n = Math.min(pa.length, pb.length);
-  let sum = 0, max = 0, exact = 0, lit = 0;
+window.scoreValidate = async (whichThree, animated, minNonBg = 300) => {
+  const a = window.score.engines.cherry, b = window.score.engines[whichThree];
+  if (!a || !b || a.unsupported || b.unsupported) {
+    return { valid: false, reason: 'unsupported', unsupported: a?.unsupported || b?.unsupported };
+  }
+  const zeroGpu = () => { gpuDraws.cherry = gpuDraws.three = gpuTris.cherry = gpuTris.three = 0; };
+  zeroGpu(); a.step(0);
+  const ia = a.info();
+  zeroGpu(); b.step(0);
+  const ib = b.info();
+  const pa = await grabEngine(a), pb = await grabEngine(b);
+  let pa1 = null, pb1 = null;
+  if (animated) { zeroGpu(); a.step(0.35); zeroGpu(); b.step(0.35);
+    pa1 = await grabEngine(a); pb1 = await grabEngine(b); }
+  const w = a.canvas.width, h = a.canvas.height;
+  const sa = pixelStats(pa), sb = pixelStats(pb);
+  const isResize = window.score.spec.id === 'resize';
+  let sum = 0, max = 0, exact = 0, darkBias = 0, brightBias = 0, diffPixels = 0;
+  const n = Math.min(pa.length, pb.length), np = n / 4;
   for (let i = 0; i < n; i += 4) {
-    let d = 0;
+    let d = 0, sgn = 0;
     for (let k = 0; k < 3; k++) {
-      const x = Math.abs(pa[i + k] - pb[i + k]);
-      sum += x; if (x > d) d = x;
+      const x = pa[i + k] - pb[i + k]; sum += Math.abs(x); sgn += x; if (Math.abs(x) > d) d = Math.abs(x);
     }
     if (d > max) max = d;
     if (d === 0) exact++;
-    if (pa[i] + pa[i + 1] + pa[i + 2] > 12) lit++;
+    if (d > 6) { diffPixels++; if (sgn < 0) darkBias++; else brightBias++; }
   }
-  return { mae: +(sum / ((n / 4) * 3)).toFixed(4), max, exactRatio: +(exact / (n / 4)).toFixed(4),
-    litPixels: lit, totalPixels: n / 4, comparable: n === pa.length && n === pb.length };
+  const animDiff = (x, y) => {
+    if (!x || !y) return null;
+    const n = Math.min(x.length, y.length);
+    let s = 0; for (let i = 0; i < n; i += 4)
+      s += Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2]);
+    return +(s / (n / 4) / 3).toFixed(3);
+  };
+  const glErrA = a.gl ? a.gl.getError() : 0, glErrB = b.gl ? b.gl.getError() : 0;
+  const problems = [];
+  const size0 = [a.canvas.width, a.canvas.height], sizeT = [a.canvas.width, a.canvas.height];
+  if (isResize) {
+    // Sizes are driven deterministically by `t`, so compare both engines at
+    // the same logical time and check the drawing buffers actually change.
+    a.step(0); b.step(0); const c0 = [a.canvas.width, a.canvas.height], t0 = [b.canvas.width, b.canvas.height];
+    a.step(0.35); b.step(0.35); const c1 = [a.canvas.width, a.canvas.height], t1 = [b.canvas.width, b.canvas.height];
+    size0.splice(0, 2, ...c0); sizeT.splice(0, 2, ...c1);
+    if (String(c0) !== String(t0) || String(c1) !== String(t1))
+      problems.push(`redimensionado desincronizado c=${c0}/${c1} t=${t0}/${t1}`);
+    if (String(c0) === String(c1)) problems.push('el buffer de dibujo no cambió de tamaño');
+  }
+  const out = {
+    mae: +(sum / (np * 3)).toFixed(4), max, exactRatio: +(exact / np).toFixed(4),
+    resizeSizes: isResize ? { cherry: [size0, sizeT], three: [size0, sizeT] } : null,
+    diffPixels, darkBias, brightBias,
+    cherry: { ...sa, draws: ia.draws, triangles: ia.triangles, glError: glErrA,
+      animDiff: animDiff(pa, pa1), animValid: animated ? (animDiff(pa, pa1) > 0.2) : null },
+    three: { ...sb, draws: ib.draws, triangles: ib.triangles, glError: glErrB,
+      animDiff: animDiff(pb, pb1), animValid: animated ? (animDiff(pb, pb1) > 0.2) : null },
+    sameImage: sum / (np * 3) <= 2,
+  };
+  if (glErrA || glErrB) problems.push(`gl.getError c=${glErrA} t=${glErrB}`);
+  if (window.__err.length) problems.push('consola/shader: ' + window.__err.slice(0, 2).join(' | ').slice(0, 180));
+  if (ia.draws <= 0 || ib.draws <= 0) problems.push(`draws c=${ia.draws} t=${ib.draws}`);
+  if (ia.triangles <= 0 || ib.triangles <= 0) problems.push(`triángulos c=${ia.triangles} t=${ib.triangles}`);
+  if (ia.draws !== ib.draws) problems.push(`draws distintos c=${ia.draws} t=${ib.draws}`);
+  if (ia.triangles !== ib.triangles) problems.push(`triángulos distintos c=${ia.triangles} t=${ib.triangles}`);
+  if (sa.nonBg < minNonBg || sb.nonBg < minNonBg) {
+    const headless = a.backend === 'webgpu' && sb.nonBg === 0 && sa.nonBg >= minNonBg
+      ? ' (three.js WebGPURenderer no presenta píxeles en canvas headless Vulkan; paridad no verificable)' : '';
+    problems.push(`píxeles no fondo c=${sa.nonBg} t=${sb.nonBg} (mín ${minNonBg})${headless}`);
+  }
+  if (sa.distinctColors < 3 || sb.distinctColors < 3) problems.push(`pocos colores c=${sa.distinctColors} t=${sb.distinctColors}`);
+  if (animated && !isResize && (out.cherry.animDiff <= 0.2 || out.three.animDiff <= 0.2))
+    problems.push(`sin cambio entre frames c=${out.cherry.animDiff} t=${out.three.animDiff}`);
+  if (!out.sameImage && !isResize) problems.push(`MAE=${out.mae} > 2 (${out.diffPixels} píxeles difieren >6; cherry más oscuro en ${out.darkBias}, más claro en ${out.brightBias}; luminancia media c=${sa.meanLum} t=${sb.meanLum})`);
+  out.valid = problems.length === 0;
+  out.problems = problems;
+  return out;
 };
 
-window.scoreEnvironment = async () => {
-  const gl = document.createElement('canvas').getContext('webgl2');
-  const ext = gl.getExtension('WEBGL_debug_renderer_info');
-  let gpu = null;
-  try { const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
-    gpu = a ? { vendor: a.info?.vendor, architecture: a.info?.architecture, timestamp: a.features.has('timestamp-query') } : null;
-  } catch {}
-  return { threeVersion: THREE.REVISION,
-    webglRenderer: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
-    timerQuery: !!gl.getExtension('EXT_disjoint_timer_query_webgl2'),
-    webgpu: gpu, preciseMemory: !!performance.memory, gc: typeof gc === 'function' };
-};
-// Time from the call (immediately after page/module load) to one complete,
-// GPU-synchronised first frame of a single engine, alternating engine order.
-window.scoreFirstFrame = async (backend, spec, which) => {
-  const t0 = performance.now();
-  const r = await builders[spec.id](backend, spec);
-  const e = r[which];
-  if (!e || e.unsupported) return { unsupported: e?.unsupported || 'setup failed', ms: null };
-  e.step(0);
-  await syncEngine(e);
-  const ms = +(performance.now() - t0).toFixed(3);
-  const info = e.info();
-  e.dispose?.();
-  if (r.cherry && r.cherry !== e) r.cherry.dispose?.();
-  if (r.three && r.three !== e) r.three.dispose?.();
-  return { ms, info };
+window.scoreFramePng = async (which, time = 0) => {
+  const e = window.score.engines[which];
+  e.step(time);
+  const px = await grabEngine(e);
+  const cv = new OffscreenCanvas(e.canvas.width, e.canvas.height), k = cv.getContext('2d');
+  const im = k.createImageData(e.canvas.width, e.canvas.height);
+  for (let y = 0; y < e.canvas.height; y++)
+    im.data.set(px.subarray(y * e.canvas.width * 4, (y + 1) * e.canvas.width * 4),
+      (e.canvas.height - 1 - y) * e.canvas.width * 4);
+  k.putImageData(im, 0, 0);
+  const blob = await cv.convertToBlob({ type: 'image/png' });
+  const u = new Uint8Array(await blob.arrayBuffer());
+  let str = ''; for (let i = 0; i < u.length; i += 8192) str += String.fromCharCode.apply(null, u.subarray(i, i + 8192));
+  return btoa(str);
 };
 
 // Full engine create + dispose cycle (leak check), same work on both sides.
 window.scoreResourceCycle = async (which, backend, rounds = 8) => {
-  memOwner = which;
-  memByOwner[which] = { gpu: 0, peak: 0 };
+  memOwner = which; memByOwner[which] = { gpu: 0, peak: 0 };
   window.__trackMem = true;
   if (typeof gc === 'function') gc();
   await new Promise(r => setTimeout(r, 0));
@@ -1054,8 +1164,7 @@ window.scoreResourceCycle = async (which, backend, rounds = 8) => {
         backend: backend === 'webgpu' ? 'webgpu' : undefined, autoStart: false });
       const g = a.geometry({ box: [1, 1, 1] });
       a.mesh({ geometry: g, material: a.material([0.9, 0.4, 0.1, 1]) });
-      a.frame(0);
-      a.dispose();
+      a.frame(0); a.dispose();
     } else {
       const r = backend === 'webgpu' ? new THREE_WGPU.WebGPURenderer({ canvas: c, antialias: false })
         : new THREE.WebGLRenderer({ canvas: c, antialias: false });
@@ -1064,8 +1173,7 @@ window.scoreResourceCycle = async (which, backend, rounds = 8) => {
       const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
       cam.position.z = 4;
       const geo = new THREE.BoxGeometry(1, 1, 1), mat = new THREE.MeshLambertMaterial({ color: 0xff8833 });
-      sc.add(new THREE.Mesh(geo, mat));
-      r.render(sc, cam);
+      sc.add(new THREE.Mesh(geo, mat)); r.render(sc, cam);
       if (backend === 'webgpu') await r.backend.device.queue.onSubmittedWorkDone();
       geo.dispose(); mat.dispose(); r.dispose();
       if (backend === 'webgl2') r.forceContextLoss();
@@ -1079,5 +1187,46 @@ window.scoreResourceCycle = async (which, backend, rounds = 8) => {
     gpuAllocBytes: memByOwner[which].gpu };
 };
 
+window.scoreFirstFrame = async (backend, spec, which) => {
+  const t0 = performance.now();
+  const r = await builders[spec.id](backend, spec);
+  const e = which === 'cherry' ? r.cherry : (r.three || r.threeVariants?.default);
+  if (!e || e.unsupported) return { unsupported: e?.unsupported || 'setup failed', ms: null };
+  e.step(0); await syncEngine(e);
+  const ms = +(performance.now() - t0).toFixed(3);
+  const info = e.info();
+  for (const x of [r.cherry, r.three, ...Object.values(r.threeVariants || {})]) x?.dispose?.();
+  return { ms, info };
+};
+
+window.scoreMemory = async (which) => {
+  const e = window.score.engines[which];
+  if (!e || e.unsupported) return null;
+  memOwner = which; memByOwner[which] = { gpu: 0, peak: 0 };
+  window.__trackMem = true;
+  const spec = window.score.spec, builder = builders[spec.id];
+  const built = await builder(spec.backend, spec);
+  const fresh = which === 'cherry' ? built.cherry : (built.three || built.threeVariants?.default);
+  if (fresh && !fresh.unsupported) { for (let i = 0; i < 2; i++) fresh.step(i * DT); await syncEngine(fresh); }
+  window.__trackMem = false;
+  const out = { gpuAllocBytes: memByOwner[which].gpu, gpuPeakBytes: memByOwner[which].peak,
+    canvasBytes: W * H * 8, wasmBytes: fresh?.info?.().wasmBytes || null,
+    jsHeapBytes: performance.memory ? performance.memory.usedJSHeapSize : null };
+  for (const x of [built.cherry, built.three, ...Object.values(built.threeVariants || {})]) x?.dispose?.();
+  return out;
+};
+window.scoreEnvironment = async () => {
+  const gl = document.createElement('canvas').getContext('webgl2');
+  const ext = gl.getExtension('WEBGL_debug_renderer_info');
+  let gpu = null;
+  try { const a = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
+    gpu = a ? { vendor: a.info?.vendor, architecture: a.info?.architecture, timestamp: a.features.has('timestamp-query') } : null;
+  } catch {}
+  return { threeVersion: THREE.REVISION,
+    webglRenderer: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
+    timerQuery: !!gl.getExtension('EXT_disjoint_timer_query_webgl2'),
+    webgpu: gpu, preciseMemory: !!performance.memory, gc: typeof gc === 'function' };
+};
+window.__gc = () => { if (typeof gc === 'function') gc(); };
 window.__err = [];
 window.scoreReady = true;
