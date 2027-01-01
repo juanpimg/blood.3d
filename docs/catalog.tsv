@@ -4035,6 +4035,7 @@ const	web_runtime	STORE_REGROUP_FRAMES	pub const STORE_REGROUP_FRAMES: u32	Fewes
 const	web_runtime	STORE_SLOT_BASE	pub const STORE_SLOT_BASE: u32	First buffer slot of the per-geometry instance buffers.	docs/llms-full/web_runtime.md
 const	web_runtime	STORE_SLOT_GLASS	pub const STORE_SLOT_GLASS: u32	Buffer slot shared by the transparent runs.	docs/llms-full/web_runtime.md
 const	web_runtime	STORE_SLOT_TIED	pub const STORE_SLOT_TIED: u32	Buffer slot shared by the runs that keep their order.	docs/llms-full/web_runtime.md
+const	web_runtime	STORE_TIED_RUNS	pub const STORE_TIED_RUNS: u64	Runs that keep the insertion order before the rest is drawn by geometry: a run takes 15 words and the normal pass repeats it.	docs/llms-full/web_runtime.md
 const	web_runtime	STORE_TIE_BUDGET	pub const STORE_TIE_BUDGET: u64	Mesh pairs a full check may compare before every mesh keeps its order.	docs/llms-full/web_runtime.part2.md
 const	web_runtime	STORE_TIE_EPS	pub const STORE_TIE_EPS: f32	Planes closer than this (world units) count as shared.	docs/llms-full/web_runtime.part2.md
 const	web_runtime	STORE_TIE_MOVES	pub const STORE_TIE_MOVES: u64	Moves per frame that are checked one by one; more wait for a full check.	docs/llms-full/web_runtime.part2.md

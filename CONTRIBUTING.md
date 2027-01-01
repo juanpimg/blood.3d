@@ -10,7 +10,7 @@ sigue TDD y se cierra con evidencia medible.
 2. Sincroniza con `origin/main` y coordina el hito o tarea antes de tocar el
    árbol: un dueño por tarea, sin dos agentes modificando el mismo árbol.
    [`docs/history/work-queue.md`](docs/history/work-queue.md) es histórico (solo lectura).
-3. Instala Blood 0.0.28 (`blood toolchain install 0.0.28`) y añade
+3. Instala Blood 0.0.30 (`blood toolchain install 0.0.30`) y añade
    `$HOME/.blood/bin` a `PATH`.
 
 ## Flujo de trabajo

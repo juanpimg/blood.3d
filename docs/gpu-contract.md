@@ -1,6 +1,6 @@
 # Contrato GPU
 
-> **Nota de vigencia (v0.1.0, Blood 0.0.28):** el cuerpo de este documento es el
+> **Nota de vigencia (v0.1.0, Blood 0.0.30):** el cuerpo de este documento es el
 > **acta del contrato M0** contra `pkg/gpu` 0.0.19 y se conserva sin reescribir
 > como referencia histórica. Hoy los backends reales están en
 > `pkg/cherry3d/host.web.gl` (WebGL2) y `pkg/cherry3d/host.web.wgpu` (WebGPU

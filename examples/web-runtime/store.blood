@@ -379,7 +379,8 @@ fn store_spread(v: u64) -> u64 {
     (x | (x << 2u64)) & 0x9249249u64
 }
 
-/// Morton code of the box centre of every id, on a grid spanning all of them.
+/// Morton code of the box centre of every id, on a cubic grid spanning all of
+/// them: one scale for the three axes keeps the blocks of a flat scene compact.
 fn store_codes(s: MeshStore) -> Vec<u64> {
     let n = s.len()
     let min = [std.f32.INFINITY, std.f32.INFINITY, std.f32.INFINITY]
@@ -395,6 +396,10 @@ fn store_codes(s: MeshStore) -> Vec<u64> {
         }
         slot += 1u64
     }
+    let span = 0.0f32
+    for axis in [0u64, 1u64, 2u64] {
+        if max[axis] - min[axis] > span { span = max[axis] - min[axis] }
+    }
     let codes = Vec.with_capacity<u64>(n)
     let id = 0u64
     while id < n {
@@ -402,7 +407,6 @@ fn store_codes(s: MeshStore) -> Vec<u64> {
         let code = 0u64
         let a = 0u64
         while a < 3u64 {
-            let span = max[a] - min[a]
             let q = if span > 0.0f32 { (s.boxes[b + a] - min[a]) / span * 1023.0f32 } else { 0.0f32 }
             code = code | (store_spread(q.to_u64()) << a)
             a += 1u64

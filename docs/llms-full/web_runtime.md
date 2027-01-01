@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 662 items en 34 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 663 items en 34 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -2403,6 +2403,11 @@ Buffer slot shared by the transparent runs.
 ### `pub const STORE_SLOT_TIED: u32`
 
 Buffer slot shared by the runs that keep their order.
+
+### `pub const STORE_TIED_RUNS: u64`
+
+Runs that keep the insertion order before the rest is drawn by geometry: a
+run takes 15 words and the normal pass repeats it.
 
 ### `pub struct StoreBatch`
 

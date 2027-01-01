@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Banco de cherry3d</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script>window.__err=[];addEventListener('error',e=>__err.push(String(e.message||e.error)));
+addEventListener('unhandledrejection',e=>__err.push(String(e.reason)));</script>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/webgpu":"/three/build/three.webgpu.js","three/tsl":"/three/build/three.tsl.js","three/addons/":"/three/examples/jsm/"}}</script>
+<style>
+body{margin:0 auto;max-width:720px;padding:16px;background:#101218;color:#e8eaf0;font:16px/1.45 system-ui}
+h1{font-size:22px;margin:0 0 12px}button,input,#download{font:inherit;padding:10px 14px;border-radius:8px;border:1px solid #454b5c;background:#1d212c;color:inherit}
+input{display:block;width:100%;box-sizing:border-box;margin:6px 0 12px}#download{display:inline-block;margin:8px 0}#download[hidden]{display:none}
+#stage{height:min(40vh,300px);overflow:hidden;background:#000;margin:12px 0;display:none}.running #stage{display:block}
+.running #menu,body:not(.running) #stop{display:none}ul{list-style:none;padding:0}li{padding:8px 0 8px 12px;border-left:4px solid #3fbf72;margin:6px 0}
+li.falla{border-color:#ff6259}li.no-soportado{border-color:#7b8296}li b,li span{display:block;overflow-wrap:anywhere}li span{color:#b4bac9;font-size:14px}
+</style></head><body>
+<h1>Banco de cherry3d</h1>
+<div id="menu"><label>Nombre de este equipo<input id="name" autocomplete="off" placeholder="iphone-15-pro"></label>
+<button data-suite="quick">Rápida</button> <button data-suite="full">Completa</button> <button data-suite="soak">Resistencia</button></div>
+<button id="stop">Detener</button>
+<p id="status" role="status">Deja la pantalla encendida y esta página a la vista.</p>
+<a id="download" hidden>Descargar resultado</a>
+<div id="stage"></div><ul id="list"></ul>
+<script type="module" src="/device/page.js"></script>
+</body></html>

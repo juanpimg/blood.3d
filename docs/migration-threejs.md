@@ -1,6 +1,6 @@
 # Guía de migración desde three.js
 
-Esta guía mapea los conceptos más habituales de **three.js** a sus equivalentes en **cherry3d** (Blood 0.0.28, v0.1.0 pre-release). Está pensada tanto para humanos como para sesiones de IA que portan escenas, utilidades o flujos de render.
+Esta guía mapea los conceptos más habituales de **three.js** a sus equivalentes en **cherry3d** (Blood 0.0.30, v0.1.0 pre-release). Está pensada tanto para humanos como para sesiones de IA que portan escenas, utilidades o flujos de render.
 
 > **Principio general:** cherry3d sustituye referencias mutables con GC por **handles generacionales** de 8 B (`Handle`, `NodeId`, `AssetId`, …), ownership explícito con `close()` y servicios explícitos sin globales mutables ni singletons ocultos.
 

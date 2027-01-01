@@ -651,7 +651,14 @@ try {
   // folded three-face GGX approximation (0.797 -> 0.831 for +Y of the studio
   // HDR neutral reference; -X 0.592 -> 0.828). Measured on this 512x512 frame:
   // 25230/262144 px change, max 6/255, mean 1.47/255 over changed channels.
-  const GLTF_OFF_HASH = '7d37c52fd29c8dc9751e244c47f400a51d30703e15e2abba9443cb70aed1371e';
+  // 2027-01-01 (migración de toolchain a Blood 0.0.30, que actualiza los
+  // paquetes first-party `math`, `shader` y `color` del lock): medido contra
+  // el wasm compilado con 0.0.28 sobre el mismo código, 40/262144 px cambian
+  // (37 con dif <= 2/255 por redondeo; 3 píxeles aislados de borde/cambio de
+  // rama con max 159/255), media 11.96/255 sobre canales cambiados
+  // (0.0031/255 sobre toda la imagen), determinista entre ejecuciones
+  // (sha256 = d28de2395d31...).
+  const GLTF_OFF_HASH = 'd28de2395d31417ca78547747b7bb8e8c9447b73c88f2ee6d0339f350974c00e';
   if (legacyGltf.hash !== GLTF_OFF_HASH || legacyGltf.err !== 0)
     fail(`gltf legacy hash changed: ${JSON.stringify(legacyGltf)}`);
   console.log('ok: flags=0 GLB image bit-exact', legacyGltf.hash.slice(0, 12));

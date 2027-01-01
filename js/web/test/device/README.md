@@ -1,0 +1,33 @@
+# Banco de dispositivos
+
+Pruebas reales de cherry3d en cualquier navegador (PC, Android, iPhone), con un
+fichero de resultados por equipo para comparar y depurar. Solo necesita Node 24;
+no hace falta Blood en la máquina que se prueba.
+
+```sh
+B=js/web/test/device/bench.mjs
+node $B run --suite quick --name pc      # este equipo, Chrome sin ventana
+node $B serve                            # este equipo, en el navegador que quieras
+node $B serve --lan                      # móviles y otros equipos de la misma red
+node $B pack /ruta/copia                 # carpeta autónoma para otra máquina
+node $B compare                          # tabla con lo último de cada equipo
+```
+
+- **Requisitos:** `js/web/build.sh` y three.js r188 (`npm install --prefix "$TMPDIR" three@0.188.0`).
+  La copia de `pack` lleva todo dentro: allí basta `node bench.mjs serve`.
+- **Móviles:** `--lan` usa HTTPS con un certificado propio, porque sin conexión
+  segura el navegador oculta WebGPU y redondea el reloj. Hay que aceptar el aviso
+  y, si el ordenador tiene cortafuegos, permitir el puerto (8443 por defecto).
+- **Baterías:** `quick` (25 pruebas, unos 2 min), `full` (todas, unos 8 min),
+  `soak` (1 min seguido por sistema gráfico) o una lista: `--suite capacity,pick`.
+- **Dos tipos de prueba:** las de `engine.js` usan solo el motor en un lienzo
+  visible (toque, tamaño, pérdida de contexto, montaje, capacidad, resistencia);
+  las demás reutilizan las escenas del marcador frente a three.js r188, comprueban
+  que la imagen es la misma (MAE ≤ 2) y miden coste por lote y fluidez en pantalla.
+- **Cada prueba va en una página nueva.** Si el sistema cierra la pestaña, esa
+  prueba consta como fallo y el banco continúa con la siguiente al reabrirla.
+- **Resultados:** `bench/out/devices/<equipo>/<fecha>.json` (no se versionan), con
+  navegador, GPU, versión del motor, problemas y mensajes de consola.
+
+El tiempo por lote solo se compara dentro del mismo equipo. Sin medidor de GPU
+(Safari) el coste es el del lote completo, CPU más GPU, en ambos motores.
