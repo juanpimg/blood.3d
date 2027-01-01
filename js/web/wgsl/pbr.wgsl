@@ -446,6 +446,9 @@ fn lit_get_shadow(world: vec3f) -> f32 {
     if fade > 0.0 { s1 = lit_cascade_sample(world, 1); }
     return clamp((mix(s0, s1, fade) - 0.03) * 1.03, 0.0, 1.0);
 }
+// Set when a punctual light casts shadows; the lookup costs registers even
+// on lights that skip it.
+override PSHADOW: u32 = 1u;
 fn lit_punctual_shadow(world: vec3f, light_pos: vec3f, kind: f32) -> f32 {
     if kind < 0.5 { return 1.0; }
     if kind < 1.5 {
@@ -479,7 +482,9 @@ fn lit_one(world: vec3f, geometric: vec3f, view: vec3f, diffuse_contribution: ve
     let dist = sqrt(d2);
     let l = lv / max(dist, 1e-6);
     let nl = clamp(dot(geometric, l), 0.0, 1.0);
-    var att = 1.0 / max(pow(dist, ld4.w), 0.01);
+    // Decay 2 (the physical default) is d2 itself: no pow per light.
+    var att = 1.0 / max(d2, 0.01);
+    if ld4.w != 2.0 { att = 1.0 / max(pow(dist, ld4.w), 0.01); }
     if lp.w > 0.0 {
         let wnd = clamp(1.0 - lit_pow4(dist / lp.w), 0.0, 1.0);
         att *= wnd * wnd;
@@ -489,7 +494,7 @@ fn lit_one(world: vec3f, geometric: vec3f, view: vec3f, diffuse_contribution: ve
     }
     var irr = nl * lc4.rgb * att;
     if all(irr == vec3f(0.0)) { return LitAccum(vec3f(0.0), vec3f(0.0)); }
-    irr *= lit_punctual_shadow(world, lp.xyz, cone.z);
+    if PSHADOW != 0u { irr *= lit_punctual_shadow(world, lp.xyz, cone.z); }
     if all(irr == vec3f(0.0)) { return LitAccum(vec3f(0.0), vec3f(0.0)); }
     let h = normalize(l + view);
     let dot_nh = clamp(dot(geometric, h), 0.0, 1.0);

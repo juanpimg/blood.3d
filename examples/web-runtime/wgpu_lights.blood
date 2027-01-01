@@ -9,6 +9,7 @@ namespace web_runtime
 fn wg_lit_bits(si: [u32]) -> u32 {
     if si[I_LIGHT_COUNT] != 0u32 || si[I_LIGHT_FLAGS] != 0u32 {
         WG_STATE_LIT | (if si[I_LIGHT_TILED] != 0u32 { WG_STATE_TILED } else { 0u32 })
+            | (if (si[I_LIGHT_FLAGS] & 12u32) != 0u32 { WG_STATE_PSHADOW } else { 0u32 })
     } else { 0u32 }
 }
 

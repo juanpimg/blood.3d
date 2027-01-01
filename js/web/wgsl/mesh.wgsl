@@ -18,6 +18,9 @@ struct Draw { model: mat4x4f, n: array<f32, 9>, color: array<f32, 4>, mesh: u32,
 @group(0) @binding(5) var smap: texture_depth_2d;
 @group(0) @binding(6) var<storage, read> store_records: array<vec4f>;
 override LIT: u32 = 0u;
+// Set when a punctual light casts shadows; the lookup costs registers even
+// on lights that skip it.
+override PSHADOW: u32 = 1u;
 struct V {
     @builtin(position) pos: vec4f,
     @location(0) normal: vec3f,
@@ -159,7 +162,9 @@ fn lit_one(world: vec3f, n: vec3f, li: u32) -> vec3f {
     let lv = lp.xyz - world;
     let dist = length(lv);
     let l = lv / max(dist, 1e-6);
-    var att = 1.0 / max(pow(dist, ld4.w), 0.01);
+    // Decay 2 (the physical default) is d2 itself: no pow per light.
+    var att = 1.0 / max(dist * dist, 0.01);
+    if ld4.w != 2.0 { att = 1.0 / max(pow(dist, ld4.w), 0.01); }
     if lp.w > 0.0 {
         let wnd = clamp(1.0 - lit_pow4(dist / lp.w), 0.0, 1.0);
         att *= wnd * wnd;
@@ -167,8 +172,9 @@ fn lit_one(world: vec3f, n: vec3f, li: u32) -> vec3f {
     if lc4.w > 0.5 {
         att *= smoothstep(lpar4.x, lpar4.y, dot(l, normalize(ld4.xyz)));
     }
-    return clamp(dot(n, l), 0.0, 1.0) * lc4.rgb * att
-         * lit_punctual_shadow(world, lp.xyz, lpar4.z);
+    var irr = clamp(dot(n, l), 0.0, 1.0) * lc4.rgb * att;
+    if PSHADOW != 0u { irr *= lit_punctual_shadow(world, lp.xyz, lpar4.z); }
+    return irr;
 }
 fn lit_all(world: vec3f, n: vec3f, frag: vec2f) -> vec3f {
     var lit = vec3f(0.0);

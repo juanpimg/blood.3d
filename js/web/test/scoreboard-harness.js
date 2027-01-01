@@ -236,23 +236,25 @@ if (typeof GPUCommandEncoder !== 'undefined') {
         enc.resolveQuerySet(qset, 0, 2, res, 0);
         const mapbuf = this.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
         enc.copyBufferToBuffer(res, 0, mapbuf, 0, 16);
-        window.__wgPending.push({ mapbuf, qset, res });
+        window.__wgPending.push({ mapbuf, qset, res, frame: window.__wgFrame });
       };
     }
     return enc;
   };
 }
 async function drainGpuTimings() {
-  const list = window.__wgPending.splice(0), out = [];
+  // One entry per frame: an engine may submit several command encoders per
+  // frame, and their durations add up.
+  const list = window.__wgPending.splice(0), frames = new Map();
   await Promise.all(list.map(async p => {
     try {
       await p.mapbuf.mapAsync(GPUMapMode.READ);
       const t = new BigUint64Array(p.mapbuf.getMappedRange());
-      out.push(Number(t[1] - t[0]) / 1e6);
+      frames.set(p.frame, (frames.get(p.frame) || 0) + Number(t[1] - t[0]) / 1e6);
       p.mapbuf.unmap();
     } catch {} finally { p.qset.destroy(); p.res.destroy(); p.mapbuf.destroy(); }
   }));
-  return out;
+  return [...frames].sort((a, b) => a[0] - b[0]).map(x => x[1]);
 }
 
 // ---- shared engine wrappers ----
@@ -925,6 +927,9 @@ async function lightsCase(backend, spec, n) {
   // cherry's punctual irradiance (no 1/PI factor in its shader).
   const b = await threeBase(backend, 1);
   b.sun.intensity = 0; b.ambient.intensity = 0;
+  // Cherry writes the glTF PBR pass sRGB encoded, as lights-bench.mjs expects.
+  b.renderer.outputColorSpace = THREE.SRGBColorSpace;
+  b.renderer.setClearColor(new THREE.Color().setRGB(CLEAR[0], CLEAR[1], CLEAR[2], THREE.SRGBColorSpace), 1);
   b.scene.add((await loadGltfScene(spec.gltf)).scene);
   lights.forEach(L => {
     // Same convention as lights-bench.mjs: cherry's lights_prepare already
@@ -986,7 +991,7 @@ async function measureGpu(e, frames) {
   }
   window.__wgPending = [];
   window.__wgTimingOn = true;
-  for (let i = 0; i < frames; i++) e.step((i + 1) * DT);
+  for (let i = 0; i < frames; i++) { window.__wgFrame = i; e.step((i + 1) * DT); }
   await syncEngine(e);
   window.__wgTimingOn = false;
   const xs = await drainGpuTimings();
@@ -1043,6 +1048,7 @@ window.scoreMeasure = async (which, frames, opts = {}) => {
     if (e.backend === 'webgpu') {
       window.__wgPending = []; window.__wgTimingOn = true;
       for (let i = 0; i < 12; i++) {
+        window.__wgFrame = i;
         const a = performance.now(); e.step((i + 2) * DT);
         per.push(+(performance.now() - a).toFixed(3));
       }
@@ -1051,6 +1057,7 @@ window.scoreMeasure = async (which, frames, opts = {}) => {
       for (let i = 0; i < per.length; i++) per[i] = +Math.max(per[i], gpus[i] || 0).toFixed(3);
     } else {
       for (let i = 0; i < 12; i++) {
+        window.__wgFrame = i;
         const a = performance.now(); e.step((i + 2) * DT); await syncEngine(e);
         per.push(+(performance.now() - a).toFixed(3));
       }
