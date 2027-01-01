@@ -3770,6 +3770,9 @@ const	web_runtime	I_LOD_ENABLED	pub const I_LOD_ENABLED: u64	`si`: automatic LOD
 const	web_runtime	I_LUT_UPLOADED	pub const I_LUT_UPLOADED: u64	Flag set once the BRDF LUT was uploaded for this GL context.	docs/llms-full/web_runtime.md
 const	web_runtime	I_MAGIC	pub const I_MAGIC: u64	`si` offset: state magic.	docs/llms-full/web_runtime.md
 const	web_runtime	I_MAT_COUNT	pub const I_MAT_COUNT: u64	Number of materials in the scene.	docs/llms-full/web_runtime.md
+const	web_runtime	I_MAT_HI	pub const I_MAT_HI: u64	`si` word: high half of the extended material table handle.	docs/llms-full/web_runtime.md
+const	web_runtime	I_MAT_LO	pub const I_MAT_LO: u64	`si` word: low half of the extended material table handle.	docs/llms-full/web_runtime.md
+const	web_runtime	I_MAT_MAGIC	pub const I_MAT_MAGIC: u64	`si` word: `MAGIC` when the extended material table handle is valid.	docs/llms-full/web_runtime.md
 const	web_runtime	I_MESH_BASE	pub const I_MESH_BASE: u64	Per-mesh (geometry_id, material_id) pairs.	docs/llms-full/web_runtime.md
 const	web_runtime	I_MESH_COUNT	pub const I_MESH_COUNT: u64	Number of meshes in the scene.	docs/llms-full/web_runtime.md
 const	web_runtime	I_MESH_VISIBLE_BASE	pub const I_MESH_VISIBLE_BASE: u64	Per-mesh visibility flag.	docs/llms-full/web_runtime.md
@@ -3831,6 +3834,7 @@ const	web_runtime	I_WGPU_HIZ	pub const I_WGPU_HIZ: u64	`si` word: 1 adds tempora
 const	web_runtime	I_WG_BUNDLE	pub const I_WG_BUNDLE: u64	`si` offset of the bundle signature (0 = none).	docs/llms-full/web_runtime.md
 const	web_runtime	I_WG_MATS_SENT	pub const I_WG_MATS_SENT: u64	`si` flag: materials and textures sent.	docs/llms-full/web_runtime.md
 const	web_runtime	MAGIC	pub const MAGIC: u32	Magic that marks an initialized state block.	docs/llms-full/web_runtime.md
+const	web_runtime	MAT_INLINE	pub const MAT_INLINE: u32	Materials stored inline in `sf` at `F_MAT_BASE` (4 f32 each).	docs/llms-full/web_runtime.md
 const	web_runtime	MAX_GEOMETRIES	pub const MAX_GEOMETRIES: u32	Max geometries in one scene.	docs/llms-full/web_runtime.md
 const	web_runtime	MAX_GLTF_BONES	pub const MAX_GLTF_BONES: u32	Max bones per skin supported by the shader.	docs/llms-full/web_runtime.md
 const	web_runtime	MAX_GLTF_CHANNELS	pub const MAX_GLTF_CHANNELS: u32	Max glTF animation channels supported.	docs/llms-full/web_runtime.md
@@ -3842,7 +3846,7 @@ const	web_runtime	MAX_GLTF_MORPHS	pub const MAX_GLTF_MORPHS: u32	Max morph targe
 const	web_runtime	MAX_GLTF_NODES	pub const MAX_GLTF_NODES: u32	Max glTF nodes supported.	docs/llms-full/web_runtime.md
 const	web_runtime	MAX_GLTF_PRIMS	pub const MAX_GLTF_PRIMS: u32	Max glTF primitives supported.	docs/llms-full/web_runtime.md
 const	web_runtime	MAX_GLTF_SKINS	pub const MAX_GLTF_SKINS: u32	Max glTF skins supported.	docs/llms-full/web_runtime.md
-const	web_runtime	MAX_MATERIALS	pub const MAX_MATERIALS: u32	Max materials in one scene.	docs/llms-full/web_runtime.md
+const	web_runtime	MAX_MATERIALS	pub const MAX_MATERIALS: u32	Max materials in one scene; the first `MAT_INLINE` live inline in `sf`, the rest grow on demand in a wasm-heap table behind a `std.hot` handle in `si`.	docs/llms-full/web_runtime.md
 const	web_runtime	MAX_MESHES	pub const MAX_MESHES: u32	Classic per-mesh capacity; extra meshes go to the store.	docs/llms-full/web_runtime.md
 const	web_runtime	MAX_STORE_MESHES	pub const MAX_STORE_MESHES: u32	Capacity of the store in meshes.	docs/llms-full/web_runtime.md
 struct	web_runtime	MeshStore	pub struct MeshStore	Large-scene mesh store: open with `store_open`, close with `store_close`.	docs/llms-full/web_runtime.md
@@ -4110,6 +4114,8 @@ fn	web_runtime	gltf_load_env	pub fn gltf_load_env(mut si: [u32], mut db: [u8], b
 fn	web_runtime	gltf_write_primitive	pub fn gltf_write_primitive(mut db: [u8], mut cursor: u64, mut si: [u32], p: cherry3d.loaders.gltf.Primitive, prim_index: u32, material_id: u32, mut du: [u32]) -> u32	Appends one glTF primitive to `db` and its entry to `du`; returns `0` or `80` (`C3D-0080`) when a fixed table overflows.	docs/llms-full/web_runtime.md
 fn	web_runtime	invalidate_gl_cache	pub fn invalidate_gl_cache(mut si: [u32])	Invalidates the GL upload and state caches after a context change or resize.	docs/llms-full/web_runtime.md
 fn	web_runtime	main	pub fn main() -> u8	Entry point required by the package.	docs/llms-full/web_runtime.md
+fn	web_runtime	material_rgba	pub fn material_rgba(mat: u32, sf: [f32], si: [u32]) -> [f32; 4]	Returns the RGBA colour of `mat`; the first `MAT_INLINE` come from `sf`, the rest from the table that grows only as materials are added.	docs/llms-full/web_runtime.md
+fn	web_runtime	material_set_rgba	pub fn material_set_rgba(mat: u32, mut si: [u32], rgba: [f32]) -> u32	Sets the RGBA colour of `mat` (inline for the first `MAT_INLINE`, extended table otherwise); returns 1 on success, 0 when out of range.	docs/llms-full/web_runtime.md
 fn	web_runtime	mesh_matrix_off	pub fn mesh_matrix_off(mesh_id: u32) -> u64	`sf` offset of the 16-word model matrix of `mesh_id`.	docs/llms-full/web_runtime.md
 fn	web_runtime	mesh_ref_off	pub fn mesh_ref_off(mesh_id: u32) -> u64	`si` offset of `(geometry, material)` of `mesh_id`.	docs/llms-full/web_runtime.md
 fn	web_runtime	mesh_visible_off	pub fn mesh_visible_off(mesh_id: u32) -> u64	`si` offset of the visibility flag of `mesh_id`.	docs/llms-full/web_runtime.md
@@ -4139,6 +4145,7 @@ fn	web_runtime	sdk_gpu_stress	pub fn sdk_gpu_stress(mut sf: [f32], mut si: [u32]
 fn	web_runtime	sdk_init	pub fn sdk_init(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32], mut df: [f32], mut du: [u32], mut db: [u8], width: u32, height: u32) -> u32	Initializes the state block and runs the app's Blood setup; returns 1.	docs/llms-full/web_runtime.md
 fn	web_runtime	sdk_load_env	pub fn sdk_load_env(mut si: [u32], mut db: [u8], bytes: [u8]) -> u32	Loads an HDR environment into the runtime; returns 0 or a numeric C3D code.	docs/llms-full/web_runtime.md
 fn	web_runtime	sdk_load_glb	pub fn sdk_load_glb(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32	Loads a GLB from wasm memory; returns 0 or a numeric C3D diagnostic code.	docs/llms-full/web_runtime.md
+fn	web_runtime	sdk_mat_set	pub fn sdk_mat_set(mut si: [u32], mat: u32, r: f32, g: f32, b: f32, a: f32) -> u32	Sets the RGBA colour of an extended material (id >= `MAT_INLINE`).	docs/llms-full/web_runtime.md
 fn	web_runtime	sdk_set_backend	pub fn sdk_set_backend(mut si: [u32], backend: u32) -> u32	Selects backend (0 WebGL2, 1 WebGPU); returns 0 or `WG_NO_*`, leaving WebGL2 selected on decline.	docs/llms-full/web_runtime.md
 fn	web_runtime	sdk_set_imports	pub fn sdk_set_imports(mut si: [u32], enabled: u32) -> u32	Selects the imports command path for the buffer-vs-imports benchmark.	docs/llms-full/web_runtime.md
 fn	web_runtime	state_add_geometry	pub fn state_add_geometry(mut sf: [f32], mut si: [u32], kind: u32, p0: f32, p1: f32, p2: f32, p3: f32, verts: [f32], vlen: u64, idx: [u32], ilen: u64) -> u32	Registers geometry `kind` (box/sphere/plane/custom) and its AABB; custom buffers are copied, builtins regenerate on upload.	docs/llms-full/web_runtime.md

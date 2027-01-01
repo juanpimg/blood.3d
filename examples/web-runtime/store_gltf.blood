@@ -88,6 +88,7 @@ pub fn MeshStore.add_gltf(mut s: MeshStore, sf: [f32], si: [u32], df: [f32], du:
     }
     let mat = du[doff + 3u64]
     let key = MAX_MATERIALS + mat
+    store_color_ensure(mut s, (key.to_u64() + 1u64) * 4u64)
     let c = key.to_u64() * 4u64
     // Distinct per material and translucent for blending: what grouping needs.
     s.colors[c] = mat.to_f32()

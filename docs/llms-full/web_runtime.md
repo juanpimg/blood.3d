@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 633 items en 33 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 640 items en 33 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -351,6 +351,18 @@ Result of the last click pick, or u32.MAX on a miss.
 
 Number of materials in the scene.
 
+### `pub const I_MAT_HI: u64`
+
+`si` word: high half of the extended material table handle.
+
+### `pub const I_MAT_LO: u64`
+
+`si` word: low half of the extended material table handle.
+
+### `pub const I_MAT_MAGIC: u64`
+
+`si` word: `MAGIC` when the extended material table handle is valid.
+
 ### `pub const I_MESH_BASE: u64`
 
 Per-mesh (geometry_id, material_id) pairs.
@@ -379,13 +391,18 @@ State format version.
 
 Magic that marks an initialized state block.
 
+### `pub const MAT_INLINE: u32`
+
+Materials stored inline in `sf` at `F_MAT_BASE` (4 f32 each).
+
 ### `pub const MAX_GEOMETRIES: u32`
 
 Max geometries in one scene.
 
 ### `pub const MAX_MATERIALS: u32`
 
-Max materials in one scene.
+Max materials in one scene; the first `MAT_INLINE` live inline in `sf`, the
+rest grow on demand in a wasm-heap table behind a `std.hot` handle in `si`.
 
 ### `pub const MAX_MESHES: u32`
 
@@ -486,6 +503,16 @@ Uniform view_proj (mat4).
 ### `pub const VERSION: u32`
 
 Format version of the state and command protocol.
+
+### `pub fn material_rgba(mat: u32, sf: [f32], si: [u32]) -> [f32; 4]`
+
+Returns the RGBA colour of `mat`; the first `MAT_INLINE` come from `sf`,
+the rest from the table that grows only as materials are added.
+
+### `pub fn material_set_rgba(mat: u32, mut si: [u32], rgba: [f32]) -> u32`
+
+Sets the RGBA colour of `mat` (inline for the first `MAT_INLINE`, extended
+table otherwise); returns 1 on success, 0 when out of range.
 
 ### `pub fn mesh_matrix_off(mesh_id: u32) -> u64`
 
@@ -1432,6 +1459,10 @@ Loads an HDR environment into the runtime; returns 0 or a numeric C3D code.
 ### `pub fn sdk_load_glb(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32], mut db: [u8], bytes: [u8]) -> u32`
 
 Loads a GLB from wasm memory; returns 0 or a numeric C3D diagnostic code.
+
+### `pub fn sdk_mat_set(mut si: [u32], mat: u32, r: f32, g: f32, b: f32, a: f32) -> u32`
+
+Sets the RGBA colour of an extended material (id >= `MAT_INLINE`).
 
 ### `pub fn sdk_set_backend(mut si: [u32], backend: u32) -> u32`
 

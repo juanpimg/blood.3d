@@ -18,8 +18,17 @@ pub const EV_LEN: u64 = 2048u64
 pub const CMD_LEN: u64 = 262144u64
 /// Classic per-mesh capacity; extra meshes go to the store.
 pub const MAX_MESHES: u32 = 128u32
-/// Max materials in one scene.
-pub const MAX_MATERIALS: u32 = 32u32
+/// Max materials in one scene; the first `MAT_INLINE` live inline in `sf`, the
+/// rest grow on demand in a wasm-heap table behind a `std.hot` handle in `si`.
+pub const MAX_MATERIALS: u32 = 4096u32
+/// Materials stored inline in `sf` at `F_MAT_BASE` (4 f32 each).
+pub const MAT_INLINE: u32 = 32u32
+/// `si` word: low half of the extended material table handle.
+pub const I_MAT_LO: u64 = 808u64
+/// `si` word: high half of the extended material table handle.
+pub const I_MAT_HI: u64 = 809u64
+/// `si` word: `MAGIC` when the extended material table handle is valid.
+pub const I_MAT_MAGIC: u64 = 810u64
 /// Max geometries in one scene.
 pub const MAX_GEOMETRIES: u32 = 32u32
 /// u32 words per raw event.
@@ -318,17 +327,69 @@ fn state_camera(mut sf: [f32], yaw: f32, pitch: f32, distance: f32,
     sf[F_TARGET_Z] = tz
 }
 
+/// Handle of the on-demand extended material table, creating it on first use.
+fn mat_ext_handle(mut si: [u32]) -> u64 {
+    if si[I_MAT_MAGIC] != MAGIC {
+        let h = std.hot.box_new<Vec<f32>>(Vec.new<f32>())
+        si[I_MAT_LO] = (h & 0xFFFFFFFFu64).to_u32()
+        si[I_MAT_HI] = (h >> 32u64).to_u32()
+        si[I_MAT_MAGIC] = MAGIC
+        h
+    } else {
+        si[I_MAT_LO].to_u64() | (si[I_MAT_HI].to_u64() << 32u64)
+    }
+}
+
 /// Appends a material and returns its id, or `u32.MAX` when full.
 pub fn state_add_material(mut sf: [f32], mut si: [u32], rgba: [f32]) -> u32 {
     let n = si[I_MAT_COUNT]
     if n >= MAX_MATERIALS { return u32.MAX }
-    let o = F_MAT_BASE + n.to_u64() * 4u64
-    sf[o] = rgba[0u64]
-    sf[o + 1u64] = rgba[1u64]
-    sf[o + 2u64] = rgba[2u64]
-    sf[o + 3u64] = rgba[3u64]
+    if n < MAT_INLINE {
+        let o = F_MAT_BASE + n.to_u64() * 4u64
+        sf[o] = rgba[0u64]
+        sf[o + 1u64] = rgba[1u64]
+        sf[o + 2u64] = rgba[2u64]
+        sf[o + 3u64] = rgba[3u64]
+    } else {
+        material_set_rgba(n, mut si, rgba)
+    }
     si[I_MAT_COUNT] = n + 1u32
     n
+}
+
+/// Returns the RGBA colour of `mat`; the first `MAT_INLINE` come from `sf`,
+/// the rest from the table that grows only as materials are added.
+pub fn material_rgba(mat: u32, sf: [f32], si: [u32]) -> [f32; 4] {
+    if mat < MAT_INLINE {
+        let o = F_MAT_BASE + mat.to_u64() * 4u64
+        return [sf[o], sf[o + 1u64], sf[o + 2u64], sf[o + 3u64]]
+    }
+    let h = si[I_MAT_LO].to_u64() | (si[I_MAT_HI].to_u64() << 32u64)
+    let v = std.hot.box_take<Vec<f32>>(h)
+    let o = (mat.to_u64() - MAT_INLINE.to_u64()) * 4u64
+    let c = [v[o], v[o + 1u64], v[o + 2u64], v[o + 3u64]]
+    std.hot.box_put<Vec<f32>>(h, move v)
+    c
+}
+
+/// Sets the RGBA colour of `mat` (inline for the first `MAT_INLINE`, extended
+/// table otherwise); returns 1 on success, 0 when out of range.
+pub fn material_set_rgba(mat: u32, mut si: [u32], rgba: [f32]) -> u32 {
+    if mat >= MAX_MATERIALS { return 0u32 }
+    if mat < MAT_INLINE { return 0u32 }
+    let h = mat_ext_handle(mut si)
+    let v = std.hot.box_take<Vec<f32>>(h)
+    let o = (mat.to_u64() - MAT_INLINE.to_u64()) * 4u64
+    if v.len() < o + 4u64 {
+        v.reserve(o + 4u64 - v.len())
+        while v.len() < o + 4u64 { v.push(0.0f32) }
+    }
+    v[o] = rgba[0u64]
+    v[o + 1u64] = rgba[1u64]
+    v[o + 2u64] = rgba[2u64]
+    v[o + 3u64] = rgba[3u64]
+    std.hot.box_put<Vec<f32>>(h, move v)
+    1u32
 }
 
 /// Sets ambient, directional direction and directional colour.

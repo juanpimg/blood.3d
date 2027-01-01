@@ -14,7 +14,7 @@ asignaciones en el camino caliente, determinismo bit-exacto y 51 presupuestos
 
 La **primera versión pública es `0.1.0` (pre-release)**; «M28 · Release 1.0» es
 el nombre de un hito del roadmap, no una release publicada. Estado: 54 paquetes,
-1698 tests verdes, 330/330 familias de paridad cubiertas (43 huecos
+1699 tests verdes, 330/330 familias de paridad cubiertas (43 huecos
 documentados), 83 códigos `C3D`, 34 layouts, 51 presupuestos `B-*` (31
 congelados, 11 calibrados y 9 provisionales), WebGL2 y WebGPU reales desde wasm
 con draw dirigido por GPU, y comparativa por píxeles igualados frente a

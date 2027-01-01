@@ -137,7 +137,7 @@ fn store_new() -> MeshStore {
         boxes: Vec.new<f32>(),
         unlit: Vec.new<u8>(),
         local: Vec.filled<f32>(STORE_GEOMS.to_u64() * 6u64, 0.0f32),
-        colors: Vec.filled<f32>((MAX_MATERIALS + MAX_GLTF_MATERIALS).to_u64() * 4u64, -1.0f32),
+        colors: Vec.new<f32>(),
         groups: Vec.new<StoreGroup>(),
         chunks: Vec.new<StoreChunk>(),
         chunk_of: Vec.new<u32>(),
@@ -191,6 +191,14 @@ pub fn store_close(mut si: [u32], move store: MeshStore) {
 /// Number of meshes in the store.
 pub fn MeshStore.len(s: MeshStore) -> u64 { s.geom.len() }
 
+/// Grows the per-material colour/shadow cache on demand, keeping small scenes small.
+fn store_color_ensure(mut s: MeshStore, words: u64) {
+    if s.colors.len() < words {
+        s.colors.reserve(words - s.colors.len())
+        while s.colors.len() < words { s.colors.push(-1.0f32) }
+    }
+}
+
 /// Appends a mesh of `geometry_id`/`material_id` at `m`; returns its id or
 /// `u32.MAX` on full store or unknown id.
 pub fn MeshStore.add(mut s: MeshStore, sf: [f32], si: [u32], geometry_id: u32,
@@ -198,9 +206,9 @@ pub fn MeshStore.add(mut s: MeshStore, sf: [f32], si: [u32], geometry_id: u32,
     if geometry_id >= si[I_GEOM_COUNT] || material_id >= si[I_MAT_COUNT] { return u32.MAX }
     let box = geometry_local_box(sf, geometry_id)
     store_set_local(mut s, geometry_id, box.min, box.max)
-    let c = F_MAT_BASE + material_id.to_u64() * 4u64
-    store_push(mut s, geometry_id, material_id, m,
-        [sf[c], sf[c + 1u64], sf[c + 2u64], sf[c + 3u64]])
+    store_color_ensure(mut s, (material_id.to_u64() + 1u64) * 4u64)
+    let color = material_rgba(material_id, sf, si)
+    store_push(mut s, geometry_id, material_id, m, color)
 }
 
 /// Records the local bounds of store geometry `geom`.
@@ -323,16 +331,21 @@ pub fn MeshStore.set_visible(mut s: MeshStore, id: u32, visible: bool) {
 /// Picks up material changes and, after meshes were added, a material changed
 /// or the order sensitive meshes are different, reassigns slots.
 fn store_sync(mut s: MeshStore, sf: [f32], si: [u32]) {
-    let words = si[I_MAT_COUNT].to_u64() * 4u64
-    let i = 0u64
-    while i < words {
-        let v = sf[F_MAT_BASE + i]
-        if v.to_bits() != s.colors[i].to_bits() {
-            s.colors[i] = v
-            s.stale = true
-            s.retie = true
+    store_color_ensure(mut s, si[I_MAT_COUNT].to_u64() * 4u64)
+    let i = 0u32
+    while i < si[I_MAT_COUNT] {
+        let c = material_rgba(i, sf, si)
+        let o = i.to_u64() * 4u64
+        let k = 0u64
+        while k < 4u64 {
+            if c[k].to_bits() != s.colors[o + k].to_bits() {
+                s.colors[o + k] = c[k]
+                s.stale = true
+                s.retie = true
+            }
+            k += 1u64
         }
-        i += 1u64
+        i += 1u32
     }
     // A full check waits for the meshes to stand still; a few moves are
     // checked against their neighbours right away.
