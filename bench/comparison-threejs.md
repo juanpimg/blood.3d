@@ -1462,3 +1462,122 @@ TAA es más rápido en 9/9 configuraciones.
   `js/web/test/*browser-test.mjs` en verde. Flags a 0 siguen bit a bit
   idénticos al camino directo. Entrada en `bench/perf-log.jsonl`:
   `web-post-ssao-gtao-taa-ycocg-2026-12-30`.
+
+## Carga comprimida: plantilla de shaders y parser JSON (2027-01-01, 15 cargas alternas)
+
+Partiendo del acta anterior (FlightHelmet fría 1032,10 frente a 981,00 ms,
+1,05×; CarConcept caliente 252,60 frente a 248,40, 1,02×) se perfiló de nuevo
+**ambos motores** por fases con `js/web/test/bench-load.mjs --timeline` y
+`js/web/test/phase-report.mjs`, alternando `cherry` (esta rama), `base`
+(`5ca55bc`) y `three` (r188) 15 veces por estado. Adaptador
+`ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)`,
+`google-chrome-stable --headless=new --use-angle=gl`, perfil y caché Mesa
+nuevos en `cold`, ASTC/ETC2/ETC1 ocultos en ambas páginas para subir BC7
+idéntico, `loadavg` 1 min entre 0,9 y 4,9. Todas las cargas, hashes y versiones
+están en [`raw-web-load-coldload15.json`](browser/out/threejs-suite/raw-web-load-coldload15.json),
+las medianas por fase en
+[`raw-web-load-coldload-phases15.json`](browser/out/threejs-suite/raw-web-load-coldload-phases15.json)
+y la memoria en
+[`raw-web-load-coldload-memory15.json`](browser/out/threejs-suite/raw-web-load-coldload-memory15.json).
+
+| Modelo | Estado | `base` ms | `cherry` ms | r188 ms | cherry/r188 | ratio pareada |
+|---|---|---:|---:|---:|---:|---:|
+| Avocado | fría | 193,5 | **194,2** | 212,3 | **0,915×** | 0,911 |
+| Avocado | caliente | 103,4 | **100,6** | 132,9 | **0,757×** | 0,769 |
+| Avocado | página | 84,7 | **83,1** | 110,4 | **0,753×** | 0,779 |
+| CarConcept | fría | 1154,1 | **1156,0** | 1235,1 | **0,936×** | 0,938 |
+| CarConcept | caliente | 212,2 | **211,5** | 228,4 | **0,926×** | 0,929 |
+| CarConcept | página | 108,0 | **102,9** | 184,9 | **0,557×** | 0,547 |
+| FlightHelmet | fría | 845,6 | **731,4** | 805,1 | **0,908×** | 0,901 |
+| FlightHelmet | caliente | 383,1 | **350,3** | 430,0 | **0,815×** | 0,819 |
+| FlightHelmet | página | 359,5 | **345,2** | 384,2 | **0,898×** | 0,905 |
+
+(Ratio pareada: mediana de `cherry/r188` por índice de carga en el mismo
+estado.) Los 9 estados ganan ahora >5 % frente a r188 tanto en mediana como
+pareada; las dos derrotas/empates del acta anterior desaparecen.
+
+**Perfil por fases (medianas de 15 cargas, ms):**
+
+| fase | CarConcept caliente cherry / base / r188 | FlightHelmet fría cherry / base / r188 |
+|---|---|---|
+| `fetch GLB` | 2,4 / 2,5 / 2,6 | 30,6 / 27,8 / 35,9 |
+| `fetch códecs` | 15,7 / 19,2 / 3,6 | 67,9 / 67,0 / 2,5 |
+| `init wasm` | 7,6 / 0 / 0 | 15,7 / 0 / 0 |
+| Draco (workers) | 28,4 / 28,6 / 59,1 | 0 / 0 / 0 |
+| KTX2 (workers) | 40,2 / 40,3 / 55,1 | 384,5 / 380,0 / 389,9 |
+| `cherry3d_sdk_load_glb` | **24,9** / 80,2 / 73,4 | 50,0 / 513,5 / 439,1 |
+| `mounted` (absoluto) | 88,5 / 93,3 / 84,2 | 545,7 / 565,7 / 492,9 |
+| primer frame (desde `mounted`) | 122,8 / 120,2 / 142,6 | **185,9** / 276,9 / 314,5 |
+| compilación/enlace shaders (vanos) | 79,0 / 85,0 / 126,5 | 535,7 / 553,2 / 235,3 |
+| subida a GPU | 6,9 / 6,4 / 6,6 | 44,1 / 43,3 / 61,8 |
+
+El primer frame de FlightHelmet fría cae 91 ms (276,9 → 185,9) porque Mesa
+compila las variantes PBR en paralelo con los 380 ms de workers KTX2 en vez de
+bloquear `getProgramParameter` tras `mounted`. En CarConcept caliente el parseo
+wasm baja de 36,4 (acta anterior) a 24,9 ms y `mounted` de 103,1 a 88,5 ms.
+
+**Ruta crítica recortada:**
+1. `pkg/cherry3d/loaders/gltf/{raw_json_doc,json_scan}.blood` y
+   `raw_json.blood`: pase único de las claves raíz en `j_decode_raw_doc`
+   (antes 22 búsquedas `jc_find` que reescanneaban el documento), rutas ASCII
+   rápidas en `jc_string`/`jc_skip_string`, `std.u64.div_rem_wide` en la
+   división exacta decimal→f64 y eliminación de `@inline(never)` en los
+   helpers pequeños. El JSON de 110.932 B de CarConcept pasa de **22,6 a 6,25 ms**
+   por llamada, bit a bit idéntico (`raw_json_tests.blood` y `std.num.parse_f64`).
+2. `examples/web-runtime/{main,gltf_load,codec}.blood` y `js/web/load.js`:
+   `cherry3d_sdk_load_plan` divide la carga en planificación y montado; la
+   primera carga de un documento con KTX2 sin Draco parsea el JSON y escribe
+   las variantes PBR en un `plan` de 1 MiB para encolar `k.prog` mientras los
+   workers transcodifican. `write_variant_shader` comparte `variant_defines`
+   con `plan_variant_shader` (slice de origen y destino disjuntos).
+3. `js/web/load.js`: se eliminó la copia redundante del blob KTX2 codificado
+   desde `db` a JS (`bytes().slice` para `kind === 2`, ~34 MB en FlightHelmet,
+   ~43 ms de trabajo muerto tras los workers); se retiró `slim()` (con el
+   parser a 6,25 ms el re-serializado en JS ya no compensa) y `read_f32s`/
+   `read_u32s`/`read_u16s` leen sobre un slice acotado con puntero incremental.
+4. `js/web/test/bench-load.mjs`: `--net <kbps>` añade un cubo de tokens
+   compartido (ancho de banda agregado + 20 ms RTT) para medir red 4G.
+
+**Equivalencia comprobada:** los hashes de frame se mantienen en los 9
+estados (Avocado `539a0a9b29d695e0`, CarConcept `c0efc3a6481abe93`,
+FlightHelmet `36c587c105e829b8`) y son idénticos entre `base` y `cherry`;
+`js/web/test/load-lifecycle-browser-test.mjs` pasa (3 cargas repetidas,
+`dispose`, cancelación a mitad de carga y hash estable).
+
+**Memoria** (`--memory`, 15 cargas emparejadas, pico PSS del árbol de Chrome
+menos `before`, pico absoluto y KiB DRM): FlightHelmet fría +461 frente a
++456 MiB de `base` (937 frente a 933; GPU 224 frente a 223), caliente +338
+frente a +365 (2393 frente a 2537; GPU 1133 frente a 1123), página +83 frente
+a +83 (1177 frente a 1192; GPU 302 frente a 304). Sin aumento de memoria
+respecto a `base`; dos cargas menos de blobs KTX2 en JS.
+
+**Carga de glTF sin comprimir y red 4G** (15 cargas alternas, mismos motores;
+[`raw-web-load-coldload-raw15.json`](browser/out/threejs-suite/raw-web-load-coldload-raw15.json)
+y [`raw-web-load-coldload-net4g15.json`](browser/out/threejs-suite/raw-web-load-coldload-net4g15.json)):
+
+| Caso | Estado | `base` ms | `cherry` ms | r188 ms | cherry/r188 |
+|---|---|---:|---:|---:|---:|
+| RiggedFigure-Binary (50 KiB) | fría | 86,3 | **87,2** | 94,1 | **0,927×** |
+| RiggedFigure-Binary | caliente | 20,0 | **20,0** | 25,3 | **0,791×** |
+| Avocado-Binary (8,1 MB) | fría | 191,2 | **193,8** | 207,3 | **0,935×** |
+| CarConcept-Binary (11,8 MB) | fría | 1091,5 | **1099,2** | 1104,5 | **0,995×** (empate) |
+| CarConcept-Draco-KTX2 · 4G 10 Mbit/s | fría | 5045,7 | **5036,5** | 4394,1 | 1,146× (derrota) |
+| RiggedFigure-Binary · 4G 10 Mbit/s | fría | 844,1 | **848,1** | 152,4 | 5,57× (derrota) |
+
+**Derrota en 4G declarada:** el cronómetro de `bench-load.mjs` arranca tras
+importar los módulos ES de la página. r188 descarga `three.core.js` (1,5 MB) y
+`three.module.js` (675 KB) *antes* de `begin()`, mientras cherry descarga
+`cherry3d-web.wasm` (811 KB), `index.js` (15 KB), `load.js` (13 KB) y los
+códecs (687 KB) *dentro* de la ventana. Con enlace compartido a 10 Mbit/s esa
+asimetría domina en fría, aunque el total transferido de cherry es menor
+(~5,0 frente a ~6,7 MB en CarConcept-Draco-KTX2). Medir desde la navegación
+completa exigiría cambiar el inicio del cronómetro de ambos motores, fuera de
+esta acta.
+
+**Descartes medidos:** preenqueue de variantes en modelos con Draco antes de
+los workers (0,975 → 1,016 pareada por contención con 8 workers Draco) y tras
+ellos (0,943 → 0,957 pareada por contención con KTX2); lector de objetos de
+pase único `js_field` (revertido: con claves ausentes obligaba a reescanear y
+rompía `C3D-0042`/`0043`, sin ganancia neta frente al pase único de raíz más
+`@inline` de los helpers); `prewarmShaders` en GLB sin comprimir (bimodalidad
+de +37 ms en Avocado-Binary fría, acotado a `ops.length && ops[0] !== 1`).

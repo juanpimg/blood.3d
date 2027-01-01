@@ -13,6 +13,8 @@
 // Usage: node bench-load.mjs --repo <root> --three <three@0.188.0> --assets <dir>
 //   [--states cold,warm,page] [--runs 10] [--models a.glb,b.glb] [--out f.json]
 //   [--timeline] [--memory] [--engines cherry,three] [--base <root>] [--frames <dir>]
+//   [--net <kbps>] simulates a shared 4G link (bandwidth + 20 ms RTT) on every
+//   resource, including the engine's own JS and wasm.
 // --base adds the engine `base`: the runtime built in another checkout, so a
 // change is compared with what it replaces within the same alternation.
 // --frames writes the RGBA pixels of each engine's last frame.
@@ -40,6 +42,9 @@ const ASSETS = path.resolve(args.assets);
 const TMP = process.env.CHERRY3D_TMP || process.env.TMPDIR || '/tmp';
 const BASE = args.base && path.resolve(args.base);
 const RUNS = +(args.runs || 10);
+// Simulated 4G bandwidth in kbit/s (0 = localhost, no throttle).
+const NET = +(args.net || 0);
+let netFree = 0;
 const STATES = (args.states || 'cold,warm,page').split(',');
 const ENGINES = (args.engines || (BASE ? 'cherry,base,three' : 'cherry,three')).split(',');
 const MODELS = (args.models ||
@@ -255,9 +260,29 @@ const server = http.createServer((req, res) => {
   if (!file || !file.startsWith(roots[prefix]) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
     res.writeHead(404); res.end('not found'); return;
   }
+  const size = fs.statSync(file).size;
   res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
-    'Content-Length': fs.statSync(file).size, 'Cache-Control': 'max-age=86400' });
-  fs.createReadStream(file).pipe(res);
+    'Content-Length': size, 'Cache-Control': 'max-age=86400' });
+  if (!NET) { fs.createReadStream(file).pipe(res); return }
+  // Shared token bucket: total bandwidth = NET kbit/s across all connections,
+  // with a 20 ms first-byte delay (one origin, one 4G link).
+  const chunk = 32768, bytesPerMs = NET * 1000 / 8 / 1000;
+  const fd = fs.openSync(file, 'r'), buf = Buffer.alloc(chunk);
+  const step = at => {
+    if (res.destroyed) { fs.closeSync(fd); return }
+    const n = fs.readSync(fd, buf, 0, Math.min(chunk, size - at), at);
+    if (!n) { fs.closeSync(fd); res.end(); return }
+    const now = performance.now();
+    netFree = Math.max(now, netFree) + n / bytesPerMs;
+    setTimeout(() => {
+      if (!res.destroyed) {
+        res.write(Buffer.from(buf.subarray(0, n)));
+        if (at + n >= size) { fs.closeSync(fd); res.end() }
+        else step(at + n);
+      } else fs.closeSync(fd);
+    }, Math.max(1, netFree - now));
+  };
+  setTimeout(() => step(0), 20);
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
@@ -389,7 +414,7 @@ const median = a => {
   return +(s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2).toFixed(2);
 };
 const loadavg = () => fs.readFileSync('/proc/loadavg', 'utf8').split(' ').slice(0, 3).map(Number);
-const out = { repo: REPO, base: BASE, matchFormat: !args['native-format'], runs: RUNS, date: new Date().toISOString(), results: {} };
+const out = { repo: REPO, base: BASE, matchFormat: !args['native-format'], runs: RUNS, netKbps: NET, date: new Date().toISOString(), results: {} };
 
 for (const model of MODELS) {
   const seed = await launch();
