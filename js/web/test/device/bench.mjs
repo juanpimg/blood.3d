@@ -194,31 +194,26 @@ async function iphone() {
       'relanza "pymobiledevice3 webinspector cdp --port 9333" con Safari abierto');
   }
   const browser = await cdpConnect(version.webSocketDebuggerUrl);
-  let opener = null, targetId = null;
+  let opener = null, targetId = null, pageInfo = null;
   try {
     const all = (await cdpList('/json/list')).filter(p => p.type === 'page');
     const stale = all.filter(p => p.url.startsWith(ORIGIN + '/device/'));
-    // Use any open tab as opener (a stale bench tab is fine), create ours,
-    // then close only the stale bench tabs left over from earlier runs.
-    const pages = all.filter(p => !stale.includes(p));
-    const base = pages[0] || stale[0];
-    if (!base) throw new Error('no hay ninguna pestaña en Safari; abre Safari en el iPhone');
-    opener = await browser.send('Target.attachToTarget', { targetId: base.id });
-    targetId = (await browser.send('Target.createTarget', { url: 'about:blank' })).targetId;
-    for (const old of stale) {
-      try {
-        const a = await browser.send('Target.attachToTarget', { targetId: old.id });
-        await browser.send('Target.closeTarget', { targetId: old.id });
-        await browser.send('Target.detachFromTarget', { sessionId: a.sessionId }).catch(() => {});
-      } catch {}
+    if (stale.length) {
+      // Reuse a bench tab left open by --leave or a dropped bridge: no pop-up
+      // (window.open) is needed, and its wake lock survives between runs.
+      pageInfo = stale[0]; targetId = pageInfo.id;
+    } else {
+      const base = all[0];
+      if (!base) throw new Error('no hay ninguna pestaña en Safari; abre Safari en el iPhone');
+      opener = await browser.send('Target.attachToTarget', { targetId: base.id });
+      targetId = (await browser.send('Target.createTarget', { url: 'about:blank' })).targetId;
+      for (let i = 0; i < 50 && !pageInfo; i++) {
+        pageInfo = (await cdpList('/json/list')).find(p => p.type === 'page' && p.id === targetId);
+        if (!pageInfo) await new Promise(r => setTimeout(r, 100));
+      }
     }
   } finally {
     if (opener) await browser.send('Target.detachFromTarget', { sessionId: opener.sessionId }).catch(() => {});
-  }
-  let pageInfo = null;
-  for (let i = 0; i < 50 && !pageInfo; i++) {
-    pageInfo = (await cdpList('/json/list')).find(p => p.type === 'page' && p.id === targetId);
-    if (!pageInfo) await new Promise(r => setTimeout(r, 100));
   }
   if (!pageInfo) { browser.close(); die('el iPhone no listó la pestaña nueva'); }
   const page = await cdpConnect(pageInfo.webSocketDebuggerUrl);
@@ -292,6 +287,7 @@ async function iphone() {
   });
   let report = null;
   try {
+    await page.send('Fetch.disable').catch(() => {});
     for (const m of ['Page.enable', 'Runtime.enable', 'Log.enable', 'Network.enable']) await page.send(m);
     await page.send('Fetch.enable', { patterns: [{ urlPattern: `${ORIGIN}/*` }] });
     fetchOn = true;
