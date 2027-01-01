@@ -12,8 +12,8 @@ namespace web_runtime
 // added, and last the transparent meshes. Runs of 64 slots form chunks with
 // their own bounds: the frustum test accepts or rejects
 // whole chunks and only looks at meshes of chunks it cuts. The transform of a
-// mesh lives only in its 112-byte instance record and is recomputed when it
-// changes; its normal matrix is computed when a changed mesh is drawn.
+// mesh lives only in its 64-byte instance record and is recomputed when it
+// changes; its normal matrix is derived from the model in the vertex shader.
 
 /// GLB draw `d` uses geometry `STORE_GLTF_GEOM + d` and material
 /// `MAX_MATERIALS` + the GLB material.
@@ -26,8 +26,8 @@ pub const MAX_STORE_MESHES: u32 = 1048576u32
 pub const STORE_ID_BITS: u32 = 26u32
 /// Mask of the mesh id in a packed sort key.
 pub const STORE_ID_MASK: u64 = 0x3FFFFFFu64
-/// Bytes of one instance record: model (3 vec4), normal (3 vec4), colour.
-pub const STORE_RECORD: u64 = 112u64
+/// Bytes of one instance record: model (3 vec4) and colour (or GLB draw index).
+pub const STORE_RECORD: u64 = 64u64
 /// Meshes per culling chunk (one visibility bit each).
 pub const STORE_CHUNK: u64 = 64u64
 /// Fewest frames between two regroupings forced by inflated chunk bounds.
@@ -86,7 +86,6 @@ pub struct MeshStore {
     id_of: Vec<u32>
     records: Vec<u8>
     boxes: Vec<f32>
-    unlit: Vec<u8>
     local: Vec<f32>
     colors: Vec<f32>
     groups: Vec<StoreGroup>
@@ -139,7 +138,6 @@ fn store_new() -> MeshStore {
         id_of: Vec.new<u32>(),
         records: Vec.new<u8>(),
         boxes: Vec.new<f32>(),
-        unlit: Vec.new<u8>(),
         local: Vec.filled<f32>(STORE_GEOMS.to_u64() * 6u64, 0.0f32),
         colors: Vec.new<f32>(),
         groups: Vec.new<StoreGroup>(),
@@ -226,7 +224,7 @@ fn store_set_local(mut s: MeshStore, geom: u32, min: math.Vec3, max: math.Vec3) 
     s.local[at + 5u64] = (max.z - min.z) * 0.5f32
 }
 
-/// Appends a record; `color` is what bytes 96..112 of it carry.
+/// Appends a record; `color` is what bytes 48..64 of it carry.
 fn store_push(mut s: MeshStore, geom: u32, material: u32, m: math.Mat4,
               color: [f32; 4]) -> u32 {
     let n = s.geom.len()
@@ -246,13 +244,12 @@ fn store_push(mut s: MeshStore, geom: u32, material: u32, m: math.Mat4,
         s.boxes.push(0.0f32)
         k += 1u64
     }
-    s.unlit.push(1u8)
     s.tied.push(0u8)
     s.held[geom.to_u64()] += 1u32
     s.stale = true
     s.retie = true
     s.set_matrix(id, m)
-    store_put4(mut s.records, n * STORE_RECORD + 96u64, color[0], color[1], color[2], color[3])
+    store_put4(mut s.records, n * STORE_RECORD + 48u64, color[0], color[1], color[2], color[3])
     id
 }
 
@@ -272,7 +269,6 @@ pub fn MeshStore.set_matrix(mut s: MeshStore, id: u32, m: math.Mat4) {
     store_put4(mut s.records, at, x.x, x.y, x.z, y.x)
     store_put4(mut s.records, at + 16u64, y.y, y.z, z.x, z.y)
     store_put4(mut s.records, at + 32u64, z.z, w.x, w.y, w.z)
-    s.unlit[slot] = 1u8
     let g = s.geom[id.to_u64()].to_u64() * 6u64
     let cx = s.local[g]
     let cy = s.local[g + 1u64]
@@ -299,23 +295,6 @@ pub fn MeshStore.set_matrix(mut s: MeshStore, id: u32, m: math.Mat4) {
         s.chunks[c].moved = true
         s.chunks[c].changed = true
     }
-}
-
-/// Writes the normal matrix (inverse transpose) of the record at `slot` if its
-/// transform changed since the last time.
-fn store_normal(mut s: MeshStore, slot: u64) {
-    if s.unlit[slot] == 0u8 { return }
-    s.unlit[slot] = 0u8
-    let at = slot * STORE_RECORD
-    let a = std.simd.f32x4.to_array(std.simd.f32x4.load(s.records, at))
-    let b = std.simd.f32x4.to_array(std.simd.f32x4.load(s.records, at + 16u64))
-    let c = std.simd.f32x4.to_array(std.simd.f32x4.load(s.records, at + 32u64))
-    let m = math.Mat3.from_cols(math.Vec3.new(a[0], a[1], a[2]),
-        math.Vec3.new(a[3], b[0], b[1]), math.Vec3.new(b[2], b[3], c[0]))
-    let normal = math.Mat3.transpose(math.Mat3.try_inverse(m) ?? math.Mat3.IDENTITY)
-    store_put4(mut s.records, at + 48u64, normal.x_axis.x, normal.x_axis.y, normal.x_axis.z, 0.0f32)
-    store_put4(mut s.records, at + 64u64, normal.y_axis.x, normal.y_axis.y, normal.y_axis.z, 0.0f32)
-    store_put4(mut s.records, at + 80u64, normal.z_axis.x, normal.z_axis.y, normal.z_axis.z, 0.0f32)
 }
 
 /// Shows or hides mesh `id`; unknown ids are ignored.
@@ -400,7 +379,8 @@ fn store_spread(v: u64) -> u64 {
     (x | (x << 2u64)) & 0x9249249u64
 }
 
-/// Morton code of the box centre of every id, on a grid spanning all of them.
+/// Morton code of the box centre of every id, on a cubic grid spanning all of
+/// them: one scale for the three axes keeps the blocks of a flat scene compact.
 fn store_codes(s: MeshStore) -> Vec<u64> {
     let n = s.len()
     let min = [std.f32.INFINITY, std.f32.INFINITY, std.f32.INFINITY]
@@ -416,6 +396,10 @@ fn store_codes(s: MeshStore) -> Vec<u64> {
         }
         slot += 1u64
     }
+    let span = 0.0f32
+    for axis in [0u64, 1u64, 2u64] {
+        if max[axis] - min[axis] > span { span = max[axis] - min[axis] }
+    }
     let codes = Vec.with_capacity<u64>(n)
     let id = 0u64
     while id < n {
@@ -423,7 +407,6 @@ fn store_codes(s: MeshStore) -> Vec<u64> {
         let code = 0u64
         let a = 0u64
         while a < 3u64 {
-            let span = max[a] - min[a]
             let q = if span > 0.0f32 { (s.boxes[b + a] - min[a]) / span * 1023.0f32 } else { 0.0f32 }
             code = code | (store_spread(q.to_u64()) << a)
             a += 1u64
@@ -472,7 +455,6 @@ fn store_layout(mut s: MeshStore) {
     let order = store_order(s)
     let records = Vec.filled<u8>(n * STORE_RECORD, 0u8)
     let boxes = Vec.filled<f32>(n * 6u64, 0.0f32)
-    let unlit = Vec.filled<u8>(n, 0u8)
     let slot = 0u64
     while slot < n {
         let id = order[slot] & STORE_ID_MASK
@@ -484,15 +466,14 @@ fn store_layout(mut s: MeshStore) {
             boxes[slot * 6u64 + b] = s.boxes[from * 6u64 + b]
             b += 1u64
         }
-        unlit[slot] = s.unlit[from]
         let geom = s.geom[id]
         if geom >= STORE_GLTF_GEOM {
             // The WebGPU instance shader reads its draw record from here.
-            store_put4(mut records, slot * STORE_RECORD + 96u64,
+            store_put4(mut records, slot * STORE_RECORD + 48u64,
                 (geom - STORE_GLTF_GEOM).to_f32(), 0.0f32, 0.0f32, 0.0f32)
         } else {
             let c = s.mat[id].to_u64() * 4u64
-            store_put4(mut records, slot * STORE_RECORD + 96u64,
+            store_put4(mut records, slot * STORE_RECORD + 48u64,
                 s.colors[c], s.colors[c + 1u64], s.colors[c + 2u64], s.colors[c + 3u64])
         }
         slot += 1u64
@@ -506,7 +487,6 @@ fn store_layout(mut s: MeshStore) {
     }
     s.records = records
     s.boxes = boxes
-    s.unlit = unlit
     s.layout_ver += 1u32
     // Cut every group of equal key into chunks.
     s.groups.clear()

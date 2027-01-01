@@ -4,7 +4,7 @@
 
 ## Qué es
 
-Gráficos 3D en **Blood 0.0.28** (paridad con three.js), wasm y nativo, sin GC ni allocs en caliente.
+Gráficos 3D en **Blood 0.0.30** (paridad con three.js), wasm y nativo, sin GC ni allocs en caliente.
 
 ## Estado
 
@@ -79,11 +79,11 @@ Gráficos 3D en **Blood 0.0.28** (paridad con three.js), wasm y nativo, sin GC n
 | `web_shadow` | app | wasm32 | `web_shadow.main` | cherry3d.host.web.gl, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.core, math | [llms-full/web_shadow.md](llms-full/web_shadow.md) | [AGENTS.md](../examples/web-shadow/AGENTS.md) |
 | `web_wgpu` | app | wasm32 | `web_wgpu.main` | cherry3d.host.web.wgpu, cherry3d.render.gpu | [llms-full/web_wgpu.md](llms-full/web_wgpu.md) | [AGENTS.md](../examples/web-wgpu/AGENTS.md) |
 
-Total: 4260 items `pub` en 64 paquetes; API en `docs/llms-full/<paquete>.md`, capas en [`docs/packages.md`](packages.md).
+Total: 4263 items `pub` en 64 paquetes; API en `docs/llms-full/<paquete>.md`, capas en [`docs/packages.md`](packages.md).
 
 ## Comandos
 
-Blood 0.0.28 (`workspace.blood`) en `~/.blood/bin/blood`.
+Blood 0.0.30 (`workspace.blood`) en `~/.blood/bin/blood`.
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
@@ -95,7 +95,7 @@ blood test pkg/cherry3d/core -k arena     # un paquete o un filtro
 
 blood map --sig pkg/cherry3d/core         # firmas de un paquete
 blood show --docs cherry3d.core.Arena     # el doc comment de un símbolo
-blood guide std                          # la std real de 0.0.28
+blood guide std                          # la std real de 0.0.30
 ```
 
 Puertas de calidad (las mismas que la CI):

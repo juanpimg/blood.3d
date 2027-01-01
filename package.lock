@@ -4,17 +4,17 @@ Lock {
       name: "color"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
-      ref: "refs/tags/v0.0.28"
-      commit: "c3b7430d145ebedb7248e0b92a86780d14c8c211"
-      hash: "blake3:d1ed38cae69bceefd571c1647327a6146c5f1c13ccf3ae5ead16b9911e5b60ff"
+      ref: "refs/tags/v0.0.30"
+      commit: "c28f09053cb2fdabfd3bd6ee6aa8222ad3614309"
+      hash: "blake3:9cb46064a6e66cc55a359c3e91f9c18f2f21995791c74699faa47ee4bf82123f"
       path: "pkg/color"
     }
     LockedDep {
       name: "gpu"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
-      ref: "refs/tags/v0.0.28"
-      commit: "c3b7430d145ebedb7248e0b92a86780d14c8c211"
+      ref: "refs/tags/v0.0.30"
+      commit: "c28f09053cb2fdabfd3bd6ee6aa8222ad3614309"
       hash: "blake3:14f987f5e5e323d6b967e596dc8ad8fe59b2482de8b419df4a7c73a579993510"
       path: "pkg/gpu"
     }
@@ -22,8 +22,8 @@ Lock {
       name: "image"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
-      ref: "refs/tags/v0.0.28"
-      commit: "c3b7430d145ebedb7248e0b92a86780d14c8c211"
+      ref: "refs/tags/v0.0.30"
+      commit: "c28f09053cb2fdabfd3bd6ee6aa8222ad3614309"
       hash: "blake3:8aaa27cadfc5679d94e1f2318e46d7585da73fc8a3e0a0219c65487ca7d1b53b"
       path: "pkg/image"
     }
@@ -31,18 +31,18 @@ Lock {
       name: "math"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
-      ref: "refs/tags/v0.0.28"
-      commit: "c3b7430d145ebedb7248e0b92a86780d14c8c211"
-      hash: "blake3:90df5c66f860f9012a2e01d3c6dd12ea05e98e2c985f632ee668e533ba6b535c"
+      ref: "refs/tags/v0.0.30"
+      commit: "c28f09053cb2fdabfd3bd6ee6aa8222ad3614309"
+      hash: "blake3:9ca2ae53055a594eab8a151232bc9ec82487f2d86c8d0161b794c75ec026577c"
       path: "pkg/math"
     }
     LockedDep {
       name: "shader"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
-      ref: "refs/tags/v0.0.28"
-      commit: "c3b7430d145ebedb7248e0b92a86780d14c8c211"
-      hash: "blake3:db643495266b24bc3f996cfd8a31ef038aecd8a0f25c6b45f9e6c863b8d68eee"
+      ref: "refs/tags/v0.0.30"
+      commit: "c28f09053cb2fdabfd3bd6ee6aa8222ad3614309"
+      hash: "blake3:4d40e62f5ad453fe4c7db15d30f0bf95fdc16dfc16bde8f04ce6b651095d8faa"
       path: "pkg/shader"
       deps: ["color"]
     }
@@ -50,9 +50,9 @@ Lock {
       name: "verify"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
-      ref: "refs/tags/v0.0.28"
-      commit: "c3b7430d145ebedb7248e0b92a86780d14c8c211"
-      hash: "blake3:11a28cbf2cb3c2915410378eaa02fb52e521b58189988a679ef5468294e0ca1f"
+      ref: "refs/tags/v0.0.30"
+      commit: "c28f09053cb2fdabfd3bd6ee6aa8222ad3614309"
+      hash: "blake3:1d51e4a7b07146efa5da59b147a654fb5365c3b8f05d533f193259522ed531b1"
       path: "pkg/verify"
       test_only: true
     }

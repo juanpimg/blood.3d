@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 661 items en 34 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 664 items en 35 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -1112,6 +1112,11 @@ Flag set once the PBR program definition was emitted for this GL context.
 ### `pub const I_GLTF_PRIM_COUNT: u64`
 
 GLB primitive count in `si`.
+
+### `pub const I_GLTF_SHADOW_SIG: u64`
+
+Integer state base of the 3-word cache of the glTF directional shadow map:
+a 64-bit signature of the pass inputs and a valid flag.
 
 ### `pub const I_GLTF_SKIN_COUNT: u64`
 
@@ -2237,7 +2242,6 @@ Large-scene mesh store: open with `store_open`, close with `store_close`.
 - `id_of`: 
 - `records`: 
 - `boxes`: 
-- `unlit`: 
 - `local`: 
 - `colors`: 
 - `groups`: 
@@ -2305,7 +2309,7 @@ Mask of the mesh id in a packed sort key.
 
 ### `pub const STORE_RECORD: u64`
 
-Bytes of one instance record: model (3 vec4), normal (3 vec4), colour.
+Bytes of one instance record: model (3 vec4) and colour (or GLB draw index).
 
 ### `pub const STORE_REGROUP_FRAMES: u32`
 
@@ -2349,6 +2353,13 @@ True when `si` holds a store handle.
 ### `pub fn store_open(mut si: [u32]) -> MeshStore`
 
 Takes the store out of its handle, creating an empty one on first use.
+
+## `examples/web-runtime/store_api.blood`
+
+### `pub fn sdk_store_mesh(mut sf: [f32], mut si: [u32], geometry_id: u32, material_id: u32, m0: f32, m1: f32, m2: f32, m3: f32, m4: f32, m5: f32, m6: f32, m7: f32, m8: f32, m9: f32, m10: f32, m11: f32, m12: f32, m13: f32, m14: f32, m15: f32) -> u32`
+
+Appends a store mesh of `geometry_id`/`material_id` at matrix `m0..m15`
+(column-major, same order as the classic `matrix` property).
 
 ## `examples/web-runtime/store_frame.blood`
 
@@ -2399,6 +2410,11 @@ Buffer slot shared by the transparent runs.
 ### `pub const STORE_SLOT_TIED: u32`
 
 Buffer slot shared by the runs that keep their order.
+
+### `pub const STORE_TIED_RUNS: u64`
+
+Runs that keep the insertion order before the rest is drawn by geometry: a
+run takes 15 words and the normal pass repeats it.
 
 ### `pub struct StoreBatch`
 
@@ -2460,68 +2476,5 @@ are `(offset, length)` in `db`.
 ### `pub fn store_visible_lazy(s: MeshStore, frustum: cherry3d.render.Frustum) -> u32`
 
 Visible count for GPU-driven frames, without gathering instances.
-
-## `examples/web-runtime/store_gltf.blood`
-
-### `pub const GLTF_CAST_SLOT: u32`
-
-Buffer slot of the shadow-casting instances of GLB draw `d` is this plus `d`.
-
-### `pub const GLTF_INST_READY_WORDS: u64`
-
-Words of the program mask.
-
-### `pub const GLTF_INST_SLOT: u32`
-
-Buffer slot of the opaque instances of GLB draw `d` is this plus `d`.
-
-### `pub const I_GLTF_INST_READY: u64`
-
-`si` words: bit mask of the instanced GLB programs already defined.
-
-### `pub const I_GLTF_INST_VS: u64`
-
-`si` words: `(offset, length)` of the instanced PBR vertex shader in `db`.
-
-### `pub const I_GLTF_LOADS: u64`
-
-`si` word: how many GLBs this state has loaded.
-
-### `pub fn MeshStore.add_gltf(mut s: MeshStore, sf: [f32], si: [u32], df: [f32], du: [u32], draw: u32, m: math.Mat4) -> u32`
-
-Appends GLB draw `draw` at `m` over the model transform; returns its id
-or `u32.MAX` on invalid draw or full store.
-
-### `pub const P_GLTF_INST: u32`
-
-Instanced PBR program of material `m` is `P_GLTF_INST + m`.
-
-### `pub const P_GLTF_INST_LINEAR: u32`
-
-Instanced linear PBR program of material `m` is `P_GLTF_INST_LINEAR + m`.
-
-### `pub const P_GLTF_INST_NORMAL: u32`
-
-Program id of the instanced view-normal pass.
-
-### `pub const P_GLTF_INST_SHADOW: u32`
-
-Program id of the instanced shadow pass.
-
-## `examples/web-runtime/store_pick.blood`
-
-### `pub fn MeshStore.pick(mut s: MeshStore, sf: [f32], si: [u32], ray: math.Ray, max_t: f32) -> StoreHit`
-
-Closest shown mesh before `max_t`; on equal distance the later id wins.
-
-### `pub struct StoreHit`
-
-The closest store mesh on a ray.
-
-**Miembros:**
-
-- `id`: Store id, or `u32.MAX` on a miss.
-- `t`: Ray parameter of the hit.
-- `tested`: Mesh boxes tested, the cost of the query.
 
 Continúa en [web_runtime.part2.md](web_runtime.part2.md).

@@ -170,6 +170,9 @@ pub const I_GLTF_HAS_TRANSMISSION: u64 = 8221u64
 pub const I_TRANS_CONFIG: u64 = 8222u64
 /// Flag set when any loaded material needs a KHR_materials_* shader variant.
 pub const I_GLTF_HAS_PHYSICAL: u64 = 8223u64
+/// Integer state base of the 3-word cache of the glTF directional shadow map:
+/// a 64-bit signature of the pass inputs and a valid flag.
+pub const I_GLTF_SHADOW_SIG: u64 = 8224u64
 /// Edge size of the directional shadow map.
 pub const SHADOW_SIZE: u32 = 1024u32
 /// `sf` offset: environment intensity multiplier.

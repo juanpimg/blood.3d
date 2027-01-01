@@ -53,6 +53,35 @@ fn gl_instances(out: [u32]) -> Vec<u32> {
     found
 }
 
+/// `(shadow draws, shadow FBO binds, draws without a bound+cleared shadow FBO)`.
+fn shadow_pass_report(out: [u32]) -> (u32, u32, u32) {
+    let draws = 0u32
+    let binds = 0u32
+    let bad = 0u32
+    let bound = false
+    let cleared = false
+    let in_shadow = true
+    for (op, a, _, _, _) in gl_commands(out) {
+        if op == OP_BIND_SHADOW_FBO {
+            if a == 1u32 {
+                bound = true
+                cleared = false
+                binds += 1u32
+            } else {
+                bound = false
+                cleared = false
+                in_shadow = false
+            }
+        } else if op == OP_CLEAR && bound {
+            cleared = true
+        } else if op == OP_DRAW && in_shadow {
+            draws += 1u32
+            if !bound || !cleared { bad += 1u32 }
+        }
+    }
+    (draws, binds, bad)
+}
+
 /// Places `n` instances of both draws side by side along x.
 fn inst_row(mut l: GltfLoaded, n: u32) {
     let i = 0u32
@@ -83,6 +112,51 @@ test "web_runtime gltf instances: one instanced draw per primitive and pass" {
         assert draws.len() == 4u64
         for count in draws { assert count == 3u32 }
         assert l.si[I_DRAW_CALLS] == 2u32
+    }
+}
+
+test "web_runtime gltf instances: shadow cache never skips the bind+clear of instanced shadow draws" {
+    provide { std.sys.Host } {
+        let l = inst_rig() ?? return
+        inst_row(mut l, 3u32)
+        let ev = Vec.filled<u32>(EV_LEN, 0u32)
+        let out = Vec.filled<u32>(CMD_LEN, 0u32)
+        // First frame: two instanced shadow draws after the shadow bind + clear.
+        let _ = inst_frame(mut l, mut ev, mut out)
+        let r1 = shadow_pass_report(out.view_of())
+        assert r1.0 == 2u32 && r1.1 == 1u32 && r1.2 == 0u32
+        // Still frame: casters are redrawn into the shadow target, never orphaned.
+        let _ = inst_frame(mut l, mut ev, mut out)
+        let r2 = shadow_pass_report(out.view_of())
+        assert r2.0 == 2u32 && r2.1 == 1u32 && r2.2 == 0u32
+        // Moving instance: same invariant on the following frames.
+        let id = MAX_MESHES
+        state_set_matrix(mut l.sf, mut l.si, id,
+            math.Mat4.from_translation(math.Vec3.new(0.5f32, 0.25f32, 0.0f32)))
+        let _ = inst_frame(mut l, mut ev, mut out)
+        let r3 = shadow_pass_report(out.view_of())
+        assert r3.0 == 2u32 && r3.1 == 1u32 && r3.2 == 0u32
+        let _ = inst_frame(mut l, mut ev, mut out)
+        let r4 = shadow_pass_report(out.view_of())
+        assert r4.0 == 2u32 && r4.1 == 1u32 && r4.2 == 0u32
+        // No casters left: the shadow pass redraws once (clear), with no draws.
+        let i = 0u32
+        while i < 6u32 {
+            state_set_visible(mut l.si, MAX_MESHES + i, false)
+            i += 1u32
+        }
+        let _ = inst_frame(mut l, mut ev, mut out)
+        let r5 = shadow_pass_report(out.view_of())
+        assert r5.0 == 0u32 && r5.1 == 1u32 && r5.2 == 0u32
+        // Showing them again brings back the casters and their bind + clear.
+        let k = 0u32
+        while k < 6u32 {
+            state_set_visible(mut l.si, MAX_MESHES + k, true)
+            k += 1u32
+        }
+        let _ = inst_frame(mut l, mut ev, mut out)
+        let r6 = shadow_pass_report(out.view_of())
+        assert r6.0 == 2u32 && r6.1 == 1u32 && r6.2 == 0u32
     }
 }
 

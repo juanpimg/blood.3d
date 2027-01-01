@@ -375,7 +375,7 @@ def render_index(packages, apis):
         "",
         "## Qué es",
         "",
-        "Gráficos 3D en **Blood 0.0.28** (paridad con three.js), wasm y nativo, "
+        "Gráficos 3D en **Blood 0.0.30** (paridad con three.js), wasm y nativo, "
         "sin GC ni allocs en caliente.",
         "",
         "## Estado",
@@ -412,7 +412,7 @@ def render_index(packages, apis):
         "",
         "## Comandos",
         "",
-        "Blood 0.0.28 (`workspace.blood`) en `~/.blood/bin/blood`.",
+        "Blood 0.0.30 (`workspace.blood`) en `~/.blood/bin/blood`.",
         "",
         "```sh",
         "export PATH=\"$HOME/.blood/bin:$PATH\"",
@@ -425,7 +425,7 @@ def render_index(packages, apis):
         "",
         "blood map --sig pkg/cherry3d/core         # firmas de un paquete",
         "blood show --docs cherry3d.core.Arena     # el doc comment de un símbolo",
-        "blood guide std                          # la std real de 0.0.28",
+        "blood guide std                          # la std real de 0.0.30",
         "```",
         "",
         "Puertas de calidad (las mismas que la CI):",

@@ -4,7 +4,7 @@ Resumen de la arquitectura de cherry3d a partir de §2 del roadmap
 ([`docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md`](superpowers/plans/2026-12-23-cherry3d-roadmap.md)).
 El roadmap es la especificación: si algo diverge, manda el roadmap.
 
-## Estado vigente (v0.1.0, Blood 0.0.28)
+## Estado vigente (v0.1.0, Blood 0.0.30)
 
 El árbol de módulos y los contratos de las secciones siguientes describen el
 núcleo en Blood y el plano M0–M28. Sobre ese núcleo, el runtime web
@@ -27,7 +27,7 @@ cuatro slices en memoria lineal (`sf`/`si`/`ev`/`out`) al puente mínimo
   efecto declina con `WG_NO_EFFECTS`.
 - `docs/gpu-contract.md` y `docs/gpu-sim.md` documentan el contrato **histórico
   de M0 sobre `pkg/gpu` 0.0.19**; el backend real actual es
-  `host.web.gl` / `host.web.wgpu` sobre Blood 0.0.28.
+  `host.web.gl` / `host.web.wgpu` sobre Blood 0.0.30.
 
 ## 1. Árbol de módulos
 

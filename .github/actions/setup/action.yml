@@ -1,5 +1,5 @@
 name: Setup Blood toolchain
-description: "Shared setup for every CI lane: cache ~/.blood, install deps, bootstrap and pin Blood 0.0.28."
+description: "Shared setup for every CI lane: cache ~/.blood, install deps, bootstrap and pin Blood 0.0.30."
 inputs:
   brotli:
     description: Install brotli and lld in addition to clang (wasm size gate)
@@ -12,7 +12,7 @@ runs:
       uses: actions/cache@v4
       with:
         path: ~/.blood
-        key: blood-0.0.28-${{ runner.os }}
+        key: blood-0.0.30-${{ runner.os }}
     - name: Install OS dependencies
       shell: bash
       run: |
@@ -23,20 +23,20 @@ runs:
           sudo apt-get install -y clang ffmpeg
         fi
     - name: Bootstrap Blood
-      # Installer pinned to commit c3b7430d145e (tag v0.0.28 of anomalyco/blood)
+      # Installer pinned to commit c28f09053cb2 (tag v0.0.30 of anomalyco/blood)
       # with a verified SHA-256; deleted after use so it never reaches a
       # later step.
       env:
-        INSTALL_SHA: 29e42b571c5a519500dd65a94a285d20ade25f9a953f78c935f139309b526251
+        INSTALL_SHA: aa370ee4ec5204e7c76273840e27af55ca55a72f8171f29de323aae0ad6a2a6e
       shell: bash
       run: |
-        curl -fsSLO https://github.com/anomalyco/blood/raw/c3b7430d145e6f948a10ad29dc8060682bf0233d/tools/install/install.sh
+        curl -fsSLO https://github.com/anomalyco/blood/raw/c28f09053cb2fdabfd3bd6ee6aa8222ad3614309/tools/install/install.sh
         printf '%s  install.sh\n' "$INSTALL_SHA" | sha256sum -c -
         sh install.sh
         rm -f install.sh
         echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
-    - name: Pin Blood 0.0.28
+    - name: Pin Blood 0.0.30
       shell: bash
       run: |
-        blood toolchain install 0.0.28
-        blood toolchain default 0.0.28
+        blood toolchain install 0.0.30
+        blood toolchain default 0.0.30
