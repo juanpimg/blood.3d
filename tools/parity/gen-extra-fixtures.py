@@ -185,7 +185,7 @@ nrrd_ascii_header = nrrd_raw_header.replace("encoding: raw", "encoding: ascii")
 write("vol_ascii.nrrd", nrrd_ascii_header.encode("utf-8") + b" ".join(str(float(i)).encode() for i in range(8)))
 nrrd_hex_header = nrrd_raw_header.replace("encoding: raw", "encoding: hex").replace("type: float", "type: uint")
 write("vol_hex.nrrd", nrrd_hex_header.encode("utf-8")
-      + b" ".join(("%08x" % struct.unpack("<I", struct.pack("<f", float(i)))[0]).encode() for i in range(8)))
+      + b" ".join(("%08x" % i).encode() for i in range(8)))
 
 # LDraw: one subfile reference with a translation matrix, one triangle, one quad, one line.
 write("sub.dat", """0 subs
@@ -404,6 +404,8 @@ with open(os.path.join(OUT, "tiny.ttf"), "wb") as f:
 
 # Same font with cmap format 12 (Windows Unicode full repertoire).
 from fontTools.ttLib.tables._c_m_a_p import CmapSubtable
+fb.setupNameTable({"familyName": "Tiny12", "styleName": "Regular",
+                   "fullName": "Tiny12 Regular", "uniqueFontIdentifier": "Tiny12-1"})
 fb.font["cmap"].tables = [CmapSubtable.newSubtable(12)]
 fb.font["cmap"].tables[0].platformID = 3
 fb.font["cmap"].tables[0].platEncID = 10

@@ -402,7 +402,7 @@ struct VrmlCtx {
     positions: Vec<f32>
     colors: Vec<f32>
     indices: Vec<u32>
-    defs: std.Map<str, (Vec<f32>, Vec<f32>, Vec<u32>)>
+    defs: Vec<(str, (Vec<f32>, Vec<f32>, Vec<u32>))>
 }
 
 fn vr_pos(c: VrmlCtx) -> u64 { c.pos[0u64] }
@@ -437,15 +437,17 @@ fn vr_parse_shape(mut c: VrmlCtx, m: [f32; 16], color: [f32; 3]) fails { cherry3
     let face_idx: Vec<Vec<u64>> = Vec.new()
     let steps = 0u64
     let depth = 0u64
+    let opened = false
     while !vr_done(c) {
         steps += 1u64
         if steps > 4096u64 { fail cherry3d.loaders.formats.FormatError.UnsupportedVariant }
         let t = vr_tok(c)
         vr_advance(mut c)
-        if t == "{" { depth += 1u64 }
+        if t == "{" { depth += 1u64; opened = true }
         else if t == "}" {
             if depth == 0u64 { break }
             depth -= 1u64
+            if depth == 0u64 && opened { break }
         }
         else if t == "Material" {
             while !vr_done(c) {
@@ -564,21 +566,39 @@ fn vr_walk(mut c: VrmlCtx, m: [f32; 16], color: [f32; 3], depth: u64) fails { ch
             let start_col = c.colors.len()
             let start_idx = c.indices.len()
             let node = vr_tok(c).clone()
-            if node == "Transform" || node == "Group" || node == "Shape" {
-                vr_walk(mut c, m, color, depth + 1u64)?
+            vr_advance(mut c)
+            if node == "Shape" {
+                vr_parse_shape(mut c, m, color)?
+            } else {
+                // Group/Transform definitions are parsed inline; only Shape is recorded.
+                let brace = 0u64
+                while !vr_done(c) {
+                    let k = vr_tok(c)
+                    vr_advance(mut c)
+                    if k == "{" { brace += 1u64 }
+                    else if k == "}" {
+                        if brace == 0u64 { break }
+                        brace -= 1u64
+                    }
+                }
             }
             let p = c.positions[start_pos..c.positions.len()].to_vec()
             let cc = c.colors[start_col..c.colors.len()].to_vec()
             let ii = c.indices[start_idx..c.indices.len()].to_vec()
-            c.defs.insert(name, (p, cc, ii))
+            c.defs.push((name, (p, cc, ii)))
         } else if t == "USE" {
             if vr_done(c) {
                 fail cherry3d.loaders.formats.FormatError.Truncated { wanted: vr_pos(c) + 1u64, available: c.toks.len() }
             }
             let name = vr_tok(c).clone()
             vr_advance(mut c)
-            let d = c.defs.lookup(name)
-                ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: vr_pos(c) }
+            let found = Option<(Vec<f32>, Vec<f32>, Vec<u32>)>.None
+            let di = 0u64
+            while di < c.defs.len() {
+                if c.defs[di].0 == name { found = .Some(c.defs[di].1.clone()); break }
+                di += 1u64
+            }
+            let d = found ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: vr_pos(c) }
             let j = 0u64
             while j < d.0.len() {
                 let v = mat_xform(m, [d.0[j], d.0[j + 1u64], d.0[j + 2u64]])
@@ -609,7 +629,7 @@ pub fn parse_vrml(text: str) -> cherry3d.loaders.formats.LoadedMesh fails { cher
         toks: vrml_tokenize(text),
         pos: pv,
         positions: Vec.new(), colors: Vec.new(), indices: Vec.new(),
-        defs: std.Map.new(),
+        defs: Vec.new(),
     }
     vr_walk(mut ctx, mat_identity(), [0.8f32, 0.8f32, 0.8f32], 0u64)?
     cherry3d.loaders.formats.LoadedMesh {

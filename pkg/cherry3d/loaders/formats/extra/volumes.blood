@@ -127,6 +127,8 @@ fn vtk_header_line(bytes: [u8], at: u64) -> (str, u64) fails { cherry3d.loaders.
 pub fn parse_vtk(bytes: [u8]) -> cherry3d.loaders.formats.LoadedMesh fails { cherry3d.loaders.formats.FormatError } {
     let at = 0u64
     let is_binary = false
+    let bin_at = 0u64
+    let bin_lines = 0u64
     let lines: Vec<str> = Vec.new()
     while at < bytes.len() {
         let (line, next) = vtk_header_line(bytes, at)?
@@ -137,15 +139,16 @@ pub fn parse_vtk(bytes: [u8]) -> cherry3d.loaders.formats.LoadedMesh fails { che
                 fail cherry3d.loaders.formats.FormatError.UnsupportedVariant
             }
         }
+        if is_binary && bin_lines == 0u64 && is_keyword(line, "POINTS") {
+            bin_at = next
+            bin_lines = lines.len() + 1u64
+        }
         lines.push(line.clone())
-        let is_section = is_keyword(line, "POINTS") || is_keyword(line, "POLYGONS")
-            || is_keyword(line, "TRIANGLE_STRIPS") || is_keyword(line, "POINT_DATA")
-            || is_keyword(line, "CELL_DATA")
         at = next
-        if is_section { break }
+        if is_binary && bin_lines > 0u64 && at < bytes.len() && bytes[at] >= 128u8 { break }
     }
     if is_binary {
-        return parse_vtk_binary(bytes, at, lines)?
+        return parse_vtk_binary(bytes, bin_at, lines[0u64..bin_lines])?
     }
     parse_vtk_ascii(lines, 0u64)?
 }
@@ -207,7 +210,7 @@ fn count_cells(size: u64, end: u64, p: u64) -> u64 {
     if end < p { 0u64 } else { (end - p) / 4u64 }
 }
 
-fn parse_vtk_binary(bytes: [u8], first_at: u64, first: Vec<str>) -> cherry3d.loaders.formats.LoadedMesh fails { cherry3d.loaders.formats.FormatError } {
+fn parse_vtk_binary(bytes: [u8], first_at: u64, first: [str]) -> cherry3d.loaders.formats.LoadedMesh fails { cherry3d.loaders.formats.FormatError } {
     let positions: Vec<f32> = Vec.new()
     let indices: Vec<u32> = Vec.new()
     let normals: Vec<f32> = Vec.new()
@@ -483,11 +486,11 @@ fn to_raw_le(v: f32, typ: str) -> Vec<u8> fails { cherry3d.loaders.formats.Forma
     } else if sz == 1u64 {
         out.push(v.to_u8())
     } else if sz == 2u64 {
-        let u = v.to_u16()
+        let u = if typ == "sshort" { (v.to_i16()).to_u16() } else { v.to_u16() }
         out.push((u & 0xFFu16).to_u8())
         out.push(((u >> 8u16) & 0xFFu16).to_u8())
     } else if sz == 4u64 {
-        let u = v.to_u32()
+        let u = if typ == "sint" { (v.to_i32()).to_u32() } else { v.to_u32() }
         out.push((u & 0xFFu32).to_u8())
         out.push(((u >> 8u32) & 0xFFu32).to_u8())
         out.push(((u >> 16u32) & 0xFFu32).to_u8())
