@@ -145,19 +145,25 @@ async function grabGpuTexture(canvas) {
   const info = gpuCanvasInfo.get(canvas);
   if (!info) return null;
   const { context, device, format } = info;
-  const tex = context.getCurrentTexture();
-  const w = tex.width, h = tex.height, row = (w * 4 + 255) & ~255;
-  const buf = device.createBuffer({ size: row * h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-  const enc = device.createCommandEncoder();
-  enc.copyTextureToBuffer({ texture: tex }, { buffer: buf, bytesPerRow: row }, [w, h]);
-  device.queue.submit([enc.finish()]);
-  await buf.mapAsync(GPUMapMode.READ);
-  const src = new Uint8Array(buf.getMappedRange()), out = new Uint8ClampedArray(w * h * 4);
-  for (let y = 0; y < h; y++) out.set(src.subarray(y * row, y * row + w * 4), y * w * 4);
-  if (format.startsWith('bgra'))
-    for (let i = 0; i < out.length; i += 4) { const r = out[i]; out[i] = out[i + 2]; out[i + 2] = r; }
-  buf.unmap(); buf.destroy();
-  return out;
+  let buf = null;
+  try {
+    const tex = context.getCurrentTexture();
+    const w = tex.width, h = tex.height, row = (w * 4 + 255) & ~255;
+    buf = device.createBuffer({ size: row * h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const enc = device.createCommandEncoder();
+    enc.copyTextureToBuffer({ texture: tex }, { buffer: buf, bytesPerRow: row }, [w, h]);
+    device.queue.submit([enc.finish()]);
+    await buf.mapAsync(GPUMapMode.READ);
+    const src = new Uint8Array(buf.getMappedRange()), out = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) out.set(src.subarray(y * row, y * row + w * 4), y * w * 4);
+    if (format.startsWith('bgra'))
+      for (let i = 0; i < out.length; i += 4) { const r = out[i]; out[i] = out[i + 2]; out[i + 2] = r; }
+    buf.unmap(); buf.destroy();
+    return out;
+  } catch (err) {
+    try { buf?.destroy(); } catch {}
+    return null;
+  }
 }
 
 // ---- WebGPU draw/triangle counters (per engine, same protocol as WebGL2 out buffer) ----
@@ -226,18 +232,23 @@ if (typeof GPUCommandEncoder !== 'undefined') {
   GPUDevice.prototype.createCommandEncoder = function (...a) {
     const enc = oCreate.apply(this, a);
     if (window.__wgTimingOn && this.features.has('timestamp-query')) {
-      const qset = this.createQuerySet({ type: 'timestamp', count: 2 });
-      const res = this.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
-      let started = false;
-      enc.__wgMark = () => { if (!started) { started = true; enc.writeTimestamp(qset, 0); } };
-      enc.__wgEnd = () => {
-        if (!started) enc.writeTimestamp(qset, 0);
-        enc.writeTimestamp(qset, 1);
-        enc.resolveQuerySet(qset, 0, 2, res, 0);
-        const mapbuf = this.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-        enc.copyBufferToBuffer(res, 0, mapbuf, 0, 16);
-        window.__wgPending.push({ mapbuf, qset, res, frame: window.__wgFrame });
-      };
+      try {
+        const qset = this.createQuerySet({ type: 'timestamp', count: 2 });
+        const res = this.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
+        let started = false, done = false;
+        enc.__wgMark = () => { try { if (!done && !started) { started = true; enc.writeTimestamp(qset, 0); } } catch { done = true; } };
+        enc.__wgEnd = () => {
+          if (done) return;
+          try {
+            if (!started) enc.writeTimestamp(qset, 0);
+            enc.writeTimestamp(qset, 1);
+            enc.resolveQuerySet(qset, 0, 2, res, 0);
+            const mapbuf = this.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+            enc.copyBufferToBuffer(res, 0, mapbuf, 0, 16);
+            window.__wgPending.push({ mapbuf, qset, res, frame: window.__wgFrame ?? -1 });
+          } catch { try { qset.destroy(); res.destroy(); } catch {} }
+        };
+      } catch { /* device lost / no timestamp support: skip this encoder */ }
     }
     return enc;
   };
@@ -252,7 +263,7 @@ async function drainGpuTimings() {
       const t = new BigUint64Array(p.mapbuf.getMappedRange());
       frames.set(p.frame, (frames.get(p.frame) || 0) + Number(t[1] - t[0]) / 1e6);
       p.mapbuf.unmap();
-    } catch {} finally { p.qset.destroy(); p.res.destroy(); p.mapbuf.destroy(); }
+    } catch {} finally { try { p.qset.destroy(); p.res.destroy(); p.mapbuf.destroy(); } catch {} }
   }));
   return [...frames].sort((a, b) => a[0] - b[0]).map(x => x[1]);
 }
@@ -989,7 +1000,10 @@ const px4 = new Uint8Array(4);
 function syncGl(gl) { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px4); }
 async function syncEngine(e) {
   if (e.backend === 'webgpu') {
-    if (e.device) await e.device.queue.onSubmittedWorkDone();
+    if (e.device) {
+      try { await e.device.queue.onSubmittedWorkDone(); }
+      catch (err) { e.__wgLost = e.__wgLost || String(err?.message || err); }
+    }
   } else syncGl(e.gl);
 }
 async function grabEngine(e) {
@@ -1081,6 +1095,7 @@ window.scoreMeasure = async (which, frames, opts = {}) => {
         const a = performance.now(); e.step((i + 2) * DT);
         per.push(+(performance.now() - a).toFixed(3));
       }
+      await syncEngine(e);
       window.__wgTimingOn = false;
       const gpus = await drainGpuTimings();
       for (let i = 0; i < per.length; i++) per[i] = +Math.max(per[i], gpus[i] || 0).toFixed(3);

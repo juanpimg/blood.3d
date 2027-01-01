@@ -723,17 +723,27 @@ Ida: `boot_status: 0` significa que Blood llamó a `js_log` y a `js_now_ms` y el
 reloj del navegador volvió. Vuelta: JS llamó a `cherry3d_add(20, 22)` y leyó
 `42`. Es la base sobre la que se emiten comandos de GPU.
 
-### WebGPU no es medible en esta máquina
+### WebGPU (NVIDIA Lovelace, Chrome headless, adaptador real)
 
-Chrome headless expone `navigator.gpu`, pero `requestAdapter()` devuelve
-`null` con SwiftShader: no hay adaptador WebGPU. Por eso la comparación de
-arriba usa WebGL2, y el backend ejecutable aquí tiene que ser WebGL2 sobre este
-mismo puente. WebGPU queda para una máquina con GPU real.
+Medido con `performance.now()` + `onSubmittedWorkDone()` (sin cronometraje por
+command encoder). Fuente: `js/web/test/bench-wgpu-gpu-draw.mjs` y
+`js/web/test/wgpu-{lod,particles,gi}-browser-test.mjs`.
+
+| Caso | cherry3d WebGPU | three.js r188 WebGPU | Nota |
+|---|---:|---:|---|
+| 50k estático GPU-driven | 3,4 ms | 27,6 ms (`InstancedMesh`) | cherry 8,1× más rápido |
+| 50k en movimiento GPU-driven | 3,7 ms | 35,7 ms (`InstancedMesh`) | cherry 9,6× más rápido |
+| LOD (lejos) | 1,28 ms | 0,74 ms | cherry más lento |
+| Partículas 10k | 3,12 ms | 2,91 ms (TSL compute) | cherry ligeramente más lento |
+| GI sondas SH9 (frame) | 3,56 ms | 0,80 ms (`LightProbeGrid`, bake 185 ms) | cherry más lento por frame |
+
+La nota «~3,8× más lento con 50 000 objetos» ya había sido corregida en
+`13589a4` (3,5–3,7 vs 28,0 ms; la comparación de 1,1 ms era inválida porque el
+banco pasaba arrays de color como materiales a `InstancedMesh`) y reapareció en
+`2856526`; esta medición confirma la dirección de `13589a4`.
 
 ## Lo que todavía NO está comparado
 
-- **ms/frame con GPU real**: la tabla de arriba mide three.js sobre SwiftShader.
-  Falta el backend WebGPU de cherry3d para una comparación GPU contra GPU.
 - **Carga de glTF, animación y post-proceso**: sin implementar (M15–M21, M18,
   M8).
 - **Draw calls reales**: `FrameRecording` ya los cuenta y los switches de
