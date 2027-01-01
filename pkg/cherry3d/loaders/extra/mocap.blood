@@ -1,0 +1,299 @@
+namespace cherry3d.loaders.extra
+
+// BVH motion capture and MDD vertex-cache loaders, plus conversion to
+// cherry3d.animation.Clip for the existing animation runtime.
+
+/// One joint of a BVH hierarchy, in preorder (matching r188 Skeleton order).
+@derive(Eq)
+pub struct MocapJoint {
+    /// Node name (`ENDSITE` for end sites).
+    pub name: str
+    /// Local OFFSET vector.
+    pub offset: [f32; 3]
+    /// Index of the parent joint, or `-1` for the root.
+    pub parent: i64
+    /// True for `End Site` nodes (they carry no motion channels).
+    pub end_site: bool
+}
+
+/// Decoded BVH motion clip.
+@derive(Eq)
+pub struct MocapClip {
+    /// Clip name (always `"animation"`, as in r188).
+    pub name: str
+    /// Duration in seconds (last frame time).
+    pub duration: f32
+    /// Seconds between frames.
+    pub frame_time: f32
+    /// Joints in preorder.
+    pub joints: Vec<MocapJoint>
+    /// One time per frame.
+    pub times: Vec<f32>
+    /// Per frame, per animated joint: packed `[px, py, pz, qx, qy, qz, qw]`.
+    pub samples: Vec<f32>
+}
+
+/// MDD morph target cache.
+@derive(Eq)
+pub struct MddData {
+    /// One time per frame.
+    pub times: Vec<f32>
+    /// Per-frame packed XYZ positions (`point_count * 3` each).
+    pub morph_targets: Vec<Vec<f32>>
+}
+
+fn q_mul(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+    [a[3u64] * b[0u64] + a[0u64] * b[3u64] + a[1u64] * b[2u64] - a[2u64] * b[1u64],
+     a[3u64] * b[1u64] - a[0u64] * b[2u64] + a[1u64] * b[3u64] + a[2u64] * b[0u64],
+     a[3u64] * b[2u64] + a[0u64] * b[1u64] - a[1u64] * b[0u64] + a[2u64] * b[3u64],
+     a[3u64] * b[3u64] - a[0u64] * b[0u64] - a[1u64] * b[1u64] - a[2u64] * b[2u64]]
+}
+
+fn q_axis(axis: u64, angle_rad: f32) -> [f32; 4] {
+    let half = angle_rad * 0.5f32
+    let s = half.sin()
+    let c = half.cos()
+    [if axis == 0u64 { s } else { 0.0f32 },
+     if axis == 1u64 { s } else { 0.0f32 },
+     if axis == 2u64 { s } else { 0.0f32 },
+     c]
+}
+
+struct BvhNode { joint: MocapJoint, channels: Vec<str>, depth: u64 }
+
+fn bvh_next(lines: Vec<str>, mut at: u64) -> (str, u64) fails { cherry3d.loaders.formats.FormatError } {
+    while at < lines.len() {
+        let line = trim_ascii(lines[at])
+        at += 1u64
+        if line.len() > 0u64 { return (line, at) }
+    }
+    fail cherry3d.loaders.formats.FormatError.Truncated { wanted: at + 1u64, available: at }
+}
+
+fn bvh_read_node(lines: Vec<str>, mut at: u64, first: str, parent: i64,
+    mut out: Vec<BvhNode>) -> u64 fails { cherry3d.loaders.formats.FormatError } {
+    let tok = split_ws(first)
+    let name = ""
+    let end_site = false
+    if tok.len() < 2u64 { fail cherry3d.loaders.formats.FormatError.BadHeader { offset: at } }
+    if ascii_lower(tok[0u64]) == "end" && ascii_lower(tok[1u64]) == "site" {
+        end_site = true
+        name = "ENDSITE"
+    } else {
+        name = tok[1u64].clone()
+    }
+    let idx = out.len().to_i64()
+    let (open, p) = bvh_next(lines, mut at)?
+    if open != "{" { fail cherry3d.loaders.formats.FormatError.BadHeader { offset: p } }
+    let (off_line, p) = bvh_next(lines, mut p)?
+    let ot = split_ws(off_line)
+    if ot.len() < 4u64 || ot[0u64] != "OFFSET" {
+        fail cherry3d.loaders.formats.FormatError.BadHeader { offset: p }
+    }
+    let offset = [0.0f32; 3]
+    let k = 0u64
+    while k < 3u64 {
+        offset[k] = (parse_f64_ascii(ot[k + 1u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: p }).to_f32()
+        k += 1u64
+    }
+    let channels: Vec<str> = Vec.new()
+    if !end_site {
+        let (ch_line, p2) = bvh_next(lines, mut p)?
+        let ct = split_ws(ch_line)
+        if ct.len() < 2u64 || ct[0u64] != "CHANNELS" {
+            fail cherry3d.loaders.formats.FormatError.BadHeader { offset: p2 }
+        }
+        let n = parse_u64_ascii(ct[1u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: p2 }
+        if ct.len() < 2u64 + n { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: 2u64 + n, available: ct.len() } }
+        let i = 0u64
+        while i < n { channels.push(ct[2u64 + i].clone()); i += 1u64 }
+        p = p2
+    }
+    out.push(BvhNode { joint: MocapJoint { name, offset, parent, end_site }, channels, depth: 0u64 })
+    loop {
+        let (line, p2) = bvh_next(lines, mut p)?
+        p = p2
+        if line == "}" { return p }
+        p = bvh_read_node(lines, mut p, line, idx, mut out)?
+    }
+}
+
+/// Parses a BVH file into a joint hierarchy and sampled position/quaternion tracks.
+pub fn parse_bvh(text: str) -> MocapClip fails { cherry3d.loaders.formats.FormatError } {
+    let lines = split_lines(text)
+    let at = 0u64
+    let (hier, at) = bvh_next(lines, mut at)?
+    if hier != "HIERARCHY" { fail cherry3d.loaders.formats.FormatError.BadHeader { offset: 0u64 } }
+    let (root_line, at) = bvh_next(lines, mut at)?
+    let nodes: Vec<BvhNode> = Vec.new()
+    at = bvh_read_node(lines, mut at, root_line, -1i64, mut nodes)?
+    let (motion, at) = bvh_next(lines, mut at)?
+    if motion != "MOTION" { fail cherry3d.loaders.formats.FormatError.BadHeader { offset: at } }
+    let (frames_line, at) = bvh_next(lines, mut at)?
+    let ft = split_ws(frames_line)
+    if ft.len() < 2u64 || ft[0u64] != "Frames:" {
+        fail cherry3d.loaders.formats.FormatError.BadHeader { offset: at }
+    }
+    let frames = parse_u64_ascii(ft[1u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: at }
+    let (time_line, at) = bvh_next(lines, mut at)?
+    let tt = split_ws(time_line)
+    if tt.len() < 3u64 || tt[0u64] != "Frame" || tt[1u64] != "Time:" {
+        fail cherry3d.loaders.formats.FormatError.BadHeader { offset: at }
+    }
+    let frame_time = parse_f64_ascii(tt[2u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: at }
+    if frames > 65536u64 { fail cherry3d.loaders.formats.FormatError.UnsupportedVariant }
+    let joints: Vec<MocapJoint> = Vec.new()
+    let active: Vec<u64> = Vec.new()
+    let i = 0u64
+    while i < nodes.len() {
+        joints.push(nodes[i].joint.clone())
+        if !nodes[i].joint.end_site { active.push(i) }
+        i += 1u64
+    }
+    let times: Vec<f32> = Vec.new()
+    let samples: Vec<f32> = Vec.new()
+    let f = 0u64
+    while f < frames {
+        let (line, at2) = bvh_next(lines, mut at)?
+        at = at2
+        let vals = split_ws(line)
+        let cursor = 0u64
+        let t = (f.to_f64() * frame_time).to_f32()
+        times.push(t)
+        let j = 0u64
+        while j < active.len() {
+            let node = nodes[active[j]]
+            let pos = [0.0f32; 3]
+            let rot = [0.0f32, 0.0f32, 0.0f32, 1.0f32]
+            let c = 0u64
+            while c < node.channels.len() {
+                if cursor >= vals.len() {
+                    fail cherry3d.loaders.formats.FormatError.Truncated { wanted: cursor + 1u64, available: vals.len() }
+                }
+                let v = parse_f64_ascii(vals[cursor]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: f }
+                let ch = node.channels[c]
+                if ch == "Xposition" { pos[0u64] = v.to_f32() }
+                else if ch == "Yposition" { pos[1u64] = v.to_f32() }
+                else if ch == "Zposition" { pos[2u64] = v.to_f32() }
+                else if ch == "Xrotation" { rot = q_mul(rot, q_axis(0u64, v.to_f32() * 3.14159265f32 / 180.0f32)) }
+                else if ch == "Yrotation" { rot = q_mul(rot, q_axis(1u64, v.to_f32() * 3.14159265f32 / 180.0f32)) }
+                else if ch == "Zrotation" { rot = q_mul(rot, q_axis(2u64, v.to_f32() * 3.14159265f32 / 180.0f32)) }
+                else { fail cherry3d.loaders.formats.FormatError.InvalidData { offset: f } }
+                cursor += 1u64
+                c += 1u64
+            }
+            let off = node.joint.offset
+            samples.push(pos[0u64] + off[0u64])
+            samples.push(pos[1u64] + off[1u64])
+            samples.push(pos[2u64] + off[2u64])
+            samples.push(rot[0u64]); samples.push(rot[1u64]); samples.push(rot[2u64]); samples.push(rot[3u64])
+            j += 1u64
+        }
+        f += 1u64
+    }
+    MocapClip {
+        name: "animation",
+        duration: if frames > 0u64 { ((frames - 1u64).to_f64() * frame_time).to_f32() } else { 0.0f32 },
+        frame_time: frame_time.to_f32(),
+        joints: move joints,
+        times: move times,
+        samples: move samples,
+    }
+}
+
+/// Converts a BVH clip to `cherry3d.animation.Clip` (linear translation and rotation tracks).
+pub fn bvh_to_clip(move m: MocapClip) -> cherry3d.animation.Clip {
+    let active = 0u64
+    let j = 0u64
+    while j < m.joints.len() {
+        if !m.joints[j].end_site { active += 1u64 }
+        j += 1u64
+    }
+    let tracks: Vec<cherry3d.animation.Track> = Vec.new()
+    let ai = 0u64
+    let j = 0u64
+    while j < m.joints.len() {
+        if !m.joints[j].end_site {
+            let pos: Vec<f32> = Vec.new()
+            let rot: Vec<f32> = Vec.new()
+            let f = 0u64
+            while f < m.times.len() {
+                let base = (f * active + ai) * 7u64
+                pos.push(m.samples[base]); pos.push(m.samples[base + 1u64]); pos.push(m.samples[base + 2u64])
+                rot.push(m.samples[base + 3u64]); rot.push(m.samples[base + 4u64])
+                rot.push(m.samples[base + 5u64]); rot.push(m.samples[base + 6u64])
+                f += 1u64
+            }
+            tracks.push(cherry3d.animation.Track {
+                path: cherry3d.animation.Path.Translation,
+                interpolation: cherry3d.animation.Interpolation.Linear,
+                times: m.times.clone(), values: move pos, components: 3u32,
+            })
+            tracks.push(cherry3d.animation.Track {
+                path: cherry3d.animation.Path.Rotation,
+                interpolation: cherry3d.animation.Interpolation.Linear,
+                times: m.times.clone(), values: move rot, components: 4u32,
+            })
+            ai += 1u64
+        }
+        j += 1u64
+    }
+    cherry3d.animation.Clip { name: m.name, duration: m.duration, tracks: move tracks }
+}
+
+/// Parses a big-endian MDD vertex cache (`frames`, `points`, times, positions).
+pub fn parse_mdd(bytes: [u8]) -> MddData fails { cherry3d.loaders.formats.FormatError } {
+    if bytes.len() < 8u64 { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: 8u64, available: bytes.len() } }
+    let frames = u32_be(bytes, 0u64).to_u64()
+    let points = u32_be(bytes, 4u64).to_u64()
+    if frames == 0u64 || points == 0u64 || frames > 4096u64 {
+        fail cherry3d.loaders.formats.FormatError.InvalidData { offset: 0u64 }
+    }
+    let need = 8u64 + frames * 4u64 + frames * points * 12u64
+    if bytes.len() < need { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: need, available: bytes.len() } }
+    let times: Vec<f32> = Vec.new()
+    let off = 8u64
+    let f = 0u64
+    while f < frames {
+        times.push(f32_be(bytes, off))
+        off += 4u64
+        f += 1u64
+    }
+    let morph_targets: Vec<Vec<f32>> = Vec.new()
+    let f = 0u64
+    while f < frames {
+        let target: Vec<f32> = Vec.new()
+        let p = 0u64
+        while p < points * 3u64 {
+            target.push(f32_be(bytes, off))
+            off += 4u64
+            p += 1u64
+        }
+        morph_targets.push(move target)
+        f += 1u64
+    }
+    MddData { times: move times, morph_targets: move morph_targets }
+}
+
+/// Converts MDD morph targets to `cherry3d.animation.Clip` (morph influences).
+pub fn mdd_to_clip(move m: MddData) -> cherry3d.animation.Clip {
+    let times = m.times
+    let _targets = m.morph_targets
+    let n = times.len()
+    let duration = if n > 0u64 { times[n - 1u64] } else { 0.0f32 }
+    let values: Vec<f32> = Vec.new()
+    let i = 0u64
+    while i < n * n {
+        values.push(if i % n == i / n { 1.0f32 } else { 0.0f32 })
+        i += 1u64
+    }
+    let tracks: Vec<cherry3d.animation.Track> = Vec.new()
+    tracks.push(cherry3d.animation.Track {
+        path: cherry3d.animation.Path.Weights,
+        interpolation: cherry3d.animation.Interpolation.Step,
+        times: move times,
+        values: move values,
+        components: n.to_u32(),
+    })
+    cherry3d.animation.Clip { name: "default", duration, tracks: move tracks }
+}

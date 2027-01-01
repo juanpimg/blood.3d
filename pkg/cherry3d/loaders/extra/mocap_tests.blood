@@ -1,0 +1,86 @@
+namespace cherry3d.loaders.extra
+
+fn read_mocap(name: str) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.read("pkg/cherry3d/loaders/extra/fixtures/${name}")?
+}
+
+fn close_mocap(a: f32, b: f32) -> bool { std.f32.abs(a - b) < 0.00001f32 }
+
+test "BVHLoader parity: hierarchy, frame times and composed quaternions match r188" {
+    provide { std.sys.Host } {
+        let c = parse_bvh(ascii_str(read_mocap("walk.bvh")?.view_of())?)?
+        assert c.name == "animation"
+        assert c.joints.len() == 3u64
+        assert c.joints[0u64].name == "Hips" && c.joints[0u64].parent == -1i64
+        assert c.joints[1u64].name == "Chest" && c.joints[1u64].parent == 0i64
+        assert c.joints[2u64].end_site
+        assert c.times.len() == 2u64
+        assert close_mocap(c.times[0u64], 0.0f32)
+        assert close_mocap(c.duration, 0.0333333f32)
+        assert c.samples.len() == 28u64
+        // r188 Hips.position frame 1 = (1,12,0), quaternion = (0,0,0.707107,0.707107)
+        assert close_mocap(c.samples[14u64], 1.0f32)
+        assert close_mocap(c.samples[15u64], 12.0f32)
+        assert close_mocap(c.samples[19u64], 0.707107f32)
+        assert close_mocap(c.samples[20u64], 0.707107f32)
+        // r188 Chest.quaternion frame 1 = (0,0,0.382683,0.92388)
+        assert close_mocap(c.samples[26u64], 0.382683f32)
+        assert close_mocap(c.samples[27u64], 0.92388f32)
+        let clip = bvh_to_clip(move c)
+        assert clip.tracks.len() == 4u64
+        assert clip.tracks[0u64].components == 3u32
+        assert clip.tracks[1u64].components == 4u32
+    }
+}
+
+test "BVHLoader malformed input: missing HIERARCHY, bad channel and truncated frame" {
+    let no_hier: Option<cherry3d.loaders.formats.FormatError> =
+        try { let _ = parse_bvh("MOTION\n")?; Option<cherry3d.loaders.formats.FormatError>.None }
+        catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }
+    if no_hier is .Some(e) { assert e.c3d_id() == "C3D-0056" } else { assert false }
+    let bad_ch = "HIERARCHY\nROOT H\n{\nOFFSET 0 0 0\nCHANNELS 1 Bogus\n}\nMOTION\nFrames: 1\nFrame Time: 0.1\n1\n"
+    let r: Option<cherry3d.loaders.formats.FormatError> =
+        try { let _ = parse_bvh(bad_ch)?; Option<cherry3d.loaders.formats.FormatError>.None }
+        catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }
+    if r is .Some(e) { assert e.c3d_id() == "C3D-0058" } else { assert false }
+    let bad_frames = "HIERARCHY\nROOT H\n{\nOFFSET 0 0 0\nCHANNELS 1 Xposition\n}\nMOTION\nFrames: 2\nFrame Time: 0.1\n1\n"
+    let r2: Option<cherry3d.loaders.formats.FormatError> =
+        try { let _ = parse_bvh(bad_frames)?; Option<cherry3d.loaders.formats.FormatError>.None }
+        catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }
+    if r2 is .Some(e) { assert e.c3d_id() == "C3D-0057" } else { assert false }
+}
+
+test "MDDLoader parity: big-endian frames, times and morph targets match r188" {
+    provide { std.sys.Host } {
+        let d = parse_mdd(read_mocap("cube.mdd")?.view_of())?
+        assert d.times.len() == 2u64
+        assert close_mocap(d.times[0u64], 0.0f32)
+        assert close_mocap(d.times[1u64], 0.1f32)
+        assert d.morph_targets.len() == 2u64
+        assert d.morph_targets[0u64].len() == 12u64
+        assert close_mocap(d.morph_targets[0u64][0u64], 0.0f32)
+        assert close_mocap(d.morph_targets[0u64][9u64], 3.0f32)
+        assert close_mocap(d.morph_targets[1u64][0u64], 1.0f32)
+        assert close_mocap(d.morph_targets[1u64][11u64], 1.0f32)
+        let clip = mdd_to_clip(move d)
+        assert clip.tracks.len() == 1u64
+        assert close_mocap(clip.duration, 0.1f32)
+        assert clip.tracks[0u64].values[0u64] == 1.0f32
+        assert clip.tracks[0u64].values[1u64] == 0.0f32
+        assert clip.tracks[0u64].values[3u64] == 1.0f32
+    }
+}
+
+test "MDDLoader malformed input: truncated payload and zero frames" {
+    provide { std.sys.Host } {
+        let b = read_mocap("cube.mdd")?
+        let trunc: Option<cherry3d.loaders.formats.FormatError> =
+            try { let _ = parse_mdd(b.view_of()[0u64..(b.len() - 8u64)])?; Option<cherry3d.loaders.formats.FormatError>.None }
+            catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }
+        if trunc is .Some(e) { assert e.c3d_id() == "C3D-0057" } else { assert false }
+    }
+    let zero: Option<cherry3d.loaders.formats.FormatError> =
+        try { let _ = parse_mdd([0u8; 8])?; Option<cherry3d.loaders.formats.FormatError>.None }
+        catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }
+    if zero is .Some(e) { assert e.c3d_id() == "C3D-0058" } else { assert false }
+}
