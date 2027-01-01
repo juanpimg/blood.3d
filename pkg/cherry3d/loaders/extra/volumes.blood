@@ -1,0 +1,540 @@
+namespace cherry3d.loaders.extra
+
+// VTK legacy POLYDATA (ASCII and binary) and NRRD scalar volume loaders.
+// VTK XML datasets and NRRD bzip2 are rejected with C3D-0059.
+
+fn starts_number(line: str) -> bool {
+    let i = 0u64
+    while i < line.len() && is_ws(line.byte(i)) { i += 1u64 }
+    if i >= line.len() { return false }
+    let b = line.byte(i)
+    (b >= 48u8 && b <= 57u8) || b == 46u8 || b == 45u8 || b == 43u8
+}
+
+fn is_keyword(line: str, kw: str) -> bool {
+    let t = split_ws(trim_ascii(line))
+    t.len() > 0u64 && t[0u64] == kw
+}
+
+fn push_triples(mut out: Vec<f32>, line: str, srgb: bool, offset: u64) -> Option<cherry3d.loaders.formats.FormatError> {
+    let toks = split_ws(trim_ascii(line))
+    if toks.len() % 3u64 != 0u64 { return Option<cherry3d.loaders.formats.FormatError>.Some(cherry3d.loaders.formats.FormatError.InvalidData { offset }) }
+    let i = 0u64
+    while i < toks.len() {
+        let v = parse_f64_ascii(toks[i]) ?? return Option<cherry3d.loaders.formats.FormatError>.Some(cherry3d.loaders.formats.FormatError.InvalidData { offset })
+        let c = v.to_f32()
+        if srgb { c = srgb_to_linear_channel(c) }
+        out.push(c)
+        i += 1u64
+    }
+    return Option<cherry3d.loaders.formats.FormatError>.None
+}
+
+/// Parses a legacy VTK `POLYDATA` file in ASCII or big-endian binary form.
+///
+/// Supports `POINTS`, `POLYGONS`, `TRIANGLE_STRIPS`, `POINT_DATA`,
+/// `COLOR_SCALARS ... 3` and `NORMALS ... float`. XML VTK is refused.
+pub fn parse_vtk(bytes: [u8]) -> cherry3d.loaders.formats.LoadedMesh fails { cherry3d.loaders.formats.FormatError } {
+    let text = ascii_str(bytes)?
+    let lines = split_lines(text)
+    let is_binary = false
+    let header_end = 0u64
+    let i = 0u64
+    while i < lines.len() {
+        let line = trim_ascii(lines[i])
+        if is_keyword(line, "DATASET") {
+            let t = split_ws(line)
+            if t.len() < 2u64 || t[1u64] != "POLYDATA" {
+                fail cherry3d.loaders.formats.FormatError.UnsupportedVariant
+            }
+        }
+        if is_keyword(line, "BINARY") { is_binary = true }
+        if is_keyword(line, "POINTS") || is_keyword(line, "POLYGONS")
+            || is_keyword(line, "TRIANGLE_STRIPS") || is_keyword(line, "POINT_DATA") {
+            header_end = i
+            break
+        }
+        i += 1u64
+    }
+    if is_binary {
+        return parse_vtk_binary(bytes, header_end)?
+    }
+    parse_vtk_ascii(lines, header_end)?
+}
+
+fn vtk_check_index(idx: u64, vcount: u64, offset: u64) -> Option<cherry3d.loaders.formats.FormatError> {
+    if idx >= vcount { return Option<cherry3d.loaders.formats.FormatError>.Some(cherry3d.loaders.formats.FormatError.InvalidData { offset }) }
+    return Option<cherry3d.loaders.formats.FormatError>.None
+}
+
+fn parse_vtk_ascii(lines: Vec<str>, start: u64) -> cherry3d.loaders.formats.LoadedMesh fails { cherry3d.loaders.formats.FormatError } {
+    let positions: Vec<f32> = Vec.new()
+    let indices: Vec<u32> = Vec.new()
+    let normals: Vec<f32> = Vec.new()
+    let colors: Vec<f32> = Vec.new()
+    let in_points = false
+    let in_polys = false
+    let in_strips = false
+    let in_data = false
+    let in_colors = false
+    let in_normals = false
+    let li = start
+    while li < lines.len() {
+        let line = trim_ascii(lines[li])
+        if is_keyword(line, "POINTS") {
+            in_points = true; in_polys = false; in_strips = false; in_data = false
+        } else if is_keyword(line, "POLYGONS") {
+            in_polys = true; in_points = false; in_strips = false; in_data = false
+        } else if is_keyword(line, "TRIANGLE_STRIPS") {
+            in_strips = true; in_points = false; in_polys = false; in_data = false
+        } else if is_keyword(line, "POINT_DATA") || is_keyword(line, "CELL_DATA") {
+            in_data = true; in_points = false; in_polys = false; in_strips = false
+        } else if is_keyword(line, "COLOR_SCALARS") {
+            let t = split_ws(line)
+            if t.len() < 3u64 || t[t.len() - 1u64] != "3" { fail cherry3d.loaders.formats.FormatError.UnsupportedVariant }
+            in_colors = true; in_normals = false
+        } else if is_keyword(line, "NORMALS") {
+            in_colors = false; in_normals = true
+        } else if in_points && starts_number(line) {
+            let err = push_triples(mut positions, line, false, li)
+            if err is .Some(e) { fail e }
+        } else if (in_polys || in_strips) && starts_number(line) {
+            let toks = split_ws(line)
+            let nv = parse_u64_ascii(toks[0u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+            if nv >= 3u64 {
+                if toks.len() < 1u64 + nv { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: 1u64 + nv, available: toks.len() } }
+                let vcount = positions.len() / 3u64
+                let j = 0u64
+                while j < nv - 2u64 {
+                    let ia = parse_u64_ascii(toks[1u64 + j]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+                    let ib = parse_u64_ascii(toks[1u64 + j + 1u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+                    let ic = parse_u64_ascii(toks[1u64 + j + 2u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+                    let ea = vtk_check_index(ia, vcount, li)
+                    let eb = vtk_check_index(ib, vcount, li)
+                    let ec = vtk_check_index(ic, vcount, li)
+                    if ea is .Some(e) { fail e }
+                    if eb is .Some(e) { fail e }
+                    if ec is .Some(e) { fail e }
+                    if in_strips && j % 2u64 == 1u64 {
+                        indices.push(ia.to_u32()); indices.push(ic.to_u32()); indices.push(ib.to_u32())
+                    } else {
+                        indices.push(ia.to_u32()); indices.push(ib.to_u32()); indices.push(ic.to_u32())
+                    }
+                    j += 1u64
+                }
+            }
+        } else if in_data && (in_colors || in_normals) && starts_number(line) {
+            let err = if in_colors {
+                push_triples(mut colors, line, true, li)
+            } else {
+                push_triples(mut normals, line, false, li)
+            }
+            if err is .Some(e) { fail e }
+        }
+        li += 1u64
+    }
+    cherry3d.loaders.formats.LoadedMesh {
+        positions: move positions,
+        normals: move normals,
+        uvs: Vec.new(),
+        colors: move colors,
+        indices: move indices,
+    }
+}
+
+fn vtkb_f32(b: [u8], at: u64, le: bool) -> f32 fails { cherry3d.loaders.formats.FormatError } {
+    if at + 4u64 > b.len() { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: at + 4u64, available: b.len() } }
+    if le { f32_le(b, at) } else { f32_be(b, at) }
+}
+
+fn vtkb_i32(b: [u8], at: u64, le: bool) -> i32 fails { cherry3d.loaders.formats.FormatError } {
+    if at + 4u64 > b.len() { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: at + 4u64, available: b.len() } }
+    let u = if le { u32_le(b, at) } else { u32_be(b, at) }
+    u.to_i32()
+}
+
+fn parse_vtk_binary(bytes: [u8], start_line: u64) -> cherry3d.loaders.formats.LoadedMesh fails { cherry3d.loaders.formats.FormatError } {
+    let text = ascii_str(bytes)?
+    let lines = split_lines(text)
+    // Find the byte offset right after the last header line before binary payload.
+    let pos = 0u64
+    let li = 0u64
+    while li < start_line {
+        pos += lines[li].len() + 1u64
+        li += 1u64
+    }
+    pos += lines[start_line].len() + 1u64
+    let le = false
+    let positions: Vec<f32> = Vec.new()
+    let indices: Vec<u32> = Vec.new()
+    let normals: Vec<f32> = Vec.new()
+    let colors: Vec<f32> = Vec.new()
+    let vcount = 0u64
+    let section = ""
+    let count = 0u64
+    let size = 0u64
+    let scalar_bytes = 4u64
+    let nrows = 0u64
+    while li < lines.len() {
+        let line = trim_ascii(lines[li])
+        if is_keyword(line, "POINTS") || is_keyword(line, "POLYGONS")
+            || is_keyword(line, "TRIANGLE_STRIPS") || is_keyword(line, "POINT_DATA")
+            || is_keyword(line, "COLOR_SCALARS") || is_keyword(line, "NORMALS") {
+            // Any buffered binary section ends at this line.
+            if section == "points" {
+                let want = vcount * 3u64 * 4u64
+                if pos + want > bytes.len() { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: pos + want, available: bytes.len() } }
+                let k = 0u64
+                while k < want {
+                    positions.push(vtkb_f32(bytes, pos + k, le)?)
+                    k += 4u64
+                }
+                pos += want
+            } else if section == "cells" || section == "strips" {
+                let want = size * 4u64
+                if pos + want > bytes.len() { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: pos + want, available: bytes.len() } }
+                let p = pos
+                let end = pos + want
+                while p < end {
+                    let nv = vtkb_i32(bytes, p, le)?.to_u64()
+                    p += 4u64
+                    if nv >= 3u64 && nv <= count {
+                        let i0 = 0u32
+                        let k = 0u64
+                        while k < nv {
+                            let idx = vtkb_i32(bytes, p + k * 4u64, le)?.to_u64()
+                            let e = vtk_check_index(idx, vcount, p)
+                            if e is .Some(err) { fail err }
+                            if k == 0u64 { i0 = idx.to_u32() }
+                            k += 1u64
+                        }
+                        let j = 1u64
+                        while j + 1u64 < nv {
+                            let ia = vtkb_i32(bytes, p + j * 4u64, le)?.to_u32()
+                            let ib = vtkb_i32(bytes, p + (j + 1u64) * 4u64, le)?.to_u32()
+                            if section == "strips" && j % 2u64 == 0u64 {
+                                indices.push(ia); indices.push(ib); indices.push(i0)
+                            } else {
+                                indices.push(i0); indices.push(ia); indices.push(ib)
+                            }
+                            j += 1u64
+                        }
+                    }
+                    p += nv * 4u64
+                }
+                pos = end
+            } else if section == "normals" || section == "colors" {
+                let want = count * nrows * scalar_bytes
+                if pos + want > bytes.len() { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: pos + want, available: bytes.len() } }
+                let k = 0u64
+                while k < count * nrows {
+                    let value = 0.0f32
+                    if scalar_bytes == 1u64 { value = bytes[pos + k].to_f32() / 255.0f32 }
+                    else { value = vtkb_f32(bytes, pos + k * 4u64, le)? }
+                    if section == "colors" { value = srgb_to_linear_channel(value) }
+                    if section == "normals" { normals.push(value) } else { colors.push(value) }
+                    k += 1u64
+                }
+                pos += want
+            }
+            let t = split_ws(line)
+            section = ""
+            scalar_bytes = 4u64
+            nrows = 3u64
+            if t[0u64] == "POINTS" {
+                section = "points"
+                vcount = parse_u64_ascii(t[1u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+            } else if t[0u64] == "POLYGONS" {
+                section = "cells"
+                count = parse_u64_ascii(t[1u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+                size = parse_u64_ascii(t[2u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+            } else if t[0u64] == "TRIANGLE_STRIPS" {
+                section = "strips"
+                count = parse_u64_ascii(t[1u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+                size = parse_u64_ascii(t[2u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+            } else if t[0u64] == "POINT_DATA" || t[0u64] == "CELL_DATA" {
+                count = parse_u64_ascii(t[1u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+            } else if t[0u64] == "COLOR_SCALARS" {
+                section = "colors"
+                nrows = parse_u64_ascii(t[t.len() - 1u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+            } else if t[0u64] == "NORMALS" {
+                section = "normals"
+                if t.len() > 2u64 && t[2u64] == "unsigned_char" { scalar_bytes = 1u64 }
+            }
+        }
+        li += 1u64
+    }
+    // Datos binarios de la última sección.
+    if section == "points" {
+        let want = vcount * 12u64
+        if pos + want > bytes.len() { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: pos + want, available: bytes.len() } }
+        let k = 0u64
+        while k < want { positions.push(vtkb_f32(bytes, pos + k, le)?); k += 4u64 }
+    } else if section == "cells" || section == "strips" {
+        let want = size * 4u64
+        if pos + want > bytes.len() { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: pos + want, available: bytes.len() } }
+        let p = pos
+        let end = pos + want
+        while p < end {
+            let nv = vtkb_i32(bytes, p, le)?.to_u64()
+            p += 4u64
+            let i0 = 0u32
+            let k = 0u64
+            while k < nv {
+                let idx = vtkb_i32(bytes, p + k * 4u64, le)?.to_u64()
+                let e = vtk_check_index(idx, vcount, p)
+                if e is .Some(err) { fail err }
+                if k == 0u64 { i0 = idx.to_u32() }
+                k += 1u64
+            }
+            let j = 1u64
+            while j + 1u64 < nv {
+                let ia = vtkb_i32(bytes, p + j * 4u64, le)?.to_u32()
+                let ib = vtkb_i32(bytes, p + (j + 1u64) * 4u64, le)?.to_u32()
+                if section == "strips" && j % 2u64 == 0u64 {
+                    indices.push(ia); indices.push(ib); indices.push(i0)
+                } else {
+                    indices.push(i0); indices.push(ia); indices.push(ib)
+                }
+                j += 1u64
+            }
+            p += nv * 4u64
+        }
+    } else if section == "normals" || section == "colors" {
+        let want = count * nrows * scalar_bytes
+        if pos + want > bytes.len() { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: pos + want, available: bytes.len() } }
+        let k = 0u64
+        while k < count * nrows {
+            let value = 0.0f32
+            if scalar_bytes == 1u64 { value = bytes[pos + k].to_f32() / 255.0f32 }
+            else { value = vtkb_f32(bytes, pos + k * 4u64, le)? }
+            if section == "colors" { value = srgb_to_linear_channel(value) }
+            if section == "normals" { normals.push(value) } else { colors.push(value) }
+            k += 1u64
+        }
+    }
+    cherry3d.loaders.formats.LoadedMesh {
+        positions: move positions,
+        normals: move normals,
+        uvs: Vec.new(),
+        colors: move colors,
+        indices: move indices,
+    }
+}
+
+struct NrrdHeader {
+    typ: str
+    encoding: str
+    sizes: Vec<u64>
+    spacings: Vec<f64>
+    vectors: Vec<[f64; 3]>
+    space: str
+    big_endian: bool
+    header_len: u64
+}
+
+fn nrrd_type_bytes(t: str) -> u64 fails { cherry3d.loaders.formats.FormatError } {
+    if t == "uchar" || t == "schar" { return 1u64 }
+    if t == "ushort" || t == "sshort" { return 2u64 }
+    if t == "uint" || t == "sint" || t == "float" { return 4u64 }
+    if t == "double" || t == "complex" { return 8u64 }
+    fail cherry3d.loaders.formats.FormatError.UnsupportedVariant
+}
+
+fn nrrd_parse_header(bytes: [u8]) -> NrrdHeader fails { cherry3d.loaders.formats.FormatError } {
+    let hlen = 0u64
+    let i = 1u64
+    while i < bytes.len() {
+        if bytes[i - 1u64] == 10u8 && bytes[i] == 10u8 {
+            hlen = i + 1u64
+            break
+        }
+        i += 1u64
+    }
+    if hlen == 0u64 { fail cherry3d.loaders.formats.FormatError.BadHeader { offset: 0u64 } }
+    let text = ascii_str(bytes[0u64..(hlen - 1u64)])?
+    let typ = ""
+    let encoding = ""
+    let sizes: Vec<u64> = Vec.new()
+    let spacings: Vec<f64> = Vec.new()
+    let vectors: Vec<[f64; 3]> = Vec.new()
+    let space = ""
+    let big_endian = false
+    let is_nrrd = false
+    let lines = split_lines(text)
+    let li = 0u64
+    while li < lines.len() {
+        let line = trim_ascii(lines[li])
+        if line.contains("NRRD") {
+            is_nrrd = true
+        } else if line.len() > 0u64 && line.byte(0u64) != 35u8 {
+            let colon = 0u64
+            let ci = 0u64
+            while ci < line.len() && line.byte(ci) != 58u8 { ci += 1u64 }
+            if ci < line.len() {
+                let key = trim_ascii(substr(line, 0u64, ci))
+                let val = trim_ascii(substr(line, ci + 1u64, line.len()))
+                if key == "type" { typ = val }
+                else if key == "encoding" { encoding = val }
+                else if key == "space" { space = val }
+                else if key == "endian" { big_endian = val == "big" }
+                else if key == "sizes" || key == "dimensions" {
+                    sizes = Vec.new()
+                    let t = split_ws(val)
+                    let k = 0u64
+                    while k < t.len() {
+                        sizes.push(parse_u64_ascii(t[k]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li })
+                        k += 1u64
+                    }
+                } else if key == "spacings" {
+                    spacings = Vec.new()
+                    let t = split_ws(val)
+                    let k = 0u64
+                    while k < t.len() {
+                        spacings.push(parse_f64_ascii(t[k]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li })
+                        k += 1u64
+                    }
+                } else if key == "vectors" {
+                    vectors = Vec.new()
+                    let rows = split_byte(val, 59u8)
+                    let r = 0u64
+                    while r < rows.len() {
+                        let t = split_ws(trim_ascii(rows[r]))
+                        if t.len() >= 3u64 {
+                            let x = parse_f64_ascii(t[0u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+                            let y = parse_f64_ascii(t[1u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+                            let z = parse_f64_ascii(t[2u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: li }
+                            vectors.push([x, y, z])
+                        }
+                        r += 1u64
+                    }
+                }
+            }
+        }
+        li += 1u64
+    }
+    if !is_nrrd { fail cherry3d.loaders.formats.FormatError.BadHeader { offset: 0u64 } }
+    if sizes.len() == 0u64 { fail cherry3d.loaders.formats.FormatError.BadHeader { offset: 0u64 } }
+    if encoding == "bz2" || encoding == "bzip2" { fail cherry3d.loaders.formats.FormatError.UnsupportedVariant }
+    NrrdHeader {
+        typ, encoding, sizes: move sizes, spacings: move spacings, vectors: move vectors,
+        space, big_endian, header_len: hlen,
+    }
+}
+
+fn nrrd_decode_scalar(b: [u8], at: u64, typ: str, big: bool) -> f32 fails { cherry3d.loaders.formats.FormatError } {
+    let sz = nrrd_type_bytes(typ)?
+    if at + sz > b.len() { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: at + sz, available: b.len() } }
+    let u16v = if big { u16_be(b, at) } else { u16_le(b, at) }
+    let u32v = if big { u32_be(b, at) } else { u32_le(b, at) }
+    if typ == "uchar" { b[at].to_f32() }
+    else if typ == "schar" { b[at].to_i8().to_f32() }
+    else if typ == "ushort" { u16v.to_f32() }
+    else if typ == "sshort" { u16v.to_i16().to_f32() }
+    else if typ == "uint" { u32v.to_f32() }
+    else if typ == "sint" { u32v.to_i32().to_f32() }
+    else if typ == "float" { std.f32.from_bits(u32v) }
+    else if typ == "double" {
+        let lo = if big { u32_be(b, at + 4u64) } else { u32_le(b, at + 4u64) }
+        let hi = if big { u32_le(b, at + 4u64) } else { u32_le(b, at + 4u64) }
+        let bits = if big { hi.to_u64() | (lo.to_u64() << 32u64) } else { lo.to_u64() | (hi.to_u64() << 32u64) }
+        std.f64.from_bits(bits).to_f32()
+    } else { fail cherry3d.loaders.formats.FormatError.UnsupportedVariant }
+}
+
+/// Parses an NRRD scalar volume (`raw`, `ascii`, `text`, `txt`, `hex`, `gzip`).
+pub fn parse_nrrd(bytes: [u8]) -> LoadedVolume fails { cherry3d.loaders.formats.FormatError } {
+    let h = nrrd_parse_header(bytes)?
+    let total = 1u64
+    let k = 0u64
+    while k < h.sizes.len() {
+        total = std.u64.checked_mul(total, h.sizes[k]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: k }
+        k += 1u64
+    }
+    let elem_size = nrrd_type_bytes(h.typ)?
+    let raw: Vec<u8> = Vec.new()
+    let payload = bytes[h.header_len..bytes.len()]
+    if h.encoding == "gzip" || h.encoding == "gz" {
+        let max_out = std.u64.checked_mul(total, elem_size) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: 0u64 }
+        raw = std.compress.gzip.decompress(payload, max_out) catch { _ => fail cherry3d.loaders.formats.FormatError.InvalidData { offset: h.header_len } }
+    } else if h.encoding == "ascii" || h.encoding == "text" || h.encoding == "txt" || h.encoding == "hex" {
+        let text = ascii_str(payload)?
+        let base = if h.encoding == "hex" { 16u64 } else { 10u64 }
+        let toks = split_ws(text)
+        if toks.len() < total { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: total, available: toks.len() } }
+        let i = 0u64
+        while i < total {
+            let v = 0.0f64
+            if h.typ == "float" || h.typ == "double" {
+                v = parse_f64_ascii(toks[i]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: i }
+            } else if base == 16u64 {
+                let j = 0u64
+                while j < toks[i].len() {
+                    let c = toks[i].byte(j)
+                    let d = if c >= 48u8 && c <= 57u8 { (c - 48u8).to_u64() }
+                        else if c >= 97u8 && c <= 102u8 { (c - 87u8).to_u64() }
+                        else if c >= 65u8 && c <= 70u8 { (c - 55u8).to_u64() }
+                        else { fail cherry3d.loaders.formats.FormatError.InvalidData { offset: i } }
+                    v = v * 16.0f64 + d.to_f64()
+                    j += 1u64
+                }
+            } else {
+                v = (parse_i64_ascii(toks[i]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: i }).to_f64()
+            }
+            raw.push_bytes(to_raw_le(v.to_f32(), h.typ)?.view_of())
+            i += 1u64
+        }
+    } else if h.encoding == "raw" {
+        std.Vec.push_bytes(mut raw, payload)
+    } else {
+        fail cherry3d.loaders.formats.FormatError.UnsupportedVariant
+    }
+    if raw.len() < total * elem_size {
+        fail cherry3d.loaders.formats.FormatError.Truncated { wanted: total * elem_size, available: raw.len() }
+    }
+    let data: Vec<f32> = Vec.with_capacity(total)
+    let i = 0u64
+    while i < total {
+        data.push(nrrd_decode_scalar(raw.view_of(), i * elem_size, h.typ, h.big_endian)?)
+        i += 1u64
+    }
+    let sizes = [h.sizes[0u64], if h.sizes.len() > 1u64 { h.sizes[1u64] } else { 1u64 },
+        if h.sizes.len() > 2u64 { h.sizes[2u64] } else { 1u64 }]
+    let spacing = [1.0f32, 1.0f32, 1.0f32]
+    if h.vectors.len() >= 3u64 {
+        let a = 0u64
+        while a < 3u64 {
+            let v = h.vectors[a]
+            spacing[a] = std.f64.sqrt(v[0u64] * v[0u64] + v[1u64] * v[1u64] + v[2u64] * v[2u64]).to_f32()
+            a += 1u64
+        }
+    } else if h.spacings.len() >= 3u64 {
+        spacing = [h.spacings[0u64].to_f32(), h.spacings[1u64].to_f32(), h.spacings[2u64].to_f32()]
+    }
+    LoadedVolume { sizes, spacing, data: move data, space: h.space }
+}
+
+fn to_raw_le(v: f32, typ: str) -> Vec<u8> fails { cherry3d.loaders.formats.FormatError } {
+    let out: Vec<u8> = Vec.new()
+    let sz = nrrd_type_bytes(typ)?
+    if typ == "float" {
+        let u = v.to_bits()
+        out.push((u & 0xFFu32).to_u8())
+        out.push(((u >> 8u32) & 0xFFu32).to_u8())
+        out.push(((u >> 16u32) & 0xFFu32).to_u8())
+        out.push(((u >> 24u32) & 0xFFu32).to_u8())
+    } else if sz == 1u64 {
+        out.push(v.to_u8())
+    } else if sz == 2u64 {
+        let u = v.to_u16()
+        out.push((u & 0xFFu16).to_u8())
+        out.push(((u >> 8u16) & 0xFFu16).to_u8())
+    } else if sz == 4u64 {
+        let u = v.to_u32()
+        out.push((u & 0xFFu32).to_u8())
+        out.push(((u >> 8u32) & 0xFFu32).to_u8())
+        out.push(((u >> 16u32) & 0xFFu32).to_u8())
+        out.push(((u >> 24u32) & 0xFFu32).to_u8())
+    } else { fail cherry3d.loaders.formats.FormatError.UnsupportedVariant }
+    out
+}
