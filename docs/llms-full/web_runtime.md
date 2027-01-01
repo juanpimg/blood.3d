@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 661 items en 34 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 662 items en 34 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -2400,6 +2400,11 @@ Buffer slot shared by the transparent runs.
 
 Buffer slot shared by the runs that keep their order.
 
+### `pub const STORE_TIED_RUNS: u64`
+
+Runs that keep the insertion order before the rest is drawn by geometry: a
+run takes 15 words and the normal pass repeats it.
+
 ### `pub struct StoreBatch`
 
 One instanced batch: `count` records at byte `off` of `db`, which only
@@ -2507,21 +2512,5 @@ Program id of the instanced view-normal pass.
 ### `pub const P_GLTF_INST_SHADOW: u32`
 
 Program id of the instanced shadow pass.
-
-## `examples/web-runtime/store_pick.blood`
-
-### `pub fn MeshStore.pick(mut s: MeshStore, sf: [f32], si: [u32], ray: math.Ray, max_t: f32) -> StoreHit`
-
-Closest shown mesh before `max_t`; on equal distance the later id wins.
-
-### `pub struct StoreHit`
-
-The closest store mesh on a ray.
-
-**Miembros:**
-
-- `id`: Store id, or `u32.MAX` on a miss.
-- `t`: Ray parameter of the hit.
-- `tested`: Mesh boxes tested, the cost of the query.
 
 Continúa en [web_runtime.part2.md](web_runtime.part2.md).

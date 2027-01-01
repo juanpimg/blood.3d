@@ -1,0 +1,38 @@
+namespace web_runtime
+
+// The order check must neither give up on ordinary large scenes nor, when it
+// does give up, emit more draws than the command stream holds.
+
+test "web_runtime store: fifty thousand bobbing meshes are still instanced" {
+    let rig = store_rig()
+    rig.si[I_CROWD_N] = 50000u32
+    rig.si[I_CROWD_FLAGS] = CROWD_MOVE
+    crowd_tick(mut rig.sf, mut rig.si)
+    let _ = store_frame(mut rig)
+    assert rig.out[CMD_DROPPED] == 0u32
+    let s = store_open(mut rig.si)
+    assert s.len() == 50000u64
+    assert s.tied_chunks == s.glass_chunks
+    store_close(mut rig.si, move s)
+}
+
+test "web_runtime store: more order sensitive runs than commands drop no mesh" {
+    let rig = store_rig()
+    let n = 9000u32
+    let store = store_open(mut rig.si)
+    let i = 0u32
+    while i < n {
+        // Every box overlaps every other one and shares its top plane.
+        let x = (i % 90u32).to_f32() * 0.002f32
+        let z = (i / 90u32).to_f32() * 0.002f32
+        let _ = store.add(rig.sf, rig.si, i % 2u32, i % 2u32, store_at(x, 0.0f32, z))
+        i += 1u32
+    }
+    store_close(mut rig.si, move store)
+    let _ = store_frame(mut rig)
+    assert rig.out[CMD_DROPPED] == 0u32
+    assert rig.si[I_STORE_VISIBLE] == n
+    let drawn = 0u32
+    for draw in store_draws(rig.out) { drawn += draw }
+    assert drawn == n
+}

@@ -3915,7 +3915,7 @@ struct	web_runtime	MeshStore	pub struct MeshStore	Large-scene mesh store: open w
 fn	web_runtime	MeshStore.add	pub fn MeshStore.add(mut s: MeshStore, sf: [f32], si: [u32], geometry_id: u32, material_id: u32, m: math.Mat4) -> u32	Appends a mesh of `geometry_id`/`material_id` at `m`; returns its id or `u32.MAX` on full store or unknown id.	docs/llms-full/web_runtime.md
 fn	web_runtime	MeshStore.add_gltf	pub fn MeshStore.add_gltf(mut s: MeshStore, sf: [f32], si: [u32], df: [f32], du: [u32], draw: u32, m: math.Mat4) -> u32	Appends GLB draw `draw` at `m` over the model transform; returns its id or `u32.MAX` on invalid draw or full store.	docs/llms-full/web_runtime.md
 fn	web_runtime	MeshStore.len	pub fn MeshStore.len(s: MeshStore) -> u64	Number of meshes in the store.	docs/llms-full/web_runtime.md
-fn	web_runtime	MeshStore.pick	pub fn MeshStore.pick(mut s: MeshStore, sf: [f32], si: [u32], ray: math.Ray, max_t: f32) -> StoreHit	Closest shown mesh before `max_t`; on equal distance the later id wins.	docs/llms-full/web_runtime.md
+fn	web_runtime	MeshStore.pick	pub fn MeshStore.pick(mut s: MeshStore, sf: [f32], si: [u32], ray: math.Ray, max_t: f32) -> StoreHit	Closest shown mesh before `max_t`; on equal distance the later id wins.	docs/llms-full/web_runtime.part2.md
 fn	web_runtime	MeshStore.set_matrix	pub fn MeshStore.set_matrix(mut s: MeshStore, id: u32, m: math.Mat4)	Places mesh `id` with the affine matrix `m`; unknown ids are ignored.	docs/llms-full/web_runtime.md
 fn	web_runtime	MeshStore.set_visible	pub fn MeshStore.set_visible(mut s: MeshStore, id: u32, visible: bool)	Shows or hides mesh `id`; unknown ids are ignored.	docs/llms-full/web_runtime.md
 const	web_runtime	OP_BIND	pub const OP_BIND: u32	Bind an array + index buffer pair.	docs/llms-full/web_runtime.md
@@ -4034,13 +4034,14 @@ const	web_runtime	STORE_REGROUP_FRAMES	pub const STORE_REGROUP_FRAMES: u32	Fewes
 const	web_runtime	STORE_SLOT_BASE	pub const STORE_SLOT_BASE: u32	First buffer slot of the per-geometry instance buffers.	docs/llms-full/web_runtime.md
 const	web_runtime	STORE_SLOT_GLASS	pub const STORE_SLOT_GLASS: u32	Buffer slot shared by the transparent runs.	docs/llms-full/web_runtime.md
 const	web_runtime	STORE_SLOT_TIED	pub const STORE_SLOT_TIED: u32	Buffer slot shared by the runs that keep their order.	docs/llms-full/web_runtime.md
+const	web_runtime	STORE_TIED_RUNS	pub const STORE_TIED_RUNS: u64	Runs that keep the insertion order before the rest is drawn by geometry: a run takes 15 words and the normal pass repeats it.	docs/llms-full/web_runtime.md
 const	web_runtime	STORE_TIE_BUDGET	pub const STORE_TIE_BUDGET: u64	Mesh pairs a full check may compare before every mesh keeps its order.	docs/llms-full/web_runtime.part2.md
 const	web_runtime	STORE_TIE_EPS	pub const STORE_TIE_EPS: f32	Planes closer than this (world units) count as shared.	docs/llms-full/web_runtime.part2.md
 const	web_runtime	STORE_TIE_MOVES	pub const STORE_TIE_MOVES: u64	Moves per frame that are checked one by one; more wait for a full check.	docs/llms-full/web_runtime.part2.md
 struct	web_runtime	StoreBatch	pub struct StoreBatch	One instanced batch: `count` records at byte `off` of `db`, which only have to be uploaded when `fresh`.	docs/llms-full/web_runtime.md
 struct	web_runtime	StoreChunk	pub struct StoreChunk	A run of up to `STORE_CHUNK` slots of one group.	docs/llms-full/web_runtime.md
 struct	web_runtime	StoreGlass	pub struct StoreGlass	One visible transparent mesh of the current frame.	docs/llms-full/web_runtime.md
-struct	web_runtime	StoreHit	pub struct StoreHit	The closest store mesh on a ray.	docs/llms-full/web_runtime.md
+struct	web_runtime	StoreHit	pub struct StoreHit	The closest store mesh on a ray.	docs/llms-full/web_runtime.part2.md
 struct	web_runtime	StorePlan	pub struct StorePlan	What the store draws this frame.	docs/llms-full/web_runtime.md
 enum	web_runtime	StoreStep	pub enum StoreStep	One step of the transparent pass: a classic draw, or a store run.	docs/llms-full/web_runtime.md
 const	web_runtime	T_A	pub const T_A: u32	Full-resolution ping-pong HDR target A.	docs/llms-full/web_runtime.md

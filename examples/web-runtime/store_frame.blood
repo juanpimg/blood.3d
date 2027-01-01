@@ -32,6 +32,9 @@ pub const STORE_SLOT_GLASS: u32 = 100u32
 pub const STORE_SLOT_TIED: u32 = 101u32
 /// Ordered transparent runs per pass before they are merged by geometry.
 pub const STORE_MAX_RUNS: u64 = 128u64
+/// Runs that keep the insertion order before the rest is drawn by geometry: a
+/// run takes 15 words and the normal pass repeats it.
+pub const STORE_TIED_RUNS: u64 = 3072u64
 
 /// One instanced batch: `count` records at byte `off` of `db`, which only
 /// have to be uploaded when `fresh`.
@@ -330,6 +333,7 @@ fn store_tied_runs(mut s: MeshStore, si: [u32], mut plan: StorePlan, mut db: [u8
     let at = start
     let first = start
     let geom = u32.MAX
+    let rest = Vec.new<u32>()
     let c = s.tied_chunks
     while c < s.glass_chunks {
         let mask = store_mask(mut s, frustum, c)
@@ -340,27 +344,44 @@ fn store_tied_runs(mut s: MeshStore, si: [u32], mut plan: StorePlan, mut db: [u8
                 && store_drawable(si, s.geom[s.id_of[chunk.start + i].to_u64()], gltf) {
                 let slot = chunk.start + i
                 let next = s.geom[s.id_of[slot].to_u64()]
-                if next != geom && at > first {
-                    plan.tied.push(StoreBatch {
-                        geom, off: first, count: ((at - first) / STORE_RECORD).to_u32(), fresh: true,
-                    })
-                    first = at
-                }
-                geom = next
                 store_normal(mut s, slot)
-                store_copy(s, mut db, at, slot, 1u64)
-                at += STORE_RECORD
+                if !rest.is_empty()
+                    || (next != geom && plan.tied.len() + 1u64 >= STORE_TIED_RUNS) {
+                    rest.push(slot.to_u32())
+                } else {
+                    if next != geom && at > first {
+                        plan.tied.push(store_tied_batch(geom, first, at))
+                        first = at
+                    }
+                    geom = next
+                    store_copy(s, mut db, at, slot, 1u64)
+                    at += STORE_RECORD
+                }
             }
             i += 1u64
         }
         c += 1u64
     }
-    if at > first {
-        plan.tied.push(StoreBatch {
-            geom, off: first, count: ((at - first) / STORE_RECORD).to_u32(), fresh: true,
-        })
+    if at > first { plan.tied.push(store_tied_batch(geom, first, at)) }
+    // Run budget exhausted: one run per geometry, so no mesh is dropped.
+    while !rest.is_empty() {
+        let later = Vec.new<u32>()
+        let same = s.geom[s.id_of[rest[0u64].to_u64()].to_u64()]
+        first = at
+        for slot in rest {
+            if s.geom[s.id_of[slot.to_u64()].to_u64()] == same {
+                store_copy(s, mut db, at, slot.to_u64(), 1u64)
+                at += STORE_RECORD
+            } else { later.push(slot) }
+        }
+        plan.tied.push(store_tied_batch(same, first, at))
+        rest = later
     }
     at
+}
+
+fn store_tied_batch(geom: u32, first: u64, end: u64) -> StoreBatch {
+    StoreBatch { geom, off: first, count: ((end - first) / STORE_RECORD).to_u32(), fresh: true }
 }
 
 /// Merges the sorted store transparents with the classic ones (classic first
