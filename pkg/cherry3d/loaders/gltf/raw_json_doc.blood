@@ -514,84 +514,82 @@ fn j_cameras_vec(c: Jc) -> Option<Vec<RawCamera>> {
 }
 
 /// Decodes one strictly validated RFC 8259 JSON document into `RawDoc`.
+///
+/// The root object is walked once: each known top-level key dispatches straight
+/// to its field reader instead of restarting `jc_find` from the document start
+/// for every field.
 pub fn j_decode_raw_doc(bytes: [u8]) -> Option<RawDoc> {
     if !jc_validate(bytes) { return .None }
     let c = jc_ws(Jc { b: bytes, p: 0u64 })
     if jc_peek(c) != .Some(0x7Bu8) { return .None }
-    // Resolve all required field cursors before allocating any document data,
-    // so parsing has a single failure/drop site.
-    let asset_c = j_req_cursor(c, "asset")?
-    let nodes_c = j_req_cursor(c, "nodes")?
-    let meshes_c = j_req_cursor(c, "meshes")?
-    let accessors_c = j_req_cursor(c, "accessors")?
-    let views_c = j_req_cursor(c, "bufferViews")?
     let doc = empty_gltf().raw
     let failed = false
-    match j_read_asset(asset_c) {
-        .Some(v) => doc.asset = v.0
-        .None => { failed = true }
-    }
-    match j_nodes_vec(nodes_c) {
-        .Some(v) => doc.nodes = v
-        .None => { failed = true }
-    }
-    match j_meshes_vec(meshes_c) {
-        .Some(v) => doc.meshes = v
-        .None => { failed = true }
-    }
-    doc.skins = match j_opt_cursor(c, "skins") {
-        .Some(v) => j_skins_vec(v)
-        .None => .None
-    }
-    doc.animations = match j_opt_cursor(c, "animations") {
-        .Some(v) => j_animations_vec(v)
-        .None => .None
-    }
-    doc.materials = match j_opt_cursor(c, "materials") {
-        .Some(v) => j_materials_vec(v)
-        .None => .None
-    }
-    match j_accessors_vec(accessors_c) {
-        .Some(v) => doc.accessors = v
-        .None => { failed = true }
-    }
-    match j_views_vec(views_c) {
-        .Some(v) => doc.bufferViews = v
-        .None => { failed = true }
-    }
-    doc.extensions = match j_opt_cursor(c, "extensions") {
-        .Some(v) => match j_read_root_ext(v) {
-            .Some(r) => .Some(r.0)
-            .None => { failed = true; .None }
+    let seen_asset = false
+    let seen_nodes = false
+    let seen_meshes = false
+    let seen_accessors = false
+    let seen_views = false
+    let p0 = jc_ws(Jc { b: c.b, p: c.p + 1u64 })
+    if jc_peek(p0) != .Some(0x7Du8) {
+        let p = p0
+        loop {
+            let (key, v) = jc_key_value(p)?
+            if key == "asset" {
+                seen_asset = true
+                match j_read_asset(v) { .Some(x) => doc.asset = x.0, .None => failed = true }
+            } else if key == "nodes" {
+                seen_nodes = true
+                match j_nodes_vec(v) { .Some(x) => doc.nodes = x, .None => failed = true }
+            } else if key == "meshes" {
+                seen_meshes = true
+                match j_meshes_vec(v) { .Some(x) => doc.meshes = x, .None => failed = true }
+            } else if key == "accessors" {
+                seen_accessors = true
+                match j_accessors_vec(v) { .Some(x) => doc.accessors = x, .None => failed = true }
+            } else if key == "bufferViews" {
+                seen_views = true
+                match j_views_vec(v) { .Some(x) => doc.bufferViews = x, .None => failed = true }
+            } else if key == "skins" {
+                doc.skins = j_skins_vec(v)
+            } else if key == "animations" {
+                doc.animations = j_animations_vec(v)
+            } else if key == "materials" {
+                doc.materials = j_materials_vec(v)
+            } else if key == "extensions" {
+                match j_read_root_ext(v) {
+                    .Some(x) => doc.extensions = .Some(x.0)
+                    .None => failed = true
+                }
+            } else if key == "buffers" {
+                doc.buffers = j_buffers_vec(v)
+            } else if key == "scenes" {
+                doc.scenes = j_scenes_vec(v)
+            } else if key == "scene" {
+                match jc_u64(v) {
+                    .Some((x, _)) => if x <= std.u32.MAX_U64 { doc.scene = .Some(x.to_u32()) }
+                    .None => ()
+                }
+            } else if key == "images" {
+                doc.images = j_images_vec(v)
+            } else if key == "textures" {
+                doc.textures = j_textures_vec(v)
+            } else if key == "samplers" {
+                doc.samplers = j_samplers_vec(v)
+            } else if key == "cameras" {
+                doc.cameras = j_cameras_vec(v)
+            } else if key == "extensionsUsed" {
+                doc.extensionsUsed = j_str_vec(v)
+            }
+            let next = jc_ws(jc_skip_value(v, 1u64)?)
+            match jc_peek(next) {
+                .Some(0x2Cu8) => p = jc_ws(Jc { b: next.b, p: next.p + 1u64 })
+                .Some(0x7Du8) => break
+                _ => return .None
+            }
         }
-        .None => .None
     }
-    doc.buffers = match j_opt_cursor(c, "buffers") {
-        .Some(v) => j_buffers_vec(v)
-        .None => .None
+    if failed || !seen_asset || !seen_nodes || !seen_meshes || !seen_accessors || !seen_views {
+        return .None
     }
-    doc.scenes = match j_opt_cursor(c, "scenes") {
-        .Some(v) => j_scenes_vec(v)
-        .None => .None
-    }
-    doc.scene = j_opt_u32(c, "scene")
-    doc.images = match j_opt_cursor(c, "images") {
-        .Some(v) => j_images_vec(v)
-        .None => .None
-    }
-    doc.textures = match j_opt_cursor(c, "textures") {
-        .Some(v) => j_textures_vec(v)
-        .None => .None
-    }
-    doc.samplers = match j_opt_cursor(c, "samplers") {
-        .Some(v) => j_samplers_vec(v)
-        .None => .None
-    }
-    doc.cameras = match j_opt_cursor(c, "cameras") {
-        .Some(v) => j_cameras_vec(v)
-        .None => .None
-    }
-    doc.extensionsUsed = j_opt_strs(c, "extensionsUsed")
-    if failed { return .None }
     .Some(doc)
 }

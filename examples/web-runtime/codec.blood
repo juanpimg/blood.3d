@@ -59,30 +59,39 @@ layer Codec.Host(): Codec needs { CodecHost } {
 }
 
 fn read_f32s(b: [u8], start: u64, count: u64) -> Vec<f32> {
+    let s = b[start..(start + count * 4u64)]
     let out = Vec.with_capacity<f32>(count)
+    let at = 0u64
     let i = 0u64
     while i < count {
-        out.push(std.f32.from_bits(std.bytes.load_u32_le(b, start + i * 4u64)))
+        out.push(std.f32.from_bits(std.bytes.load_u32_le(s, at)))
+        at += 4u64
         i += 1u64
     }
     out
 }
 
 fn read_u32s(b: [u8], start: u64, count: u64) -> Vec<u32> {
+    let s = b[start..(start + count * 4u64)]
     let out = Vec.with_capacity<u32>(count)
+    let at = 0u64
     let i = 0u64
     while i < count {
-        out.push(std.bytes.load_u32_le(b, start + i * 4u64))
+        out.push(std.bytes.load_u32_le(s, at))
+        at += 4u64
         i += 1u64
     }
     out
 }
 
 fn read_u16s(b: [u8], start: u64, count: u64) -> Vec<u16> {
+    let s = b[start..(start + count * 2u64)]
     let out = Vec.with_capacity<u16>(count)
+    let at = 0u64
     let i = 0u64
     while i < count {
-        out.push(std.bytes.load_u16_le(b, start + i * 2u64))
+        out.push(std.bytes.load_u16_le(s, at))
+        at += 2u64
         i += 1u64
     }
     out

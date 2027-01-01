@@ -17,7 +17,6 @@ struct Jc {
 }
 
 /// Skips RFC 8259 whitespace (space, tab, LF, CR).
-@inline(never)
 fn jc_ws(c: Jc) -> Jc {
     let p = c.p
     while p < c.b.len() {
@@ -31,7 +30,6 @@ fn jc_ws(c: Jc) -> Jc {
 }
 
 /// Returns the byte at the cursor, or `.None` at end of input.
-@inline(never)
 fn jc_peek(c: Jc) -> Option<u8> {
     if c.p >= c.b.len() { return .None }
     .Some(c.b[c.p])
@@ -122,6 +120,9 @@ fn jc_string(c: Jc) -> Option<(str, Jc)> {
             } else {
                 return .None
             }
+        } else if x < 0x80u8 {
+            s.push_scalar(x.to_u32())
+            p += 1u64
         } else {
             let (cp, n) = jc_utf8_scalar(c.b, p)?
             s.push_scalar(cp)
@@ -131,7 +132,6 @@ fn jc_string(c: Jc) -> Option<(str, Jc)> {
 }
 
 /// Validates and skips one strict JSON string without allocating.
-@inline(never)
 fn jc_skip_string(c: Jc) -> Option<Jc> {
     if jc_peek(c) != .Some(0x22u8) { return .None }
     let p = c.p + 1u64
@@ -163,6 +163,8 @@ fn jc_skip_string(c: Jc) -> Option<Jc> {
             } else {
                 return .None
             }
+        } else if x < 0x80u8 {
+            p += 1u64
         } else {
             let (_, n) = jc_utf8_scalar(c.b, p)?
             p += n
@@ -171,7 +173,6 @@ fn jc_skip_string(c: Jc) -> Option<Jc> {
 }
 
 /// Compares a JSON string key with `key`; fast ASCII path allocates nothing.
-@inline(never)
 fn jc_key_match(c: Jc, key: str) -> Option<(bool, Jc)> {
     if jc_peek(c) != .Some(0x22u8) { return .None }
     let start = c.p + 1u64
@@ -202,7 +203,6 @@ fn jc_key_match(c: Jc, key: str) -> Option<(bool, Jc)> {
 }
 
 /// Validates strict RFC 8259 number syntax and returns the offset just past it.
-@inline(never)
 fn jc_num_end(c: Jc) -> Option<u64> {
     let p = c.p
     if p < c.b.len() && c.b[p] == 0x2Du8 { p += 1u64 }
@@ -323,10 +323,17 @@ fn mul_pow5_128(x: u64, k: u64) -> U128 {
 
 /// Divides a 128-bit numerator by a u64 divisor < 2^63, returning quotient and remainder.
 ///
-/// Runs a restoring bit-by-bit division; the quotient fits in 64 bits for the
-/// normalised inputs produced by `jc_decimal_to_f64`.
+/// Uses the exact `std.u64.div_rem_wide` for normalised inputs (the quotient fits
+/// in 64 bits, so `n.hi < d`), with a restoring bit-by-bit fallback for the
+/// degenerate cases where the wide division reports overflow.
 @inline(never)
 fn u128_div_small(n: U128, d: u64) -> (u64, u64) {
+    let w = std.u64.Wide { hi: n.hi, lo: n.lo }
+    try {
+        return std.u64.div_rem_wide(w, d)?
+    } catch {
+        _ => ()
+    }
     let rem = 0u64
     let q = 0u64
     let i = 128u64
@@ -593,6 +600,16 @@ fn jc_obj_end(c: Jc) -> Option<Jc> {
             _ => return .None
         }
     }
+}
+
+/// Reads one object key and returns `(key, cursor at its value)`.
+@inline(never)
+fn jc_key_value(c: Jc) -> Option<(str, Jc)> {
+    if jc_peek(c) != .Some(0x22u8) { return .None }
+    let (k, n) = jc_string(c)?
+    let p = jc_ws(n)
+    if jc_peek(p) != .Some(0x3Au8) { return .None }
+    .Some((k, jc_ws(Jc { b: p.b, p: p.p + 1u64 })))
 }
 
 /// Finds `key` in the object at `{` and returns the cursor at its value.
