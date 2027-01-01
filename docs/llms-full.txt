@@ -23,7 +23,7 @@ Un fichero por paquete con la API pública y su doc comment. El índice general 
 | `cherry3d.host.web.gl` | [`docs/llms-full/cherry3d.host.web.gl.md`](llms-full/cherry3d.host.web.gl.md) | 127 | 24076 |
 | `cherry3d.host.web.wgpu` | [`docs/llms-full/cherry3d.host.web.wgpu.md`](llms-full/cherry3d.host.web.wgpu.md) | 66 | 11431 |
 | `cherry3d.host.web.xr` | [`docs/llms-full/cherry3d.host.web.xr.md`](llms-full/cherry3d.host.web.xr.md) | 13 | 3378 |
-| `cherry3d.loaders.formats` | [`docs/llms-full/cherry3d.loaders.formats.md`](llms-full/cherry3d.loaders.formats.md) | 35 | 9144 |
+| `cherry3d.loaders.formats` | [`docs/llms-full/cherry3d.loaders.formats.md`](llms-full/cherry3d.loaders.formats.md) | 83 | 19296 |
 | `cherry3d.loaders.gltf` | [`docs/llms-full/cherry3d.loaders.gltf.md`](llms-full/cherry3d.loaders.gltf.md) | 150 | 43957 |
 | `cherry3d.loaders.io` | [`docs/llms-full/cherry3d.loaders.io.md`](llms-full/cherry3d.loaders.io.md) | 1 | 1304 |
 | `cherry3d.loaders.textures` | [`docs/llms-full/cherry3d.loaders.textures.md`](llms-full/cherry3d.loaders.textures.md) | 76 | 17802 |

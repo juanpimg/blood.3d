@@ -43,5 +43,5 @@ TTF, BVH, MDD y la escena JSON de `ObjectLoader`/`MaterialLoader`.
 export PATH="$HOME/.blood/bin:$PATH"
 python3 tools/parity/gen-extra-fixtures.py
 node tools/parity/threejs-extra-ref.mjs > tools/parity/extra-ref.json
-blood test pkg/cherry3d/loaders/extra
+blood test pkg/cherry3d/loaders/formats
 ```

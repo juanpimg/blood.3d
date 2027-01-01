@@ -436,7 +436,7 @@ fn ascii_lower(s: str) -> str {
     while i < s.len() {
         let b = s.byte(i)
         if b >= 65u8 && b <= 90u8 { out.push_byte(b + 32u8) }
-        else { out.push_byte(b) }
+        else if b < 128u8 { out.push_byte(b) }
         i += 1u64
     }
     out

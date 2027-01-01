@@ -6,7 +6,7 @@
 
 Gráficos 3D en tiempo real en **Blood 0.0.28**, paridad con three.js; wasm y nativo Linux/macOS, sin GC ni allocs en caliente. Presupuestos en `bench/budgets.blood` y `size-budget.json`.
 
-Índice generado de los doc comments `///`; manda el código.
+Generado de los doc comments `///`; manda el código.
 
 ## Estado
 
@@ -33,7 +33,7 @@ Gráficos 3D en tiempo real en **Blood 0.0.28**, paridad con three.js; wasm y na
 | `cherry3d.host.web.gl` | host | wasm32 | — | cherry3d.core, cherry3d.render, cherry3d.render.gpu, math | [llms-full/cherry3d.host.web.gl.md](llms-full/cherry3d.host.web.gl.md) | [AGENTS.md](../pkg/cherry3d/host.web/gl/AGENTS.md) |
 | `cherry3d.host.web.wgpu` | host | wasm32 | — | cherry3d.render.gpu, cherry3d.render | [llms-full/cherry3d.host.web.wgpu.md](llms-full/cherry3d.host.web.wgpu.md) | [AGENTS.md](../pkg/cherry3d/host.web.wgpu/AGENTS.md) |
 | `cherry3d.host.web.xr` | host | wasm32 | — | cherry3d.core | [llms-full/cherry3d.host.web.xr.md](llms-full/cherry3d.host.web.xr.md) | [AGENTS.md](../pkg/cherry3d/host.web.xr/AGENTS.md) |
-| `cherry3d.loaders.formats` | núcleo | nativo + wasm | — | cherry3d.core | [llms-full/cherry3d.loaders.formats.md](llms-full/cherry3d.loaders.formats.md) | [AGENTS.md](../pkg/cherry3d/loaders/formats/AGENTS.md) |
+| `cherry3d.loaders.formats` | núcleo | nativo + wasm | — | cherry3d.core, cherry3d.geometry, cherry3d.animation | [llms-full/cherry3d.loaders.formats.md](llms-full/cherry3d.loaders.formats.md) | [AGENTS.md](../pkg/cherry3d/loaders/formats/AGENTS.md) |
 | `cherry3d.loaders.gltf` | núcleo | nativo + wasm | — | cherry3d.core, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.scene, cherry3d.loaders.textures, image, math | [llms-full/cherry3d.loaders.gltf.md](llms-full/cherry3d.loaders.gltf.md) | [AGENTS.md](../pkg/cherry3d/loaders/gltf/AGENTS.md) |
 | `cherry3d.loaders.io` | núcleo | nativo + wasm | — | cherry3d.loaders.gltf, math | [llms-full/cherry3d.loaders.io.md](llms-full/cherry3d.loaders.io.md) | [AGENTS.md](../pkg/cherry3d/loaders/io/AGENTS.md) |
 | `cherry3d.loaders.textures` | núcleo | nativo + wasm | — | cherry3d.core, cherry3d.resource | [llms-full/cherry3d.loaders.textures.md](llms-full/cherry3d.loaders.textures.md) | [AGENTS.md](../pkg/cherry3d/loaders/textures/AGENTS.md) |
@@ -79,11 +79,11 @@ Gráficos 3D en tiempo real en **Blood 0.0.28**, paridad con three.js; wasm y na
 | `web_shadow` | app | wasm32 | `web_shadow.main` | cherry3d.host.web.gl, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.core, math | [llms-full/web_shadow.md](llms-full/web_shadow.md) | [AGENTS.md](../examples/web-shadow/AGENTS.md) |
 | `web_wgpu` | app | wasm32 | `web_wgpu.main` | cherry3d.host.web.wgpu, cherry3d.render.gpu | [llms-full/web_wgpu.md](llms-full/web_wgpu.md) | [AGENTS.md](../examples/web-wgpu/AGENTS.md) |
 
-Total: 4172 items `pub` documentados en 62 paquetes; API por paquete en `docs/llms-full/<paquete>.md`, tabla de rutas/capas/runtime en [`docs/packages.md`](packages.md).
+Total: 4220 items `pub` documentados en 62 paquetes; API por paquete en `docs/llms-full/<paquete>.md`, tabla de rutas/capas/runtime en [`docs/packages.md`](packages.md).
 
 ## Comandos
 
-Toolchain pinneada: Blood 0.0.28 (`workspace.blood`). En la máquina de desarrollo vive en `~/.blood/bin/blood` y no está en `PATH`.
+Blood 0.0.28 (`workspace.blood`) vive en `~/.blood/bin/blood`, fuera de `PATH`.
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"

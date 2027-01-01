@@ -368,7 +368,6 @@ fn nrrd_parse_header(bytes: [u8]) -> NrrdHeader fails { cherry3d.loaders.formats
         if line.contains("NRRD") {
             is_nrrd = true
         } else if line.len() > 0u64 && line.byte(0u64) != 35u8 {
-            let colon = 0u64
             let ci = 0u64
             while ci < line.len() && line.byte(ci) != 58u8 { ci += 1u64 }
             if ci < line.len() {

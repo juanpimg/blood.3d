@@ -38,7 +38,6 @@ pkg/cherry3d/host.web.dom	3
 pkg/cherry3d/host.web.wgpu	3
 pkg/cherry3d/host.web.xr	3
 pkg/cherry3d/host.web/gl	3
-pkg/cherry3d/loaders/extra	1
 pkg/cherry3d/loaders/formats	1
 pkg/cherry3d/loaders/gltf	1
 pkg/cherry3d/loaders/io	1

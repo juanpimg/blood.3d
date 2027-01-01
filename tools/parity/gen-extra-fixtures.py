@@ -9,7 +9,7 @@ import os
 import struct
 import zlib
 
-OUT = "pkg/cherry3d/loaders/extra/fixtures"
+OUT = "pkg/cherry3d/loaders/formats/extra/fixtures"
 os.makedirs(OUT, exist_ok=True)
 
 

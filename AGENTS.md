@@ -13,7 +13,7 @@ asignaciones en el camino caliente, determinismo bit-exacto y 51 presupuestos
 `B-*` con medición y acta en `bench/calibration.md`.
 
 La **primera versión pública es `0.1.0` (pre-release)**; «M28 · Release 1.0» es
-el nombre de un hito del roadmap, no una release publicada. Estado: 55 paquetes,
+el nombre de un hito del roadmap, no una release publicada. Estado: 54 paquetes,
 1722 tests verdes, 330/330 familias de paridad cubiertas (43 del acta (16 cerrados con test, 27 exclusiones),
 registrados en `docs/parity-gaps.json`), 83 códigos `C3D`, 34 layouts, 51 presupuestos `B-*` (31
 congelados, 11 calibrados y 9 provisionales), WebGL2 y WebGPU reales desde wasm
@@ -35,7 +35,7 @@ docs/                vigente (índice en docs/README.md): estado, roadmap,
                      arquitectura, paridad, errores C3D, llms.txt y llms-full/
 docs/history/        actas cerradas, briefs, decisiones y planes/specs terminados
 tools/               puertas deterministas de CI, generadores, arnés de medición y MCP de vídeo (`tools/mcp`)
-pkg/cherry3d/         55 paquetes de la biblioteca (núcleo, render, assets, hosts)
+pkg/cherry3d/         54 paquetes de la biblioteca (núcleo, render, assets, hosts)
 pkg/bindings/        FFI opcional: basisu, draco
 examples/            19 apps nativas y wasm (índice en examples/INDEX.md)
 films/               3 películas deterministas y sus assets declarados

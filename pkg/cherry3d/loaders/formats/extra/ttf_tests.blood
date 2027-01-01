@@ -2,7 +2,7 @@ namespace cherry3d.loaders.extra
 
 test "TTFLoader parity: sfnt/cmap/glyf commands match fontTools reference on tiny.ttf" {
     provide { std.sys.Host } {
-        let bytes = std.sys.Fs.read("pkg/cherry3d/loaders/extra/fixtures/tiny.ttf")?
+        let bytes = std.sys.Fs.read("pkg/cherry3d/loaders/formats/extra/fixtures/tiny.ttf")?
         let font = parse_ttf(bytes.view_of())?
         assert font.family_name == "Tiny Regular"
         assert font.ascender == 1111i64
@@ -28,7 +28,7 @@ test "TTFLoader malformed input: bad magic, truncated table and bad cmap" {
         catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }
     if bad is .Some(e) { assert e.c3d_id() == "C3D-0056" || e.c3d_id() == "C3D-0057" } else { assert false }
     provide { std.sys.Host } {
-        let bytes = std.sys.Fs.read("pkg/cherry3d/loaders/extra/fixtures/tiny.ttf")?
+        let bytes = std.sys.Fs.read("pkg/cherry3d/loaders/formats/extra/fixtures/tiny.ttf")?
         let cut: Option<cherry3d.loaders.formats.FormatError> =
             try { let _ = parse_ttf(bytes.view_of()[0u64..(bytes.len() - 32u64)])?; Option<cherry3d.loaders.formats.FormatError>.None }
             catch { e => Option<cherry3d.loaders.formats.FormatError>.Some(e) }

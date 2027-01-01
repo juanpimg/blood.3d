@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = process.cwd();
-const FIX = path.join(ROOT, 'pkg/cherry3d/loaders/extra/fixtures');
+const FIX = path.join(ROOT, 'pkg/cherry3d/loaders/formats/extra/fixtures');
 const THREE = process.env.THREE_REF || '/home/jp/.cache/c3d-wt/tmp/node_modules/three';
 const A = p => path.join(THREE, 'examples/jsm/loaders', p);
 const read = n => fs.readFileSync(path.join(FIX, n));

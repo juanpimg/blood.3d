@@ -135,7 +135,7 @@ fn ld_walk(text: str, parts: [(str, str)], colors: std.Map<u64, [f32; 3]>,
             // Comments, metadata and optional lines (type 5) are ignored here.
         } else if kind == 1u64 {
             if tok.len() < 14u64 { fail cherry3d.loaders.formats.FormatError.Truncated { wanted: 14u64, available: tok.len() } }
-            let code = parse_u64_ascii(tok[1u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: i }
+            let _code = parse_u64_ascii(tok[1u64]) ?? fail cherry3d.loaders.formats.FormatError.InvalidData { offset: i }
             let m = [0.0f32; 12]
             let k = 0u64
             while k < 12u64 {

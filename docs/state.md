@@ -16,7 +16,7 @@
   `~/.blood/bin/blood` (`export PATH="$HOME/.blood/bin:$PATH"`).
 - **Versión:** `0.1.0` en `js/web/package.json` y los `package.blood`;
   `@cherry3d/web` sigue `private: true` y se distribuye por `npm pack`.
-- **Paquetes:** 55 paquetes en `pkg/` y `examples/` (incluido
+- **Paquetes:** 54 paquetes en `pkg/` y `examples/` (incluido
   `examples/web-runtime`) + 3 películas en `films/` (66 filas en
   `docs/packages.md`, 19 apps).
 - **Tests:** **1722/1722**, goldens PNG (19 tests golden) bit-exactos en
@@ -88,7 +88,7 @@ determinismo del PT showcase y limpieza de actas a `docs/history/`.
   `js/web` sin JS de aplicación, glTF/PBR con mapas, alpha, doble cara, IBL
   HDR, PCF, samplers/anisotropía, animación, skinning y morphs). Código nuevo
   adaptado a 0.0.26, docs generadas (`llms*`, catálogo, packages) regeneradas
-  con `tools/gen-*.sh` y contadores actualizados (55 paquetes, 1598 tests).
+  con `tools/gen-*.sh` y contadores actualizados (54 paquetes, 1598 tests).
 - **Verificación:** `blood check`, `blood lint` (0), `blood test` (1598/1598),
   `tools/ai-gates.sh no-gpu` y `docs`, `tools/check-repo.sh`, builds wasm de
   los 8 `examples/web-*`, `js/web/test/browser-test.mjs` y

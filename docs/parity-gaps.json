@@ -4,7 +4,7 @@
     "class": "PCDLoader",
     "group": "nubes-de-puntos",
     "status": "covered",
-    "test_id": "pkg/cherry3d/loaders/extra/point_clouds_tests.blood",
+    "test_id": "pkg/cherry3d/loaders/formats/extra/point_clouds_tests.blood",
     "scope": "parse_pcd: ascii, binary y binary_compressed (LZF); x/y/z, rgb, normal_*, intensity, label"
   },
   {
@@ -12,7 +12,7 @@
     "class": "PDBLoader",
     "group": "nubes-de-puntos",
     "status": "covered",
-    "test_id": "pkg/cherry3d/loaders/extra/point_clouds_tests.blood",
+    "test_id": "pkg/cherry3d/loaders/formats/extra/point_clouds_tests.blood",
     "scope": "parse_pdb: ATOM/HETATM tabla CPK completa y CONECT"
   },
   {
@@ -20,7 +20,7 @@
     "class": "XYZLoader",
     "group": "nubes-de-puntos",
     "status": "covered",
-    "test_id": "pkg/cherry3d/loaders/extra/point_clouds_tests.blood",
+    "test_id": "pkg/cherry3d/loaders/formats/extra/point_clouds_tests.blood",
     "scope": "parse_xyz: XYZ y XYZRGB con conversión sRGB→lineal"
   },
   {
@@ -28,7 +28,7 @@
     "class": "VTKLoader",
     "group": "nubes-de-puntos",
     "status": "covered",
-    "test_id": "pkg/cherry3d/loaders/extra/volumes_tests.blood",
+    "test_id": "pkg/cherry3d/loaders/formats/extra/volumes_tests.blood",
     "scope": "parse_vtk: POLYDATA legacy ASCII y binario; XML no cubierto"
   },
   {
@@ -36,7 +36,7 @@
     "class": "NRRDLoader",
     "group": "nubes-de-puntos",
     "status": "covered",
-    "test_id": "pkg/cherry3d/loaders/extra/volumes_tests.blood",
+    "test_id": "pkg/cherry3d/loaders/formats/extra/volumes_tests.blood",
     "scope": "parse_nrrd: raw/ascii/hex/gzip, escalares 1/2/4/8 B; bz2 no cubierto"
   },
   {
@@ -44,7 +44,7 @@
     "class": "BVHLoader",
     "group": "captura",
     "status": "covered",
-    "test_id": "pkg/cherry3d/loaders/extra/mocap_tests.blood",
+    "test_id": "pkg/cherry3d/loaders/formats/extra/mocap_tests.blood",
     "scope": "parse_bvh + bvh_to_clip: jerarquía, OFFSET, CHANNELS y frame data"
   },
   {
@@ -52,7 +52,7 @@
     "class": "MDDLoader",
     "group": "captura",
     "status": "covered",
-    "test_id": "pkg/cherry3d/loaders/extra/mocap_tests.blood",
+    "test_id": "pkg/cherry3d/loaders/formats/extra/mocap_tests.blood",
     "scope": "parse_mdd + mdd_to_clip: big-endian, times y morph targets"
   },
   {
@@ -60,7 +60,7 @@
     "class": "ObjectLoader",
     "group": "escena-json",
     "status": "covered",
-    "test_id": "pkg/cherry3d/loaders/extra/scene_json_tests.blood",
+    "test_id": "pkg/cherry3d/loaders/formats/extra/scene_json_tests.blood",
     "scope": "parse_scene_json: conversor a JsonScene (D-01, sin is*/herencia)"
   },
   {
@@ -68,7 +68,7 @@
     "class": "MaterialLoader",
     "group": "escena-json",
     "status": "covered",
-    "test_id": "pkg/cherry3d/loaders/extra/scene_json_tests.blood",
+    "test_id": "pkg/cherry3d/loaders/formats/extra/scene_json_tests.blood",
     "scope": "materiales MeshStandard/etc. a JsonMaterial; sin texturas externas"
   },
   {
@@ -76,7 +76,7 @@
     "class": "BufferGeometryLoader",
     "group": "escena-json",
     "status": "covered",
-    "test_id": "pkg/cherry3d/loaders/extra/scene_json_tests.blood",
+    "test_id": "pkg/cherry3d/loaders/formats/extra/scene_json_tests.blood",
     "scope": "attribute position/normal/uv/color + index a JsonGeometry"
   },
   {
@@ -84,7 +84,7 @@
     "class": "AnimationLoader",
     "group": "escena-json",
     "status": "design-exclusion",
-    "test_id": "pkg/cherry3d/loaders/extra/scene_json_tests.blood",
+    "test_id": "pkg/cherry3d/loaders/formats/extra/scene_json_tests.blood",
     "reason": "se acepta el JSON sin pánico pero no se convierten clips de animación; D-01 excluye la carga de clases por `is*`"
   },
   {
@@ -92,7 +92,7 @@
     "class": "AudioLoader",
     "group": "escena-json",
     "status": "design-exclusion",
-    "test_id": "pkg/cherry3d/loaders/extra/scene_json_tests.blood",
+    "test_id": "pkg/cherry3d/loaders/formats/extra/scene_json_tests.blood",
     "reason": "sin decodificación de audio en el motor; fuera del contrato 3D"
   },
   {
@@ -100,7 +100,7 @@
     "class": "LoaderUtils",
     "group": "escena-json",
     "status": "design-exclusion",
-    "test_id": "pkg/cherry3d/loaders/extra/scene_json_tests.blood",
+    "test_id": "pkg/cherry3d/loaders/formats/extra/scene_json_tests.blood",
     "reason": "helpers privados de resolución de URLs; el conversor usa mapas de uuid explícitos sin esta API"
   },
   {
@@ -108,7 +108,7 @@
     "class": "LDrawLoader",
     "group": "loaders-nicho",
     "status": "covered",
-    "test_id": "pkg/cherry3d/loaders/extra/cad_formats_tests.blood",
+    "test_id": "pkg/cherry3d/loaders/formats/extra/cad_formats_tests.blood",
     "scope": "parse_ldraw: líneas 0/1/2/3/4, matrices y subficheros en memoria; sin !COLOUR de LDConfig.ldr"
   },
   {
@@ -116,7 +116,7 @@
     "class": "VRMLLoader",
     "group": "loaders-nicho",
     "status": "covered",
-    "test_id": "pkg/cherry3d/loaders/extra/cad_formats_tests.blood",
+    "test_id": "pkg/cherry3d/loaders/formats/extra/cad_formats_tests.blood",
     "scope": "parse_vrml: subconjunto ASCII 2.0 (Transform/Shape/IndexedFaceSet/Material/DEF/USE)"
   },
   {
@@ -124,7 +124,7 @@
     "class": "KMZLoader",
     "group": "loaders-nicho",
     "status": "covered",
-    "test_id": "pkg/cherry3d/loaders/extra/cad_formats_tests.blood",
+    "test_id": "pkg/cherry3d/loaders/formats/extra/cad_formats_tests.blood",
     "scope": "parse_kmz: ZIP stored/deflate + doc.kml href o .dae vía parse_collada"
   },
   {
@@ -132,7 +132,7 @@
     "class": "TTFLoader",
     "group": "loaders-nicho",
     "status": "covered",
-    "test_id": "pkg/cherry3d/loaders/extra/ttf_tests.blood",
+    "test_id": "pkg/cherry3d/loaders/formats/extra/ttf_tests.blood",
     "scope": "parse_ttf: sfnt/cmap 4 y 12/glyf simple; sin CFF ni composite glyphs"
   },
   {

@@ -1,10 +1,10 @@
 namespace cherry3d.loaders.extra
 
 fn read_vol(name: str) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
-    std.sys.Fs.read("pkg/cherry3d/loaders/extra/fixtures/${name}")?
+    std.sys.Fs.read("pkg/cherry3d/loaders/formats/extra/fixtures/${name}")?
 }
 
-fn close(a: f32, b: f32) -> bool { std.f32.abs(a - b) < 0.00001f32 }
+fn close_vol(a: f32, b: f32) -> bool { std.f32.abs(a - b) < 0.00001f32 }
 
 test "VTKLoader parity: legacy ASCII POLYDATA points, polygons, strips, normals and colors" {
     provide { std.sys.Host } {
@@ -17,9 +17,9 @@ test "VTKLoader parity: legacy ASCII POLYDATA points, polygons, strips, normals 
         assert m.indices[0u64] == 0u32 && m.indices[1u64] == 1u32 && m.indices[2u64] == 2u32
         assert m.indices[3u64] == 0u32 && m.indices[4u64] == 1u32 && m.indices[5u64] == 2u32
         assert m.indices[6u64] == 1u32 && m.indices[7u64] == 3u32 && m.indices[8u64] == 2u32
-        assert close(m.positions[6u64], 1.0f32)
-        assert close(m.colors[4u64], 1.0f32)
-        assert close(m.colors[10u64], 1.0f32)
+        assert close_vol(m.positions[6u64], 1.0f32)
+        assert close_vol(m.colors[4u64], 1.0f32)
+        assert close_vol(m.colors[10u64], 1.0f32)
     }
 }
 
@@ -44,13 +44,13 @@ test "NRRDLoader parity: raw, gzip and ascii match r188 volume data" {
             let v = parse_nrrd(read_vol(names[i])?.view_of())?
             assert v.sizes[0u64] == 2u64 && v.sizes[1u64] == 2u64 && v.sizes[2u64] == 2u64
             assert v.voxel_count() == 8u64
-            assert close(v.spacing[0u64], 1.0f32)
-            assert close(v.spacing[1u64], 2.0f32)
-            assert close(v.spacing[2u64], 3.0f32)
+            assert close_vol(v.spacing[0u64], 1.0f32)
+            assert close_vol(v.spacing[1u64], 2.0f32)
+            assert close_vol(v.spacing[2u64], 3.0f32)
             assert v.data.len() == 8u64
             let k = 0u64
             while k < 8u64 {
-                assert close(v.data[k], k.to_f32())
+                assert close_vol(v.data[k], k.to_f32())
                 k += 1u64
             }
             i += 1u64

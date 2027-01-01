@@ -86,7 +86,7 @@ Los 27 huecos que quedan abiertos (y los 16 ya cerrados) se reparten así
 Código puro y determinista en Blood, sin `std.sys`, DOM ni FFI; errores
 malformados con `FormatError` (`C3D-0056..0059`) sin traps. Comparación con la
 salida de r188 sobre los ficheros pequeños de
-`pkg/cherry3d/loaders/extra/fixtures/` mediante
+`pkg/cherry3d/loaders/formats/extra/fixtures/` mediante
 `node tools/parity/threejs-extra-ref.mjs` (salida registrada en
 `tools/parity/extra-ref.json`); para TTF, donde `TTFLoader` importa
 `opentype.js` desde CDN, la referencia se calculó con `fontTools` sobre el
@@ -94,11 +94,11 @@ mismo `.ttf`.
 
 | Huecos cerrados | API pública | Alcance real y test |
 |---|---|---|
-| PCD, PDB, XYZ (3) | `parse_pcd`, `parse_pdb`, `parse_xyz` | `PointCloud`: ascii/binario/binario_comprimido LZF, CPK completo, `CONECT`, colores lineales sRGB. `pkg/cherry3d/loaders/extra/point_clouds_tests.blood` |
-| VTK, NRRD (2) | `parse_vtk`, `parse_nrrd` | `POLYDATA` legacy ASCII/binario y volúmenes `raw`/`ascii`/`hex`/`gzip`; sin VTK XML ni NRRD `bz2`. `pkg/cherry3d/loaders/extra/volumes_tests.blood` |
-| BVH, MDD (2) | `parse_bvh`, `parse_mdd`, `bvh_to_clip`, `mdd_to_clip` | jerarquía/canales/quaterniones y morph targets big-endian → `cherry3d.animation.Clip`. `pkg/cherry3d/loaders/extra/mocap_tests.blood` |
-| LDraw, VRML, KMZ, TTF (4) | `parse_ldraw`, `parse_vrml`, `parse_kmz`, `parse_ttf` | subficheros en memoria y transformación 4×4; subconjunto VRML 2.0; ZIP stored/deflate → `parse_collada`; sfnt/cmap 4 y 12/glyf simple. Sin `LDConfig.ldr`, `ROUTE`/eventos VRML ni CFF. `pkg/cherry3d/loaders/extra/cad_formats_tests.blood`, `ttf_tests.blood` |
-| Escena JSON de three.js (3 de 6) | `parse_scene_json` | conversor de `ObjectLoader`/`MaterialLoader`/`BufferGeometryLoader` a `JsonScene`; sin `is*`/herencia (D-01), texturas externas, audio ni clips de `AnimationLoader`. `pkg/cherry3d/loaders/extra/scene_json_tests.blood` |
+| PCD, PDB, XYZ (3) | `parse_pcd`, `parse_pdb`, `parse_xyz` | `PointCloud`: ascii/binario/binario_comprimido LZF, CPK completo, `CONECT`, colores lineales sRGB. `pkg/cherry3d/loaders/formats/extra/point_clouds_tests.blood` |
+| VTK, NRRD (2) | `parse_vtk`, `parse_nrrd` | `POLYDATA` legacy ASCII/binario y volúmenes `raw`/`ascii`/`hex`/`gzip`; sin VTK XML ni NRRD `bz2`. `pkg/cherry3d/loaders/formats/extra/volumes_tests.blood` |
+| BVH, MDD (2) | `parse_bvh`, `parse_mdd`, `bvh_to_clip`, `mdd_to_clip` | jerarquía/canales/quaterniones y morph targets big-endian → `cherry3d.animation.Clip`. `pkg/cherry3d/loaders/formats/extra/mocap_tests.blood` |
+| LDraw, VRML, KMZ, TTF (4) | `parse_ldraw`, `parse_vrml`, `parse_kmz`, `parse_ttf` | subficheros en memoria y transformación 4×4; subconjunto VRML 2.0; ZIP stored/deflate → `parse_collada`; sfnt/cmap 4 y 12/glyf simple. Sin `LDConfig.ldr`, `ROUTE`/eventos VRML ni CFF. `pkg/cherry3d/loaders/formats/extra/cad_formats_tests.blood`, `ttf_tests.blood` |
+| Escena JSON de three.js (3 de 6) | `parse_scene_json` | conversor de `ObjectLoader`/`MaterialLoader`/`BufferGeometryLoader` a `JsonScene`; sin `is*`/herencia (D-01), texturas externas, audio ni clips de `AnimationLoader`. `pkg/cherry3d/loaders/formats/extra/scene_json_tests.blood` |
 
 ## Los seis huecos del manifiesto: estado y alcance real
 
