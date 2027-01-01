@@ -21,6 +21,7 @@ import net from 'node:net';
 import { spawn } from 'node:child_process';
 import { buildScene, traceAO } from './post-quality-ref.mjs';
 import { cornerGLB } from './post-quality-scene.mjs';
+import { decodeRgbeHdr, buildNeutralIrradianceAtlas, NEUTRAL_PBR_VS, NEUTRAL_PBR_FS } from './post-quality-neutral.mjs';
 
 const args = process.argv.slice(2);
 const arg = (name, fallback) => {
@@ -33,11 +34,21 @@ const THREE_DIR = path.resolve(arg('--three', ''));
 const ADDONS_DIR = path.resolve(arg('--addons', ''));
 const OUT = arg('--out', '');
 const ONLY = arg('--only', '');
+const DUMP = arg('--dump', '');
+if (DUMP) fs.mkdirSync(DUMP, { recursive: true });
 const WASM = arg('--wasm', '/repo/js/web/dist/cherry3d-web.wasm');
 const SKIP_SSAO = flag('--skip-ssao');
+const SKIP_TAA = flag('--skip-taa');
 const FRAMES = Number(arg('--frames', '20'));
 const ROUNDS = Number(arg('--rounds', '5'));
+const STATIC_FRAMES = Number(arg('--static-frames', '32'));
+const SSAO_INTENSITY = arg('--ssao-intensity', '');
+const SSAO_BIAS = arg('--ssao-bias', '');
 const ENV = arg('--env', 'films/showcase/assets/studio_small_09_1k.hdr');
+const SKIP_NEUTRAL = flag('--skip-neutral');
+console.error(`neutral: building exact cosine-weighted HDR irradiance atlas from ${ENV}`);
+const NEUTRAL_ATLAS = SKIP_NEUTRAL ? null : buildNeutralIrradianceAtlas(decodeRgbeHdr(path.resolve(REPO, ENV)));
+const NEUTRAL_B64 = NEUTRAL_ATLAS ? Buffer.from(NEUTRAL_ATLAS.data.buffer).toString('base64') : '';
 if (!THREE_DIR || !ADDONS_DIR || !fs.existsSync(path.join(THREE_DIR, 'three.module.js'))) {
   console.error('bench-post-quality: pass --three <r188 dir> and --addons <addons dir>');
   process.exit(2);
@@ -111,7 +122,7 @@ window.setup = async (url, envUrl, yaw, pitch, dist) => {
   sf[9] = 0.9; sf[10] = 0.1; sf[11] = 100; sf[12] = 1;
   sf[13] = 0.14; sf[14] = 0.15; sf[15] = 0.18; sf[16] = 0.25; sf[17] = 0.45; sf[18] = 0.85;
   sf[19] = 1; sf[20] = 1; sf[21] = 1; sf[22] = 0.05; sf[23] = 0.06; sf[24] = 0.09; sf[29] = 1;
-  sf[56] = 1; sf[57] = 1; sf[58] = 0.8; sf[59] = 0.01; sf[60] = 1.0; sf[61] = 0.1;
+  sf[56] = 1; sf[57] = 1; sf[58] = 0.8; sf[59] = 0; sf[60] = 1.0; sf[61] = 0.1;
   si[8240] = 3;
   window.cb.frame(0);
 
@@ -297,6 +308,65 @@ window.ssaa = (which, factor, yaw, pitch, dist) => {
   b.fill(0);
   return toB64(new Uint8Array(ref.buffer, ref.byteOffset, ref.byteLength));
 };
+
+// Neutral glTF 2.0 PBR reference (independent shader + exact irradiance atlas).
+const NEUTRAL_VS = ${JSON.stringify(NEUTRAL_PBR_VS)};
+const NEUTRAL_FS = ${JSON.stringify(NEUTRAL_PBR_FS)};
+window.setupNeutral = (b64, size) => {
+  const raw = atob(b64), arr = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+  const tex = new THREE.DataTexture(new Float32Array(arr.buffer), size * 6, size,
+      THREE.RGBAFormat, THREE.FloatType);
+  tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false; tex.flipY = false; tex.needsUpdate = true;
+  S.scene.updateMatrixWorld(true);
+  const neutral = new THREE.Scene();
+  const ld = new THREE.Vector3(0.25, 0.45, 0.85).normalize();
+  S.scene.traverse(o => {
+    if (!o.isMesh || !o.geometry) return;
+    const m = o.material;
+    let baseMap = null, ormMap = null;
+    if (m.map) { baseMap = m.map.clone(); baseMap.colorSpace = THREE.NoColorSpace; baseMap.needsUpdate = true; }
+    if (m.metalnessMap || m.roughnessMap) {
+      ormMap = (m.metalnessMap || m.roughnessMap).clone();
+      ormMap.colorSpace = THREE.NoColorSpace; ormMap.needsUpdate = true;
+    }
+    const mat = new THREE.RawShaderMaterial({
+      glslVersion: THREE.GLSL3, vertexShader: NEUTRAL_VS, fragmentShader: NEUTRAL_FS,
+      uniforms: {
+        envIrr: { value: tex }, baseMap: { value: baseMap }, ormMap: { value: ormMap },
+        bc: { value: new THREE.Vector4(m.color.r, m.color.g, m.color.b, m.opacity) },
+        mr: { value: new THREE.Vector2(m.metalness, m.roughness) },
+        ld: { value: ld }, lc: { value: new THREE.Vector3(1, 1, 1) },
+        cp: { value: S.cam.position },
+        hasBase: { value: m.map ? 1 : 0 },
+        hasOrm: { value: (m.metalnessMap || m.roughnessMap) ? 1 : 0 },
+      },
+    });
+    const mesh = new THREE.Mesh(o.geometry, mat);
+    mesh.matrixAutoUpdate = false;
+    mesh.matrix.copy(o.matrixWorld);
+    neutral.add(mesh);
+  });
+  S.neutral = neutral;
+  return neutral.children.length;
+};
+window.neutralSSAA = (factor, yaw, pitch, dist) => {
+  const gl = S.tcGl;
+  S.renderer.toneMapping = THREE.NoToneMapping;
+  S.renderer.toneMappingExposure = 1;
+  S.renderer.setPixelRatio(1);
+  S.renderer.setSize(W * factor, H * factor, false);
+  setThreeCamera(yaw, pitch, dist);
+  S.renderer.render(S.neutral, S.cam);
+  const b = new Uint8Array(W * factor * H * factor * 4);
+  gl.readPixels(0, 0, W * factor, H * factor, gl.RGBA, gl.UNSIGNED_BYTE, b);
+  S.renderer.setSize(W, H, false);
+  setThreeCamera(yaw, pitch, dist);
+  const ref = downsample(b, factor);
+  b.fill(0);
+  return toB64(new Uint8Array(ref.buffer, ref.byteOffset, ref.byteLength));
+};
 </script></body></html>`;
 
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm',
@@ -467,23 +537,40 @@ try {
       const modelUrl = scene.model.startsWith('/')
         ? `${base}/tmp/${path.basename(scene.model)}` : `${base}/repo/${scene.model}`;
       await evalJS(`window.setup(${JSON.stringify(modelUrl)},${JSON.stringify(`${base}/repo/${ENV}`)},${view.yaw},${view.pitch},${view.dist})`);
+      if (!SKIP_NEUTRAL) await evalJS(`window.setupNeutral(${JSON.stringify(NEUTRAL_B64)}, ${NEUTRAL_ATLAS.size})`);
       if (!out.renderer) out.renderer = await evalJS(`S.renderer.getContext().getParameter(7937)`);
       // Both engines and the SSAA reference use the same black clear colour,
       // matching the stock TAARenderPass clear colour (0x000000).
       await evalJS(`S.renderer.setClearColor(0x000000, 1);
         (() => { const sf = new Float32Array(window.cb.exports.memory.buffer, window.cb.state.sf, 12288);
-                 sf[22] = 0; sf[23] = 0; sf[24] = 0; })()`);
+                 sf[22] = 0; sf[23] = 0; sf[24] = 0;
+                 ${SSAO_INTENSITY ? `sf[60] = ${SSAO_INTENSITY};` : ''}
+                 ${SSAO_BIAS ? `sf[59] = ${SSAO_BIAS};` : ''}
+                 })()`);
       // Common 8x8 linear-light SSAA reference (static) or 4x4 per moving frame.
       const factor = view.id === 'moving' ? 4 : 8;
       const decodeRef = b64 => {
         const s = Buffer.from(b64, 'base64');
         return new Float32Array(s.buffer, s.byteOffset, s.byteLength / 4);
       };
+      // Common AA reference (three's SSAA) as in the original acta, plus an
+      // independent per-engine SSAA reference to isolate each AA filter from
+      // the base PBR rendering difference.
       const refImg = view.id === 'moving'
         ? await Promise.all(Array.from({ length: view.frames }, (_, k) =>
             evalJS(`window.ssaa('three', ${factor}, ${view.yaw + k * view.dyaw}, ${view.pitch}, ${view.dist})`)
               .then(decodeRef)))
         : [decodeRef(await evalJS(`window.ssaa('three', ${factor}, ${view.yaw}, ${view.pitch}, ${view.dist})`))];
+      const cherryRef = view.id === 'moving'
+        ? await Promise.all(Array.from({ length: view.frames }, (_, k) =>
+            evalJS(`window.ssaa('cherry', ${factor}, ${view.yaw + k * view.dyaw}, ${view.pitch}, ${view.dist})`)
+              .then(decodeRef)))
+        : [decodeRef(await evalJS(`window.ssaa('cherry', ${factor}, ${view.yaw}, ${view.pitch}, ${view.dist})`))];
+      const threeRef = view.id === 'moving'
+        ? await Promise.all(Array.from({ length: view.frames }, (_, k) =>
+            evalJS(`window.ssaa('three', ${factor}, ${view.yaw + k * view.dyaw}, ${view.pitch}, ${view.dist})`)
+              .then(decodeRef)))
+        : [refImg[0]];
 
       const entry = { view: view.id, yaw: view.yaw, pitch: view.pitch, dist: view.dist,
         ref_rays: 128, ref_step: 2, ref_covered: covered, ssaa_factor: factor,
@@ -503,6 +590,22 @@ try {
         three_mean: +(sumT / (W * H * 3)).toFixed(2), max_diff: maxd };
       entry.base = { cherry: imgError(baseC, refImg[refImg.length - 1]),
         three: imgError(baseT, refImg[refImg.length - 1]) };
+      entry.base_own = { cherry: imgError(baseC, cherryRef[cherryRef.length - 1]),
+        three: imgError(baseT, threeRef[threeRef.length - 1]) };
+      if (!SKIP_NEUTRAL) {
+        const neutralRef = decodeRef(await evalJS(`window.neutralSSAA(${factor}, ${view.yaw}, ${view.pitch}, ${view.dist})`));
+        entry.neutral_base = { cherry: imgError(baseC, neutralRef),
+          three: imgError(baseT, neutralRef) };
+        if (DUMP) fs.writeFileSync(`${DUMP}/${scene.id}-${view.id}-neutral.rgb`,
+          Buffer.from(neutralRef.buffer, neutralRef.byteOffset, neutralRef.byteLength));
+      }
+      if (DUMP) {
+        const tag = `${scene.id}-${view.id}`;
+        fs.writeFileSync(`${DUMP}/${tag}-base-c.rgba`, baseC);
+        fs.writeFileSync(`${DUMP}/${tag}-base-t.rgba`, baseT);
+        const ref = refImg[refImg.length - 1];
+        fs.writeFileSync(`${DUMP}/${tag}-ref.rgb`, Buffer.from(ref.buffer, ref.byteOffset, ref.byteLength));
+      }
 
       // SSAO: 3 independent three.js seeds (its kernel is Math.random()), cherry deterministic.
       if (!SKIP_SSAO) {
@@ -528,42 +631,44 @@ try {
 
       // TAA static: 32 frames accumulation (static views only; moving views
       // use their per-frame reference below).
-      if (view.id !== 'moving') {
+      if (view.id !== 'moving' && !SKIP_TAA) {
         await evalJS(`window.setMode('cherry','taa',32)`);
-        const taaC = fromB64((await evalJS(`window.shot('cherry',32,${view.yaw},0,${view.pitch},${view.dist})`)).b64);
+        const taaC = fromB64((await evalJS(`window.shot('cherry',${STATIC_FRAMES},${view.yaw},0,${view.pitch},${view.dist})`)).b64);
         entry.taa.cherry_static = imgError(taaC, refImg[0]);
-        if (ONLY) {
-          const cRef = decodeRef(await evalJS(`window.ssaa('cherry', ${factor}, ${view.yaw}, ${view.pitch}, ${view.dist})`));
-          await evalJS(`window.setMode('cherry','taa',32)`);
-          const taaC2 = fromB64((await evalJS(`window.shot('cherry',32,${view.yaw},0,${view.pitch},${view.dist})`)).b64);
-          entry.taa.cherry_static_vs_cherry_ref = imgError(taaC2, cRef);
-          entry.taa.base_vs_cherry_ref = imgError(baseC, cRef);
-        }
+        entry.taa.cherry_static_vs_cherry_ref = imgError(taaC, cherryRef[0]);
         await evalJS(`window.setMode('three','taa',32)`);
-        const taaT = fromB64((await evalJS(`window.shot('three',32,${view.yaw},0,${view.pitch},${view.dist})`)).b64);
+        const taaT = fromB64((await evalJS(`window.shot('three',${STATIC_FRAMES},${view.yaw},0,${view.pitch},${view.dist})`)).b64);
         entry.taa.three_static = imgError(taaT, refImg[0]);
+        entry.taa.three_static_vs_three_ref = imgError(taaT, threeRef[0]);
+        entry.taa.base_vs_cherry_ref = entry.base_own.cherry;
       }
 
       // TAA moving: 8 frames with camera yaw advance, each vs its own 4x4 SSAA.
-      if (view.id === 'moving') {
+      if (view.id === 'moving' && !SKIP_TAA) {
         await evalJS(`window.setMode('cherry','taa',32)`);
-        const seqC = [];
+        const framesC = [];
         for (let k = 0; k < view.frames; k++)
-          seqC.push(imgError(fromB64((await evalJS(`window.shot('cherry',1,${view.yaw + k * view.dyaw},0,${view.pitch},${view.dist})`)).b64), refImg[k]));
+          framesC.push(fromB64((await evalJS(`window.shot('cherry',1,${view.yaw + k * view.dyaw},0,${view.pitch},${view.dist})`)).b64));
         await evalJS(`window.setMode('three','taa',32)`);
-        const seqT = [];
+        const framesT = [];
         for (let k = 0; k < view.frames; k++)
-          seqT.push(imgError(fromB64((await evalJS(`window.shot('three',1,${view.yaw + k * view.dyaw},0,${view.pitch},${view.dist})`)).b64), refImg[k]));
+          framesT.push(fromB64((await evalJS(`window.shot('three',1,${view.yaw + k * view.dyaw},0,${view.pitch},${view.dist})`)).b64));
+        const seqC = framesC.map((f, k) => imgError(f, refImg[k]));
+        const seqT = framesT.map((f, k) => imgError(f, refImg[k]));
+        const seqCOwn = framesC.map((f, k) => imgError(f, cherryRef[k]));
+        const seqTOwn = framesT.map((f, k) => imgError(f, threeRef[k]));
         const avg = a => ({ mae: +(a.reduce((s, x) => s + x.mae, 0) / a.length).toFixed(3),
           edge_rmse: +(a.reduce((s, x) => s + x.edge_rmse, 0) / a.length).toFixed(3),
           last: a[a.length - 1] });
         entry.taa.cherry_moving = avg(seqC);
         entry.taa.three_moving = avg(seqT);
+        entry.taa.cherry_moving_own = avg(seqCOwn);
+        entry.taa.three_moving_own = avg(seqTOwn);
       }
 
       // Frame time: 5 rounds x FRAMES frames, alternating engines.
       out.loadavg.push(fs.readFileSync('/proc/loadavg', 'utf8').trim());
-      for (const mode of ['ssao', 'taa']) {
+      for (const mode of SKIP_TAA ? ['ssao'] : ['ssao', 'taa']) {
         const loads = { cherry: [], three: [] };
         await evalJS(`window.setMode('cherry','${mode}',32)`);
         await evalJS(`window.setMode('three','${mode}',32)`);

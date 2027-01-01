@@ -646,7 +646,12 @@ try {
   // 38/262144 px differ, max 3/255, mean 1.33/255 over changed channels
   // (7.25e-5/255 over the whole image), deterministic across two runs
   // (sha256 of the 512x512 RGBA frame = 53ef6d06...).
-  const GLTF_OFF_HASH = '53ef6d06b8ea5ffe89791ab840b2dca3af8e7d5cec67548263e5f5cff88a46b1';
+  // 2027-01-01 (acta `bench/comparison-threejs.md`, feat/taa): the coarsest IBL
+  // mip now integrates the exact cosine-weighted hemisphere instead of a biased
+  // folded three-face GGX approximation (0.797 -> 0.831 for +Y of the studio
+  // HDR neutral reference; -X 0.592 -> 0.828). Measured on this 512x512 frame:
+  // 25230/262144 px change, max 6/255, mean 1.47/255 over changed channels.
+  const GLTF_OFF_HASH = '7d37c52fd29c8dc9751e244c47f400a51d30703e15e2abba9443cb70aed1371e';
   if (legacyGltf.hash !== GLTF_OFF_HASH || legacyGltf.err !== 0)
     fail(`gltf legacy hash changed: ${JSON.stringify(legacyGltf)}`);
   console.log('ok: flags=0 GLB image bit-exact', legacyGltf.hash.slice(0, 12));
