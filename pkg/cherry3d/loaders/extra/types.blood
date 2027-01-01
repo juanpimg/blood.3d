@@ -1,0 +1,270 @@
+namespace cherry3d.loaders.extra
+
+// Shared data types and checked ASCII/binary helpers for the extra loaders.
+// All malformed input is reported through cherry3d.loaders.formats.FormatError
+// (C3D-0056..0059), never by trapping.
+
+/// Point cloud decoded from XYZ, PCD or PDB.
+@derive(Eq)
+pub struct PointCloud {
+    /// Packed XYZ positions (`point_count * 3`).
+    pub positions: Vec<f32>
+    /// Packed XYZ normals (`point_count * 3`, empty when absent).
+    pub normals: Vec<f32>
+    /// Packed linear RGB colors (`point_count * 3`, empty when absent).
+    pub colors: Vec<f32>
+    /// Per-point intensity (empty when absent).
+    pub intensities: Vec<f32>
+    /// Per-point integer labels (empty when absent).
+    pub labels: Vec<u32>
+}
+
+/// Number of points in `c`.
+pub fn PointCloud.count(c: PointCloud) -> u64 { c.positions.len() / 3u64 }
+
+/// PDB result: atoms as a `PointCloud` plus packed XYZ bond segment endpoints.
+@derive(Eq)
+pub struct PdbResult {
+    /// Atoms (positions and linear CPK colors).
+    pub cloud: PointCloud
+    /// Packed XYZ endpoints of every CONECT bond (`bond_count * 6`).
+    pub bonds: Vec<f32>
+}
+
+/// Scalar volume decoded from NRRD, or point/triangle set from VTK.
+@derive(Eq)
+pub struct LoadedVolume {
+    /// Dimensions `[x, y, z]`.
+    pub sizes: [u64; 3]
+    /// Axis spacings `[sx, sy, sz]`.
+    pub spacing: [f32; 3]
+    /// Scalar values in x-fastest order.
+    pub data: Vec<f32>
+    /// Coordinate space string from the header (empty when absent).
+    pub space: str
+}
+
+/// Number of voxels in `v`.
+pub fn LoadedVolume.voxel_count(v: LoadedVolume) -> u64 {
+    v.sizes[0u64] * v.sizes[1u64] * v.sizes[2u64]
+}
+
+/// Converts one sRGB channel in `[0,1]` to linear (`Color.setRGB(..., SRGBColorSpace)`).
+pub fn srgb_to_linear_channel(x: f32) -> f32 {
+    if x <= 0.04045f32 { x / 12.92f32 }
+    else { ((x + 0.055f32) / 1.055f32).pow(2.4f32) }
+}
+
+/// Converts packed sRGB RGB to linear RGB, matching three.js `Color.setRGB`.
+pub fn srgb_to_linear(c: [f32; 3]) -> [f32; 3] {
+    [srgb_to_linear_channel(c[0u64]), srgb_to_linear_channel(c[1u64]), srgb_to_linear_channel(c[2u64])]
+}
+
+/// ASCII whitespace predicate.
+pub fn is_ws(b: u8) -> bool { b == 32u8 || b == 9u8 || b == 13u8 || b == 10u8 || b == 11u8 || b == 12u8 }
+
+/// Owned ASCII substring `[start, end)`.
+pub fn substr(s: str, start: u64, end: u64) -> str {
+    let out = ""
+    let i = start
+    while i < end && i < s.len() {
+        let c = s.byte(i)
+        if c < 128u8 { out.push_byte(c) }
+        i += 1u64
+    }
+    out
+}
+
+/// Trims ASCII whitespace from both ends.
+pub fn trim_ascii(s: str) -> str {
+    let a = 0u64
+    let b = s.len()
+    while a < b && is_ws(s.byte(a)) { a += 1u64 }
+    while b > a && is_ws(s.byte(b - 1u64)) { b -= 1u64 }
+    substr(s, a, b)
+}
+
+/// Splits `s` into non-empty whitespace-separated tokens.
+pub fn split_ws(s: str) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    let i = 0u64
+    let n = s.len()
+    while i < n {
+        while i < n && is_ws(s.byte(i)) { i += 1u64 }
+        let start = i
+        while i < n && !is_ws(s.byte(i)) { i += 1u64 }
+        if i > start { out.push(substr(s, start, i)) }
+    }
+    out
+}
+
+/// Splits `s` by lines, trimming trailing `\r`.
+pub fn split_lines(s: str) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    let i = 0u64
+    let start = 0u64
+    let n = s.len()
+    while i < n {
+        if s.byte(i) == 10u8 {
+            let end = if i > start && s.byte(i - 1u64) == 13u8 { i - 1u64 } else { i }
+            out.push(substr(s, start, end))
+            start = i + 1u64
+        }
+        i += 1u64
+    }
+    if start < n {
+        let end = if s.byte(n - 1u64) == 13u8 { n - 1u64 } else { n }
+        out.push(substr(s, start, end))
+    }
+    out
+}
+
+/// Splits `s` on ASCII byte `sep` (preserving empty segments).
+pub fn split_byte(s: str, sep: u8) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    let start = 0u64
+    let i = 0u64
+    let n = s.len()
+    while i < n {
+        if s.byte(i) == sep {
+            out.push(substr(s, start, i))
+            start = i + 1u64
+        }
+        i += 1u64
+    }
+    out.push(substr(s, start, n))
+    out
+}
+
+/// Parses an ASCII unsigned integer with checked arithmetic.
+pub fn parse_u64_ascii(s: str) -> Option<u64> {
+    if s.len() == 0u64 { return .None }
+    let acc = 0u64
+    let i = 0u64
+    while i < s.len() {
+        let b = s.byte(i)
+        if b < 48u8 || b > 57u8 { return .None }
+        let t = std.u64.checked_mul(acc, 10u64) ?? return .None
+        acc = std.u64.checked_add(t, (b - 48u8).to_u64()) ?? return .None
+        i += 1u64
+    }
+    .Some(acc)
+}
+
+/// Parses an ASCII signed integer with checked magnitude.
+pub fn parse_i64_ascii(s: str) -> Option<i64> {
+    if s.len() == 0u64 { return .None }
+    let neg = s.byte(0u64) == 45u8
+    let start = if neg || s.byte(0u64) == 43u8 { 1u64 } else { 0u64 }
+    if start >= s.len() { return .None }
+    let max_mag = std.i64.MAX.to_u64()
+    let limit = if neg { max_mag + 1u64 } else { max_mag }
+    let acc = 0u64
+    let i = start
+    while i < s.len() {
+        let b = s.byte(i)
+        if b < 48u8 || b > 57u8 { return .None }
+        let next = std.u64.checked_mul(acc, 10u64) ?? return .None
+        let summed = std.u64.checked_add(next, (b - 48u8).to_u64()) ?? return .None
+        if summed > limit { return .None }
+        acc = summed
+        i += 1u64
+    }
+    if neg {
+        if acc == max_mag + 1u64 { return .Some(std.i64.MIN) }
+        .Some(-(acc.to_i64()))
+    } else {
+        .Some(acc.to_i64())
+    }
+}
+
+/// Parses an ASCII float (optional sign, fraction, exponent); `.None` on junk.
+pub fn parse_f64_ascii(s: str) -> Option<f64> {
+    let n = s.len()
+    if n == 0u64 { return .None }
+    let i = 0u64
+    let neg = false
+    if s.byte(i) == 45u8 { neg = true; i += 1u64 }
+    else if s.byte(i) == 43u8 { i += 1u64 }
+    let digits = 0u64
+    let val = 0.0f64
+    while i < n && s.byte(i) >= 48u8 && s.byte(i) <= 57u8 {
+        val = val * 10.0f64 + (s.byte(i) - 48u8).to_f64()
+        digits += 1u64
+        i += 1u64
+    }
+    if i < n && s.byte(i) == 46u8 {
+        i += 1u64
+        let frac = 0.1f64
+        while i < n && s.byte(i) >= 48u8 && s.byte(i) <= 57u8 {
+            val += (s.byte(i) - 48u8).to_f64() * frac
+            frac *= 0.1f64
+            digits += 1u64
+            i += 1u64
+        }
+    }
+    if digits == 0u64 { return .None }
+    if i < n && (s.byte(i) == 101u8 || s.byte(i) == 69u8) {
+        i += 1u64
+        let eneg = false
+        if i < n && s.byte(i) == 45u8 { eneg = true; i += 1u64 }
+        else if i < n && s.byte(i) == 43u8 { i += 1u64 }
+        let exp = 0i32
+        let ed = 0u64
+        while i < n && s.byte(i) >= 48u8 && s.byte(i) <= 57u8 {
+            let t = std.i32.checked_mul(exp, 10i32) ?? return .None
+            exp = std.i32.checked_add(t, (s.byte(i) - 48u8).to_i32()) ?? return .None
+            ed += 1u64
+            i += 1u64
+        }
+        if ed == 0u64 { return .None }
+        let p = 0i32
+        while p < exp && p < 40i32 {
+            val = if eneg { val * 0.1f64 } else { val * 10.0f64 }
+            p += 1i32
+        }
+    }
+    if i != n { return .None }
+    .Some(if neg { -val } else { val })
+}
+
+/// Little-endian u16 from `b` at `at`.
+pub fn u16_le(b: [u8], at: u64) -> u16 {
+    b[at].to_u16() | (b[at + 1u64].to_u16() << 8u16)
+}
+
+/// Little-endian u32 from `b` at `at`.
+pub fn u32_le(b: [u8], at: u64) -> u32 {
+    b[at].to_u32()
+        | (b[at + 1u64].to_u32() << 8u32)
+        | (b[at + 2u64].to_u32() << 16u32)
+        | (b[at + 3u64].to_u32() << 24u32)
+}
+
+/// Little-endian f32 from `b` at `at`.
+pub fn f32_le(b: [u8], at: u64) -> f32 { std.f32.from_bits(u32_le(b, at)) }
+
+/// Big-endian u16 from `b` at `at`.
+pub fn u16_be(b: [u8], at: u64) -> u16 {
+    (b[at].to_u16() << 8u16) | b[at + 1u64].to_u16()
+}
+
+/// Big-endian u32 from `b` at `at`.
+pub fn u32_be(b: [u8], at: u64) -> u32 {
+    (b[at].to_u32() << 24u32)
+        | (b[at + 1u64].to_u32() << 16u32)
+        | (b[at + 2u64].to_u32() << 8u32)
+        | b[at + 3u64].to_u32()
+}
+
+/// Big-endian f32 from `b` at `at`.
+pub fn f32_be(b: [u8], at: u64) -> f32 { std.f32.from_bits(u32_be(b, at)) }
+
+/// Converts `[u8]` to ASCII `str`, returning `FormatError.InvalidData` on non-ASCII.
+pub fn ascii_str(b: [u8]) -> str fails { cherry3d.loaders.formats.FormatError } {
+    try {
+        std.text.from_utf8_slice(b)?
+    } catch {
+        std.Malformed { .. } => fail cherry3d.loaders.formats.FormatError.InvalidData { offset: 0u64 }
+    }
+}

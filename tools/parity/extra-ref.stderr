@@ -1,0 +1,4 @@
+THREE.VTKLoader: The loader has been deprecated and will be removed with r194. Export your VTK files to glTF before using them on the web.
+LDrawLoader: Material properties for code 4 not available.
+LDrawLoader: Material properties for code 2 not available.
+LDrawLoader: Material properties for code 3 not available.

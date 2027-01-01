@@ -37,6 +37,7 @@ cherry3d.animation	núcleo	nativo + wasm	math
 cherry3d.render.post	núcleo	nativo + wasm	core, render, render.gpu
 cherry3d.render.pt	núcleo	nativo + wasm	render.cpu, render.post, pick, core
 cherry3d.assets	núcleo	nativo + wasm	core
+cherry3d.loaders.extra	núcleo	nativo + wasm	core, geometry, animation, loaders.formats
 cherry3d.loaders.formats	núcleo	nativo + wasm	core
 cherry3d.loaders.textures	núcleo	nativo + wasm	core
 cherry3d.host.native	host	nativo	core, render
