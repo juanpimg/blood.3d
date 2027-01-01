@@ -680,8 +680,10 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   sondas SH9 cherry 3,56 ms vs three `LightProbeGrid` 0,80 ms/frame (bake 185 ms;
   cherry más lento por frame). GPU-driven 50 000 objetos (estático/movimiento):
   cherry 3,4/3,7 ms vs three `InstancedMesh` 27,6/35,7 ms (cherry 8,1×/9,6× más
-  rápido; la nota previa «~3,8× más lento» era errónea por cronometraje por
-  command encoder en el arnés).
+  rápido). La nota «~3,8× más lento» ya había sido corregida en `13589a4`
+  (3,5–3,7 ms vs 28,0 ms; la comparación de 1,1 ms era inválida porque el banco
+  pasaba arrays de color como materiales a `InstancedMesh`) y fue reintroducida
+  después en `2856526`.
 - **Móvil no verificado al completo:** última build sin probar en iPhone y giro
   del dispositivo sin probar.
 - La evaluación T1–T6 y el delta T6↔T1 siguen sin ejecutarse:

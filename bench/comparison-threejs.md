@@ -737,8 +737,10 @@ command encoder). Fuente: `js/web/test/bench-wgpu-gpu-draw.mjs` y
 | Partículas 10k | 3,12 ms | 2,91 ms (TSL compute) | cherry ligeramente más lento |
 | GI sondas SH9 (frame) | 3,56 ms | 0,80 ms (`LightProbeGrid`, bake 185 ms) | cherry más lento por frame |
 
-La nota anterior «~3,8× más lento con 50 000 objetos» era errónea (sesgo de
-medición por command encoder en un arnés; corregido en `scoreboard-harness.js`).
+La nota «~3,8× más lento con 50 000 objetos» ya había sido corregida en
+`13589a4` (3,5–3,7 vs 28,0 ms; la comparación de 1,1 ms era inválida porque el
+banco pasaba arrays de color como materiales a `InstancedMesh`) y reapareció en
+`2856526`; esta medición confirma la dirección de `13589a4`.
 
 ## Lo que todavía NO está comparado
 
