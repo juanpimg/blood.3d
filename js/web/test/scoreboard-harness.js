@@ -380,7 +380,18 @@ function wrapThree(b, update, extra = {}) {
     step: (t) => {
       const tt = t === undefined ? f++ * DT : t;
       const prev = window.__gpuOwner;
-      if (b.backend === 'webgpu') window.__gpuOwner = 'three';
+      if (b.backend === 'webgpu') {
+        // WebGPURenderer advances NodeFrame.frameId (used by skeleton/morph
+        // per-frame caches) only from its requestAnimationFrame loop. Make
+        // every synchronous step a real frame, as WebGLRenderer's per-render
+        // frame counter already does.
+        const nodeFrame = b.renderer._nodes?.nodeFrame;
+        if (!nodeFrame || typeof nodeFrame.update !== 'function') {
+          throw new Error('three WebGPURenderer: renderer._nodes.nodeFrame.update is unavailable');
+        }
+        nodeFrame.update();
+        window.__gpuOwner = 'three';
+      }
       try {
         if (update) update(tt);
         b.renderer.info.reset();
@@ -968,20 +979,11 @@ async function skinningCase(backend, spec, count) {
     root.add(clone);
     if (clip) { const mixer = new THREE.AnimationMixer(clone); mixer.clipAction(clip).play(); mixers.push(mixer); }
   }
-  const skeletons = new Set();
-  root.traverse(o => { if (o.isSkinnedMesh) skeletons.add(o.skeleton); });
   b.scene.add(root); matchShadowPass(b, root); gltfLighting(b);
   const sf = cherry.app.sf(), d = sf[5], cp = Math.cos(sf[4]);
   b.cam.position.set(d * cp * Math.sin(sf[3]), d * Math.sin(sf[4]), d * cp * Math.cos(sf[3]));
   b.cam.lookAt(sf[6], sf[7], sf[8]); b.cam.updateMatrixWorld();
-  // WebGPURenderer updates a skeleton once per NodeFrame frameId, which only
-  // advances on requestAnimationFrame. The harness steps several simulation
-  // times synchronously, so update the bones here for each step.
-  return { cherry, three: wrapThree(b, t => {
-    for (const m of mixers) m.setTime(t);
-    b.scene.updateMatrixWorld(true);
-    for (const sk of skeletons) sk.update();
-  }) };
+  return { cherry, three: wrapThree(b, t => { for (const m of mixers) m.setTime(t); }) };
 }
 async function lightsCase(backend, spec, n) {
   const cherry = await cherryBase(backend, { n: 1, gltf: spec.gltf });
