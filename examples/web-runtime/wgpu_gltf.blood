@@ -129,7 +129,8 @@ fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [
                   vp_plain: math.Mat4, view: math.Mat4, cam: [f32; 3]) -> u32 {
     let total = draws.len()
     let post_on = post_active(si)
-    let p = wg_post_prepare(mut si, mut out, CMD_FIRST, si[I_CANVAS_W], si[I_CANVAS_H])
+    let p0 = wg_particles_begin(mut sf, mut si, mut out, CMD_FIRST)
+    let p = wg_post_prepare(mut si, mut out, p0, si[I_CANVAS_W], si[I_CANVAS_H])
     if si[I_ENV_READY] != 0u32 && si[I_ENV_UPLOADED] == 0u32 {
         p = emit_cmd(mut out, p, WG_ENV_CUBE, si[I_ENV_CUBE_OFF], si[I_ENV_SIZE],
             si[I_ENV_LEVELS], 0u32)
@@ -263,6 +264,7 @@ fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32], mut out: [
     }
     let prims = wgpu_emit_prims(sf, mut si, mut out, p, vp)
     p = prims.0
+    p = wg_particles_draw(sf, si, mut out, p, vp)
     if post_on {
         p = wg_post_after_scene(mut si, mut out, p, mut sf, vp, proj, vp_plain,
             si[I_CANVAS_W], si[I_CANVAS_H])

@@ -1,5 +1,5 @@
 // Headless pixel + determinism + timing checks of Blood-driven GPU particles
-// (WebGL2 transform feedback). Loads the lazy js/web/effects.js bridge.
+// (WebGL2 transform feedback). effects.js is imported lazily by index.js.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -81,11 +81,9 @@ try {
   await sleep(500);
 
   const result = await evalJS(`(async () => {
-    const eff = await import('../effects.js');
-    eff.install();
     const c = document.getElementById('c');
     const bridge = await window.mount(c, '../dist/cherry3d-web.wasm');
-    eff.attach(bridge); bridge.pause();
+    bridge.pause();
     const gl = c.getContext('webgl2');
     const px = () => { const b = new Uint8Array(c.width * c.height * 4);
       gl.readPixels(0, 0, c.width, c.height, gl.RGBA, gl.UNSIGNED_BYTE, b); return b; };
@@ -104,7 +102,12 @@ try {
       return { ready: w[11004], base: Array.from(w.slice(11010, 11020)) }; })();
     // Enable 10k particles.
     fresh().si[11002] = 10000; fresh().si[11000] = 1; fresh().si[11001] = 0;
-    try { for (let i = 0; i < 3; i++) bridge.frame(0); } catch (e) { return { shInfo, error: String(e) }; }
+    try {
+      bridge.frame(0);
+      await new Promise(r => setTimeout(r, 120)); // lazy effects.js import
+      fresh().si[11001] = 0; fresh().si[11003] = 0;
+      for (let i = 0; i < 3; i++) bridge.frame(0);
+    } catch (e) { return { shInfo, error: String(e) }; }
     const onPixels = px();
     const onHash = await hash(onPixels);
     const basePixels = px;
@@ -135,7 +138,7 @@ try {
     const ms100k = await bench(100000);
     const ms1m = await bench(1000000);
     const benchErr = gl.getError();
-    // WebGPU must decline with WG_NO_EFFECTS=16 and stay on WebGL2.
+    // WebGPU particles are native: no WG_NO_EFFECTS decline.
     const why = bridge.exports.cherry3d_sdk_set_backend(
       bridge.state.si >>> 0, 16384, 1) >>> 0;
     return { shInfo, offHash, onHash, repeatHash, movedHash, lit, offErr, onErr, repeatErr, benchErr,
@@ -149,7 +152,7 @@ try {
   if (result.movedHash === result.repeatHash) fail('fixed-step simulation did not advance');
   if (result.lit < 100) fail('too few lit pixels: ' + result.lit);
   if (result.step1 !== 3) fail('fixed step counter wrong: ' + result.step1);
-  if (result.why !== 16) fail('WebGPU did not decline with WG_NO_EFFECTS: ' + result.why);
+  if (result.why !== 0) fail('WebGPU declined particles: ' + result.why);
   console.log('PARTICLES_RESULT ' + JSON.stringify(result));
   if (errors.length) fail('page errors: ' + errors.slice(0, 4).join(' | '));
 } finally {

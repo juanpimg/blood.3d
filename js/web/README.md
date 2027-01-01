@@ -101,7 +101,9 @@ sh js/web/test/api-npm-check.sh   # pack + instalación en proyectos vacíos + C
   - **LOD automático** (`si[I_LOD_ENABLED]`): selección por cuádrica y error en
     píxel con histéresis.
   - **Partículas GPU** (`si[I_PARTICLE_ENABLED]`): transform feedback
-    determinista hasta 1 M de partículas.
+    determinista hasta 1 M de partículas en WebGL2 (`effects.js` se importa
+    bajo demanda al primer centinela, sin importarlo antes de `mount`) y
+    compute WGSL (`wgsl/particles.wgsl`, carga diferida) en WebGPU.
   - **SSR jerárquico** (`POST_FLAG_SSR`): refinado, rugosidad y fallback IBL.
   - **GI por sondas SH9** (`si[I_GI_ENABLED]`): rejilla precalculada en Blood
     mezclada en la irradiancia indirecta del PBR.
@@ -135,7 +137,7 @@ neutro/ACES/AgX, MSAA 4x, bloom, GTAO, FXAA, TAA y DOF), los materiales
 `KHR_materials_*` (clearcoat, transmission, iridescence, sheen, specular y
 unlit), las luces puntuales/focales/cascadas con atlas de sombras y el draw
 dirigido por GPU (compute culling, `drawIndexedIndirect` y Hi-Z temporal), con
-los mismos flags y parámetros que WebGL2. LOD es nativa; partículas, SSR y sondas GI
+los mismos flags y parámetros que WebGL2. LOD y partículas por compute son nativas; SSR y sondas GI
 declinan con `WG_NO_EFFECTS` y vuelven a WebGL2, igual que si el canvas ya tiene
 otro contexto o faltan los ficheros WGSL; en ese caso mantiene el estado wasm y
 emite `cherry3d:fallback`. Las texturas KTX2 cargadas por esta vía quedan en

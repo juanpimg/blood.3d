@@ -1,8 +1,8 @@
 // Lazy WebGL2 transform-feedback bridge for Blood-driven GPU particles.
 // index.js stays at its brotli ceiling: it ignores the sentinel OP_UNIFORM_1F
-// on the unused `x13` slot (location null, a legal no-op), while this proxy
-// intercepts it in command order and runs the matching GPU pass. Load this
-// module before mount() and call attach(bridge) once mounted.
+// on the unused `x13` slot (location null, a legal no-op), and on the first
+// sentinel imports this module, which wraps the live WebGL2 context. No import
+// or proxy is needed before mount().
 const SH_INIT_VS = 11010, SH_STEP_VS = 11012, SH_TF_FS = 11014;
 const SH_DRAW_VS = 11016, SH_DRAW_FS = 11018;
 const SI_ENABLED = 11000, SI_STEP = 11003;
@@ -11,7 +11,6 @@ const PART_STRIDE = 32;
 
 let bridge = null;
 let raw = null;
-let vpLoc = null;
 let vp = null;
 const progs = {};
 let bufs = [];
@@ -20,19 +19,20 @@ let emptyVao = null;
 let cur = 0;
 let count = 0;
 
+let slices = null;
 function siWords() {
-    return new Uint32Array(bridge.exports.memory.buffer, bridge.state.si, 16384);
+    return new Uint32Array(bridge.memory.buffer, slices[2], 16384);
 }
 function sfFloats() {
-    return new Float32Array(bridge.exports.memory.buffer, bridge.state.sf, 12288);
+    return new Float32Array(bridge.memory.buffer, slices[0], 12288);
 }
 function seedBits() {
-    return new Uint32Array(bridge.exports.memory.buffer, bridge.state.sf, 12288)[SF_SEED];
+    return sfFloats()[SF_SEED];
 }
 function glsl(si) {
     const w = siWords();
-    return new TextDecoder().decode(new Uint8Array(bridge.exports.memory.buffer,
-        (bridge.state.db >>> 0) + w[si], w[si + 1]));
+    return new TextDecoder().decode(new Uint8Array(bridge.memory.buffer,
+        (slices[12] >>> 0) + w[si], w[si + 1]));
 }
 function compile(type, source) {
     const sh = raw.createShader(type);
@@ -165,37 +165,29 @@ function sentinel(val) {
     restoreState(s);
 }
 
-/** Installs the WebGL2 proxy before mount(). Safe to call more than once. */
-export function install() {
-    if (install.done) return;
-    install.done = true;
-    const orig = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function(type, ...args) {
-        const gl = orig.call(this, type, ...args);
-        if (!gl || type !== 'webgl2' || gl.__c3dEffects) return gl;
-        const proxy = new Proxy(gl, {
-            get(target, prop) {
-                const v = Reflect.get(target, prop, target);
-                if (typeof v !== 'function') return v;
-                return (...a) => {
-                    if (prop === 'getUniformLocation') {
-                        const loc = Reflect.apply(v, target, a);
-                        if (a[1] === 'vp') vpLoc = loc;
-                        return loc;
-                    }
-                    if (prop === 'uniformMatrix4fv' && vpLoc && a[0] === vpLoc)
-                        vp = new Float32Array(a[2].subarray(a[3] || 0, (a[3] || 0) + 16));
-                    if (prop === 'uniform1f' && a[0] == null && bridge && raw === target)
-                        sentinel(a[1]);
-                    return Reflect.apply(v, target, a);
-                };
-            },
-        });
-        gl.__c3dEffects = proxy;
-        raw = gl;
-        return proxy;
+/** Installs the WebGL2 sentinel proxy on a mounted bridge, lazily. */
+export function attach(exports, ss, gl) {
+    bridge = exports;
+    slices = ss;
+    raw = gl;
+    if (attach.done) return;
+    attach.done = true;
+    const uf = gl.uniform1f.bind(gl);
+    gl.uniform1f = (loc, val) => {
+        if (loc == null && bridge && raw === gl) sentinel(val);
+        return uf(loc, val);
+    };
+    const um = gl.uniformMatrix4fv.bind(gl);
+    gl.uniformMatrix4fv = (loc, tr, v, off, len) => {
+        const o = off || 0;
+        if (len === 16 && Math.abs(v[o + 11] + 1) < 1e-6)
+            vp = new Float32Array(v.subarray(o, o + 16));
+        return um(loc, tr, v, off, len);
     };
 }
 
-/** Registers the mounted bridge so the proxy can read Blood state. */
-export function attach(b) { bridge = b; }
+/** Kept for older harnesses that call install() before mount(). */
+export function install() {}
+
+/** Test helper: reports the captured view-projection matrix. */
+export const debug = () => ({ vp: vp && Array.from(vp), hasBridge: !!bridge, hasRaw: !!raw });

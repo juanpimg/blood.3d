@@ -104,13 +104,32 @@ test "particles: shaders are staged into db with recorded ranges" {
     }
 }
 
-test "particles: WebGPU declines with a warning instead of drawing" {
+test "particles: WebGPU emits deterministic compute init/step and a point draw" {
     let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
     let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
     state_init(mut sf, mut si, 640u32, 360u32)
     assert wgpu_request(mut si, BACKEND_WEBGPU) == 0u32
     particles_set_enabled(mut si, 1000u32)
-    assert wgpu_unsupported(si.view_of()) == WG_NO_EFFECTS
-    assert wgpu_request(mut si, BACKEND_WEBGPU) == WG_NO_EFFECTS
-    assert si[I_BACKEND] == BACKEND_WEBGL2
+    assert wgpu_unsupported(si.view_of()) == 0u32
+    assert wgpu_request(mut si, BACKEND_WEBGPU) == 0u32
+    assert si[I_BACKEND] == BACKEND_WEBGPU
+    let vp = math.Mat4.IDENTITY
+    let p1 = wg_particles_begin(mut sf, mut si, mut out, CMD_FIRST)
+    let p2 = wg_particles_draw(sf, si, mut out, p1, vp)
+    assert out[CMD_FIRST] == WG_PARTICLE_INIT && out[CMD_FIRST + 1u64] == 1000u32
+    assert out[CMD_FIRST + 2u64] == 0x1a2b3c4du32
+    assert out[CMD_FIRST + 5u64] == WG_PARTICLE_STEP
+    assert out[CMD_FIRST + 6u64] == 1000u32 && out[CMD_FIRST + 8u64] == 1u32
+    assert out[p1] == WG_PARTICLE_DRAW && out[p1 + 1u64] == 1000u32
+    assert p2 == p1 + 5u64 + 16u64
+    assert si[I_PARTICLE_STEP] == 1u32
+    let _p3 = wg_particles_begin(mut sf, mut si, mut out, p2)
+    assert out[p2] == WG_PARTICLE_STEP && out[p2 + 3u64] == 2u32
+    assert si[I_PARTICLE_STEP] == 2u32
+    let _stage = Vec.new<u8>()
+    let total = build_frame(mut sf, mut si, mut ev, mut out)
+    assert total == 0u32 && out[CMD_FALLBACK] == 0u32
+    assert si[I_PARTICLE_STEP] == 3u32
 }

@@ -6,9 +6,9 @@
 // `mount` resolves to `null` when WebGPU cannot be used, so the caller falls
 // back to WebGL2 before the canvas is bound to any context.
 //
-// Post-processing, KHR_materials_* materials and punctual/cascade lights with
-// shadow atlas run natively with the same flags, targets and shaders as WebGL2.
-// LOD, particles, SSR and probe GI decline with `WG_NO_EFFECTS` and move to WebGL2.
+// Post-processing, KHR_materials_* materials, punctual/cascade lights with
+// shadow atlas, LOD and compute particles run natively with the same flags,
+// targets and shaders as WebGL2. SSR and probe GI decline with `WG_NO_EFFECTS`.
 
 // Slice lengths in words (bytes for `db`), as in abi.blood and gltf_abi.blood.
 const SF = 12288, SI = 16384, EV = 2048, OUT = 262144, DF = 131072, DU = 65536, DB = 67108864;
@@ -19,7 +19,7 @@ const CMD_FALLBACK = 4, CMD_DROPPED = 5, CMD_SCENE_ERROR = 6;
 // Largest backing store edge of a canvas.
 const MAX_EDGE = 8192;
 const REASONS = ['post-processing', 'KHR_materials_* materials', 'canvas free of other contexts',
-  'punctual lights', 'LOD/particles/SSR/GI'];
+  'punctual lights', 'SSR/GI'];
 const NO_CANVAS = 4;
 const OP_UPLOAD = 4, OP_UPLOAD_REF = 12, WG_FRAME = 41, WG_RECORDS = 42, WG_PASS = 43,
   WG_PIPELINE = 44, WG_BIND = 45, WG_DRAW = 46, WG_BUNDLE_BEGIN = 47, WG_BUNDLE_END = 48, WG_EXECUTE = 49,
@@ -28,7 +28,8 @@ const OP_UPLOAD = 4, OP_UPLOAD_REF = 12, WG_FRAME = 41, WG_RECORDS = 42, WG_PASS
   WG_POST_TARGET = 60, WG_POST_PASS = 61, WG_POST_PIPELINE = 62, WG_POST_UNIFORM = 63,
   WG_POST_DRAW = 64, WG_POST_RESOLVE = 65, WG_MATERIAL_PHYS = 66, WG_TRANS_BIND = 67,
   WG_LIGHTS = 68, WG_LIGHT_SHADOWS = 69, WG_SHADOW_ATLAS = 70, WG_SHADOW_VIEWPORT = 71,
-  WG_GPU_UPLOAD = 72, WG_GPU_SETUP = 73, WG_GPU_CULL = 74, WG_GPU_DRAW = 75, WG_HIZ_BUILD = 77;
+  WG_GPU_UPLOAD = 72, WG_GPU_SETUP = 73, WG_GPU_CULL = 74, WG_GPU_DRAW = 75, WG_HIZ_BUILD = 77,
+  WG_PARTICLE_INIT = 80, WG_PARTICLE_STEP = 81, WG_PARTICLE_DRAW = 82;
 const RECORD_BYTES = 128, MATERIAL_BYTES = 256, BONE_BYTES = 8 * 64 * 64;
 const BLEND = 1, DEPTH_WRITE = 2, CULL = 4, SHADOW = 8, LINEAR = 16, NORMAL = 32,
   LIT = 64, TILED = 128, INDIRECT = 256, VARIANT_SHIFT = 8;
@@ -109,21 +110,27 @@ async function openDevice(sources) {
     [GPUShaderStage.COMPUTE, { texture: { sampleType: 'unfilterable-float' } }],
     [GPUShaderStage.COMPUTE, { storageTexture: { access: 'write-only', format: 'r32float' } }],
   ]);
+  const C = GPUShaderStage.COMPUTE;
+  const particleLayout = layoutOf([
+    [V | C, uniform], [V | C, storage],
+    [C, { buffer: { type: 'storage' } }],
+  ]);
   const pipelineLayout = (...bindGroupLayouts) => device.createPipelineLayout({ bindGroupLayouts });
   const gpu = {
     adapter, device, meshLayout, shadowLayout, litShadowLayout, pbrLayout, materialLayout, primLayout,
-    postLayout, depthResolveLayout, cullLayout, hizLayout0, hizLayoutN,
+    postLayout, depthResolveLayout, cullLayout, hizLayout0, hizLayoutN, particleLayout,
     layouts: { mesh: pipelineLayout(meshLayout), shadow: pipelineLayout(shadowLayout),
       litShadow: pipelineLayout(litShadowLayout),
       pbr: pipelineLayout(pbrLayout, materialLayout), prims: pipelineLayout(primLayout),
       post: pipelineLayout(postLayout), depthResolve: pipelineLayout(depthResolveLayout),
       cull: pipelineLayout(cullLayout), hiz0: pipelineLayout(hizLayout0),
-      hizN: pipelineLayout(hizLayoutN) },
+      hizN: pipelineLayout(hizLayoutN), particles: pipelineLayout(particleLayout) },
     owned: new Set(), buffers: [], pipelines: new Map(), textures: new Map(),
     samplers: new Map(), materialGroups: [], records: null, depth: null, bundle: null,
     cube: null, lut: null, shadow: null, materials: null, mipmaps: null,
     primPipelines: [], primCounts: [0, 0, 0], primAtlas: null, primUrl: '',
     postPipelines: new Map(), postGroups: new Map(), postTargets: new Map(),
+    partBuf: [null, null], partIndex: 0, partPipelines: new Map(), effects: {}, effectModules: {},
     groups: {},
   };
   gpu.shaders = sources.map(code => device.createShaderModule({ code }));
@@ -142,6 +149,7 @@ async function openDevice(sources) {
   gpu.texture = descriptor => own(device.createTexture(descriptor));
   gpu.release = object => { if (object) { gpu.owned.delete(object); object.destroy(); } };
   gpu.frameUniform = gpu.buffer(FRAME_BYTES, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+  gpu.partUniform = gpu.buffer(96, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
   gpu.primUniform = gpu.buffer(128, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
   gpu.bones = gpu.buffer(BONE_BYTES, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
   gpu.zero = gpu.buffer(16, GPUBufferUsage.VERTEX);
@@ -221,6 +229,10 @@ async function openDevice(sources) {
   };
   gpu.depthResolveGroup = tex => device.createBindGroup({ layout: depthResolveLayout,
     entries: [{ binding: 0, resource: tex.createView() }] });
+  // WGSL for optional effects is fetched only when the effect is enabled.
+  gpu.loadEffect = name => gpu.effects[name] ||= fetch(new URL(`./wgsl/${name}.wgsl`, import.meta.url))
+    .then(r => { if (!r.ok) throw new Error(`${name}.wgsl answered ${r.status}`); return r.text(); })
+    .then(code => gpu.effectModules[name] = device.createShaderModule({ code }));
   return gpu;
 }
 
@@ -591,11 +603,61 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     return t;
   };
 
+  const device = gpu.device;
+  const particleWords = new Uint32Array(24);
+  const particleFloats = new Float32Array(particleWords.buffer);
+  const particleModule = () => {
+    if (!gpu.effectModules.particles) {
+      gpu.loadEffect('particles').catch(e => console.warn('cherry3d webgpu:', e));
+      return null;
+    }
+    return gpu.effectModules.particles;
+  };
+  const particleCompute = () => {
+    const module = particleModule();
+    if (!module) return false;
+    if (!gpu.partInit) {
+      gpu.partInit = device.createComputePipeline({ layout: gpu.layouts.particles,
+        compute: { module, entryPoint: 'init' } });
+      gpu.partStep = device.createComputePipeline({ layout: gpu.layouts.particles,
+        compute: { module, entryPoint: 'step' } });
+    }
+    return true;
+  };
+  const particleGroup = (src, dst) => device.createBindGroup({ layout: gpu.particleLayout,
+    entries: [{ binding: 0, resource: { buffer: gpu.partUniform } },
+      { binding: 1, resource: { buffer: src } },
+      { binding: 2, resource: { buffer: dst } }] });
+  const particleRender = (fmt, samples) => {
+    const key = `${fmt},${samples}`;
+    return gpu.partPipelines.get(key) || gpu.partPipelines.set(key, device.createRenderPipeline({
+      layout: gpu.layouts.particles,
+      vertex: { module: particleModule(), entryPoint: 'vs' },
+      fragment: { module: particleModule(), entryPoint: 'fs', targets: [{
+        format: fmt,
+        blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one' },
+          alpha: { srcFactor: 'one', dstFactor: 'one' } },
+      }] },
+      primitive: { topology: 'triangle-list', cullMode: 'none' },
+      multisample: { count: samples },
+      depthStencil: { format: DEPTH, depthWriteEnabled: false, depthCompare: 'less-equal' },
+    })).get(key);
+  };
   const run = () => {
     const { device, buffers } = gpu;
     const base = state.out >>> 2, end = u32[base + 1] >>> 0;
     let encoder = null, pass = null, list = null, postActive = false, postSamples = 1,
       passSamples = 1, passDepth = true, curProg = -1, curFmt = format;
+    const particleDispatch = (init, count, group) => {
+      pass?.end();
+      pass = null;
+      encoder ||= device.createCommandEncoder();
+      const cp = encoder.beginComputePass();
+      cp.setPipeline(init ? gpu.partInit : gpu.partStep);
+      cp.setBindGroup(0, group);
+      cp.dispatchWorkgroups(Math.ceil(count / 64));
+      cp.end();
+    };
     const open = descriptor => {
       pass?.end();
       encoder ||= device.createCommandEncoder();
@@ -829,6 +891,40 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
           cp.end();
         }
         gpu.prevVp.set(gpu.vpWords);
+      } else if (op === WG_PARTICLE_INIT || op === WG_PARTICLE_STEP) {
+        if (!particleCompute()) continue;
+        const bytes = Math.max(1024, a) * 32;
+        if (!gpu.partBuf[0] || gpu.partBuf[0].size < bytes) {
+          for (let k = 0; k < 2; k++) {
+            gpu.release(gpu.partBuf[k]);
+            gpu.partBuf[k] = gpu.buffer(bytes, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+          }
+          gpu.partIndex = 0;
+          gpu.partGroups = null;
+        }
+        let src = gpu.partIndex, dst = 1 - gpu.partIndex;
+        if (op === WG_PARTICLE_INIT) { gpu.partIndex = 1; src = 0; dst = 1; }
+        particleWords.fill(0);
+        particleWords[16] = b;
+        particleWords[17] = op === WG_PARTICLE_INIT ? 0 : c;
+        particleWords[18] = a;
+        particleFloats[20] = fromBits(d);
+        device.queue.writeBuffer(gpu.partUniform, 0, particleWords);
+        particleDispatch(op === WG_PARTICLE_INIT, a,
+          particleGroup(gpu.partBuf[src], gpu.partBuf[dst]));
+        if (op === WG_PARTICLE_STEP) gpu.partIndex = dst;
+      } else if (op === WG_PARTICLE_DRAW) {
+        const module = particleModule();
+        if (!module || !gpu.partBuf[gpu.partIndex]) continue;
+        particleWords.set(u32.subarray(base + i, base + i + 16), 0);
+        particleFloats[21] = fromBits(b);
+        particleFloats[22] = canvas.width;
+        particleFloats[23] = canvas.height;
+        device.queue.writeBuffer(gpu.partUniform, 0, particleWords);
+        i += 16;
+        pass.setPipeline(particleRender(curFmt === HDR ? HDR : format, passSamples));
+        pass.setBindGroup(0, particleGroup(gpu.partBuf[gpu.partIndex], gpu.partBuf[1 - gpu.partIndex]));
+        pass.draw(6, a);
       } else if (op === WG_BUNDLE_BEGIN) {
         list = device.createRenderBundleEncoder({ colorFormats: [postActive ? HDR : format],
           depthStencilFormat: DEPTH, sampleCount: postActive ? postSamples : 1 });
@@ -998,6 +1094,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
 
   views();
   wasm.cherry3d_sdk_init(...core.a, cssW(), cssH());
+  if (u32[(state.si >>> 2) + 11000]) gpu.loadEffect('particles').catch(e => console.warn('cherry3d webgpu:', e));
 
   if (envUrl || gltfUrl) await (await import(new URL('load.js', url).href)).load(core, url, envUrl, gltfUrl);
   const why = request(1);
