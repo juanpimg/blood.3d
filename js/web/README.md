@@ -135,7 +135,7 @@ neutro/ACES/AgX, MSAA 4x, bloom, GTAO, FXAA, TAA y DOF), los materiales
 `KHR_materials_*` (clearcoat, transmission, iridescence, sheen, specular y
 unlit), las luces puntuales/focales/cascadas con atlas de sombras y el draw
 dirigido por GPU (compute culling, `drawIndexedIndirect` y Hi-Z temporal), con
-los mismos flags y parámetros que WebGL2. LOD, partículas, SSR y sondas GI
+los mismos flags y parámetros que WebGL2. LOD es nativa; partículas, SSR y sondas GI
 declinan con `WG_NO_EFFECTS` y vuelven a WebGL2, igual que si el canvas ya tiene
 otro contexto o faltan los ficheros WGSL; en ese caso mantiene el estado wasm y
 emite `cherry3d:fallback`. Las texturas KTX2 cargadas por esta vía quedan en

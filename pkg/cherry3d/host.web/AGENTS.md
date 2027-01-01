@@ -55,5 +55,5 @@ Los `@export("nombre")` son la otra dirección: JS llama a Blood.
   GPU real sí lo hay: el servicio `Wgpu` de `cherry3d.host.web.wgpu` ejecuta el
   tape de comandos desde wasm contra un adaptador real (`bench/browser/wgpu-host.js`,
   `bench/browser/webgpu-wasm.html`) y lee píxeles por buffer offscreen
-  (`copyTextureToBuffer`). En el runtime web, LOD/partículas/SSR/GI declinan en
+  (`copyTextureToBuffer`). En el runtime web, LOD es nativa y partículas/SSR/GI declinan en
   WebGPU (`WG_NO_EFFECTS`) y vuelven a WebGL2.

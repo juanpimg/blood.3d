@@ -171,11 +171,12 @@ pub fn wgpu_request(mut si: [u32], backend: u32) -> u32 {
 const WG_POST_SUPPORTED: u32 = POST_FLAG_HDR | POST_FLAG_MSAA | POST_FLAG_BLOOM
     | POST_FLAG_SSAO | POST_FLAG_FXAA | POST_FLAG_TAA | POST_FLAG_DOF
 
-/// `WG_NO_*` bits for LOD, particles, SSR and probe GI: WebGPU declines them
-/// and falls back to WebGL2; post, KHR_materials_* and lights are native.
+/// `WG_NO_*` bits for effects not yet native on WebGPU: particles, SSR and
+/// probe GI decline and fall back to WebGL2; LOD, post, KHR_materials_* and
+/// lights are native.
 pub fn wgpu_unsupported(si: [u32]) -> u32 {
     let why = 0u32
-    if si[I_LOD_ENABLED] != 0u32 || si[I_PARTICLE_ENABLED] != 0u32
+    if si[I_PARTICLE_ENABLED] != 0u32
         || (si[I_POST_FLAGS] & POST_FLAG_SSR) != 0u32 || si[I_GI_ENABLED] != 0u32 {
         why |= WG_NO_EFFECTS
     }
@@ -398,7 +399,7 @@ fn wgpu_emit_meshes(mut sf: [f32], mut si: [u32], mut out: [u32], mut db: [u8],
                     p = emit_cmd(mut out, p, WG_BIND, si[I_GEOM_ARRAY_SLOT_BASE + g],
                         si[I_GEOM_INDEX_SLOT_BASE + g], r.slot, r.layout)
                 }
-                p = emit_cmd(mut out, p, WG_DRAW, si[I_GEOM_INDEX_COUNT_BASE + r.geom.to_u64()],
+                p = emit_cmd(mut out, p, WG_DRAW, lod_index_count(si, r.geom),
                     r.count, r.first, 0u32)
             }
             p = emit_cmd(mut out, p, WG_BUNDLE_END, 0u32, 0u32, 0u32, 0u32)
@@ -411,7 +412,7 @@ fn wgpu_emit_meshes(mut sf: [f32], mut si: [u32], mut out: [u32], mut db: [u8],
                 p = emit_cmd(mut out, p, WG_PIPELINE, WG_SHADER_MESH, nstate, 24u32, r.layout)
                 p = emit_cmd(mut out, p, WG_BIND, si[I_GEOM_ARRAY_SLOT_BASE + r.geom.to_u64()],
                     si[I_GEOM_INDEX_SLOT_BASE + r.geom.to_u64()], r.slot, r.layout)
-                p = emit_cmd(mut out, p, WG_DRAW, si[I_GEOM_INDEX_COUNT_BASE + r.geom.to_u64()],
+                p = emit_cmd(mut out, p, WG_DRAW, lod_index_count(si, r.geom),
                     r.count, r.first, 0u32)
             }
         }

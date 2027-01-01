@@ -135,14 +135,39 @@ test "lod: selection uses pixel error with hysteresis and no oscillation" {
     assert build_frame_db(mut sf, mut si, mut ev, mut out, mut stage) == 1u32
 }
 
-test "lod: WebGPU declines with a warning instead of drawing reduced LODs" {
+test "lod: WebGPU draws reduced LOD index counts natively" {
     let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
     let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
     state_init(mut sf, mut si, 640u32, 360u32)
+    app_setup(mut sf, mut si)
     assert wgpu_request(mut si, BACKEND_WEBGPU) == 0u32
     assert si[I_BACKEND] == BACKEND_WEBGPU
     lod_set_enabled(mut si, 1u32)
-    assert wgpu_unsupported(si.view_of()) == WG_NO_EFFECTS
-    assert wgpu_request(mut si, BACKEND_WEBGPU) == WG_NO_EFFECTS
-    assert si[I_BACKEND] == BACKEND_WEBGL2
+    lod_set_params(mut sf, 6.0f32, 0.25f32)
+    state_camera(mut sf, 0.0f32, 0.3f32, 80.0f32, 0.0f32, 0.0f32, 0.0f32)
+    assert wgpu_unsupported(si.view_of()) == 0u32
+    assert wgpu_request(mut si, BACKEND_WEBGPU) == 0u32
+    assert si[I_BACKEND] == BACKEND_WEBGPU
+    // Geometry 1 is the sphere: build the error table and select a coarse level,
+    // then check that WG_DRAW carries the reduced index count.
+    let _ = lod_ensure(mut sf, mut si)
+    lod_select(mut sf, mut si, math.Vec3.new(0.0f32, 0.0f32, 80.0f32))
+    let g = 1u32
+    assert lod_level(si, g) > 0u32
+    let reduced = lod_index_count(si, g)
+    assert reduced < si[I_GEOM_INDEX_COUNT_BASE + g.to_u64()]
+    let total = build_frame(mut sf, mut si, mut ev, mut out)
+    assert total > 0u32 && out[CMD_FALLBACK] == 0u32
+    let words = out[CMD_WORDS].to_u64()
+    let p = CMD_FIRST
+    let draws = 0u32
+    while p < words {
+        if out[p] == WG_DRAW && out[p + 1u64] == reduced {
+            draws += 1u32
+        }
+        p += 5u64
+    }
+    assert draws > 0u32
 }
