@@ -25,7 +25,7 @@ test "cli: info --json reports toolchain, workspace, version and commands" {
         assert r.status == 0u8
         assert r.stderr == ""
         let parsed = std.json.decode<InfoJson>(r.stdout) ?? return
-        assert parsed.toolchain == "0.0.28"
+        assert parsed.toolchain == "0.0.30"
         assert parsed.workspace == "cherry3d"
         assert parsed.version == "1.0.0"
         assert parsed.commands.len() == COMMANDS.len()

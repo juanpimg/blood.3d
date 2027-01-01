@@ -1,5 +1,15 @@
 # Changelog
 
+## No publicado · migración a Blood 0.0.30
+
+- **Toolchain:** `workspace.blood` y `package.lock` actualizados de Blood
+  0.0.28 a **0.0.30** (`blood pkg update` + `blood rewrite --to 0.0.30 --apply`);
+  referencias vigentes, acción de setup, ejemplos, skill, MCP y docs generadas
+  alineadas con 0.0.30. Las actas, mediciones históricas y entradas anteriores
+  de este changelog conservan la versión con la que se tomaron.
+- **Lint:** con 0.0.30 `blood lint` emite 62 avisos de nivel `advice` nuevos
+  (0 errores, rc 0); bajo 0.0.28 eran 0.
+
 ## 0.1.0 (2026-12-30) · pre-release
 
 **Primera versión pública del proyecto** (paquete web `@cherry3d/web`,

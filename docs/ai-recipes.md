@@ -56,7 +56,7 @@ Actions están desactivados: todas las puertas se ejecutan en local.
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-blood --version                        # blood 0.0.28 (#de7e0ab5, ...)
+blood --version                        # blood 0.0.30 (#b47e811c, ...)
 blood test pkg/cherry3d/core -k arena   # un paquete, filtro rápido
 blood run data_smoke.main              # 0 si recursos/geometría/cámara/luz OK
 blood run geometry_gallery.main        # 0 si todos los builders OK

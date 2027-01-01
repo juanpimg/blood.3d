@@ -1,6 +1,6 @@
 ---
 name: cherry3d
-description: Trabajar en cherry3d (biblioteca de gráficos 3D en Blood 0.0.28, v0.1.0 pre-release, 54 paquetes, wasm y nativa). Úsala para localizar paquetes y símbolos, escribir código con TDD, añadir tests/budgets/goldens, crear y verificar vídeos con el MCP v2, y verificar con las puertas locales.
+description: Trabajar en cherry3d (biblioteca de gráficos 3D en Blood 0.0.30, v0.1.0 pre-release, 54 paquetes, wasm y nativa). Úsala para localizar paquetes y símbolos, escribir código con TDD, añadir tests/budgets/goldens, crear y verificar vídeos con el MCP v2, y verificar con las puertas locales.
 ---
 
 # cherry3d · skill de agente
@@ -10,7 +10,7 @@ hito, no una release publicada), 54 paquetes (incluido `films/showcase-pt`),
 **1698 tests**, 51 presupuestos `B-*`, **83 códigos `C3D`**, 330/330 familias de
 paridad con three.js r188 (43 huecos), deudas y derrotas medidas en
 [`docs/state.md`](../../docs/state.md). Demo: <https://cherry3d-web.pages.dev/>.
-Toolchain **Blood 0.0.28** pinneada (`workspace.blood`), en `~/.blood/bin/blood`
+Toolchain **Blood 0.0.30** pinneada (`workspace.blood`), en `~/.blood/bin/blood`
 (no está en `PATH`). Arranca siempre con `export PATH="$HOME/.blood/bin:$PATH"`.
 
 ## Cuándo usarla
@@ -46,12 +46,12 @@ comments. Guía rápida: `../../docs/agent-quickstart.md`.
 blood map --sig pkg/cherry3d/core          # firmas de un path o glob
 blood show --sig cherry3d.core.Arena       # una firma concreta
 blood show --docs cherry3d.core.Arena      # doc comment y miembros
-blood guide std                           # la std real de 0.0.28
-blood --version                           # blood 0.0.28
+blood guide std                           # la std real de 0.0.30
+blood --version                           # blood 0.0.30
 ```
 
 `blood check` (typecheck + ownership), `blood test`, `blood test pkg/cherry3d/core -k arena`,
-`blood lint`. El carril wasm es **solo compilación**: `blood test` de 0.0.28 no
+`blood lint`. El carril wasm es **solo compilación**: `blood test` de 0.0.30 no
 acepta `--target` y no hay runtime wasm (Q-12).
 
 ## Flujo TDD y puertas

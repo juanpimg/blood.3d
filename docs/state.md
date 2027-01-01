@@ -12,7 +12,7 @@
 
 ## Base verificable
 
-- **Toolchain:** Blood `0.0.28` pinneada (`workspace.blood`), en
+- **Toolchain:** Blood `0.0.30` pinneada (`workspace.blood`), en
   `~/.blood/bin/blood` (`export PATH="$HOME/.blood/bin:$PATH"`).
 - **Versión:** `0.1.0` en `js/web/package.json` y los `package.blood`;
   `@cherry3d/web` sigue `private: true` y se distribuye por `npm pack`.

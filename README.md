@@ -1,6 +1,6 @@
 # cherry3d
 
-[![Blood](https://img.shields.io/badge/Blood-0.0.28-6f42c1)](workspace.blood)
+[![Blood](https://img.shields.io/badge/Blood-0.0.30-6f42c1)](workspace.blood)
 [![Tests](https://img.shields.io/badge/tests-1733%20passing-brightgreen)](bench/calibration.md)
 [![Paridad](https://img.shields.io/badge/parity-330%2F330-brightgreen)](docs/parity-status.json)
 [![Presupuestos](https://img.shields.io/badge/budgets-51%20total%20%2B%209%20provisional-brightgreen)](bench/budgets.blood)
@@ -8,7 +8,7 @@
 
 **v0.1.0 (pre-release)** · Demo web: <https://cherry3d-web.pages.dev/>
 
-Biblioteca de gráficos 3D en tiempo real escrita en **Blood 0.0.28**, con
+Biblioteca de gráficos 3D en tiempo real escrita en **Blood 0.0.30**, con
 paridad funcional con three.js r188, diseñada para correr como
 `wasm32-unknown-unknown` en el navegador y de forma nativa en Linux/macOS. Sin
 GC, sin asignaciones en el camino caliente, determinismo bit-exacto y
@@ -25,13 +25,13 @@ congelados, 19 goldens PNG bit-exactos en `--dev`, `--release` y
 ## Inicio rápido
 
 Si aún no tienes Blood, instálalo con el
-[instalador oficial](https://github.com/anomalyco/blood/blob/v0.0.28/tools/install/install.sh)
-(`sh install.sh --version 0.0.28`). Los tests de vídeo necesitan además `ffmpeg`
+[instalador oficial](https://github.com/anomalyco/blood/blob/v0.0.30/tools/install/install.sh)
+(`sh install.sh --version 0.0.30`). Los tests de vídeo necesitan además `ffmpeg`
 y `ffprobe` en `PATH`, y los ejemplos wasm, `wasm-ld` (paquete `lld`).
 
 ```sh
-export PATH="$HOME/.blood/bin:$PATH"   # Blood 0.0.28, no está en PATH por defecto
-blood toolchain install 0.0.28         # si tienes otra versión de Blood
+export PATH="$HOME/.blood/bin:$PATH"   # Blood 0.0.30, no está en PATH por defecto
+blood toolchain install 0.0.30         # si tienes otra versión de Blood
 blood pkg fetch                        # primera vez: dependencias de package.lock
 blood check && blood test
 tools/ai-gates.sh no-gpu               # verificación completa sin GPU
