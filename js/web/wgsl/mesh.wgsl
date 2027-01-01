@@ -4,7 +4,8 @@
 // Per-draw data lives in one read-only storage array indexed by
 // `instance_index`; its 128-byte element is the runtime's 32-word draw record
 // (model, normal matrix, colour, mesh id, blend flag, geometry id), so the
-// records are uploaded verbatim.
+// records are uploaded verbatim. Store records are 64 bytes (4 vec4): the
+// affine model in three and colour/draw index in the fourth.
 struct Frame {
     vp: mat4x4f, light_dir: vec4f, light_color: vec4f, ambient: vec4f, view: mat4x4f,
     tpar: vec4f, screen: vec4f, ssr_rough: f32, pad: vec3f,
@@ -50,12 +51,18 @@ fn shade(position: vec3f, normal: vec3f, i: u32) -> V {
 
 @vertex fn vs_inst(@location(0) position: vec3f, @location(1) normal: vec3f,
                    @location(2) a0: vec4f, @location(3) a1: vec4f, @location(4) a2: vec4f,
-                   @location(5) a3: vec4f, @location(6) a4: vec4f, @location(7) a5: vec4f,
-                   @location(8) a6: vec4f) -> V {
-    let m = mat4x4f(vec4f(a0.xyz, 0.0), vec4f(a0.w, a1.xy, 0.0),
+                   @location(5) a6: vec4f) -> V {
+    let a = a0.xyz;
+    let b = vec3f(a0.w, a1.xy);
+    let c = vec3f(a1.zw, a2.x);
+    let m = mat4x4f(vec4f(a, 0.0), vec4f(a0.w, a1.xy, 0.0),
                     vec4f(a1.zw, a2.x, 0.0), vec4f(a2.yzw, 1.0));
     var o: V;
-    o.normal = mat3x3f(a3.xyz, a4.xyz, a5.xyz) * normal;
+    // Cofactor of the affine basis: the inverse transpose up to a positive
+    // scale, which the fragment normalisation removes. Cheaper than reading a
+    // precomputed normal matrix per vertex.
+    let cof = mat3x3f(cross(b, c), cross(c, a), cross(a, b));
+    o.normal = cof * normal * sign(dot(a, cross(b, c)));
     o.color = a6;
     let world = m * vec4f(position, 1.0);
     o.world = world.xyz;
@@ -64,21 +71,22 @@ fn shade(position: vec3f, normal: vec3f, i: u32) -> V {
 }
 
 // GPU-driven draw: `slot` comes from the compacted visible list written by the
-// cull compute pass; the 112-byte record lives in `store_records` (7 vec4/slot).
+// cull compute pass; the 64-byte record lives in `store_records` (4 vec4/slot).
 @vertex fn vs_indirect(@location(0) position: vec3f, @location(1) normal: vec3f,
                        @location(9) @interpolate(flat) slot: u32) -> V {
-    let base = slot * 7u;
+    let base = slot * 4u;
     let a0 = store_records[base];
     let a1 = store_records[base + 1u];
     let a2 = store_records[base + 2u];
-    let a3 = store_records[base + 3u];
-    let a4 = store_records[base + 4u];
-    let a5 = store_records[base + 5u];
-    let m = mat4x4f(vec4f(a0.xyz, 0.0), vec4f(a0.w, a1.xy, 0.0),
+    let a = a0.xyz;
+    let b = vec3f(a0.w, a1.xy);
+    let c = vec3f(a1.zw, a2.x);
+    let m = mat4x4f(vec4f(a, 0.0), vec4f(a0.w, a1.xy, 0.0),
                     vec4f(a1.zw, a2.x, 0.0), vec4f(a2.yzw, 1.0));
     var o: V;
-    o.normal = mat3x3f(a3.xyz, a4.xyz, a5.xyz) * normal;
-    o.color = store_records[base + 6u];
+    let cof = mat3x3f(cross(b, c), cross(c, a), cross(a, b));
+    o.normal = cof * normal * sign(dot(a, cross(b, c)));
+    o.color = store_records[base + 3u];
     let world = m * vec4f(position, 1.0);
     o.world = world.xyz;
     o.pos = frame.vp * world;

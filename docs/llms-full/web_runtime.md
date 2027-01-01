@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 661 items en 34 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 662 items en 34 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -1112,6 +1112,11 @@ Flag set once the PBR program definition was emitted for this GL context.
 ### `pub const I_GLTF_PRIM_COUNT: u64`
 
 GLB primitive count in `si`.
+
+### `pub const I_GLTF_SHADOW_SIG: u64`
+
+Integer state base of the 3-word cache of the glTF directional shadow map:
+a 64-bit signature of the pass inputs and a valid flag.
 
 ### `pub const I_GLTF_SKIN_COUNT: u64`
 
@@ -2237,7 +2242,6 @@ Large-scene mesh store: open with `store_open`, close with `store_close`.
 - `id_of`: 
 - `records`: 
 - `boxes`: 
-- `unlit`: 
 - `local`: 
 - `colors`: 
 - `groups`: 
@@ -2305,7 +2309,7 @@ Mask of the mesh id in a packed sort key.
 
 ### `pub const STORE_RECORD: u64`
 
-Bytes of one instance record: model (3 vec4), normal (3 vec4), colour.
+Bytes of one instance record: model (3 vec4) and colour (or GLB draw index).
 
 ### `pub const STORE_REGROUP_FRAMES: u32`
 
@@ -2507,21 +2511,5 @@ Program id of the instanced view-normal pass.
 ### `pub const P_GLTF_INST_SHADOW: u32`
 
 Program id of the instanced shadow pass.
-
-## `examples/web-runtime/store_pick.blood`
-
-### `pub fn MeshStore.pick(mut s: MeshStore, sf: [f32], si: [u32], ray: math.Ray, max_t: f32) -> StoreHit`
-
-Closest shown mesh before `max_t`; on equal distance the later id wins.
-
-### `pub struct StoreHit`
-
-The closest store mesh on a ray.
-
-**Miembros:**
-
-- `id`: Store id, or `u32.MAX` on a miss.
-- `t`: Ray parameter of the hit.
-- `tested`: Mesh boxes tested, the cost of the query.
 
 Continúa en [web_runtime.part2.md](web_runtime.part2.md).

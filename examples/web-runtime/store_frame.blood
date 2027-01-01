@@ -212,13 +212,8 @@ pub fn store_visible_lazy(s: MeshStore, frustum: cherry3d.render.Frustum) -> u32
 }
 
 /// Writes the meshes of `mask` of chunk `c` at `at`; returns the new end.
-fn store_gather(mut s: MeshStore, mut db: [u8], at: u64, c: u64, mask: u64) -> u64 {
+fn store_gather(s: MeshStore, mut db: [u8], at: u64, c: u64, mask: u64) -> u64 {
     let chunk = s.chunks[c]
-    let j = 0u64
-    while j < chunk.count {
-        if (mask & (1u64 << j)) != 0u64 { store_normal(mut s, chunk.start + j) }
-        j += 1u64
-    }
     let all = u64.MAX >> (64u64 - chunk.count)
     if mask == all {
         store_copy(s, mut db, at, chunk.start, chunk.count)
@@ -273,7 +268,7 @@ pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8], stage: u
             c = group.first
             while c < group.last {
                 let mask = s.masks[c - group.first]
-                at = store_gather(mut s, mut db, at, c, mask)
+                at = store_gather(s, mut db, at, c, mask)
                 s.chunks[c].drawn = mask
                 s.chunks[c].changed = false
                 c += 1u64
@@ -297,7 +292,6 @@ pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8], stage: u
             if (mask & (1u64 << i)) != 0u64
                 && store_drawable(si, s.geom[s.id_of[chunk.start + i].to_u64()], gltf) {
                 let slot = chunk.start + i
-                store_normal(mut s, slot)
                 let id = s.id_of[slot]
                 // The translation column of the record: floats 9, 10 and 11.
                 let row = std.simd.f32x4.load(s.records, slot * STORE_RECORD + 32u64)
@@ -347,7 +341,6 @@ fn store_tied_runs(mut s: MeshStore, si: [u32], mut plan: StorePlan, mut db: [u8
                     first = at
                 }
                 geom = next
-                store_normal(mut s, slot)
                 store_copy(s, mut db, at, slot, 1u64)
                 at += STORE_RECORD
             }

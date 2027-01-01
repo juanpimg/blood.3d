@@ -127,8 +127,8 @@ fn morphed(i: u32, in: In) -> vec3f {
     return frame.lvp * (model_of(i, in.joints, in.weights) * vec4f(morphed(i, in), 1.0));
 }
 
-// Instanced GLB draw: the last vertex buffer carries the 112-byte store record
-// (3x4 instance matrix in words 0..11, GLB draw index in word 24).
+// Instanced GLB draw: the last vertex buffer carries the 64-byte store record
+// (3x4 instance matrix in words 0..11, GLB draw index in word 12).
 struct InInst {
     @location(0) position: vec3f,
     @location(1) normal: vec3f,

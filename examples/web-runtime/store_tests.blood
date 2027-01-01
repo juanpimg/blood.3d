@@ -92,32 +92,29 @@ test "web_runtime store: one instanced draw per geometry, off-screen meshes cull
     assert rig.si[I_STORE_VISIBLE] == 40u32
 }
 
-test "web_runtime store: records hold model, inverse-transpose normal and color" {
+test "web_runtime store: records hold model and color" {
     let rig = store_rig()
     let store = store_open(mut rig.si)
     let m = math.Mat4.mul(store_at(1.0f32, 2.0f32, 3.0f32),
         math.Mat4.mul(math.Mat4.from_rotation_y(0.7f32), math.Mat4.from_rotation_x(0.3f32)))
     let _ = store.add(rig.sf, rig.si, 0u32, 1u32, m)
-    let normal = math.Mat3.transpose(
-        math.Mat3.try_inverse(math.Mat3.from_mat4(m)) ?? math.Mat3.IDENTITY)
-    // The normal matrix is computed when the mesh is first drawn.
     store_close(mut rig.si, move store)
     rig.sf[F_TARGET_X] = 1.0f32
     rig.sf[F_TARGET_Y] = 2.0f32
     assert store_frame(mut rig) == 1u32
     let store = store_open(mut rig.si)
     let rec = store_record(store, 0u32)
+    assert STORE_RECORD == 64u64
     assert store_f32(rec, 0u64).to_bits() == m.x_axis.x.to_bits()
     assert store_f32(rec, 36u64).to_bits() == m.w_axis.x.to_bits()
     assert store_f32(rec, 44u64).to_bits() == m.w_axis.z.to_bits()
-    assert store_f32(rec, 48u64).to_bits() == normal.x_axis.x.to_bits()
-    assert store_f32(rec, 68u64).to_bits() == normal.y_axis.y.to_bits()
-    assert store_f32(rec, 88u64).to_bits() == normal.z_axis.z.to_bits()
-    assert store_f32(rec, 100u64).to_bits() == 1.0f32.to_bits()
+    // Color of material 1 (green) at bytes 48..64.
+    assert store_f32(rec, 48u64).to_bits() == 0.0f32.to_bits()
+    assert store_f32(rec, 52u64).to_bits() == 1.0f32.to_bits()
     store_close(mut rig.si, move store)
 }
 
-test "web_runtime store: a mesh changed off camera is drawn with its new normal" {
+test "web_runtime store: a mesh changed off camera is drawn with its new model" {
     let rig = store_rig()
     let store = store_open(mut rig.si)
     let id = store.add(rig.sf, rig.si, 0u32, 0u32, store_at(0.0f32, 0.0f32, 0.0f32))
@@ -129,17 +126,16 @@ test "web_runtime store: a mesh changed off camera is drawn with its new normal"
     away.set_matrix(id, m)
     store_close(mut rig.si, move away)
     assert store_frame(mut rig) == 0u32
+    let back_m = math.Mat4.mul(store_at(0.0f32, -900.0f32, 0.0f32), m)
     let back = store_open(mut rig.si)
-    back.set_matrix(id, math.Mat4.mul(store_at(0.0f32, -900.0f32, 0.0f32), m))
+    back.set_matrix(id, back_m)
     store_close(mut rig.si, move back)
     assert store_frame(mut rig) == 1u32
     let seen = store_open(mut rig.si)
     let rec = store_record(seen, id)
-    let normal = math.Mat3.transpose(
-        math.Mat3.try_inverse(math.Mat3.from_mat4(m)) ?? math.Mat3.IDENTITY)
-    assert store_f32(rec, 48u64).to_bits() == normal.x_axis.x.to_bits()
-    assert store_f32(rec, 56u64).to_bits() == normal.x_axis.z.to_bits()
-    assert store_f32(rec, 88u64).to_bits() == normal.z_axis.z.to_bits()
+    assert store_f32(rec, 0u64).to_bits() == back_m.x_axis.x.to_bits()
+    assert store_f32(rec, 36u64).to_bits() == back_m.w_axis.x.to_bits()
+    assert store_f32(rec, 44u64).to_bits() == back_m.w_axis.z.to_bits()
     store_close(mut rig.si, move seen)
 }
 
