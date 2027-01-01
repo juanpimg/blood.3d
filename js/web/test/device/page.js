@@ -143,6 +143,16 @@ async function finish(s) {
   $('status').textContent += s.sent ? '. Guardado en el ordenador.' : '. Descarga el resultado para guardarlo.';
   window.benchDone = report(s);
 }
+// Safari only grants the screen wake lock after a user gesture: the `iphone`
+// command clicks once after each load, and visibility changes retry it.
+let wake = null;
+async function keepAwake() {
+  try {
+    if (navigator.wakeLock && (!wake || wake.released)) wake = await navigator.wakeLock.request('screen');
+  } catch {}
+}
+addEventListener('pointerdown', keepAwake, { passive: true });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAwake(); });
 async function advance(s) {
   document.body.classList.add('running');
   if (s.busy) { // the previous document never finished this case
@@ -153,7 +163,7 @@ async function advance(s) {
   show(s);
   if (s.at >= s.plan.length) { s.finished ||= new Date().toISOString(); save(s); return finish(s); }
   s.busy = true; save(s);
-  try { await navigator.wakeLock?.request('screen'); } catch {}
+  await keepAwake();
   const r = await runStep(s);
   s.results.push(r); s.at++; s.busy = false; save(s);
   location.reload();

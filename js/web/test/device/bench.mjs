@@ -2,6 +2,8 @@
 //
 //   node bench.mjs serve [--lan] [--port N]     open the printed URL on the device
 //   node bench.mjs run [--suite quick] [--name pc]   headless Chrome on this machine
+//   node bench.mjs iphone [--suite quick] [--name iphone-15-pro] [--port 9333]
+//                                               iPhone over USB via pymobiledevice3 CDP bridge
 //   node bench.mjs pack <dir>                   standalone copy; only Node is needed
 //   node bench.mjs compare [a.json b.json ...]  table; default: latest per machine
 //
@@ -13,7 +15,7 @@ import http from 'node:http';
 import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -25,7 +27,8 @@ const OUT = path.resolve(opt('out', PACKED ? path.join(HERE, 'results') : path.j
 const TMP = process.env.TMPDIR || os.tmpdir(), FX = path.join(TMP, 'scoreboard-fixtures');
 const die = m => { console.error('bench: ' + m); process.exit(2); };
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm',
-  '.json': 'application/json', '.wgsl': 'text/plain; charset=utf-8', '.glb': 'model/gltf-binary' };
+  '.json': 'application/json', '.wgsl': 'text/plain; charset=utf-8', '.glb': 'model/gltf-binary',
+  '.hdr': 'application/octet-stream', '.bin': 'application/octet-stream', '.png': 'image/png', '.css': 'text/css' };
 
 // ---- URL space: the same paths in the repository and in a packed copy ----
 let roots;
@@ -135,6 +138,176 @@ async function run() {
   console.log(table([report]));
   process.exitCode = report.results.some(r => r.status === 'falla') ? 1 : 0;
 }
+// ---- iPhone over USB: pymobiledevice3 webinspector cdp (port 9333) ----
+// Opens its own Safari tab, intercepts https://cherry3d-web.pages.dev/* with
+// Fetch.fulfillRequest to serve the local files (no LAN, no deploy) and collects
+// window.benchDone over Runtime.evaluate. Fetch.disable always runs first: a
+// paused request left behind makes Safari look frozen.
+const ORIGIN = opt('origin', 'https://cherry3d-web.pages.dev').replace(/\/$/, '');
+const CDP_PORT = +opt('port', process.env.CDP_PORT || 9333);
+const cdpList = async (what = '/json/list') => {
+  const r = await fetch(`http://127.0.0.1:${CDP_PORT}${what}`);
+  if (!r.ok) throw new Error(`CDP ${what}: HTTP ${r.status}`);
+  return r.json();
+};
+async function cdpConnect(url) {
+  const ws = new WebSocket(url);
+  await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error('CDP: no se pudo abrir ' + url)); });
+  let id = 0, onEvent = null;
+  const pending = new Map();
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.id) {
+      const p = pending.get(m.id);
+      if (p) { pending.delete(m.id); m.error ? p.reject(new Error(JSON.stringify(m.error))) : p.resolve(m.result); }
+    } else if (onEvent) void onEvent(m);
+  };
+  const send = (method, params = {}) => new Promise((resolve, reject) => {
+    if (ws.readyState !== WebSocket.OPEN) return reject(new Error('CDP cerrado: ' + method));
+    const n = ++id; pending.set(n, { resolve, reject });
+    ws.send(JSON.stringify({ id: n, method, params }));
+  });
+  const evalJs = async expression => {
+    const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true });
+    if (r.exceptionDetails) throw new Error('JS: ' + (r.exceptionDetails.text || JSON.stringify(r.exceptionDetails)));
+    return r.result?.value;
+  };
+  return { ws, send, evalJs, setOnEvent: f => { onEvent = f; }, close: () => { try { ws.close(); } catch {} } };
+}
+async function iphone() {
+  const suite = opt('suite', 'quick'), name = opt('name', 'iphone');
+  // 1. A tab of our own (never the user's): the bridge opens one from an
+  // attached page (browser-level Target.createTarget), then we detach it.
+  const version = await cdpList('/json/version');
+  const browser = await cdpConnect(version.webSocketDebuggerUrl);
+  let opener = null, targetId = null;
+  try {
+    const pages = (await cdpList('/json/list')).filter(p => p.type === 'page');
+    if (!pages.length) throw new Error('no hay ninguna pestaña en Safari; abre Safari en el iPhone');
+    opener = await browser.send('Target.attachToTarget', { targetId: pages[0].id });
+    targetId = (await browser.send('Target.createTarget', { url: 'about:blank' })).targetId;
+  } finally {
+    if (opener) await browser.send('Target.detachFromTarget', { sessionId: opener.sessionId }).catch(() => {});
+  }
+  let pageInfo = null;
+  for (let i = 0; i < 50 && !pageInfo; i++) {
+    pageInfo = (await cdpList('/json/list')).find(p => p.type === 'page' && p.id === targetId);
+    if (!pageInfo) await new Promise(r => setTimeout(r, 100));
+  }
+  if (!pageInfo) { browser.close(); die('el iPhone no listó la pestaña nueva'); }
+  const page = await cdpConnect(pageInfo.webSocketDebuggerUrl);
+  let fetchOn = false;
+  // Keep the iPhone awake for the whole run (idle sleep would hide the page).
+  let hold = null;
+  if (!args.includes('--no-assert')) {
+    const pmd = [process.env.PYMOBILEDEVICE3, path.join(os.homedir(), '.local/bin/pymobiledevice3')].find(p => p && fs.existsSync(p));
+    if (pmd) hold = spawn(pmd, ['power-assertion', 'PreventUserIdleSystemSleep', 'cherry3d-bench', '3600'], { stdio: 'ignore' });
+  }
+  // Last-resort cleanup if the process is killed while requests are paused.
+  const hardCleanup = () => {
+    try { hold?.kill('SIGTERM'); } catch {}
+    try {
+      if (fetchOn && page.ws.readyState === WebSocket.OPEN)
+        page.ws.send(JSON.stringify({ id: 999999, method: 'Fetch.disable' }));
+    } catch {}
+  };
+  process.on('exit', hardCleanup);
+  const onSignal = sig => { hardCleanup(); process.exit(sig === 'SIGINT' ? 130 : 143); };
+  process.on('SIGTERM', onSignal); process.on('SIGINT', onSignal);
+  const served = new Map(); let missed = [];
+  const handlePaused = async p => {
+    const { requestId, request } = p;
+    try {
+      if (!request.url.startsWith(ORIGIN + '/')) return await page.send('Fetch.continueRequest', { requestId });
+      const u = new URL(request.url);
+      const pathname = decodeURIComponent(u.pathname);
+      if (pathname === '/result' && request.method === 'POST') {
+        // The report is read from window.benchDone; acknowledge the POST locally.
+        return await page.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [
+          { name: 'Content-Type', value: 'text/plain' }, { name: 'content-type', value: 'text/plain' },
+          { name: 'Cache-Control', value: 'no-store' }], body: Buffer.from('ok').toString('base64') });
+      }
+      if (pathname === '/build.json') {
+        const body = Buffer.from(JSON.stringify(build())).toString('base64');
+        return await page.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [
+          { name: 'Content-Type', value: 'application/json' }, { name: 'content-type', value: 'application/json' },
+          { name: 'Cache-Control', value: 'no-store' },
+          { name: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+          { name: 'Cross-Origin-Embedder-Policy', value: 'require-corp' }], body });
+      }
+      const file = fileOf(pathname);
+      if (!file) {
+        missed.push(pathname);
+        return await page.send('Fetch.fulfillRequest', { requestId, responseCode: 404, responseHeaders: [
+          { name: 'Content-Type', value: 'text/plain' }, { name: 'content-type', value: 'text/plain' }],
+          body: Buffer.from('no existe').toString('base64') });
+      }
+      const mime = (MIME[path.extname(file)] || 'application/octet-stream').split(';')[0];
+      const body = fs.readFileSync(file).toString('base64');
+      served.set(pathname, (served.get(pathname) || 0) + 1);
+      await page.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [
+        { name: 'Content-Type', value: mime }, { name: 'content-type', value: mime },
+        { name: 'Cache-Control', value: 'no-store' },
+        { name: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+        { name: 'Cross-Origin-Embedder-Policy', value: 'require-corp' },
+        { name: 'Cross-Origin-Resource-Policy', value: 'same-origin' }], body });
+    } catch (e) { console.error('bench: petición interceptada falló: ' + e.message); }
+  };
+  // Safari's wake lock needs a user gesture on every new document.
+  const click = async () => {
+    try {
+      await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 3, y: 3, button: 'left', clickCount: 1 });
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 3, y: 3, button: 'left', clickCount: 1 });
+    } catch {}
+  };
+  let keepTimer = null;
+  page.setOnEvent(m => {
+    if (m.method === 'Fetch.requestPaused') void handlePaused(m.params);
+    else if (m.method === 'Page.loadEventFired') void click();
+  });
+  let report = null;
+  try {
+    for (const m of ['Page.enable', 'Runtime.enable', 'Log.enable', 'Network.enable']) await page.send(m);
+    await page.send('Fetch.enable', { patterns: [{ urlPattern: `${ORIGIN}/*` }] });
+    fetchOn = true;
+    const url = `${ORIGIN}/device/index.html#suite=${encodeURIComponent(suite)}&name=${encodeURIComponent(name)}`;
+    keepTimer = setInterval(click, 10000);
+    await page.send('Page.navigate', { url });
+    for (let seen = -1, t = Date.now(); !report;) {
+      await new Promise(r => setTimeout(r, 1000));
+      const v = await page.evalJs(`({done: window.benchDone || null,
+        s: document.getElementById('status')?.textContent,
+        hidden: !!document.hidden, iso: crossOriginIsolated,
+        n: JSON.parse(localStorage.getItem('cherry3d-device-bench') || '{}').at ?? 0})`).catch(() => null);
+      if (!v) { if (Date.now() - t > 300000) throw new Error('la página dejó de responder'); continue; }
+      if (v.n !== seen) { seen = v.n; t = Date.now(); console.log(`${v.s}${v.hidden ? ' [OCULTA]' : ''}`); }
+      else if (Date.now() - t > 300000) throw new Error('sin avance durante 5 minutos: ' + v.s);
+      if (v.done) report = v.done;
+    }
+    report.isolated = report.machine?.isolated;
+    console.log(`crossOriginIsolated: ${report.machine?.isolated} · archivos servidos: ${[...served.values()].reduce((a, b) => a + b, 0)}` +
+      (missed.length ? ` · faltan: ${[...new Set(missed)].join(', ')}` : ''));
+  } finally {
+    if (keepTimer) clearInterval(keepTimer);
+    if (fetchOn) { await page.send('Fetch.disable').catch(() => {}); fetchOn = false; }
+    page.close();
+    // Close only the tab we created.
+    if (targetId) {
+      try {
+        const s = await browser.send('Target.attachToTarget', { targetId });
+        await browser.send('Target.closeTarget', { targetId });
+        await browser.send('Target.detachFromTarget', { sessionId: s.sessionId }).catch(() => {});
+      } catch {}
+    }
+    browser.close();
+    try { hold?.kill('SIGTERM'); } catch {}
+    process.off('exit', hardCleanup); process.off('SIGTERM', onSignal); process.off('SIGINT', onSignal);
+  }
+  if (!report) die('sin resultado');
+  console.log('guardado ' + saveResult(report));
+  console.log(table([report]));
+  process.exitCode = report.results.some(r => r.status === 'falla') ? 1 : 0;
+}
 function pack() {
   const dir = args[0] && path.resolve(args[0]);
   if (!dir) die('uso: pack <carpeta>');
@@ -192,5 +365,5 @@ function table(reports) {
 
 if (cmd === 'compare') console.log(table((args.filter(a => a.endsWith('.json')).length ? args.filter(a => a.endsWith('.json')) : latest())
   .map(f => JSON.parse(fs.readFileSync(f)))));
-else if (['serve', 'run', 'pack'].includes(cmd)) { await openRoots(); await { serve, run, pack }[cmd](); }
-else die('órdenes: serve, run, pack, compare');
+else if (['serve', 'run', 'pack', 'iphone'].includes(cmd)) { await openRoots(); await { serve, run, pack, iphone }[cmd](); }
+else die('órdenes: serve, run, iphone, pack, compare');

@@ -9,6 +9,7 @@ B=js/web/test/device/bench.mjs
 node $B run --suite quick --name pc      # este equipo, Chrome sin ventana
 node $B serve                            # este equipo, en el navegador que quieras
 node $B serve --lan                      # móviles y otros equipos de la misma red
+node $B iphone --suite quick --name iphone-15-pro   # iPhone por USB (CDP 9333)
 node $B pack /ruta/copia                 # carpeta autónoma para otra máquina
 node $B compare                          # tabla con lo último de cada equipo
 ```
@@ -18,6 +19,15 @@ node $B compare                          # tabla con lo último de cada equipo
 - **Móviles:** `--lan` usa HTTPS con un certificado propio, porque sin conexión
   segura el navegador oculta WebGPU y redondea el reloj. Hay que aceptar el aviso
   y, si el ordenador tiene cortafuegos, permitir el puerto (8443 por defecto).
+- **iPhone por USB:** `iphone` habla con el puente
+  `pymobiledevice3 webinspector cdp --port 9333` (Safari abierto, Inspector web
+  activado). Abre una pestaña propia, intercepta `https://cherry3d-web.pages.dev/*`
+  con `Fetch.fulfillRequest` para servir los ficheros locales con COOP/COEP
+  (`crossOriginIsolated`), mantiene la pantalla encendida (aserción de energía y
+  wake lock con clic tras cada carga), recoge `window.benchDone` y guarda el
+  resultado como cualquier equipo. Siempre ejecuta `Fetch.disable` y cierra solo
+  su pestaña, también al recibir SIGTERM. `--no-assert` omite la aserción de
+  energía; `--port` y `--origin` cambian el puente o el origen interceptado.
 - **Baterías:** `quick` (25 pruebas, unos 2 min), `full` (todas, unos 8 min),
   `soak` (1 min seguido por sistema gráfico) o una lista: `--suite capacity,pick`.
 - **Dos tipos de prueba:** las de `engine.js` usan solo el motor en un lienzo
