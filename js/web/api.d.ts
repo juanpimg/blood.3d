@@ -116,6 +116,8 @@ export interface InstancesHandle {
   setMatrix(index: number, matrix: ArrayLike<number>): void;
   /** Per-instance linear RGBA; hex strings/numbers convert from sRGB. */
   setColor(index: number, color: Color): void;
+  /** Removes this range from the MeshStore; later handles shift down. */
+  dispose(): void;
 }
 export interface Camera {
   position: Vec3;

@@ -843,6 +843,95 @@ try {
   }
   console.log('ok: R3 explicit geometry/material', JSON.stringify(r3));
 
+  // R4: instances.dispose reuses store ranges and shifts handles; crowd shifts too.
+  const r4 = await evalJS(`(async () => {
+    const R = window.__reg, out = {};
+    const storeLen = app => app.bridge.exports.cherry3d_sdk_store_len(app.bridge.state.si, 16384) >>> 0;
+    for (const backend of ['webgl2', 'webgpu']) {
+      const s = await R.scene(backend, {
+        instances: true,
+        light: { ambient: [1, 1, 1], direction: [0, 0, 1], color: [0, 0, 0], clear: [0, 0, 0] },
+        camera: { position: [0, 0, 6], target: [0, 0, 0], fov: 0.9 },
+      });
+      const { app, c } = s;
+      const res = {};
+      const trans = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
+      const A = app.instances({ geometry: { box: [0.4, 0.4, 0.4] }, count: 20, color: [1, 0, 0, 1] });
+      for (let i = 0; i < 20; i++) A.setMatrix(i, trans((i % 5 - 2) * 0.5, 0, 0));
+      const B = app.instances({ geometry: { box: [0.4, 0.4, 0.4] }, count: 10, color: [0, 0, 1, 1] });
+      for (let i = 0; i < 10; i++) B.setMatrix(i, trans((i % 5 - 2) * 0.5, 0.5, 0));
+      app.frame(0);
+      res.lenAB = storeLen(app);
+      A.dispose();
+      let disposedErr = null;
+      try { A.setMatrix(0, trans(0, 0, 0)); } catch (e) { disposedErr = e.message; }
+      res.afterA = { len: storeLen(app), disposedErr };
+      B.setMatrix(0, trans(0, 1, 0));
+      B.setColor(0, '#00ff00');
+      app.frame(0);
+      const px = await R.pixels(app, c);
+      let green = 0;
+      for (let i = 0; i < px.length; i += 4)
+        if (px[i] < 40 && px[i + 1] > 200 && px[i + 2] < 40) green++;
+      res.shift = { green, len: storeLen(app) };
+      A.dispose();
+      B.dispose();
+      res.afterB = storeLen(app);
+      // Create and delete instances repeatedly without memory growth.
+      const warm = app.instances({ geometry: { box: [0.2, 0.2, 0.2] }, count: 50, color: [1, 0, 0, 1] });
+      warm.dispose();
+      app.frame(0);
+      const before = app.bridge.exports.memory.buffer.byteLength;
+      let loopErr = null;
+      try {
+        for (let k = 0; k < 300; k++) {
+          const h = app.instances({ geometry: { box: [0.2, 0.2, 0.2] }, count: 50, color: [1, 0, 0, 1] });
+          h.setMatrix(0, trans(0, 0, 0));
+          h.dispose();
+        }
+      } catch (e) { loopErr = e.name + ': ' + e.message; }
+      res.loop = { loopErr, before, after: app.bridge.exports.memory.buffer.byteLength,
+        len: storeLen(app), geoms: app.si()[8], mats: app.si()[7] };
+      // crowd with own instances above: no hidden holes.
+      const sc = await R.scene(backend, {
+        light: { ambient: [0.1, 0.1, 0.1], direction: [0, 1, 0], color: [1, 1, 1] },
+        camera: { position: [0, 6, 10], target: [0, 0, 0], fov: 0.9 },
+      });
+      sc.app.crowd(100, 0); sc.app.frame(0); sc.app.frame(0);
+      const I = sc.app.instances({ geometry: { box: [0.5, 0.5, 0.5] }, count: 20, color: [0, 1, 0, 1] });
+      sc.app.frame(0); sc.app.frame(0);
+      const l0 = storeLen(sc.app);
+      sc.app.crowd(200, 0); sc.app.frame(0.016); sc.app.frame(0.016);
+      const l1 = storeLen(sc.app);
+      sc.app.crowd(50, 0); sc.app.frame(0.032); sc.app.frame(0.032);
+      const l2 = storeLen(sc.app);
+      sc.app.crowd(0, 0); sc.app.frame(0.048); sc.app.frame(0.048);
+      const l3 = storeLen(sc.app);
+      let instOk = true;
+      try { I.setMatrix(0, trans(0, 0, 0)); I.setColor(0, '#ff0000'); } catch { instOk = false; }
+      I.dispose();
+      const l4 = storeLen(sc.app);
+      res.crowd = { l0, l1, l2, l3, l4, instOk };
+      R.close(sc);
+      R.close(s);
+      out[backend] = res;
+    }
+    return out;
+  })()`);
+  for (const backend of ['webgl2', 'webgpu']) {
+    const r = r4[backend];
+    check(r.lenAB === 30 && r.afterA.len === 10 && /disposed/.test(r.afterA.disposedErr || ''),
+      `R4 ${backend} dispose: ${JSON.stringify(r.afterA)}`);
+    check(r.shift.green > 100 && r.shift.len === 10, `R4 ${backend} shift: ${JSON.stringify(r.shift)}`);
+    check(r.afterB === 0, `R4 ${backend} after B dispose: ${r.afterB}`);
+    check(r.loop.loopErr === null && r.loop.before === r.loop.after && r.loop.len === 0,
+      `R4 ${backend} loop: ${JSON.stringify(r.loop)}`);
+    check(r.crowd.l0 === 120 && r.crowd.l1 === 220 && r.crowd.l2 === 70
+      && r.crowd.l3 === 20 && r.crowd.l4 === 0 && r.crowd.instOk,
+      `R4 ${backend} crowd with instances: ${JSON.stringify(r.crowd)}`);
+  }
+  console.log('ok: R4 instances dispose/crowd', JSON.stringify(r4));
+
   check(!errors.length, `console/page errors: ${errors.slice(0, 5).join(' | ')}`);
   console.log('ALL API BROWSER CHECKS PASSED');
   await cleanup();

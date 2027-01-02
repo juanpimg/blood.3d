@@ -22,6 +22,7 @@ const I_GLTF_CLIP_COUNT = 8197, I_GLTF_CLIP = 8200;
 const I_POST_FLAGS = 8230, I_POST_TONEMAP = 8231;
 const I_CROWD_N = 8293, I_CROWD_FLAGS = 8294;
 const I_LIGHT_COUNT = 9000, I_LIGHT_CASCADES = 9006;
+const I_STORE_SHIFT_SEQ = 8810, I_STORE_SHIFT_AT = 8811, I_STORE_SHIFT_COUNT = 8812;
 const DF_LIGHT_STATE = 70000, LIGHT_STRIDE = 16;
 const MAX_MESHES = 128, MAX_GEOMETRIES = 32, MAX_MATERIALS = 4096, MAT_INLINE = 32;
 const MAX_CROWD = 65536;
@@ -159,6 +160,7 @@ export async function createScene(canvas, options = {}) {
   const freeGeom = [], freeMat = [], freeMesh = [];
   const geomRefs = new Uint32Array(MAX_GEOMETRIES);
   const matRefs = new Uint32Array(MAX_MATERIALS);
+  const instanceHandles = new Set();
   let disposed = false;
   const fullOnly = what => {
     if (variant === 'web') return;
@@ -491,11 +493,16 @@ export async function createScene(canvas, options = {}) {
       base = res;
     }
     geomRefs[g]++; matRefs[m]++;
+    let disposed = false;
+    const checkAlive = () => {
+      if (disposed) throw new Error('cherry3d: instances handle was disposed');
+    };
     const checkIndex = index => {
+      checkAlive();
       if (!Number.isInteger(index) || index < 0 || index >= count)
         throw new Error(`cherry3d: instance index ${index} out of range 0..${Math.max(0, count - 1)}`);
     };
-    return {
+    const handle = {
       count,
       geometry: g,
       material: m,
@@ -511,17 +518,37 @@ export async function createScene(canvas, options = {}) {
           a[k] = v;
         }
         const ok = ex.cherry3d_sdk_store_set_matrix(st.sf, SF_LEN, st.si, SI_LEN,
-          base + index, ...a) >>> 0;
+          handle._base + index, ...a) >>> 0;
         if (!ok) throw new Error(`cherry3d: instance ${index} matrix rejected`);
       },
       setColor(index, color) {
         checkIndex(index);
         const c = parseColor(color, 'instance.color');
-        const ok = ex.cherry3d_sdk_store_set_color(st.si, SI_LEN, base + index,
+        const ok = ex.cherry3d_sdk_store_set_color(st.si, SI_LEN, handle._base + index,
           c[0], c[1], c[2], c[3]) >>> 0;
         if (!ok) throw new Error(`cherry3d: instance ${index} color rejected`);
       },
+      dispose() {
+        if (disposed) return;
+        disposed = true;
+        if (count > 0) {
+          if (typeof ex.cherry3d_sdk_store_remove_range !== 'function')
+            throw new Error('cherry3d: instances requires the full runtime');
+          const start = handle._base;
+          const ok = ex.cherry3d_sdk_store_remove_range(st.si, SI_LEN, start, count) >>> 0;
+          if (!ok) throw new Error('cherry3d: instances range was already released');
+          for (const h of instanceHandles) {
+            if (h !== handle && h._base >= start + count) h._base -= count;
+          }
+        }
+        instanceHandles.delete(handle);
+        if (--geomRefs[g] === 0) maybeFreeGeometry(g);
+        if (--matRefs[m] === 0) maybeFreeMaterial(m);
+      },
     };
+    Object.defineProperty(handle, '_base', { value: base, writable: true });
+    instanceHandles.add(handle);
+    return handle;
   }
 
   function light(spec = {}) {
@@ -649,8 +676,16 @@ export async function createScene(canvas, options = {}) {
     },
   };
 
-  let raf = 0, lastSeq = si()[I_PICK_SEQ];
+  let raf = 0, lastSeq = si()[I_PICK_SEQ], shiftSeq = si()[I_STORE_SHIFT_SEQ];
   let animate = options.animate, onPick = options.onPick;
+  function pollShift() {
+    const i = si(), seq = i[I_STORE_SHIFT_SEQ];
+    if (seq === shiftSeq) return;
+    shiftSeq = seq;
+    const at = i[I_STORE_SHIFT_AT], cnt = i[I_STORE_SHIFT_COUNT];
+    for (const h of instanceHandles)
+      if (h._base >= at + cnt) h._base -= cnt;
+  }
   function pollPick() {
     const i = si(), seq = i[I_PICK_SEQ];
     if (seq !== lastSeq) {
@@ -705,6 +740,7 @@ export async function createScene(canvas, options = {}) {
       checkAlive();
       if (animate) animate(typeof time === 'number' ? time : sf()[0] + sf()[1], app);
       bridge.frame(time);
+      pollShift();
       pollPick();
       return bridge.state;
     },

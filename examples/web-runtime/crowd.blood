@@ -21,6 +21,12 @@ const I_CROWD_READY: u64 = 8800u64
 const I_CROWD_BASE: u64 = 8801u64
 /// `si` word: crowd mesh storage (0 store, 1 classic scene).
 const I_CROWD_MODE: u64 = 8802u64
+/// `si` words: store range removed by the last crowd rebuild (shift API handles).
+const I_STORE_SHIFT_SEQ: u64 = 8810u64
+/// `si` word: start id of the removed store range.
+const I_STORE_SHIFT_AT: u64 = 8811u64
+/// `si` word: count of the removed store range.
+const I_STORE_SHIFT_COUNT: u64 = 8812u64
 
 /// Every mesh moves each frame.
 pub const CROWD_MOVE: u32 = 1u32
@@ -105,17 +111,13 @@ fn crowd_remove(mut si: [u32], old: u32) {
         }
     } else if store_exists(si) {
         let store = store_open(mut si)
-        let end = base + old.to_u64()
-        if store.len() == end {
-            store.truncate(base)
-        } else {
-            let i = 0u64
-            while i < old.to_u64() {
-                store.set_visible((base + i).to_u32(), false)
-                i += 1u64
-            }
-        }
+        let removed = store.remove_range(base, old.to_u64())
         store_close(mut si, move store)
+        if removed != 0u64 {
+            si[I_STORE_SHIFT_AT] = base.to_u32()
+            si[I_STORE_SHIFT_COUNT] = removed.to_u32()
+            si[I_STORE_SHIFT_SEQ] = si[I_STORE_SHIFT_SEQ] + 1u32
+        }
     }
     si[I_CROWD_BUILT] = 0u32
 }

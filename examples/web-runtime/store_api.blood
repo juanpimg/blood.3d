@@ -80,3 +80,28 @@ pub fn sdk_store_set_color(mut si: [u32], id: u32,
     store_close(mut si, move store)
     ok
 }
+
+/// Removes `count` store meshes starting at `start`; returns 1 ok.
+@export("cherry3d_sdk_store_remove_range")
+pub fn sdk_store_remove_range(mut si: [u32], start: u32, count: u32) -> u32 {
+    if !store_exists(si) { return 0u32 }
+    let store = store_open(mut si)
+    let n = store.len()
+    if start.to_u64() + count.to_u64() > n {
+        store_close(mut si, move store)
+        return 0u32
+    }
+    let removed = store.remove_range(start.to_u64(), count.to_u64())
+    store_close(mut si, move store)
+    if removed == count.to_u64() { 1u32 } else { 0u32 }
+}
+
+/// Number of meshes in the store (0 when the store does not exist).
+@export("cherry3d_sdk_store_len")
+pub fn sdk_store_len(mut si: [u32]) -> u32 {
+    if !store_exists(si) { return 0u32 }
+    let store = store_open(mut si)
+    let n = store.len()
+    store_close(mut si, move store)
+    n.to_u32()
+}
