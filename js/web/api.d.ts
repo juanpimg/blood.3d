@@ -134,12 +134,18 @@ export interface Cherry3D {
   sf(): Float32Array;
   si(): Uint32Array;
   df(): Float32Array;
+  /** Explicit geometry stays pinned until `disposeGeometry(id)`. */
   geometry(spec: GeometrySpec): number;
+  /** Explicit material stays pinned until `disposeMaterial(id)`. */
   material(color?: Color): number;
-  /** Built-in geometries are shared; dispose frees slots for reuse. */
+  /** Built-in geometries are shared; mesh dispose frees only implicit resources. */
   mesh(spec?: MeshSpec): MeshHandle;
   /** InstancedMesh equivalent backed by the Blood MeshStore (full runtime). */
   instances(spec?: InstancesSpec): InstancesHandle;
+  /** Frees an explicit geometry; throws if a mesh/instances handle still uses it. */
+  disposeGeometry(id: number): void;
+  /** Frees an explicit material; throws if a mesh/instances handle still uses it. */
+  disposeMaterial(id: number): void;
   light(spec?: LightSpec): void;
   pointLight(spec?: PointLightSpec): number;
   camera: Camera;

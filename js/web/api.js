@@ -153,6 +153,8 @@ export async function createScene(canvas, options = {}) {
   const geomCache = new Map();
   const geomOwned = new Set();
   const matOwned = new Set();
+  const geomPinned = new Set();
+  const matPinned = new Set();
   const geomFreed = new Set(), matFreed = new Set();
   const freeGeom = [], freeMat = [], freeMesh = [];
   const geomRefs = new Uint32Array(MAX_GEOMETRIES);
@@ -199,8 +201,44 @@ export async function createScene(canvas, options = {}) {
     freeMat.push(id);
   }
 
+  function maybeFreeGeometry(id) {
+    if (geomRefs[id] === 0 && !geomPinned.has(id)) freeGeometry(id);
+  }
+
+  function maybeFreeMaterial(id) {
+    if (matRefs[id] === 0 && !matPinned.has(id)) freeMaterial(id);
+  }
+
+  function disposeGeometry(id) {
+    checkGeom(id);
+    if (!geomPinned.has(id))
+      throw new Error(`cherry3d: geometry id ${id} was not created by app.geometry()`);
+    if (geomRefs[id] > 0)
+      throw new Error(`cherry3d: geometry id ${id} is in use by ${geomRefs[id]} mesh(s)/instance handle(s)`);
+    geomPinned.delete(id);
+    freeGeometry(id);
+  }
+
+  function disposeMaterial(id) {
+    checkMat(id);
+    if (!matPinned.has(id))
+      throw new Error(`cherry3d: material id ${id} was not created by app.material()`);
+    if (matRefs[id] > 0)
+      throw new Error(`cherry3d: material id ${id} is in use by ${matRefs[id]} mesh(s)/instance handle(s)`);
+    matPinned.delete(id);
+    freeMaterial(id);
+  }
+
   function geometry(spec) {
-    if (typeof spec === 'number') return checkGeom(spec);
+    return addGeometry(spec, true);
+  }
+
+  function addGeometry(spec, explicit) {
+    if (typeof spec === 'number') {
+      const id = checkGeom(spec);
+      if (explicit) geomPinned.add(id);
+      return id;
+    }
     let o, kind = 0, p = [0, 0, 0, 0], count = 36, mn, mx, key = null;
     if (spec?.custom) {
       kind = 3;
@@ -260,7 +298,10 @@ export async function createScene(canvas, options = {}) {
     }
     if (key && geomCache.has(key)) {
       const cached = geomCache.get(key);
-      if (cached < si()[I_GEOM_COUNT] && !geomFreed.has(cached)) return cached;
+      if (cached < si()[I_GEOM_COUNT] && !geomFreed.has(cached)) {
+        if (explicit) geomPinned.add(cached);
+        return cached;
+      }
       geomCache.delete(key);
     }
     let n;
@@ -271,6 +312,7 @@ export async function createScene(canvas, options = {}) {
     }
     geomFreed.delete(n);
     geomOwned.add(n);
+    if (explicit) geomPinned.add(n); else geomPinned.delete(n);
     geomRefs[n] = 0;
     const f = sf(), i = si();
     o = F_GEOM_BASE + n * F_GEOM_STRIDE;
@@ -306,6 +348,10 @@ export async function createScene(canvas, options = {}) {
   }
 
   function material(color = [1, 1, 1, 1]) {
+    return addMaterial(color, true);
+  }
+
+  function addMaterial(color = [1, 1, 1, 1], explicit = false) {
     const c = parseColor(color);
     let n;
     if (freeMat.length) n = freeMat.pop();
@@ -315,6 +361,7 @@ export async function createScene(canvas, options = {}) {
     }
     matFreed.delete(n);
     matOwned.add(n);
+    if (explicit) matPinned.add(n); else matPinned.delete(n);
     matRefs[n] = 0;
     if (n < MAT_INLINE) {
       const f = sf(), o = F_MAT_BASE + n * 4;
@@ -333,8 +380,8 @@ export async function createScene(canvas, options = {}) {
       throw new Error('cherry3d: mesh limit (128) reached; use app.instances() or app.crowd() for more objects');
     const gNum = typeof spec.geometry === 'number' ? checkGeom(spec.geometry) : null;
     const mNum = typeof spec.material === 'number' ? checkMat(spec.material) : null;
-    const g = gNum !== null ? gNum : geometry(spec.geometry ?? spec);
-    const m = mNum !== null ? mNum : material(spec.color ?? [1, 1, 1, 1]);
+    const g = gNum !== null ? gNum : addGeometry(spec.geometry ?? spec, false);
+    const m = mNum !== null ? mNum : addMaterial(spec.color ?? [1, 1, 1, 1], false);
     const n = freeMesh.length ? freeMesh.pop() : candidate;
     geomRefs[g]++;
     matRefs[m]++;
@@ -409,8 +456,8 @@ export async function createScene(canvas, options = {}) {
         alive = false;
         si()[I_MESH_VISIBLE_BASE + n] = 0;
         freeMesh.push(n);
-        if (--geomRefs[g] === 0) freeGeometry(g);
-        if (--matRefs[m] === 0) freeMaterial(m);
+        if (--geomRefs[g] === 0) maybeFreeGeometry(g);
+        if (--matRefs[m] === 0) maybeFreeMaterial(m);
       },
     };
     if (spec.matrix) handle.matrix = spec.matrix;
@@ -424,21 +471,21 @@ export async function createScene(canvas, options = {}) {
     if (!Number.isInteger(count) || count < 0 || count > 1048576)
       throw new Error('cherry3d: instances count must be an integer 0..1048576');
     const g = typeof spec.geometry === 'number' ? checkGeom(spec.geometry)
-      : geometry(spec.geometry ?? { box: [1, 1, 1] });
+      : addGeometry(spec.geometry ?? { box: [1, 1, 1] }, false);
     const m = typeof spec.material === 'number' ? checkMat(spec.material)
-      : material(spec.color ?? [1, 1, 1, 1]);
+      : addMaterial(spec.color ?? [1, 1, 1, 1], false);
     const ex = bridge.exports;
     let base = 0;
     if (count > 0) {
       if (typeof ex.cherry3d_sdk_store_instances !== 'function') {
-        if (geomRefs[g] === 0) freeGeometry(g);
-        if (matRefs[m] === 0) freeMaterial(m);
+        maybeFreeGeometry(g);
+        maybeFreeMaterial(m);
         throw new Error('cherry3d: instances requires the full runtime; pass { instances: true } to createScene()');
       }
       const res = ex.cherry3d_sdk_store_instances(st.sf, SF_LEN, st.si, SI_LEN, g, m, count) >>> 0;
       if (res === 0xFFFFFFFF) {
-        if (geomRefs[g] === 0) freeGeometry(g);
-        if (matRefs[m] === 0) freeMaterial(m);
+        maybeFreeGeometry(g);
+        maybeFreeMaterial(m);
         throw new Error('cherry3d: instances rejected: mesh store full or invalid geometry/material');
       }
       base = res;
@@ -489,7 +536,7 @@ export async function createScene(canvas, options = {}) {
       const d = readVec3(spec.direction, [0.25, 0.45, 0.85], 'light.direction');
       f[F_LDIR_X] = d[0]; f[F_LDIR_X + 1] = d[1]; f[F_LDIR_X + 2] = d[2];
     }
-    if (spec.color) {
+    if (spec.color !== undefined) {
       const c = readVec3(spec.color, [1, 1, 1], 'light.color');
       f[F_LCOL_R] = c[0]; f[F_LCOL_R + 1] = c[1]; f[F_LCOL_R + 2] = c[2];
     }
@@ -617,7 +664,7 @@ export async function createScene(canvas, options = {}) {
   const app = {
     bridge,
     sf, si, df,
-    geometry, material, mesh, instances, light, pointLight, camera,
+    geometry, material, mesh, instances, disposeGeometry, disposeMaterial, light, pointLight, camera,
     crowd(count, flags = 0) {
       fullOnly('crowd');
       if (!Number.isInteger(count) || count < 0 || count > MAX_CROWD)

@@ -794,6 +794,55 @@ try {
   console.log('ok: R1 spot shadow resolution', JSON.stringify(Object.fromEntries(
     Object.entries(r1).map(([k, v]) => [k, { one: v.oneState, two: v.twoState }]))));
 
+  // R3: explicit geometry/material stay pinned until disposeGeometry/disposeMaterial.
+  const r3 = await evalJS(`(async () => {
+    const R = window.__reg, out = {};
+    for (const backend of ['webgl2', 'webgpu']) {
+      const s = await R.scene(backend, { light: {} });
+      const { app } = s;
+      const res = {};
+      const g = app.geometry({ box: [1, 1, 1] });
+      const m = app.material([1, 0, 0, 1]);
+      const h = app.mesh({ geometry: g, material: m, position: [0, 0, 0] });
+      h.dispose();
+      res.kept = { geom: app.sf()[2240 + g * 12] === 1, matCount: app.si()[7] };
+      const h2 = app.mesh({ geometry: g, material: m, position: [2, 0, 0] });
+      res.reused = { matrix: h2.matrix.slice(12, 15), sameId: h2.id === h.id };
+      let geoInUse = null, matInUse = null;
+      try { app.disposeGeometry(g); } catch (e) { geoInUse = e.message; }
+      try { app.disposeMaterial(m); } catch (e) { matInUse = e.message; }
+      h2.dispose();
+      app.disposeGeometry(g);
+      app.disposeMaterial(m);
+      let geoGone = null, matGone = null;
+      try { app.mesh({ geometry: g }); } catch (e) { geoGone = e.message; }
+      try { app.mesh({ material: m }); } catch (e) { matGone = e.message; }
+      // Cache pinning: implicit mesh shape then explicit request pins the same id.
+      const hi = app.mesh({ size: [3, 3, 3], color: [0, 1, 0, 1] });
+      const gi = app.si()[320 + hi.id * 2];
+      const ge = app.geometry({ box: [3, 3, 3] });
+      hi.dispose();
+      const hge = app.mesh({ geometry: ge, position: [0, 0, 0] });
+      res.pin = { same: gi === ge, meshWorks: hge.id >= 0 };
+      hge.dispose();
+      app.disposeGeometry(ge);
+      res.negative = { geoInUse, matInUse, geoGone, matGone };
+      R.close(s);
+      out[backend] = res;
+    }
+    return out;
+  })()`);
+  for (const backend of ['webgl2', 'webgpu']) {
+    const r = r3[backend];
+    check(r.kept.geom && r.reused.matrix[0] === 2, `R3 ${backend} explicit geometry kept: ${JSON.stringify(r)}`);
+    check(/in use/.test(r.negative.geoInUse || '') && /in use/.test(r.negative.matInUse || ''),
+      `R3 ${backend} in-use errors: ${JSON.stringify(r.negative)}`);
+    check(/freed/.test(r.negative.geoGone || '') && /freed|out of range/.test(r.negative.matGone || ''),
+      `R3 ${backend} disposed errors: ${JSON.stringify(r.negative)}`);
+    check(r.pin.same && r.pin.meshWorks, `R3 ${backend} cache pin: ${JSON.stringify(r.pin)}`);
+  }
+  console.log('ok: R3 explicit geometry/material', JSON.stringify(r3));
+
   check(!errors.length, `console/page errors: ${errors.slice(0, 5).join(' | ')}`);
   console.log('ALL API BROWSER CHECKS PASSED');
   await cleanup();
