@@ -41,6 +41,11 @@ fn db_u32(db: [u8], at: u64) -> u32 {
         | (db[at + 2u64].to_u32() << 16u32) | (db[at + 3u64].to_u32() << 24u32)
 }
 
+/// The little-endian `u16` at byte `at` of `db`.
+fn db_u16(db: [u8], at: u64) -> u32 {
+    db[at].to_u32() | (db[at + 1u64].to_u32() << 8u32)
+}
+
 /// The little-endian `f32` at byte `at` of `db`.
 fn db_f32(db: [u8], at: u64) -> f32 { std.f32.from_bits(db_u32(db, at)) }
 
@@ -300,9 +305,11 @@ fn gltf_soup(si: [u32], df: [f32], du: [u32], db: [u8], draw: u64) -> cherry3d.p
         v += 1u64
     }
     let indices = Vec.with_capacity<u32>(icount)
+    let u16 = du[po + 15u64] != 0u32
     let k = 0u64
     while k < icount {
-        indices.push(db_u32(db, ioff + k * 4u64))
+        indices.push(if u16 { db_u16(db, ioff + k * 2u64) }
+            else { db_u32(db, ioff + k * 4u64) })
         k += 1u64
     }
     cherry3d.pick.TriangleSoup.new(move positions, move indices)
