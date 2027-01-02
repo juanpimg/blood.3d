@@ -43,7 +43,7 @@ tarball para instalar en proyectos locales sin publicar en npm ni crear tokens.
 sobre la memoria compartida del wasm: `createScene`, `mesh`, `geometry`,
 `material`, `mesh`, `instances`, `light`, `pointLight`, `camera`, `crowd`, `clip`,
 `post`, `animate`, `onPick`, `resize`, `frame`, `pause`, `resume`, `dispose`.
-`index.js` sigue en 5110 B brotli de 5120; `api.js` añade 7560 B brotli propios
+`index.js` sigue en 5110 B brotli de 5120; `api.js` añade 8390 B brotli propios
 (geometrías compartidas, liberación de huecos, validación y `InstancedMesh`).
 Funciona sin configuración
 con `<script type="module">` y con Vite. Guía y tabla three.js → cherry3d en

@@ -26,7 +26,7 @@ Comparativas reproducibles con three.js r188 en GPU real
 | 50 000 objetos WebGPU GPU-driven (RTX 4060) | 4,2 ms (CPU: 3,8 ms) | 1,1 ms | **derrota ~3,8×** |
 
 Tamaños brotli medidos (calidad 11): `js/web/index.js` 5110 B (techo 5120),
-`js/web/api.js` 7560 B, `js/web/dist/cherry3d-web.wasm` 222 535 B,
+`js/web/api.js` 8390 B, `js/web/dist/cherry3d-web.wasm` 223 151 B,
 `dist/wasm-smoke.wasm` 5744 B. Las secciones «Resultados del motor realista
 (Tren 2)» y posteriores conservan las cifras históricas medidas con Blood
 0.0.19 como acta, sin reescribirse.

@@ -8,7 +8,7 @@ Esta guía mapea los conceptos más habituales de **three.js** a sus equivalente
 
 El paquete `js/web` (`@cherry3d/web`, `private: true`) incluye un puente mínimo
 (`index.js`, 5110 B brotli de un techo de 5120) y una capa opcional y tipada
-(`api.js` + `api.d.ts`, 7560 B brotli) que **solo escribe palabras en la memoria
+(`api.js` + `api.d.ts`, 8390 B brotli) que **solo escribe palabras en la memoria
 compartida del wasm**: la escena, la animación, el culling, el picking, las
 sombras y el postproceso siguen en Blood (`examples/web-runtime/*.blood`) y el
 bucle mantiene **1 llamada JS→wasm por frame, 0 wasm→JS**. El `.wasm`, los

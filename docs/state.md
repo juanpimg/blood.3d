@@ -39,7 +39,7 @@
   (43 del acta: 16 cerrados con test y 27 exclusiones en `docs/parity-gaps.json`); **84 códigos `C3D`**;
   34 layouts; `docs/llms.txt` 26 621 B (techo 32 KiB).
 - **Tamaños medidos:** `js/web/index.js` 5110 B brotli (techo 5120),
-  `js/web/api.js` 7560 B brotli, `js/web/dist/cherry3d-web.wasm` 222 535 B
+  `js/web/api.js` 8390 B brotli, `js/web/dist/cherry3d-web.wasm` 223 151 B
   brotli (completo), `cherry3d-core.wasm` 31 016 B y `cherry3d-gltf.wasm`
   108 867 B (variantes elegidas automáticamente por la página; descarga
   mínima 36 126 B y con glTF 121 868 B), `dist/wasm-smoke.wasm` 5744 B brotli.

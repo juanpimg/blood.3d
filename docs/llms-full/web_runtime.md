@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 671 items en 36 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 674 items en 36 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -2289,6 +2289,10 @@ Appends a mesh of `geometry_id`/`material_id` at `m`; returns its id or
 
 Number of meshes in the store.
 
+### `pub fn MeshStore.remove_range(mut s: MeshStore, start: u64, count: u64) -> u64`
+
+Removes `count` meshes starting at `start`; later ids shift down.
+
 ### `pub fn MeshStore.set_color(mut s: MeshStore, id: u32, rgba: [f32; 4]) -> u32`
 
 Sets the per-instance RGBA colour of `id`; returns 1 on success.
@@ -2380,10 +2384,18 @@ Takes the store out of its handle, creating an empty one on first use.
 Appends `count` identity instances of one geometry/material; returns the
 first store id, or `u32.MAX` when full or invalid.
 
+### `pub fn sdk_store_len(mut si: [u32]) -> u32`
+
+Number of meshes in the store (0 when the store does not exist).
+
 ### `pub fn sdk_store_mesh(mut sf: [f32], mut si: [u32], geometry_id: u32, material_id: u32, m0: f32, m1: f32, m2: f32, m3: f32, m4: f32, m5: f32, m6: f32, m7: f32, m8: f32, m9: f32, m10: f32, m11: f32, m12: f32, m13: f32, m14: f32, m15: f32) -> u32`
 
 Appends a store mesh of `geometry_id`/`material_id` at matrix `m0..m15`
 (column-major, same order as the classic `matrix` property).
+
+### `pub fn sdk_store_remove_range(mut si: [u32], start: u32, count: u32) -> u32`
+
+Removes `count` store meshes starting at `start`; returns 1 ok.
 
 ### `pub fn sdk_store_set_color(mut si: [u32], id: u32, r: f32, g: f32, b: f32, a: f32) -> u32`
 

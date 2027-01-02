@@ -1,7 +1,7 @@
 # cherry3d
 
 [![Blood](https://img.shields.io/badge/Blood-0.0.30-6f42c1)](workspace.blood)
-[![Tests](https://img.shields.io/badge/tests-1740%20passing-brightgreen)](bench/calibration.md)
+[![Tests](https://img.shields.io/badge/tests-1741%20passing-brightgreen)](bench/calibration.md)
 [![Paridad](https://img.shields.io/badge/parity-330%2F330-brightgreen)](docs/parity-status.json)
 [![Presupuestos](https://img.shields.io/badge/budgets-51%20total%20%2B%209%20provisional-brightgreen)](bench/budgets.blood)
 [![Licencia](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -14,7 +14,7 @@ paridad funcional con three.js r188, diseñada para correr como
 GC, sin asignaciones en el camino caliente, determinismo bit-exacto y
 presupuestos de memoria, tamaño y draw calls verificados por puertas locales.
 
-Estado publicado: 56 paquetes, 1740 tests en verde, 330/330 familias de
+Estado publicado: 56 paquetes, 1741 tests en verde, 330/330 familias de
 paridad** cubiertas (43 del acta: 16 cerrados con test, 27 exclusiones), **51 presupuestos `B-*`** (31
 congelados, 11 calibrados, 9 provisionales), **84 códigos `C3D`**, 34 layouts
 congelados, 19 goldens PNG bit-exactos en `--dev`, `--release` y
@@ -63,8 +63,8 @@ tools/cherry3d qa <video> --json
 
 `js/web` publica un tarball local (`npm pack`, `private: true`) con LICENSE,
 NOTICE y `THIRD-PARTY-NOTICES.md`, el puente mínimo (`index.js`, 5110 B brotli
-de un techo de 5120 B), la API opcional tipada (`api.js` + `api.d.ts`, 7560 B
-brotli), el wasm completo (222 535 B brotli) y las variantes `core` (31 016 B)
+de un techo de 5120 B), la API opcional tipada (`api.js` + `api.d.ts`, 8390 B
+brotli), el wasm completo (223 151 B brotli) y las variantes `core` (31 016 B)
 y `gltf` (108 867 B) elegidas según lo que pide la página, códecs Draco/KTX2 bajo demanda y
 shaders WGSL. Una llamada JS→wasm por frame, 0 wasm→JS.
 

@@ -12,7 +12,7 @@ núcleo en Blood y el plano M0–M28. Sobre ese núcleo, el runtime web
 cuatro slices en memoria lineal (`sf`/`si`/`ev`/`out`) al puente mínimo
 `js/web/index.js` (5110 B brotli, 1 llamada JS→wasm por frame, 0 wasm→JS):
 
-- `js/web/api.js` + `api.d.ts` (7560 B brotli): API tipada opcional que solo
+- `js/web/api.js` + `api.d.ts` (8390 B brotli): API tipada opcional que solo
   escribe palabras en la memoria compartida.
 - `js/web/load.js`, `workers.js`, `effects.js`: carga GLB/IBR y códecs Draco /
   KTX2 bajo demanda con pool compartido de hasta 8 workers, y carga diferida
