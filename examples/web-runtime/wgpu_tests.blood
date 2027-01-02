@@ -269,6 +269,85 @@ test "web_runtime: webgpu draws lines, points and text from the primitive batche
     }
 }
 
+test "web_runtime: webgpu default GLB shadow pass is cached and invalidated by its inputs" {
+    provide { web_runtime.Codec.Fake, std.sys.Host } {
+        let bytes = std.sys.Fs.read("pkg/cherry3d/loaders/gltf/corpus/multi_primitives.glb") ?? return
+        let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+        let si = Vec.filled<u32>(SI_LEN, 0u32)
+        let ev = Vec.filled<u32>(EV_LEN, 0u32)
+        let out = Vec.filled<u32>(CMD_LEN, 0u32)
+        let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+        let du = Vec.filled<u32>(DU_LEN, 0u32)
+        let db = Vec.filled<u8>(DB_LEN, 0u8)
+        state_init(mut sf, mut si, 512u32, 512u32)
+        gltf_init_shaders(mut si, mut db)
+        assert wgpu_select(mut si, BACKEND_WEBGPU) == BACKEND_WEBGPU
+        assert gltf_load(mut sf, mut si, mut df, mut du, mut db, bytes.view_of()) == 0u32
+        assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 2u32
+        assert wg_count(out.view_of(), WG_SHADOW_PASS) == 1u32
+        assert wg_count(out.view_of(), WG_DRAW) == 4u32
+        // Unchanged frame: the shadow map is reused.
+        assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 2u32
+        assert wg_count(out.view_of(), WG_SHADOW_PASS) == 0u32
+        assert wg_count(out.view_of(), WG_DRAW) == 2u32
+        // A light change redraws it; repeating the same light caches it again.
+        sf[F_LDIR_X] = -0.25f32
+        assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 2u32
+        assert wg_count(out.view_of(), WG_SHADOW_PASS) == 1u32
+        assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 2u32
+        assert wg_count(out.view_of(), WG_SHADOW_PASS) == 0u32
+        // Animated node or morph weights redraw it.
+        df[DF_NODE_BASE] = 0.25f32
+        assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 2u32
+        assert wg_count(out.view_of(), WG_SHADOW_PASS) == 1u32
+        df[DF_MORPH_BASE] = 0.5f32
+        assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 2u32
+        assert wg_count(out.view_of(), WG_SHADOW_PASS) == 1u32
+        // A resize invalidates the cached pass.
+        assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 2u32
+        assert wg_count(out.view_of(), WG_SHADOW_PASS) == 0u32
+        ev[0u64] = 1u32
+        ev[8u64] = EV_RESIZE
+        ev[9u64] = 640u32
+        ev[10u64] = 360u32
+        ev[11u64] = std.f32.to_bits(640.0f32)
+        ev[12u64] = std.f32.to_bits(360.0f32)
+        assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 2u32
+        assert wg_count(out.view_of(), WG_SHADOW_PASS) == 1u32
+        // A lost device redraws it.
+        assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 2u32
+        assert wg_count(out.view_of(), WG_SHADOW_PASS) == 0u32
+        wgpu_invalidate(mut si)
+        assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 2u32
+        assert wg_count(out.view_of(), WG_SHADOW_PASS) == 1u32
+        // Reloading the GLB redraws it.
+        assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 2u32
+        assert wg_count(out.view_of(), WG_SHADOW_PASS) == 0u32
+        assert gltf_load(mut sf, mut si, mut df, mut du, mut db, bytes.view_of()) == 0u32
+        assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 2u32
+        assert wg_count(out.view_of(), WG_SHADOW_PASS) == 1u32
+        // Instanced GLB casters are never cached.
+        let store = store_open(mut si)
+        let inst = store.add_gltf(sf.view_of(), si.view_of(), df.view_of(), du.view_of(),
+            0u32, math.Mat4.IDENTITY)
+        store_close(mut si, move store)
+        assert inst != u32.MAX
+        let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db)
+        assert wg_count(out.view_of(), WG_SHADOW_PASS) == 1u32
+        let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db)
+        assert wg_count(out.view_of(), WG_SHADOW_PASS) == 1u32
+        // Skinned scenes always redraw the default shadow pass.
+        si[I_STORE_MAGIC] = 0u32
+        si[I_STORE_PROG_READY] = 0u32
+        let skin = std.sys.Fs.read("pkg/cherry3d/loaders/gltf/corpus/skinned.glb") ?? return
+        assert gltf_load(mut sf, mut si, mut df, mut du, mut db, skin.view_of()) == 0u32
+        assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 1u32
+        assert wg_count(out.view_of(), WG_SHADOW_PASS) == 1u32
+        assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 1u32
+        assert wg_count(out.view_of(), WG_SHADOW_PASS) == 1u32
+    }
+}
+
 test "web_runtime: webgpu GLB frame defines materials once and draws shadow then colour" {
     provide { web_runtime.Codec.Fake, std.sys.Host } {
         let bytes = std.sys.Fs.read("pkg/cherry3d/loaders/gltf/corpus/multi_primitives.glb") ?? return

@@ -214,6 +214,8 @@ pub fn wgpu_invalidate(mut si: [u32]) {
     si[I_POST_TARGETS_READY] = 0u32
     si[I_WGPU_GPU_SIG] = 0u32
     si[I_WGPU_GPU_SETUP_SIG] = 0u32
+    si[I_GLTF_SHADOW_SIG + 2u64] = 0u32
+    si[I_SHADOW_SIG + 2u64] = 0u32
 }
 
 /// One instanced draw of classic (`layout` 0) or store (`layout` 1) records.

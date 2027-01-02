@@ -92,6 +92,7 @@ fn wg_lit_shadows_simple(mut sf: [f32], mut si: [u32], mut out: [u32],
                          p: u64, mask: u32) -> u64 {
     if mask == 0u32 { return p }
     si[I_SHADOW_SIG + 2u64] = 0u32
+    si[I_GLTF_SHADOW_SIG + 2u64] = 0u32
     // Shadow draws need the record of every visible mesh, in draw order.
     let visible = Vec.new<(u32, u32)>()
     let mi = 0u32
@@ -218,6 +219,8 @@ fn wg_lit_shadows_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32],
     si[I_SHADOW_SIG] = lo
     si[I_SHADOW_SIG + 1u64] = hi
     si[I_SHADOW_SIG + 2u64] = 1u32
+    // The atlas shares the shadow target with the default directional pass.
+    si[I_GLTF_SHADOW_SIG + 2u64] = 0u32
     let q = emit_cmd(mut out, p, WG_SHADOW_ATLAS, SHADOW_ATLAS, 0u32, 0u32, 0u32)
     let c = 0u32
     while c < 2u32 {

@@ -223,11 +223,34 @@ fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32], mut ou
         p = wg_lit_shadows_gltf(mut sf, mut si, df, du, mut out, p, si[I_LIGHT_FLAGS],
             casters.view_of())
     } else {
-        p = emit_cmd(mut out, p, WG_SHADOW_PASS, SHADOW_SIZE, 0u32, 0u32, 0u32)
-        p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of(), 0u64, true, false, false, false)
-        for batch in casters {
-            p = wg_inst_batch(si, df, du, mut out, p, batch,
-                GLTF_CAST_SLOT + gltf_batch_draw(batch).to_u32(), 0u32, true, false, false, false)
+        // Default directional shadow pass: same cache as WebGL2. Skinned scenes
+        // and instanced casters always redraw; the rest reuse the map while
+        // light, poses, morph weights, draw set and target stay unchanged.
+        let cacheable = si[I_GLTF_SKIN_COUNT] == 0u32 && casters.is_empty()
+        let sig = if cacheable {
+            default_shadow_sig(si, df, du, draws.view_of(), lvp)
+        } else { 0u64 }
+        let lo = (sig & 0xFFFFFFFFu64).to_u32()
+        let hi = (sig >> 32u64).to_u32()
+        if cacheable && si[I_GLTF_SHADOW_SIG + 2u64] == 1u32
+            && si[I_GLTF_SHADOW_SIG] == lo && si[I_GLTF_SHADOW_SIG + 1u64] == hi {
+            // Cached: leave the shadow map and caches as they are.
+        } else {
+            if cacheable {
+                si[I_GLTF_SHADOW_SIG] = lo
+                si[I_GLTF_SHADOW_SIG + 1u64] = hi
+                si[I_GLTF_SHADOW_SIG + 2u64] = 1u32
+            } else {
+                si[I_GLTF_SHADOW_SIG + 2u64] = 0u32
+            }
+            // The atlas shares this target: invalidate its cache.
+            si[I_SHADOW_SIG + 2u64] = 0u32
+            p = emit_cmd(mut out, p, WG_SHADOW_PASS, SHADOW_SIZE, 0u32, 0u32, 0u32)
+            p = wg_gltf_pass(si, df, du, mut out, p, draws.view_of(), 0u64, true, false, false, false)
+            for batch in casters {
+                p = wg_inst_batch(si, df, du, mut out, p, batch,
+                    GLTF_CAST_SLOT + gltf_batch_draw(batch).to_u32(), 0u32, true, false, false, false)
+            }
         }
     }
     let has_trans = si[I_GLTF_HAS_TRANSMISSION] != 0u32
