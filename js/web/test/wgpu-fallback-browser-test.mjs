@@ -87,7 +87,7 @@ try {
         v.si[11050] = 1; v.sf[12020] = 0.6;
       };
       setup(views(a), a); a.frame(0); setup(views(b), b); b.frame(0);
-      await new Promise(r => setTimeout(r, 250));
+      await new Promise(r => setTimeout(r, 400));
       for (let i = 0; i < 3; i++) {
         setup(views(a), a); a.frame(0); setup(views(b), b); b.frame(0);
       }

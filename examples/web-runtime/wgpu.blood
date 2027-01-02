@@ -159,6 +159,8 @@ pub const WG_VARIANT_SHIFT: u32 = 8u32
 pub const WG_SHADER_MESH: u32 = 0u32
 /// Shader id of the GLB PBR module (colour and shadow entry points).
 pub const WG_SHADER_PBR: u32 = 1u32
+/// Shader id of the store mesh shadow depth module.
+pub const WG_SHADER_MESH_SHADOW: u32 = 6u32
 /// Shader id of the primitive module (lines, points and text).
 pub const WG_SHADER_PRIMS: u32 = 2u32
 /// Shader id of the post-processing module (`post.wgsl`).
@@ -360,7 +362,7 @@ fn wg_store_runs(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64, made: Sto
 fn wgpu_emit_meshes(mut sf: [f32], mut si: [u32], mut out: [u32], mut db: [u8],
                     opaques: Vec<DrawRec>, trans: Vec<DrawRec>, vp: math.Mat4,
                     proj: math.Mat4, vp_plain: math.Mat4, view: math.Mat4,
-                    plan: Option<StorePlan>) -> u32 {
+                    plan: Option<StorePlan>, casters: [ShadowCaster]) -> u32 {
     let total = opaques.len() + trans.len()
     out[0u64] = CMD_MAGIC
     out[CMD_DRAWS] = total.to_u32()
@@ -425,7 +427,7 @@ fn wgpu_emit_meshes(mut sf: [f32], mut si: [u32], mut out: [u32], mut db: [u8],
     let lit_scene = si[I_LIGHT_COUNT] != 0u32 || si[I_LIGHT_FLAGS] != 0u32
     if lit_scene {
         p = wg_lights_upload(mut out, p, si)
-        p = wg_lit_shadows_simple(mut sf, mut si, mut out, p, si[I_LIGHT_FLAGS])
+        p = wg_lit_shadows_simple_with(mut sf, mut si, mut out, p, si[I_LIGHT_FLAGS], casters)
     }
     let ld = math.Vec3.new(sf[F_LDIR_X], sf[F_LDIR_Y], sf[F_LDIR_Z]).normalize_or_zero()
     let frame_start = p

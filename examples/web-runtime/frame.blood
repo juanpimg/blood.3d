@@ -223,9 +223,7 @@ pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32
         emit_program_def(mut out, p0, 1u32, si[I_GLTF_VS_OFF], si[I_GLTF_VS_LEN],
             si[I_SHADOW_FS_OFF], si[I_SHADOW_FS_LEN])
     } else { p0 }
-    let p = if !webgpu && si[I_LIGHT_FLAGS] != 0u32 {
-        lights_shadow_simple(mut sf, mut si, mut out, p0, si[I_LIGHT_FLAGS])
-    } else { p0 }
+    let p = p0
     if si[I_APP_BASE + 23u64] != 0u32 {
         click = .Some(click_ray(sf, si, vp))
     }
@@ -294,6 +292,7 @@ pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32
     let stored = StoreHit { id: u32.MAX, t: std.f32.INFINITY, tested: 0u32 }
     let total = opaques.len() + trans.len()
     let plan: Option<StorePlan> = .None
+    let shadow_casters = Vec.new<ShadowCaster>()
     if store_exists(si) && db.len() >= PRIM_LINE_DB {
         // GPU-driven WebGPU frames do not walk, cull or gather meshes on the
         // CPU: compute culling and drawIndexedIndirect decide visibility, and
@@ -330,6 +329,25 @@ pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32
                 r += 1u64
             }
             si[I_STORE_VISIBLE] = visible
+            let ci = 0u64
+            while ci < made.opaque.len() {
+                let batch = made.opaque[ci]
+                shadow_casters.push(ShadowCaster { batch, slot: STORE_SLOT_BASE + batch.geom })
+                ci += 1u64
+            }
+            let ti = 0u64
+            while ti < made.tied.len() {
+                let batch = made.tied[ti]
+                shadow_casters.push(ShadowCaster { batch, slot: STORE_SLOT_TIED })
+                ti += 1u64
+            }
+            let gi = 0u64
+            while gi < made.glass.len() {
+                if made.glass[gi] is .Run { batch } {
+                    shadow_casters.push(ShadowCaster { batch, slot: STORE_SLOT_GLASS })
+                }
+                gi += 1u64
+            }
             plan = .Some(move made)
         } else {
             si[I_STORE_VISIBLE] = store_visible_lazy(store, frustum)
@@ -349,8 +367,12 @@ pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32
     }
     if webgpu {
         return wgpu_emit_meshes(mut sf, mut si, mut out, mut db, opaques, trans, vp_post,
-            proj_post, vp, view, plan)
+            proj_post, vp, view, plan, shadow_casters.view_of())
     }
+    let p = if si[I_LIGHT_FLAGS] != 0u32 {
+        lights_shadow_simple_with(mut sf, mut si, mut out, p, si[I_LIGHT_FLAGS],
+            shadow_casters.view_of())
+    } else { p }
     out[0u64] = CMD_MAGIC
     out[CMD_DRAWS] = total.to_u32()
     out[CMD_OPAQUE] = opaques.len().to_u32()

@@ -46,6 +46,13 @@ pub struct StoreBatch {
     fresh: bool
 }
 
+/// Store batch plus the GPU slot holding its instance records, for shadows.
+@derive(Copy)
+pub struct ShadowCaster {
+    batch: StoreBatch
+    slot: u32
+}
+
 /// One step of the transparent pass: a classic draw, or a store run.
 @derive(Copy)
 pub enum StoreStep {

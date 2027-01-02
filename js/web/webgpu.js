@@ -36,10 +36,10 @@ const BLEND = 1, DEPTH_WRITE = 2, CULL = 4, SHADOW = 8, LINEAR = 16, NORMAL = 32
   LIT = 64, TILED = 128, INDIRECT = 256, VARIANT_SHIFT = 8, PSHADOW = 1 << 25;
 const SHADOW_ATLAS = 1024, SHADOW_SLOTS = 12, SHADOW_STRIDE = 512;
 const INDIRECT_STRIDE = 32, STORE_RECORD = 64, ZERO_VP = new Uint32Array(16);
-const SHADER_MESH = 0, SHADER_PBR = 1, SHADER_POST = 3, SHADER_CULL = 4, SHADER_HIZ = 5;
+const SHADER_MESH = 0, SHADER_PBR = 1, SHADER_POST = 3, SHADER_CULL = 4, SHADER_HIZ = 5, SHADER_MESH_SHADOW = 6;
 const DEPTH = 'depth24plus', HDR = 'rgba16float';
 // WGSL of each shader id (`WG_SHADER_*` in wgpu.blood), fetched once per bridge.
-const WGSL = ['mesh.wgsl', 'pbr.wgsl', 'prims.wgsl', 'post.wgsl', 'cull.wgsl', 'hiz.wgsl'];
+const WGSL = ['mesh.wgsl', 'pbr.wgsl', 'prims.wgsl', 'post.wgsl', 'cull.wgsl', 'hiz.wgsl', 'mesh_shadow.wgsl'];
 const loadShaders = () => Promise.all(WGSL.map(async name => {
   const url = new URL(`./wgsl/${name}`, import.meta.url);
   const response = await fetch(url);
@@ -557,14 +557,18 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     let entry = gpu.pipelines.get(key);
     if (entry) return entry;
     const kind = shader === SHADER_MESH ? 'mesh'
+      : shader === SHADER_MESH_SHADOW ? 'meshShadow'
       : (flags & SHADOW) ? (lit ? 'litShadow' : 'shadow') : (gi ? 'pbrGi' : 'pbr');
     const module = gi ? gpu.effectModules.gi : gpu.shaders[shader];
     const blend = flags & BLEND ? {
       color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
       alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } : undefined;
-    const instanced = kind === 'mesh' ? layout === 1 : !!(layout & 256);
-    const buffers = kind === 'mesh' ? [{ arrayStride: stride, attributes: [
-      { shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }] }]
+    const instanced = kind === 'mesh' || kind === 'meshShadow' ? layout === 1 : !!(layout & 256);
+    const meshBuffers = [{ arrayStride: stride, attributes: [
+      { shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }] }];
+    const buffers = kind === 'mesh' ? meshBuffers
+      : kind === 'meshShadow' ? meshBuffers.concat([{ arrayStride: STORE_RECORD, stepMode: 'instance',
+        attributes: [2, 3, 4, 5].map(n => ({ shaderLocation: n, offset: 16 * n - 32, format: 'float32x4' })) }])
       : pbrBuffers(stride, layout);
     // Mesh store records: classic and instanced paths read them as vertex
     // attributes; the indirect path indexes `store_records` by visible slot.
@@ -579,20 +583,20 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
       ? { FLAGS: (flags & ~PSHADOW) >>> VARIANT_SHIFT, LIT: lit ? 1 : 0, GI: gi ? 1 : 0, ...pshadow }
       : kind === 'mesh' ? { LIT: lit ? 1 : 0, ...pshadow }
         : kind === 'litShadow' ? { LIT: lit ? 1 : 0 } : undefined;
-    const fragment = kind === 'shadow' || kind === 'litShadow' ? undefined : {
+    const fragment = kind === 'shadow' || kind === 'litShadow' || kind === 'meshShadow' ? undefined : {
       module,
       entryPoint: flat ? 'fs_flat'
         : (flags & NORMAL ? 'fs_normal' : (flags & LINEAR ? 'fs_linear' : 'fs')),
       targets: [{ format: target, blend }],
       constants,
     };
-    const entryPoint = kind === 'mesh'
+    const entryPoint = kind === 'meshShadow' ? 'vs_shadow' : kind === 'mesh'
       ? (flat ? (indirect ? 'vs_indirect_flat' : instanced ? 'vs_inst_flat' : 'vs_flat')
         : (indirect ? 'vs_indirect' : instanced ? 'vs_inst' : 'vs'))
       : kind === 'litShadow' ? (instanced ? 'vs_inst_shadow_lit' : 'vs_shadow_lit')
       : (flags & SHADOW) ? (instanced ? 'vs_inst_shadow' : 'vs_shadow')
       : (instanced ? 'vs_inst' : 'vs');
-    const layoutKind = flat ? (indirect ? 'meshFlatIndirect' : 'meshFlat') : kind;
+    const layoutKind = kind === 'meshShadow' ? 'litShadow' : flat ? (indirect ? 'meshFlatIndirect' : 'meshFlat') : kind;
     entry = { kind, bindKind: layoutKind, zero: kind !== 'mesh' && buffers.length > 1,
       pipeline: gpu.device.createRenderPipeline({
       layout: gpu.layouts[layoutKind],
@@ -1056,7 +1060,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
           target = list || pass;
         target.setPipeline(entry.pipeline);
         // litShadow bind group 0 carries a dynamic offset set by WG_SHADOW_VIEWPORT.
-        if (entry.kind !== 'litShadow') target.setBindGroup(0, frameGroup(entry.bindKind || entry.kind));
+        if (entry.bindKind !== 'litShadow') target.setBindGroup(0, frameGroup(entry.bindKind || entry.kind));
         if (entry.zero) target.setVertexBuffer(1, gpu.zero);
       } else if (op === WG_MATERIAL) {
         (list || pass).setBindGroup(1, gpu.materialGroups[a]);

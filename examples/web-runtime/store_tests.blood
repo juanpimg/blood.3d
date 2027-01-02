@@ -41,6 +41,27 @@ fn store_at(x: f32, y: f32, z: f32) -> math.Mat4 {
     math.Mat4.from_translation(math.Vec3.new(x, y, z))
 }
 
+/// `OP_DRAW` commands inside the shadow framebuffer region.
+fn store_shadow_draws(out: [u32]) -> u32 {
+    let found = 0u32
+    let in_shadow = false
+    let p = CMD_FIRST
+    while p < out[CMD_WORDS].to_u64() {
+        let op = out[p]
+        let a = out[p + 1u64]
+        let c = out[p + 3u64]
+        if op == OP_BIND_SHADOW_FBO { in_shadow = a == 1u32 }
+        if op == OP_DRAW && in_shadow { found += 1u32 }
+        p += CMD_HEADER
+        if op == OP_UNIFORM_MAT4 { p += 16u64 }
+        else if op == OP_UNIFORM_MAT3 { p += 12u64 }
+        else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { p += 4u64 }
+        else if op == OP_UPLOAD { p += (c.to_u64() + 3u64) / 4u64 }
+        else if op == OP_PROGRAM_DEF { p += 1u64 }
+    }
+    found
+}
+
 /// Instance counts of every `OP_DRAW` of the stream, in order.
 fn store_draws(out: [u32]) -> Vec<u32> {
     let found = Vec.new<u32>()
@@ -413,4 +434,46 @@ test "web_runtime store: sort keys keep ids past 65536 intact" {
     let visible = rig.si[I_STORE_VISIBLE]
     assert visible > 100u32 && visible < 70000u32
     assert visible == store_brute_force(mut rig)
+}
+
+test "web_runtime store: store instances cast and update in the simple shadow atlas" {
+    let rig = store_rig()
+    gltf_init_shaders(mut rig.si, mut rig.db)
+    store_init_shaders(mut rig.si, mut rig.db)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    light_state_init(mut rig.si)
+    light_set(mut df, mut rig.si, [0.0f32, 2.0f32, 1.0f32], [0.0f32, -1.0f32, 0.0f32],
+        [1.0f32, 1.0f32, 1.0f32], 10.0f32, 1.0f32, 0.8f32, 0.9f32)
+    df[DF_LIGHT_STATE + 14u64] = 1.0f32
+    let mask = lights_shadow_prepare(mut rig.sf, mut rig.si, mut df, math.Mat4.IDENTITY, 1.0f32)
+    assert mask == 4u32
+    rig.si[I_LIGHT_FLAGS] = mask
+    let store = store_open(mut rig.si)
+    let id = store.add(rig.sf, rig.si, 0u32, 0u32, store_at(0.0f32, 0.0f32, 0.0f32))
+    store_close(mut rig.si, move store)
+    let _ = store_frame(mut rig)
+    assert store_shadow_draws(rig.out.view_of()) == 1u32
+    // Moving keeps the caster in the shadow pass with the new record.
+    let store = store_open(mut rig.si)
+    store.set_matrix(id, store_at(1.0f32, 0.0f32, 0.0f32))
+    store_close(mut rig.si, move store)
+    let _ = store_frame(mut rig)
+    assert store_shadow_draws(rig.out.view_of()) == 1u32
+    // Hiding removes it from the shadow pass; showing brings it back.
+    let store = store_open(mut rig.si)
+    store.set_visible(id, false)
+    store_close(mut rig.si, move store)
+    let _ = store_frame(mut rig)
+    assert store_shadow_draws(rig.out.view_of()) == 0u32
+    let store = store_open(mut rig.si)
+    store.set_visible(id, true)
+    store_close(mut rig.si, move store)
+    let _ = store_frame(mut rig)
+    assert store_shadow_draws(rig.out.view_of()) == 1u32
+    // Deleting removes it too.
+    let store = store_open(mut rig.si)
+    let _ = store.remove_range(0u64, 1u64)
+    store_close(mut rig.si, move store)
+    let _ = store_frame(mut rig)
+    assert store_shadow_draws(rig.out.view_of()) == 0u32
 }

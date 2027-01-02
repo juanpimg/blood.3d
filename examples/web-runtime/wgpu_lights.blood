@@ -87,9 +87,41 @@ fn wg_shadow_simple_view(mut si: [u32], mut out: [u32], p: u64,
     q
 }
 
+/// Draws the store shadow casters into the current atlas viewport.
+fn wg_shadow_simple_casters(mut si: [u32], mut out: [u32], p: u64,
+                            casters: [ShadowCaster]) -> u64 {
+    if casters.len() == 0u64 { return p }
+    let state = WG_STATE_SHADOW | WG_STATE_DEPTH_WRITE | WG_STATE_CULL
+    let q = p
+    let bound = u32.MAX
+    let ci = 0u64
+    while ci < casters.len() {
+        let c = casters[ci]
+        let g = c.batch.geom.to_u64()
+        let vslot = si[I_GEOM_ARRAY_SLOT_BASE + g]
+        let islot = si[I_GEOM_INDEX_SLOT_BASE + g]
+        if vslot != bound {
+            bound = vslot
+            q = emit_cmd(mut out, q, WG_PIPELINE, WG_SHADER_MESH_SHADOW, state, 24u32, 1u32)
+            q = emit_cmd(mut out, q, WG_BIND, vslot, islot, c.slot, 1u32)
+        }
+        q = emit_cmd(mut out, q, WG_DRAW, si[I_GEOM_INDEX_COUNT_BASE + g],
+            c.batch.count, 0u32, 0u32)
+        ci += 1u64
+    }
+    q
+}
+
 /// Emits the lit shadow depth pre-pass of the simple app scene into the atlas.
 fn wg_lit_shadows_simple(mut sf: [f32], mut si: [u32], mut out: [u32],
                          p: u64, mask: u32) -> u64 {
+    let none = Vec.new<ShadowCaster>()
+    wg_lit_shadows_simple_with(mut sf, mut si, mut out, p, mask, none.view_of())
+}
+
+/// Simple lit shadow pass including the store batches that cast.
+fn wg_lit_shadows_simple_with(mut sf: [f32], mut si: [u32], mut out: [u32],
+                         p: u64, mask: u32, casters: [ShadowCaster]) -> u64 {
     if mask == 0u32 { return p }
     si[I_SHADOW_SIG + 2u64] = 0u32
     si[I_GLTF_SHADOW_SIG + 2u64] = 0u32
@@ -112,7 +144,14 @@ fn wg_lit_shadows_simple(mut sf: [f32], mut si: [u32], mut out: [u32],
         }
         mi += 1u32
     }
-    let q = emit_cmd(mut out, p, WG_RECORDS, OUT_DRAWS.to_u32(), visible.len().to_u32(),
+    // Casters outside the colour frustum were never uploaded by the draw list.
+    let q = p
+    let ui = 0u64
+    while ui < visible.len() {
+        q = wg_geometry(mut sf, mut si, mut out, q, visible[ui].0)
+        ui += 1u64
+    }
+    let q = emit_cmd(mut out, q, WG_RECORDS, OUT_DRAWS.to_u32(), visible.len().to_u32(),
         0u32, 0u32)
     let cur = emit_cmd(mut out, q, WG_SHADOW_ATLAS, SHADOW_ATLAS, 0u32, 0u32, 0u32)
     let c = 0u32
@@ -120,6 +159,7 @@ fn wg_lit_shadows_simple(mut sf: [f32], mut si: [u32], mut out: [u32],
         if (mask & (1u32 << c)) != 0u32 {
             let (idx, vx, vy, vs) = wg_shadow_rect(0u32, c, 0u32)
             cur = wg_shadow_simple_view(mut si, mut out, cur, visible.view_of(), idx, vx, vy, vs)
+            cur = wg_shadow_simple_casters(mut si, mut out, cur, casters)
         }
         c += 1u32
     }
@@ -128,11 +168,13 @@ fn wg_lit_shadows_simple(mut sf: [f32], mut si: [u32], mut out: [u32],
             let idx = 2u32
             let (vx, vy, vs) = (0u32, SHADOW_SLOT, SHADOW_SLOT)
             cur = wg_shadow_simple_view(mut si, mut out, cur, visible.view_of(), idx, vx, vy, vs)
+            cur = wg_shadow_simple_casters(mut si, mut out, cur, casters)
         } else {
             let s = 0u32
             while s < si[I_LIGHT_SPOTS] {
                 let (idx, vx, vy, vs) = wg_shadow_rect(1u32, s, 0u32)
                 cur = wg_shadow_simple_view(mut si, mut out, cur, visible.view_of(), idx, vx, vy, vs)
+            cur = wg_shadow_simple_casters(mut si, mut out, cur, casters)
                 s += 1u32
             }
         }
@@ -142,6 +184,7 @@ fn wg_lit_shadows_simple(mut sf: [f32], mut si: [u32], mut out: [u32],
         while face < 6u32 {
             let (idx, vx, vy, vs) = wg_shadow_rect(2u32, 0u32, face)
             cur = wg_shadow_simple_view(mut si, mut out, cur, visible.view_of(), idx, vx, vy, vs)
+            cur = wg_shadow_simple_casters(mut si, mut out, cur, casters)
             face += 1u32
         }
     }

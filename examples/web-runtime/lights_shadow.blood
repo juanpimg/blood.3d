@@ -329,8 +329,13 @@ fn shadow_signature(sf: [f32], si: [u32], df: [f32], du: [u32], mask: u32) -> u6
 
 /// Emits the depth draws of the simple scene into one atlas viewport.
 fn shadow_simple_view(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64,
-                      matrix: u32, vx: u32, vy: u32, vs: u32) -> u64 {
-    let q = shadow_slot_begin(sf, mut out, p, vx, vy, vs, matrix)
+                      matrix: u32, vx: u32, vy: u32, vs: u32,
+                      casters: [ShadowCaster]) -> u64 {
+    let p0 = if si[I_GL_PROGRAM] != 1u32 {
+        si[I_GL_PROGRAM] = 1u32
+        emit_cmd(mut out, p, OP_PROGRAM, 1u32, 0u32, 0u32, 0u32)
+    } else { p }
+    let q = shadow_slot_begin(sf, mut out, p0, vx, vy, vs, matrix)
     let mi = 0u32
     while mi < si[I_MESH_COUNT] {
         if si[I_MESH_VISIBLE_BASE + mi.to_u64()] != 0u32 {
@@ -360,12 +365,40 @@ fn shadow_simple_view(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64,
         }
         mi += 1u32
     }
-    q
+    if casters.len() > 0u64 {
+        let q2 = store_program(mut si, mut out, q, P_INST)
+        // Uniforms are per program: give the instanced shadow program this view.
+        let o = F_SHADOW_VP + matrix.to_u64() * 16u64
+        let vals = [0.0f32; 16]
+        let vi = 0u64
+        while vi < 16u64 {
+            vals[vi] = sf[o + vi]
+            vi += 1u64
+        }
+        let q3 = emit_cmd(mut out, q2, OP_UNIFORM_MAT4, U_VIEW_PROJ,
+            (q2 + CMD_HEADER).to_u32(), 0u32, 0u32)
+        let r = emit_floats(mut out, q3, vals)
+        let ci = 0u64
+        while ci < casters.len() {
+            let c = casters[ci]
+            r = store_emit_batch(mut sf, mut si, mut out, r, c.batch, c.slot, true)
+            ci += 1u64
+        }
+        r
+    } else { q }
 }
 
 /// Emits the depth pre-pass for the simple app scene into all active slots.
 fn lights_shadow_simple(mut sf: [f32], mut si: [u32],
                             mut out: [u32], p: u64, mask: u32) -> u64 {
+    let none = Vec.new<ShadowCaster>()
+    lights_shadow_simple_with(mut sf, mut si, mut out, p, mask, none.view_of())
+}
+
+/// Simple shadow pass with the store batches that also cast.
+fn lights_shadow_simple_with(mut sf: [f32], mut si: [u32],
+                            mut out: [u32], p: u64, mask: u32,
+                            casters: [ShadowCaster]) -> u64 {
     if mask == 0u32 { return p }
     // The simple scene shares the atlas with the glTF path.
     si[I_SHADOW_SIG + 2u64] = 0u32
@@ -374,19 +407,19 @@ fn lights_shadow_simple(mut sf: [f32], mut si: [u32],
     while c < 2u32 {
         if (mask & (1u32 << c)) != 0u32 {
             let (vx, vy, vs) = shadow_viewport(c)
-            q = shadow_simple_view(mut sf, mut si, mut out, q, c, vx, vy, vs)
+            q = shadow_simple_view(mut sf, mut si, mut out, q, c, vx, vy, vs, casters)
         }
         c += 1u32
     }
     if (mask & 4u32) != 0u32 {
         if si[I_LIGHT_SPOTS] == 1u32 {
             let (vx, vy, vs) = shadow_viewport(2u32)
-            q = shadow_simple_view(mut sf, mut si, mut out, q, 2u32, vx, vy, vs)
+            q = shadow_simple_view(mut sf, mut si, mut out, q, 2u32, vx, vy, vs, casters)
         } else {
             let s = 0u32
             while s < si[I_LIGHT_SPOTS] {
                 let (vx, vy, vs) = shadow_spot_viewport(s)
-                q = shadow_simple_view(mut sf, mut si, mut out, q, 2u32 + s, vx, vy, vs)
+                q = shadow_simple_view(mut sf, mut si, mut out, q, 2u32 + s, vx, vy, vs, casters)
                 s += 1u32
             }
         }
@@ -395,7 +428,7 @@ fn lights_shadow_simple(mut sf: [f32], mut si: [u32],
         let face = 0u32
         while face < 6u32 {
             let (vx, vy, vs) = shadow_face_viewport(face)
-            q = shadow_simple_view(mut sf, mut si, mut out, q, 6u32 + face, vx, vy, vs)
+            q = shadow_simple_view(mut sf, mut si, mut out, q, 6u32 + face, vx, vy, vs, casters)
             face += 1u32
         }
     }

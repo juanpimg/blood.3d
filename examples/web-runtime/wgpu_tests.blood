@@ -508,6 +508,7 @@ test "web_runtime: webgpu simple shadow follows app mesh and custom casters" {
     let p = wg_lit_shadows_simple(mut sf, mut si, mut out, CMD_FIRST, mask)
     out[CMD_WORDS] = p.to_u32()
     assert wg_count(out.view_of(), WG_SHADOW_ATLAS) == 1u32
+    assert wg_count(out.view_of(), OP_UPLOAD) == 4u32
     assert wg_count(out.view_of(), WG_DRAW) == 2u32
     assert std.f32.from_bits(out[OUT_DRAWS + 12u64]) == 1.0f32
     state_set_matrix(mut sf, mut si, 0u32,
@@ -523,6 +524,69 @@ test "web_runtime: webgpu simple shadow follows app mesh and custom casters" {
     let p4 = wg_lit_shadows_simple(mut sf, mut si, mut out, CMD_FIRST, mask)
     out[CMD_WORDS] = p4.to_u32()
     assert wg_count(out.view_of(), WG_DRAW) == 0u32
+}
+
+test "web_runtime: webgpu simple shadow follows store instance casters" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    let db = Vec.filled<u8>(PRIM_LINE_DB, 0u8)
+    state_init(mut sf, mut si, 320u32, 180u32)
+    gltf_init_shaders(mut si, mut db)
+    store_init_shaders(mut si, mut db)
+    let g = state_add_geometry(mut sf, mut si, 0u32, 1.0f32, 1.0f32, 1.0f32, 0.0f32,
+        Vec.new<f32>(), 0u64, Vec.new<u32>(), 0u64)
+    let m = state_add_material(mut sf, mut si, [1.0f32, 1.0f32, 1.0f32, 1.0f32])
+    let _ = g
+    let _ = m
+    light_state_init(mut si)
+    light_set(mut df, mut si, [0.0f32, 2.0f32, 1.0f32], [0.0f32, -1.0f32, 0.0f32],
+        [1.0f32, 1.0f32, 1.0f32], 10.0f32, 1.0f32, 0.8f32, 0.9f32)
+    df[DF_LIGHT_STATE + 14u64] = 1.0f32
+    let mask = lights_shadow_prepare(mut sf, mut si, mut df, math.Mat4.IDENTITY, 1.0f32)
+    assert mask == 4u32
+    si[I_LIGHT_FLAGS] = mask
+    let store = store_open(mut si)
+    let id = store.add(sf, si, 0u32, 0u32, math.Mat4.IDENTITY)
+    store_close(mut si, move store)
+    assert wgpu_select(mut si, BACKEND_WEBGPU) == BACKEND_WEBGPU
+    let _ = build_frame_db(mut sf, mut si, mut ev, mut out, mut db)
+    assert wg_count(out.view_of(), WG_SHADOW_ATLAS) == 1u32
+    let shadow_pipes = 0u32
+    for c in wg_commands(out.view_of()) {
+        if c.0 == WG_PIPELINE && c.1 == WG_SHADER_MESH_SHADOW { shadow_pipes += 1u32 }
+    }
+    assert shadow_pipes == 1u32
+    let store = store_open(mut si)
+    store.set_visible(id, false)
+    store_close(mut si, move store)
+    let _ = build_frame_db(mut sf, mut si, mut ev, mut out, mut db)
+    let hidden = 0u32
+    for c in wg_commands(out.view_of()) {
+        if c.0 == WG_PIPELINE && c.1 == WG_SHADER_MESH_SHADOW { hidden += 1u32 }
+    }
+    assert hidden == 0u32
+    let store = store_open(mut si)
+    store.set_visible(id, true)
+    store.set_matrix(id, math.Mat4.from_translation(math.Vec3.new(1.0f32, 0.0f32, 0.0f32)))
+    store_close(mut si, move store)
+    let _ = build_frame_db(mut sf, mut si, mut ev, mut out, mut db)
+    let moved = 0u32
+    for c in wg_commands(out.view_of()) {
+        if c.0 == WG_PIPELINE && c.1 == WG_SHADER_MESH_SHADOW { moved += 1u32 }
+    }
+    assert moved == 1u32
+    let store = store_open(mut si)
+    let _ = store.remove_range(0u64, 1u64)
+    store_close(mut si, move store)
+    let _ = build_frame_db(mut sf, mut si, mut ev, mut out, mut db)
+    let deleted = 0u32
+    for c in wg_commands(out.view_of()) {
+        if c.0 == WG_PIPELINE && c.1 == WG_SHADER_MESH_SHADOW { deleted += 1u32 }
+    }
+    assert deleted == 0u32
 }
 
 test "web_runtime: webgpu GLB frame defines materials once and draws shadow then colour" {
