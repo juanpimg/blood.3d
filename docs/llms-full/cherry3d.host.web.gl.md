@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/cherry3d/host.web/gl/AGENTS.md](../../pkg/cherry3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 129 items en 14 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 130 items en 14 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/cherry3d/host.web/gl/batch.blood`
 
@@ -88,6 +88,10 @@ Linear HDR fragment shader of the instanced web scene (post input).
 ### `pub const GLSL_WEB_INST_VS: str`
 
 Instanced vertex shader of the simple web scene.
+
+### `pub const GLSL_WEB_INST_VS_FLAT: str`
+
+Instanced vertex shader of the flat web scene: no world varying.
 
 ### `pub fn glsl_web_inst_lit_fs(linear: bool) -> str`
 
@@ -531,7 +535,8 @@ SH9 probe-grid irradiance function injected into the PBR fragment shader.
 ### `pub fn gi_lit_fn() -> str`
 
 Variant of the probe function for the punctual-lit shader: `spar`/`tpar`
-belong to light shadows and tile masks there, so GI uses `x0`/`x1`.
+belong to light shadows and tile masks there, so GI uses `x1`/`x2` (the
+punctual shader already declares `lights` and `tpar`).
 
 ## `pkg/cherry3d/host.web/gl/replay.blood`
 

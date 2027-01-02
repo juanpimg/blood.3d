@@ -213,6 +213,11 @@ Backend selector value: WebGPU command stream.
 
 `si` offset of the bundle signature (0 = none).
 
+### `pub const I_WG_FRAME_SIG: u64`
+
+`si` base of the 3-word cache of the WebGPU frame uniform: 64-bit signature
+of the emitted block and a valid flag.
+
 ### `pub const I_WG_MATS_SENT: u64`
 
 `si` flag: materials and textures sent.

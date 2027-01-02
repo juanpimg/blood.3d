@@ -828,6 +828,7 @@ const	cherry3d.host.web.gl	GLSL_SHADOW_FS	pub const GLSL_SHADOW_FS: str	Empty fr
 const	cherry3d.host.web.gl	GLSL_WEB_INST_FS	pub const GLSL_WEB_INST_FS: str	Direct (display-referred) fragment shader of the instanced web scene.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_INST_LINEAR_FS	pub const GLSL_WEB_INST_LINEAR_FS: str	Linear HDR fragment shader of the instanced web scene (post input).	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_INST_VS	pub const GLSL_WEB_INST_VS: str	Instanced vertex shader of the simple web scene.	docs/llms-full/cherry3d.host.web.gl.md
+const	cherry3d.host.web.gl	GLSL_WEB_INST_VS_FLAT	pub const GLSL_WEB_INST_VS_FLAT: str	Instanced vertex shader of the flat web scene: no world varying.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_LIGHTS_DECL	pub const GLSL_WEB_LIGHTS_DECL: str	GLSL ES 3.00 declarations shared by the simple and PBR web shaders for punctual lights. Light data lives in an RGBA32F texture on unit 9: rows 0..3 store up to 256 lights (position+range, colour+kind, direction+decay, cone cosines+shadow...	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_LIGHTS_LOOP	pub const GLSL_WEB_LIGHTS_LOOP: str	GLSL ES 3.00 punctual light evaluation shared by the simple and PBR web shaders. With `PBR_LIGHTS` defined it accumulates into `directDiffuse` and `directSpecular`; otherwise it accumulates into `lit`. Attenuation and spot penumbra match...	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_WEB_LINE_FS	pub const GLSL_WEB_LINE_FS: str	Instanced line fragment shader: screen-space dashes and round caps/joins.	docs/llms-full/cherry3d.host.web.gl.md
@@ -925,7 +926,7 @@ const	cherry3d.host.web.gl	VERT_SHADOW	pub const VERT_SHADOW: str	El par de shad
 const	cherry3d.host.web.gl	VERT_SRC	pub const VERT_SRC: str	The shader pair the replay uses, written once as WGSL-compatible GLSL ES 3.00: one directional light, one ambient term and a flat albedo.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	bytes_of_str	pub fn bytes_of_str(s: str) -> Vec<u8>	The UTF-8 bytes of `s`, for a shader upload.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	floats_bytes	pub fn floats_bytes(xs: [f32]) -> Vec<u8>	Uploads a `[f32]` view into the module's memory and returns its pointer.	docs/llms-full/cherry3d.host.web.gl.md
-fn	cherry3d.host.web.gl	gi_lit_fn	pub fn gi_lit_fn() -> str	Variant of the probe function for the punctual-lit shader: `spar`/`tpar` belong to light shadows and tile masks there, so GI uses `x0`/`x1`.	docs/llms-full/cherry3d.host.web.gl.md
+fn	cherry3d.host.web.gl	gi_lit_fn	pub fn gi_lit_fn() -> str	Variant of the probe function for the punctual-lit shader: `spar`/`tpar` belong to light shadows and tile masks there, so GI uses `x1`/`x2` (the punctual shader already declares `lights` and `tpar`).	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	glsl_web_inst_lit_fs	pub fn glsl_web_inst_lit_fs(linear: bool) -> str	Builds the punctual-lit instanced fragment shader of the mesh store, from the same light declarations and loop as the classic simple lit shader.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	glsl_web_simple_lit_fs	pub fn glsl_web_simple_lit_fs() -> str	Simple Lambert-like scene fragment shader with punctual lights, used only when the runtime has active punctual lights; the zero-light program in the JS bridge stays untouched.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	mat4_floats	pub fn mat4_floats(m: math.Mat4) -> [f32; 16]	The sixteen floats of `m`, column-major, as an owned array.	docs/llms-full/cherry3d.host.web.gl.md
@@ -3791,6 +3792,7 @@ const	web_runtime	I_GEOM_INDEX_COUNT_BASE	pub const I_GEOM_INDEX_COUNT_BASE: u64
 const	web_runtime	I_GEOM_INDEX_OFF_BASE	pub const I_GEOM_INDEX_OFF_BASE: u64	Per-geometry custom index word offset.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GEOM_INDEX_SLOT_BASE	pub const I_GEOM_INDEX_SLOT_BASE: u64	Per-geometry index buffer slot.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GEOM_KIND_BASE	pub const I_GEOM_KIND_BASE: u64	Per-geometry kind (0 box, 1 sphere, 2 plane, 3 custom).	docs/llms-full/web_runtime.md
+const	web_runtime	I_GEOM_U16_BASE	pub const I_GEOM_U16_BASE: u64	Per-geometry flag: 1 when the uploaded index buffer is u16.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GEOM_UPLOADED_BASE	pub const I_GEOM_UPLOADED_BASE: u64	Per-geometry upload flag (0 = pending, 1 = resident).	docs/llms-full/web_runtime.md
 const	web_runtime	I_GEOM_VERT_COUNT_BASE	pub const I_GEOM_VERT_COUNT_BASE: u64	Per-geometry vertex count.	docs/llms-full/web_runtime.md
 const	web_runtime	I_GEOM_VERT_OFF_BASE	pub const I_GEOM_VERT_OFF_BASE: u64	Per-geometry custom vertex word offset.	docs/llms-full/web_runtime.md
@@ -3896,6 +3898,7 @@ const	web_runtime	I_WGPU_GPU_SETUP_SIG	pub const I_WGPU_GPU_SETUP_SIG: u64	`si` 
 const	web_runtime	I_WGPU_GPU_SIG	pub const I_WGPU_GPU_SIG: u64	`si` word: signature of the GPU instance records.	docs/llms-full/web_runtime.part2.md
 const	web_runtime	I_WGPU_HIZ	pub const I_WGPU_HIZ: u64	`si` word: 1 adds temporal Hi-Z occlusion.	docs/llms-full/web_runtime.part2.md
 const	web_runtime	I_WG_BUNDLE	pub const I_WG_BUNDLE: u64	`si` offset of the bundle signature (0 = none).	docs/llms-full/web_runtime.part2.md
+const	web_runtime	I_WG_FRAME_SIG	pub const I_WG_FRAME_SIG: u64	`si` base of the 3-word cache of the WebGPU frame uniform: 64-bit signature of the emitted block and a valid flag.	docs/llms-full/web_runtime.part2.md
 const	web_runtime	I_WG_MATS_SENT	pub const I_WG_MATS_SENT: u64	`si` flag: materials and textures sent.	docs/llms-full/web_runtime.part2.md
 const	web_runtime	MAGIC	pub const MAGIC: u32	Magic that marks an initialized state block.	docs/llms-full/web_runtime.md
 const	web_runtime	MAT_INLINE	pub const MAT_INLINE: u32	Materials stored inline in `sf` at `F_MAT_BASE` (4 f32 each).	docs/llms-full/web_runtime.md
