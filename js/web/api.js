@@ -74,6 +74,12 @@ export async function createScene(canvas, options = {}) {
     i[I_APP_BASE + 32] = 0xFFFFFFFF; i[I_APP_BASE + 33] = 0xFFFFFFFF;
   }
   let disposed = false;
+  const fullOnly = what => {
+    if (variant === 'web') return;
+    const opt = what === 'post' ? '{ post: true }' : what === 'crowd' ? '{ crowd: true }'
+      : what === 'pointLight' ? '{ pointLight: true } (or { light: true })' : '{ onPick: true }';
+    throw new Error(`cherry3d: ${what} requires the full runtime; pass ${opt} to createScene()`);
+  };
   function checkGeom(id) {
     const n = si()[I_GEOM_COUNT];
     if (!Number.isInteger(id) || id < 0 || id >= n)
@@ -212,6 +218,8 @@ export async function createScene(canvas, options = {}) {
   }
 
   function light(spec = {}) {
+    if (variant === 'core' && (spec.cascades !== undefined || spec.envIntensity !== undefined))
+      throw new Error('cherry3d: light cascades and envIntensity require the full runtime; pass { light: true } (or { light: { cascades: 2 } }) to createScene()');
     const f = sf(), i = si();
     if (spec.ambient) {
       const a = vec3(spec.ambient, [0.14, 0.15, 0.18]);
@@ -234,6 +242,7 @@ export async function createScene(canvas, options = {}) {
   }
 
   function pointLight(spec = {}) {
+    fullOnly('pointLight');
     const d = df(), i = si(), n = i[I_LIGHT_COUNT];
     if (n >= 256) throw new Error('cherry3d: light limit (256) reached');
     const spot = spec.spot ? 1 : 0;
@@ -312,6 +321,7 @@ export async function createScene(canvas, options = {}) {
     sf, si, df,
     geometry, material, mesh, light, pointLight, camera,
     crowd(count, flags = 0) {
+      fullOnly('crowd');
       if (!Number.isInteger(count) || count < 0 || count > 65536)
         throw new Error(`cherry3d: crowd count must be an integer 0..65536, got ${count}`);
       if (!Number.isInteger(flags) || flags < 0)
@@ -324,8 +334,9 @@ export async function createScene(canvas, options = {}) {
     get frames() { return si()[I_FRAME]; },
     get backend() { return bridge.backend; },
     set animate(fn) { animate = fn; },
-    set onPick(fn) { onPick = fn; },
+    set onPick(fn) { fullOnly('onPick'); onPick = fn; },
     set post(o) {
+      fullOnly('post');
       const f = sf(), i = si();
       let flags = i[I_POST_FLAGS];
       for (const [k, bit] of Object.entries(POST_FLAGS))

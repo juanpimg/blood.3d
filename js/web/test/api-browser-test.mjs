@@ -503,6 +503,44 @@ try {
   }
   console.log('ok: A7 crowd', JSON.stringify(a7));
 
+  // A4: the core variant refuses full-only features with a clear option hint.
+  const a4 = await evalJS(`(async () => {
+    const R = window.__reg;
+    const s = await R.scene('webgl2', {});
+    const { app, c } = s;
+    const res = { backend: app.bridge.backend || 'webgl2' };
+    const run = (name, fn) => { try { fn(); res[name] = 'ok'; } catch (e) { res[name] = e.name + ': ' + e.message; } };
+    app.mesh({ size: [1, 1, 1], color: [1, 0, 0, 1] });
+    app.frame(0);
+    res.meshOk = app.frames > 0;
+    run('pointLight', () => app.pointLight({ position: [0, 2, 0] }));
+    run('post', () => { app.post = { bloom: true }; });
+    run('crowd', () => app.crowd(10));
+    run('cascades', () => app.light({ cascades: 2 }));
+    run('onPick', () => { app.onPick = () => {}; });
+    run('instances', () => app.instances({ geometry: { box: [1, 1, 1] }, count: 2 }));
+    res.state = { flags: app.si()[8230], lights: app.si()[9000], crowd: app.si()[8293] };
+    R.close(s);
+    const s2 = await R.scene('webgl2', { post: { bloom: true } });
+    try { s2.app.frame(0); res.full = { ok: true, flags: s2.app.si()[8230] }; }
+    catch (e) { res.full = 'ERR ' + e.message; }
+    R.close(s2);
+    return res;
+  })()`);
+  check(a4.meshOk, `A4 core mesh failed: ${JSON.stringify(a4)}`);
+  check(/full runtime/.test(a4.pointLight) && /createScene/.test(a4.pointLight),
+    `A4 core pointLight: ${a4.pointLight}`);
+  check(/full runtime/.test(a4.post) && /\{ post: true \}/.test(a4.post), `A4 core post: ${a4.post}`);
+  check(/full runtime/.test(a4.crowd) && /\{ crowd: true \}/.test(a4.crowd), `A4 core crowd: ${a4.crowd}`);
+  check(/full runtime/.test(a4.cascades), `A4 core cascades: ${a4.cascades}`);
+  check(/full runtime/.test(a4.onPick), `A4 core onPick: ${a4.onPick}`);
+  check(/full runtime/.test(a4.instances) && /createScene/.test(a4.instances),
+    `A4 core instances: ${a4.instances}`);
+  check(a4.state.flags === 0 && a4.state.lights === 0 && a4.state.crowd === 0,
+    `A4 core silently wrote state: ${JSON.stringify(a4.state)}`);
+  check(a4.full && a4.full.ok && a4.full.flags === 2, `A4 full variant: ${JSON.stringify(a4.full)}`);
+  console.log('ok: A4 core errors', JSON.stringify(a4));
+
   check(!errors.length, `console/page errors: ${errors.slice(0, 5).join(' | ')}`);
   console.log('ALL API BROWSER CHECKS PASSED');
   await cleanup();
