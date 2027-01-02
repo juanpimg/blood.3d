@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 664 items en 35 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 671 items en 36 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -1446,6 +1446,16 @@ Writes material shaders of a compressed GLB to `plan` to compile early.
 
 Replays `draw_calls` commands from `out` through the `ProbeGl` imports.
 
+## `examples/web-runtime/lights_shadow.blood`
+
+### `pub const C3D_LIGHT_SHADOWS: u32`
+
+C3D-0085: more shadow-casting lights than the atlas slots (4 spots, 1 point).
+
+### `pub const SHADOW_SPOTS: u32`
+
+Max spot lights with a shadow atlas slot.
+
 ## `examples/web-runtime/lod.blood`
 
 ### `pub const I_LOD_ENABLED: u64`
@@ -2244,6 +2254,7 @@ Large-scene mesh store: open with `store_open`, close with `store_close`.
 - `boxes`: 
 - `local`: 
 - `colors`: 
+- `tint`: Per-mesh colour override (4 f32 each); alpha < 0 uses the material.
 - `groups`: 
 - `chunks`: 
 - `chunk_of`: 
@@ -2278,6 +2289,10 @@ Appends a mesh of `geometry_id`/`material_id` at `m`; returns its id or
 
 Number of meshes in the store.
 
+### `pub fn MeshStore.set_color(mut s: MeshStore, id: u32, rgba: [f32; 4]) -> u32`
+
+Sets the per-instance RGBA colour of `id`; returns 1 on success.
+
 ### `pub fn MeshStore.set_matrix(mut s: MeshStore, id: u32, m: math.Mat4)`
 
 Places mesh `id` with the affine matrix `m`; unknown ids are ignored.
@@ -2285,6 +2300,10 @@ Places mesh `id` with the affine matrix `m`; unknown ids are ignored.
 ### `pub fn MeshStore.set_visible(mut s: MeshStore, id: u32, visible: bool)`
 
 Shows or hides mesh `id`; unknown ids are ignored.
+
+### `pub fn MeshStore.truncate(mut s: MeshStore, keep: u64)`
+
+Removes all meshes with id >= `keep`; earlier ids stay stable.
 
 ### `pub const STORE_CHUNK: u64`
 
@@ -2356,125 +2375,22 @@ Takes the store out of its handle, creating an empty one on first use.
 
 ## `examples/web-runtime/store_api.blood`
 
+### `pub fn sdk_store_instances(mut sf: [f32], mut si: [u32], geometry_id: u32, material_id: u32, count: u32) -> u32`
+
+Appends `count` identity instances of one geometry/material; returns the
+first store id, or `u32.MAX` when full or invalid.
+
 ### `pub fn sdk_store_mesh(mut sf: [f32], mut si: [u32], geometry_id: u32, material_id: u32, m0: f32, m1: f32, m2: f32, m3: f32, m4: f32, m5: f32, m6: f32, m7: f32, m8: f32, m9: f32, m10: f32, m11: f32, m12: f32, m13: f32, m14: f32, m15: f32) -> u32`
 
 Appends a store mesh of `geometry_id`/`material_id` at matrix `m0..m15`
 (column-major, same order as the classic `matrix` property).
 
-## `examples/web-runtime/store_frame.blood`
+### `pub fn sdk_store_set_color(mut si: [u32], id: u32, r: f32, g: f32, b: f32, a: f32) -> u32`
 
-### `pub const I_STORE_PROG_READY: u64`
+Sets the per-instance RGBA colour of store mesh `id`; returns 1 ok.
 
-`si` word: bit mask of the instanced programs already defined.
+### `pub fn sdk_store_set_matrix(mut sf: [f32], mut si: [u32], id: u32, m0: f32, m1: f32, m2: f32, m3: f32, m4: f32, m5: f32, m6: f32, m7: f32, m8: f32, m9: f32, m10: f32, m11: f32, m12: f32, m13: f32, m14: f32, m15: f32) -> u32`
 
-### `pub const I_STORE_SH_BASE: u64`
-
-`si` base of the instanced shader `(offset, length)` pairs in `db`.
-
-### `pub const OP_UPLOAD_DB: u32`
-
-Opcode: upload `db` bytes into a buffer slot (JS `bufferData`).
-
-### `pub const P_INST: u32`
-
-Program id of the instanced direct shader.
-
-### `pub const P_INST_LINEAR: u32`
-
-Program id of the instanced linear shader (post-processing scene pass).
-
-### `pub const P_INST_LIT: u32`
-
-Punctual-lit instanced program (display-referred).
-
-### `pub const P_INST_LIT_LINEAR: u32`
-
-Punctual-lit instanced program for linear HDR post-processing input.
-
-### `pub const P_INST_NORMAL: u32`
-
-Program id of the instanced view-normal shader (SSAO pass).
-
-### `pub const STORE_MAX_RUNS: u64`
-
-Ordered transparent runs per pass before they are merged by geometry.
-
-### `pub const STORE_SLOT_BASE: u32`
-
-First buffer slot of the per-geometry instance buffers.
-
-### `pub const STORE_SLOT_GLASS: u32`
-
-Buffer slot shared by the transparent runs.
-
-### `pub const STORE_SLOT_TIED: u32`
-
-Buffer slot shared by the runs that keep their order.
-
-### `pub const STORE_TIED_RUNS: u64`
-
-Runs that keep the insertion order before the rest is drawn by geometry: a
-run takes 15 words and the normal pass repeats it.
-
-### `pub struct StoreBatch`
-
-One instanced batch: `count` records at byte `off` of `db`, which only
-have to be uploaded when `fresh`.
-
-**Miembros:**
-
-- `geom`: 
-- `off`: 
-- `count`: 
-- `fresh`: 
-
-### `pub struct StorePlan`
-
-What the store draws this frame.
-
-**Miembros:**
-
-- `opaque`: 
-- `glass`: 
-- `runs`: 
-- `tied`: Order sensitive opaque meshes: runs of equal geometry in id order.
-
-### `pub enum StoreStep`
-
-One step of the transparent pass: a classic draw, or a store run.
-
-**Miembros:**
-
-- `Classic`: 
-- `Run`: 
-
-### `pub fn store_calls(plan: StorePlan) -> u64`
-
-Draw calls of the store in this plan.
-
-### `pub fn store_emit_batch(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64, batch: StoreBatch, slot: u32, upload: bool) -> u64`
-
-Uploads `batch` into `slot` when `upload`, then draws it.
-
-### `pub fn store_init_shaders(mut si: [u32], mut db: [u8])`
-
-Copies the instanced GLSL sources into `db` after the earlier shaders.
-
-### `pub fn store_lights(mut out: [u32], p: u64, sf: [f32], vp: math.Mat4) -> u64`
-
-Sets the camera and light uniforms of the selected instanced program.
-
-### `pub fn store_plan(mut s: MeshStore, sf: [f32], si: [u32], mut db: [u8], stage: u64, gltf: bool, frustum: cherry3d.render.Frustum, view: math.Mat4, classic_depths: [f32]) -> StorePlan`
-
-Culls the store into `db` from `stage`; `gltf` plans GLB instances.
-
-### `pub fn store_program(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64`
-
-Selects instanced program `prog` (defines it on first use); `vs`, `fs`
-are `(offset, length)` in `db`.
-
-### `pub fn store_visible_lazy(s: MeshStore, frustum: cherry3d.render.Frustum) -> u32`
-
-Visible count for GPU-driven frames, without gathering instances.
+Places store mesh `id` with the 16 column-major matrix words; returns 1 ok.
 
 Continúa en [web_runtime.part2.md](web_runtime.part2.md).
