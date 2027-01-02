@@ -57,6 +57,49 @@ test "web_runtime: geometry box, sphere and plane produce interleaved pos+normal
     assert plane_n == 6u32
 }
 
+test "web_runtime: geometry uploads u16 indices when vertices fit and marks the draw" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 320u32, 180u32)
+    let g = state_add_geometry(mut sf, mut si, 0u32, 1.0f32, 1.0f32, 1.0f32, 0.0f32,
+        Vec.new<f32>(), 0u64, Vec.new<u32>(), 0u64)
+    let m = state_add_material(mut sf, mut si, [1.0f32, 1.0f32, 1.0f32, 1.0f32])
+    let _ = state_add_mesh(mut sf, mut si, g, m)
+    state_camera(mut sf, 0.0f32, 0.0f32, 6.0f32, 0.0f32, 0.0f32, 0.0f32)
+    assert build_frame(mut sf, mut si, mut ev, mut out) == 1u32
+    assert si[I_GEOM_U16_BASE] == 1u32
+    let kind = 0u32
+    let bytes = 0u32
+    let first_word = 0u32
+    let flag = u32.MAX
+    let p = CMD_FIRST
+    while p < out[CMD_WORDS].to_u64() {
+        let op = out[p]
+        if op == OP_UPLOAD && out[p + 1u64] != 1u32 {
+            kind = out[p + 1u64]
+            bytes = out[p + 3u64]
+            first_word = out[out[p + 4u64].to_u64()]
+        }
+        if op == OP_DRAW { flag = out[p + 4u64] }
+        p += CMD_HEADER
+        if op == OP_UNIFORM_MAT4 { p += 16u64 }
+        else if op == OP_UNIFORM_MAT3 { p += 12u64 }
+        else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { p += 4u64 }
+        else if op == OP_UPLOAD { p += (out[p - 2u64].to_u64() + 3u64) / 4u64 }
+        else if op == OP_PROGRAM_DEF { p += 1u64 }
+    }
+    assert kind == 3u32
+    assert bytes == 88u32
+    assert (first_word & 0xFFFFu32) < 24u32 && (first_word >> 16u32) < 24u32
+    assert flag == 2u32
+    // Re-uploading a dynamic geometry keeps the compact format.
+    si[I_GEOM_UPLOADED_BASE + g.to_u64()] = 0u32
+    assert build_frame(mut sf, mut si, mut ev, mut out) == 1u32
+    assert si[I_GEOM_U16_BASE] == 1u32
+}
+
 test "web_runtime: frame sorts opaques first and transparents back-to-front" {
     let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
     let si = Vec.filled<u32>(SI_LEN, 0u32)

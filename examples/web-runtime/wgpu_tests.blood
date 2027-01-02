@@ -367,6 +367,14 @@ test "web_runtime: webgpu GLB frame defines materials once and draws shadow then
             assert wg_count(of, WG_MATERIALS) == 1u32
         assert wg_count(of, WG_MATERIAL_TEX) == 2u32
         assert wg_count(of, OP_UPLOAD_REF) == 4u32
+        let index_uploads = 0u32
+        for c in wg_commands(of) {
+            if c.0 == OP_UPLOAD_REF && c.1 == 3u32 {
+                assert (c.3 & 3u32) == 0u32
+                index_uploads += 1u32
+            }
+        }
+        assert index_uploads == 2u32
         assert wg_count(of, WG_SHADOW_PASS) == 1u32
         assert wg_count(of, WG_PASS) == 1u32
         assert wg_count(of, WG_DRAW) == 4u32

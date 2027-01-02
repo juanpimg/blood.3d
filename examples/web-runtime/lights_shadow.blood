@@ -355,7 +355,8 @@ fn shadow_simple_view(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64,
                 (q + CMD_HEADER).to_u32(), 0u32, 0u32)
             q = emit_floats(mut out, q, m)
             q = emit_cmd(mut out, q, OP_DRAW,
-                si[I_GEOM_INDEX_COUNT_BASE + geom.to_u64()], 0u32, 1u32, 0u32)
+                si[I_GEOM_INDEX_COUNT_BASE + geom.to_u64()], 0u32, 1u32,
+                if si[I_GEOM_U16_BASE + geom.to_u64()] != 0u32 { 2u32 } else { 4u32 })
         }
         mi += 1u32
     }
@@ -416,10 +417,13 @@ fn shadow_gltf_view(sf: [f32], mut si: [u32], df: [f32], du: [u32],
         let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
         let icount = du[po + 2u64]
         if si[I_GLTF_UPLOADED_BASE + prim] == 0u32 {
+            let u16 = du[po + 15u64] != 0u32
             q = emit_upload_ref(mut out, q, 1u32, 1000u32 + prim.to_u32() * 2u32,
                 du[po + 1u64] * du[po + 5u64], du[po + 3u64])
-            q = emit_upload_ref(mut out, q, 2u32, 1001u32 + prim.to_u32() * 2u32,
-                icount * 4u32, du[po + 4u64])
+            q = emit_upload_ref(mut out, q, if u16 { 3u32 } else { 2u32 },
+                1001u32 + prim.to_u32() * 2u32,
+                if u16 { (icount * 2u32 + 3u32) & (u32.MAX - 3u32) } else { icount * 4u32 },
+                du[po + 4u64])
             si[I_GLTF_UPLOADED_BASE + prim] = 1u32
         }
         let slot_a = 1000u32 + prim.to_u32() * 2u32
@@ -431,7 +435,8 @@ fn shadow_gltf_view(sf: [f32], mut si: [u32], df: [f32], du: [u32],
         }
         let world = df_get_mat4(df, DF_NODE_WORLD + node * 16u64)
         q = emit_mat4(mut out, q, U_MODEL, world)
-        q = emit_cmd(mut out, q, OP_DRAW, icount, 0u32, 1u32, 0u32)
+        q = emit_cmd(mut out, q, OP_DRAW, icount, 0u32, 1u32,
+            if du[po + 15u64] != 0u32 { 2u32 } else { 4u32 })
         d += 1u64
     }
     q

@@ -47,7 +47,8 @@ fn gltf_inst_draw(mut si: [u32], du: [u32], mut out: [u32], from: u64, batch: St
     p = emit_cmd_n(mut out, p, CMD_LEN, OP_BIND, slot_a, slot_a + 1u32,
         du[po + 5u64], GLTF_BIND_GL + slot)
     si[I_GL_VAO] = u32.MAX
-    emit_cmd_n(mut out, p, CMD_LEN, OP_DRAW, du[po + 2u64], 0u32, batch.count, 0u32)
+    emit_cmd_n(mut out, p, CMD_LEN, OP_DRAW, du[po + 2u64], 0u32, batch.count,
+        if du[po + 15u64] != 0u32 { 2u32 } else { 4u32 })
 }
 
 fn gltf_batch_cull(df: [f32], du: [u32], batch: StoreBatch) -> u32 {

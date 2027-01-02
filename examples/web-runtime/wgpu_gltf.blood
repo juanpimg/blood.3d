@@ -60,8 +60,11 @@ fn wg_gltf_upload_prim(mut si: [u32], du: [u32], mut out: [u32], p: u64, prim: u
     if si[I_GLTF_UPLOADED_BASE + prim] != 0u32 { return p }
     let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
     let slot = 1000u32 + prim.to_u32() * 2u32
+    let u16 = du[po + 15u64] != 0u32
     let q = emit_upload_ref(mut out, p, 1u32, slot, du[po + 1u64] * du[po + 5u64], du[po + 3u64])
-    let q = emit_upload_ref(mut out, q, 2u32, slot + 1u32, du[po + 2u64] * 4u32, du[po + 4u64])
+    let q = emit_upload_ref(mut out, q, if u16 { 3u32 } else { 2u32 }, slot + 1u32,
+        if u16 { (du[po + 2u64] * 2u32 + 3u32) & (u32.MAX - 3u32) } else { du[po + 2u64] * 4u32 },
+        du[po + 4u64])
     si[I_GLTF_UPLOADED_BASE + prim] = 1u32
     q
 }

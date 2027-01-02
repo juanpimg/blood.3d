@@ -170,6 +170,8 @@ const I_GEOM_KIND_BASE: u64 = 192u64
 const I_GEOM_ARRAY_SLOT_BASE: u64 = 224u64
 /// Per-geometry index buffer slot.
 const I_GEOM_INDEX_SLOT_BASE: u64 = 256u64
+/// Per-geometry flag: 1 when the uploaded index buffer is u16.
+const I_GEOM_U16_BASE: u64 = 288u64
 /// Per-mesh (geometry_id, material_id) pairs.
 const I_MESH_BASE: u64 = 320u64
 /// Per-mesh visibility flag.

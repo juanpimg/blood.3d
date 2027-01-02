@@ -339,6 +339,50 @@ test "gltf: physical extensions specialize only the affected material and emit t
     }
 }
 
+fn primitive_with_vertices(n: u64) -> cherry3d.loaders.gltf.Primitive {
+    let pos = Vec.filled<f32>(n * 3u64, 0.0f32)
+    let nrm = Vec.filled<f32>(n * 3u64, 0.0f32)
+    let idx: Vec<u32> = [0u32, 1u32, 2u32]
+    cherry3d.loaders.gltf.Primitive {
+        positions: pos,
+        normals: nrm,
+        tangents: Vec.new(),
+        uvs: Vec.new(),
+        uvs1: Vec.new(),
+        colors: Vec.new(),
+        indices: idx,
+        material: 0i32,
+        joints: Vec.new(),
+        weights: Vec.new(),
+        morph_targets: Vec.new(),
+    }
+}
+
+test "gltf: primitives with up to 65535 vertices use u16 indices and 65536 use u32" {
+    let db = Vec.filled<u8>(DB_LEN, 0u8)
+    let du = Vec.filled<u32>(DU_LEN, 0u32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let cursor = 0u64
+    let p1 = primitive_with_vertices(65535u64)
+    assert gltf_write_primitive(mut db, mut cursor, mut si, p1, 0u32, 0u32, mut du) == 0u32
+    let po0 = DU_PRIM_BASE
+    assert du[po0 + 15u64] == 1u32
+    let io0 = du[po0 + 4u64].to_u64()
+    assert db[io0] == 0u8 && db[io0 + 1u64] == 0u8
+    assert db[io0 + 2u64] == 1u8 && db[io0 + 3u64] == 0u8
+    assert db[io0 + 4u64] == 2u8 && db[io0 + 5u64] == 0u8
+    let p2 = primitive_with_vertices(65536u64)
+    assert gltf_write_primitive(mut db, mut cursor, mut si, p2, 1u32, 0u32, mut du) == 0u32
+    let po1 = DU_PRIM_BASE + DU_PRIM_STRIDE
+    assert du[po1 + 15u64] == 0u32
+    assert (du[po1 + 3u64] & 3u32) == 0u32
+    let io1 = du[po1 + 4u64].to_u64()
+    assert db[io1] == 0u8 && db[io1 + 3u64] == 0u8
+    assert db[io1 + 4u64] == 1u8 && db[io1 + 5u64] == 0u8
+    assert db[io1 + 6u64] == 0u8 && db[io1 + 7u64] == 0u8
+    assert db[io1 + 8u64] == 2u8 && db[io1 + 9u64] == 0u8
+}
+
 test "gltf: the default directional shadow map is redrawn only when its inputs change" {
     provide { std.sys.Host } {
         let bytes = std.sys.Fs.read("pkg/cherry3d/loaders/gltf/corpus/multi_primitives.glb") ?? return

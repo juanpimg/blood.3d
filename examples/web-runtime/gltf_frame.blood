@@ -149,10 +149,13 @@ fn emit_phys_ext(mut out: [u32], p: u64, du: [u32], mat: u64) -> u64 {
 fn gltf_upload_prim(mut si: [u32], du: [u32], mut out: [u32], p: u64, prim: u64) -> u64 {
     if si[I_GLTF_UPLOADED_BASE + prim] != 0u32 { return p }
     let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
+    let u16 = du[po + 15u64] != 0u32
     let q = emit_upload_ref(mut out, p, 1u32, 1000u32 + prim.to_u32() * 2u32,
         du[po + 1u64] * du[po + 5u64], du[po + 3u64])
-    let q = emit_upload_ref(mut out, q, 2u32, 1001u32 + prim.to_u32() * 2u32,
-        du[po + 2u64] * 4u32, du[po + 4u64])
+    let q = emit_upload_ref(mut out, q, if u16 { 3u32 } else { 2u32 },
+        1001u32 + prim.to_u32() * 2u32,
+        if u16 { (du[po + 2u64] * 2u32 + 3u32) & (u32.MAX - 3u32) } else { du[po + 2u64] * 4u32 },
+        du[po + 4u64])
     si[I_GLTF_UPLOADED_BASE + prim] = 1u32
     q
 }
@@ -350,7 +353,8 @@ fn emit_pbr_pass(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
             p = emit_cmd_n(mut out, p, CMD_LEN, OP_BIND, slot_a, slot_a + 1u32, stride, layout)
         }
         p = emit_pbr_surface(si, df, du, mut out, p, d)
-        p = emit_cmd_n(mut out, p, CMD_LEN, OP_DRAW, icount, 0u32, 1u32, 0u32)
+        p = emit_cmd_n(mut out, p, CMD_LEN, OP_DRAW, icount, 0u32, 1u32,
+            if du[po + 15u64] != 0u32 { 2u32 } else { 4u32 })
         k += 1u64
     }
     p
@@ -560,10 +564,12 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
         let stride = du[po + 5u64]
         let layout = du[po + 7u64]
         if si[I_GLTF_UPLOADED_BASE + prim] == 0u32 {
+            let u16 = du[po + 15u64] != 0u32
             p = emit_upload_ref(mut out, p, 1u32, 1000u32 + prim.to_u32() * 2u32,
                 vcount * stride, voff)
-            p = emit_upload_ref(mut out, p, 2u32, 1001u32 + prim.to_u32() * 2u32,
-                icount * 4u32, ioff)
+            p = emit_upload_ref(mut out, p, if u16 { 3u32 } else { 2u32 },
+                1001u32 + prim.to_u32() * 2u32,
+                if u16 { (icount * 2u32 + 3u32) & (u32.MAX - 3u32) } else { icount * 4u32 }, ioff)
             si[I_GLTF_UPLOADED_BASE + prim] = 1u32
         }
         let slot_a = 1000u32 + prim.to_u32() * 2u32
@@ -594,7 +600,8 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
         let mo = DF_MORPH_CUR + d * DF_MORPH_STRIDE
         p = emit_vec4(mut out, p, U_MORPH_WEIGHTS, [df[mo], df[mo + 1u64],
             df[mo + 2u64], df[mo + 3u64]])
-        p = emit_cmd_n(mut out, p, CMD_LEN, OP_DRAW, icount, 0u32, 1u32, 0u32)
+        p = emit_cmd_n(mut out, p, CMD_LEN, OP_DRAW, icount, 0u32, 1u32,
+            if du[po + 15u64] != 0u32 { 2u32 } else { 4u32 })
         sk += 1u64
     }
     }
@@ -640,10 +647,12 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
             let stride = du[po + 5u64]
             let layout = du[po + 7u64]
             if si[I_GLTF_UPLOADED_BASE + prim] == 0u32 {
+                let u16 = du[po + 15u64] != 0u32
                 p = emit_upload_ref(mut out, p, 1u32, 1000u32 + prim.to_u32() * 2u32,
                     vcount * stride, voff)
-                p = emit_upload_ref(mut out, p, 2u32, 1001u32 + prim.to_u32() * 2u32,
-                    icount * 4u32, ioff)
+                p = emit_upload_ref(mut out, p, if u16 { 3u32 } else { 2u32 },
+                    1001u32 + prim.to_u32() * 2u32,
+                    if u16 { (icount * 2u32 + 3u32) & (u32.MAX - 3u32) } else { icount * 4u32 }, ioff)
                 si[I_GLTF_UPLOADED_BASE + prim] = 1u32
             }
             let slot_a = 1000u32 + prim.to_u32() * 2u32
@@ -674,7 +683,8 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
             let mo = DF_MORPH_CUR + d * DF_MORPH_STRIDE
             p = emit_vec4(mut out, p, U_MORPH_WEIGHTS, [df[mo], df[mo + 1u64],
                 df[mo + 2u64], df[mo + 3u64]])
-            p = emit_cmd(mut out, p, OP_DRAW, icount, 0u32, 1u32, 0u32)
+            p = emit_cmd(mut out, p, OP_DRAW, icount, 0u32, 1u32,
+                if du[po + 15u64] != 0u32 { 2u32 } else { 4u32 })
             sn += 1u64
         }
         if plan is .Some(made) { p = gltf_inst_normals(mut si, sf, df, du, mut out, p, made, vp, view) }

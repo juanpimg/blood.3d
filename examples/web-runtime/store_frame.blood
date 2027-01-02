@@ -443,7 +443,8 @@ pub fn store_emit_batch(mut sf: [f32], mut si: [u32], mut out: [u32], p: u64,
         si[I_GEOM_INDEX_SLOT_BASE + g], 24u32, slot)
     // The next classic draw has to bind its own vertex array again.
     si[I_GL_VAO] = u32.MAX
-    emit_cmd(mut out, cur, OP_DRAW, si[I_GEOM_INDEX_COUNT_BASE + g], 0u32, batch.count, 0u32)
+    emit_cmd(mut out, cur, OP_DRAW, si[I_GEOM_INDEX_COUNT_BASE + g], 0u32, batch.count,
+        if si[I_GEOM_U16_BASE + g] != 0u32 { 2u32 } else { 4u32 })
 }
 
 fn store_vec3(mut out: [u32], p: u64, loc: u32, v: [f32; 4]) -> u64 {

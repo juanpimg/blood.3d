@@ -749,6 +749,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
           buffers[b] = gpu.buffer(size, usage);
         }
         device.queue.writeBuffer(buffers[b], 0, memory, from, size);
+        buffers[b].indexType = a === 3 ? 'uint16' : 'uint32';
         if (op === OP_UPLOAD) i += size >>> 2;
       } else if (op === WG_FRAME) {
         device.queue.writeBuffer(gpu.frameUniform, 0, memory, 4 * (base + a), 4 * b);
@@ -963,7 +964,8 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
         target.setBindGroup(0, frameGroup(entry.kind));
         const si = state.si >>> 2;
         target.setVertexBuffer(0, buffers[u32[si + 224 + a]]);
-        target.setIndexBuffer(buffers[u32[si + 256 + a]], 'uint32');
+        const ib = buffers[u32[si + 256 + a]];
+        target.setIndexBuffer(ib, ib.indexType || 'uint32');
         target.setVertexBuffer(1, gpu.visible, b * 4, (c - b) * 4);
         target.drawIndexedIndirect(gpu.indirect, a * INDIRECT_STRIDE);
       } else if (op === WG_HIZ_BUILD) {
@@ -1078,7 +1080,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
         target.draw(6, b, 0, 0);
       } else if (op === WG_BIND) {
         (list || pass).setVertexBuffer(0, buffers[a]);
-        (list || pass).setIndexBuffer(buffers[b], 'uint32');
+        (list || pass).setIndexBuffer(buffers[b], buffers[b].indexType || 'uint32');
         if (d === 2) (list || pass).setVertexBuffer(2, buffers[c]);
         else if (d) (list || pass).setVertexBuffer(1, buffers[c]);
       } else if (op === WG_DRAW) {
