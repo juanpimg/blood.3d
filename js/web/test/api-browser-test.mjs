@@ -541,6 +541,57 @@ try {
   check(a4.full && a4.full.ok && a4.full.flags === 2, `A4 full variant: ${JSON.stringify(a4.full)}`);
   console.log('ok: A4 core errors', JSON.stringify(a4));
 
+  // A3: mesh({size}) shares geometry, dispose frees slots and old handles stay dead.
+  const a3 = await evalJS(`(async () => {
+    const R = window.__reg, out = {};
+    for (const backend of ['webgl2', 'webgpu']) {
+      const s = await R.scene(backend, { light: {} });
+      const { app } = s;
+      const res = {};
+      const hs = [];
+      for (let i = 0; i < 40; i++) hs.push(app.mesh({ size: [1, 1, 1], color: [1, 0, 0, 1], position: [i, 0, 0] }));
+      res.shared = { meshes: app.si()[6], geoms: app.si()[8], mats: app.si()[7] };
+      for (const h of hs) h.dispose();
+      const h1 = app.mesh({ size: [1, 1, 1], color: [1, 0, 0, 1], position: [1, 0, 0] });
+      h1.dispose();
+      const h2 = app.mesh({ size: [1, 1, 1], color: [0, 1, 0, 1], position: [2, 0, 0] });
+      let oldPos = null, oldVis = null;
+      try { h1.position = [9, 9, 9]; } catch (e) { oldPos = e.message; }
+      try { h1.visible = true; } catch (e) { oldVis = e.message; }
+      res.reuse = { sameId: h1.id === h2.id, oldPos, oldVis, oldVisible: h1.visible,
+        matrix: h2.matrix.slice(12, 15), newVisible: h2.visible, meshes: app.si()[6] };
+      h2.dispose();
+      app.frame(0);
+      const before = app.bridge.exports.memory.buffer.byteLength;
+      let fail = null;
+      try {
+        for (let i = 0; i < 10000; i++) {
+          const h = app.mesh({ size: [1, 1, 1], color: [1, 0, 0, 1], position: [i % 5, 0, 0] });
+          h.dispose();
+        }
+        app.frame(0.016);
+      } catch (e) { fail = e.name + ': ' + e.message; }
+      res.loop = { fail, before, after: app.bridge.exports.memory.buffer.byteLength,
+        meshes: app.si()[6], geoms: app.si()[8], mats: app.si()[7], frames: app.frames };
+      R.close(s);
+      out[backend] = res;
+    }
+    return out;
+  })()`);
+  for (const backend of ['webgl2', 'webgpu']) {
+    const r = a3[backend];
+    check(r.shared.meshes === 40 && r.shared.geoms === 1,
+      `A3 ${backend} shorthand geometry not shared: ${JSON.stringify(r.shared)}`);
+    check(r.reuse.sameId && /disposed/.test(r.reuse.oldPos || '') && /disposed/.test(r.reuse.oldVis || '')
+      && r.reuse.oldVisible === false && r.reuse.newVisible === true
+      && r.reuse.matrix[0] === 2 && r.reuse.matrix[1] === 0 && r.reuse.matrix[2] === 0,
+      `A3 ${backend} slot reuse/handle isolation: ${JSON.stringify(r.reuse)}`);
+    check(r.loop.fail === null && r.loop.meshes <= 128 && r.loop.geoms <= 32
+      && r.loop.after === r.loop.before,
+      `A3 ${backend} 10000 loop: ${JSON.stringify(r.loop)}`);
+  }
+  console.log('ok: A3 mesh reuse/free', JSON.stringify(a3));
+
   check(!errors.length, `console/page errors: ${errors.slice(0, 5).join(' | ')}`);
   console.log('ALL API BROWSER CHECKS PASSED');
   await cleanup();
