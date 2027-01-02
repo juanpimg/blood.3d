@@ -43,12 +43,13 @@ fn wg_lights_upload(mut out: [u32], p: u64, si: [u32]) -> u64 {
         0u32, 0u32)
 }
 
-/// Atlas viewport descriptor `(matrix slot, x, y, edge)` in GL bottom-left coords.
-fn wg_shadow_rect(slot: u32, face: u32) -> (u32, u32, u32, u32) {
-    if slot == 0u32 { (0u32, 0u32, 0u32, SHADOW_SLOT) }
-    else if slot == 1u32 { (1u32, SHADOW_SLOT, 0u32, SHADOW_SLOT) }
-    else if slot == 2u32 { (2u32, 0u32, SHADOW_SLOT, SHADOW_SLOT) }
-    else { (3u32 + face, SHADOW_SLOT + (face % 3u32) * SHADOW_FACE,
+/// Atlas viewport descriptor `(matrix, x, y, edge)` in GL bottom-left coords.
+/// `kind`: 0 cascade (index 0..1), 1 spot (index 0..3), 2 point (face 0..5).
+fn wg_shadow_rect(kind: u32, index: u32, face: u32) -> (u32, u32, u32, u32) {
+    if kind == 0u32 { (index, index * SHADOW_SLOT, 0u32, SHADOW_SLOT) }
+    else if kind == 1u32 { (2u32 + index, (index % 2u32) * SHADOW_SPOT_FACE,
+        SHADOW_SLOT + (index / 2u32) * SHADOW_SPOT_FACE, SHADOW_SPOT_FACE) }
+    else { (6u32 + face, SHADOW_SLOT + (face % 3u32) * SHADOW_FACE,
         SHADOW_SLOT + (face / 3u32) * SHADOW_FACE, SHADOW_FACE) }
 }
 
@@ -59,6 +60,31 @@ fn wg_shadow_state(df: [f32], du: [u32], mat: u64) -> u32 {
     let variant = du[DU_MAT_VARIANT_BASE + mat * DU_MAT_VARIANT_STRIDE + 2u64]
     WG_STATE_SHADOW | WG_STATE_LIT | WG_STATE_DEPTH_WRITE | cull
         | (variant & (1u32 << 9u32)) << WG_VARIANT_SHIFT
+}
+
+/// Emits the lit shadow depth draws of the simple scene into one viewport.
+fn wg_shadow_simple_view(mut si: [u32], mut out: [u32], p: u64,
+                         visible: [(u32, u32)], matrix: u32,
+                         vx: u32, vy: u32, vs: u32) -> u64 {
+    let state = WG_STATE_SHADOW | WG_STATE_LIT | WG_STATE_DEPTH_WRITE | WG_STATE_CULL
+    let q = emit_cmd(mut out, p, WG_SHADOW_VIEWPORT, matrix, vx, vy, vs)
+    let bound = u32.MAX
+    let r = 0u64
+    while r < visible.len() {
+        let (geom, _) = visible[r]
+        let g = geom.to_u64()
+        let vslot = si[I_GEOM_ARRAY_SLOT_BASE + g]
+        let islot = si[I_GEOM_INDEX_SLOT_BASE + g]
+        if vslot != bound {
+            bound = vslot
+            q = emit_cmd(mut out, q, WG_PIPELINE, WG_SHADER_PBR, state, 24u32, 0u32)
+            q = emit_cmd(mut out, q, WG_BIND, vslot, islot, 0u32, 0u32)
+        }
+        q = emit_cmd(mut out, q, WG_DRAW,
+            si[I_GEOM_INDEX_COUNT_BASE + g], 1u32, r.to_u32(), 0u32)
+        r += 1u64
+    }
+    q
 }
 
 /// Emits the lit shadow depth pre-pass of the simple app scene into the atlas.
@@ -79,7 +105,8 @@ fn wg_lit_shadows_simple(mut sf: [f32], mut si: [u32], mut out: [u32],
                 out[o + m] = std.f32.to_bits(sf[F_MESH_BASE + mi.to_u64() * 16u64 + m])
                 m += 1u64
             }
-            // Word 30 is `skin`: NONE so the shadow shader uses the model matrix.
+            // The GLB shadow shader reads the draw record: word 30 is `skin`,
+            // NONE for simple meshes so it uses the model matrix directly.
             out[o + 30u64] = u32.MAX
         }
         mi += 1u32
@@ -87,38 +114,87 @@ fn wg_lit_shadows_simple(mut sf: [f32], mut si: [u32], mut out: [u32],
     let q = emit_cmd(mut out, p, WG_RECORDS, OUT_DRAWS.to_u32(), visible.len().to_u32(),
         0u32, 0u32)
     let cur = emit_cmd(mut out, q, WG_SHADOW_ATLAS, SHADOW_ATLAS, 0u32, 0u32, 0u32)
-    let state = WG_STATE_SHADOW | WG_STATE_LIT | WG_STATE_DEPTH_WRITE | WG_STATE_CULL
-    let slot = 0u32
-    while slot < 4u32 {
-        if (mask & (1u32 << slot)) != 0u32 {
-            let nfaces = if slot == 3u32 { 6u32 } else { 1u32 }
-            let face = 0u32
-            while face < nfaces {
-                let (idx, vx, vy, vs) = wg_shadow_rect(slot, face)
-                cur = emit_cmd(mut out, cur, WG_SHADOW_VIEWPORT, idx, vx, vy, vs)
-                let bound = u32.MAX
-                let r = 0u64
-                while r < visible.len() {
-                    let (geom, _) = visible[r]
-                    let g = geom.to_u64()
-                    let vslot = si[I_GEOM_ARRAY_SLOT_BASE + g]
-                    let islot = si[I_GEOM_INDEX_SLOT_BASE + g]
-                    if vslot != bound {
-                        bound = vslot
-                        cur = emit_cmd(mut out, cur, WG_PIPELINE, WG_SHADER_PBR, state,
-                            24u32, 0u32)
-                        cur = emit_cmd(mut out, cur, WG_BIND, vslot, islot, 0u32, 0u32)
-                    }
-                    cur = emit_cmd(mut out, cur, WG_DRAW,
-                        si[I_GEOM_INDEX_COUNT_BASE + g], 1u32, r.to_u32(), 0u32)
-                    r += 1u64
-                }
-                face += 1u32
-            }
+    let c = 0u32
+    while c < 2u32 {
+        if (mask & (1u32 << c)) != 0u32 {
+            let (idx, vx, vy, vs) = wg_shadow_rect(0u32, c, 0u32)
+            cur = wg_shadow_simple_view(mut si, mut out, cur, visible.view_of(), idx, vx, vy, vs)
         }
-        slot += 1u32
+        c += 1u32
+    }
+    if (mask & 4u32) != 0u32 {
+        let s = 0u32
+        while s < si[I_LIGHT_SPOTS] {
+            let (idx, vx, vy, vs) = wg_shadow_rect(1u32, s, 0u32)
+            cur = wg_shadow_simple_view(mut si, mut out, cur, visible.view_of(), idx, vx, vy, vs)
+            s += 1u32
+        }
+    }
+    if (mask & 8u32) != 0u32 {
+        let face = 0u32
+        while face < 6u32 {
+            let (idx, vx, vy, vs) = wg_shadow_rect(2u32, 0u32, face)
+            cur = wg_shadow_simple_view(mut si, mut out, cur, visible.view_of(), idx, vx, vy, vs)
+            face += 1u32
+        }
     }
     cur
+}
+
+/// Emits the glTF lit shadow draws into one atlas viewport.
+fn wg_shadow_gltf_view(mut si: [u32], df: [f32], du: [u32], mut out: [u32], p: u64,
+                       casters: [StoreBatch], matrix: u32,
+                       vx: u32, vy: u32, vs: u32) -> u64 {
+    let q = emit_cmd(mut out, p, WG_SHADOW_VIEWPORT, matrix, vx, vy, vs)
+    let total = si[I_GLTF_DRAW_COUNT].to_u64()
+    let state = u32.MAX
+    let layout_key = u32.MAX
+    let bound = u32.MAX
+    let d = 0u64
+    while d < total {
+        let doff = DU_DRAW_BASE + d * DU_DRAW_STRIDE
+        let prim = du[doff + 1u64].to_u64()
+        let mat = du[doff + 3u64].to_u64()
+        let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
+        let stride = du[po + 5u64]
+        let layout = du[po + 7u64]
+        let st = wg_shadow_state(df, du, mat)
+        if st != state || stride * 16u32 + layout != layout_key {
+            state = st
+            layout_key = stride * 16u32 + layout
+            q = emit_cmd(mut out, q, WG_PIPELINE, WG_SHADER_PBR, st, stride, layout)
+        }
+        let slot_a = 1000u32 + prim.to_u32() * 2u32
+        if slot_a != bound {
+            bound = slot_a
+            q = emit_cmd(mut out, q, WG_BIND, slot_a, slot_a + 1u32, 0u32, 0u32)
+        }
+        q = emit_cmd(mut out, q, WG_DRAW, du[po + 2u64], 1u32, d.to_u32(), 0u32)
+        d += 1u64
+    }
+    bound = u32.MAX
+    for batch in casters {
+        let d = gltf_batch_draw(batch)
+        let mat = gltf_batch_mat(du, batch)
+        let prim = du[DU_DRAW_BASE + d * DU_DRAW_STRIDE + 1u64].to_u64()
+        let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
+        let st = wg_shadow_state(df, du, mat)
+        let inst_layout = du[po + 7u64] + GLTF_BIND_INSTANCED
+        if st != state || du[po + 5u64] * 16u32 + inst_layout != layout_key {
+            state = st
+            layout_key = du[po + 5u64] * 16u32 + inst_layout
+            q = emit_cmd(mut out, q, WG_PIPELINE, WG_SHADER_PBR, st,
+                du[po + 5u64], inst_layout)
+        }
+        let slot_a = 1000u32 + prim.to_u32() * 2u32
+        if slot_a != bound {
+            bound = slot_a
+            q = emit_cmd(mut out, q, WG_BIND, slot_a, slot_a + 1u32,
+                GLTF_CAST_SLOT + d.to_u32(), 2u32)
+        }
+        q = emit_cmd(mut out, q, WG_DRAW, du[po + 2u64], batch.count, 0u32, 0u32)
+    }
+    q
 }
 
 /// Emits the glTF lit shadow depth pre-pass into the atlas, using the WebGL2
@@ -136,67 +212,30 @@ fn wg_lit_shadows_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32],
     si[I_SHADOW_SIG] = lo
     si[I_SHADOW_SIG + 1u64] = hi
     si[I_SHADOW_SIG + 2u64] = 1u32
-    let cur = emit_cmd(mut out, p, WG_SHADOW_ATLAS, SHADOW_ATLAS, 0u32, 0u32, 0u32)
-    let total = si[I_GLTF_DRAW_COUNT].to_u64()
-    let slot = 0u32
-    while slot < 4u32 {
-        if (mask & (1u32 << slot)) != 0u32 {
-            let nfaces = if slot == 3u32 { 6u32 } else { 1u32 }
-            let face = 0u32
-            while face < nfaces {
-                let (idx, vx, vy, vs) = wg_shadow_rect(slot, face)
-                cur = emit_cmd(mut out, cur, WG_SHADOW_VIEWPORT, idx, vx, vy, vs)
-                let state = u32.MAX
-                let layout_key = u32.MAX
-                let bound = u32.MAX
-                let d = 0u64
-                while d < total {
-                    let doff = DU_DRAW_BASE + d * DU_DRAW_STRIDE
-                    let prim = du[doff + 1u64].to_u64()
-                    let mat = du[doff + 3u64].to_u64()
-                    let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
-                    let stride = du[po + 5u64]
-                    let layout = du[po + 7u64]
-                    let st = wg_shadow_state(df, du, mat)
-                    if st != state || stride * 16u32 + layout != layout_key {
-                        state = st
-                        layout_key = stride * 16u32 + layout
-                        cur = emit_cmd(mut out, cur, WG_PIPELINE, WG_SHADER_PBR, st, stride, layout)
-                    }
-                    let slot_a = 1000u32 + prim.to_u32() * 2u32
-                    if slot_a != bound {
-                        bound = slot_a
-                        cur = emit_cmd(mut out, cur, WG_BIND, slot_a, slot_a + 1u32, 0u32, 0u32)
-                    }
-                    cur = emit_cmd(mut out, cur, WG_DRAW, du[po + 2u64], 1u32, d.to_u32(), 0u32)
-                    d += 1u64
-                }
-                bound = u32.MAX
-                for batch in casters {
-                    let d = gltf_batch_draw(batch)
-                    let mat = gltf_batch_mat(du, batch)
-                    let prim = du[DU_DRAW_BASE + d * DU_DRAW_STRIDE + 1u64].to_u64()
-                    let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
-                    let st = wg_shadow_state(df, du, mat)
-                    let inst_layout = du[po + 7u64] + GLTF_BIND_INSTANCED
-                    if st != state || du[po + 5u64] * 16u32 + inst_layout != layout_key {
-                        state = st
-                        layout_key = du[po + 5u64] * 16u32 + inst_layout
-                        cur = emit_cmd(mut out, cur, WG_PIPELINE, WG_SHADER_PBR, st,
-                            du[po + 5u64], inst_layout)
-                    }
-                    let slot_a = 1000u32 + prim.to_u32() * 2u32
-                    if slot_a != bound {
-                        bound = slot_a
-                        cur = emit_cmd(mut out, cur, WG_BIND, slot_a, slot_a + 1u32,
-                            GLTF_CAST_SLOT + d.to_u32(), 2u32)
-                    }
-                    cur = emit_cmd(mut out, cur, WG_DRAW, du[po + 2u64], batch.count, 0u32, 0u32)
-                }
-                face += 1u32
-            }
+    let q = emit_cmd(mut out, p, WG_SHADOW_ATLAS, SHADOW_ATLAS, 0u32, 0u32, 0u32)
+    let c = 0u32
+    while c < 2u32 {
+        if (mask & (1u32 << c)) != 0u32 {
+            let (idx, vx, vy, vs) = wg_shadow_rect(0u32, c, 0u32)
+            q = wg_shadow_gltf_view(mut si, df, du, mut out, q, casters, idx, vx, vy, vs)
         }
-        slot += 1u32
+        c += 1u32
     }
-    cur
+    if (mask & 4u32) != 0u32 {
+        let s = 0u32
+        while s < si[I_LIGHT_SPOTS] {
+            let (idx, vx, vy, vs) = wg_shadow_rect(1u32, s, 0u32)
+            q = wg_shadow_gltf_view(mut si, df, du, mut out, q, casters, idx, vx, vy, vs)
+            s += 1u32
+        }
+    }
+    if (mask & 8u32) != 0u32 {
+        let face = 0u32
+        while face < 6u32 {
+            let (idx, vx, vy, vs) = wg_shadow_rect(2u32, 0u32, face)
+            q = wg_shadow_gltf_view(mut si, df, du, mut out, q, casters, idx, vx, vy, vs)
+            face += 1u32
+        }
+    }
+    q
 }

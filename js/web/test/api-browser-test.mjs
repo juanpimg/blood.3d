@@ -326,6 +326,69 @@ try {
   }
   console.log('ok: A1 shadows (spot+cascade) on both backends', JSON.stringify(a1));
 
+  // A8: four spot shadows get separate slots; a fifth spot or second point throws.
+  const a8 = await evalJS(`(async () => {
+    const R = window.__reg, out = {}, imgs = {};
+    for (const backend of ['webgl2', 'webgpu']) {
+      let s = null, err = null, res = null;
+      try {
+        s = await R.scene(backend, {
+          light: { ambient: [0.06, 0.06, 0.08], direction: [0, 0, 1],
+            color: [0, 0, 0], cascades: 0 },
+          camera: { position: [0, 5.5, 7], target: [0, 0, 0], fov: 0.9 },
+        });
+        const { app, c } = s;
+        app.mesh({ geometry: { plane: [12, 12] }, color: [0.62, 0.62, 0.65, 1],
+          rotation: [-Math.PI / 2, 0, 0] });
+        const pos = [[-2.5, -1], [2.5, -1], [-2.5, 1], [2.5, 1]];
+        for (const [x, z] of pos)
+          app.mesh({ size: [1, 1, 1], color: [0.9, 0.38, 0.12, 1], position: [x, 0.6, z] });
+        const ids = [];
+        for (const [x, z] of pos)
+          ids.push(app.pointLight({ position: [x, 3.2, z], color: [4, 3.8, 3.6],
+            range: 12, spot: true, shadow: true, direction: [0, -1, 0] }));
+        const on = await R.shot(app, c);
+        imgs[backend] = on;
+        const perLight = [];
+        for (let k = 0; k < ids.length; k++) {
+          const o = 70000 + ids[k] * 16 + 14;
+          const old = app.df()[o];
+          app.df()[o] = -1;
+          const off = await R.shot(app, c);
+          app.df()[o] = old;
+          perLight.push(R.changed(on, off));
+        }
+        let fifth = null, point2 = null;
+        try { app.pointLight({ position: [0, 3, 0], spot: true, shadow: true }); }
+        catch (e) { fifth = e.message; }
+        app.pointLight({ position: [0, 3, 0], spot: false, shadow: true });
+        try { app.pointLight({ position: [0, 3, 0], spot: false, shadow: true }); }
+        catch (e) { point2 = e.message; }
+        res = { perLight, fifth, point2, shadows: app.si()[9005], spots: app.si()[9007],
+          backend: app.bridge.backend || 'webgl2' };
+      } catch (e) { err = e.name + ': ' + e.message; }
+      if (s) R.close(s);
+      out[backend] = { ...(res || {}), err };
+    }
+    if (imgs.webgl2 && imgs.webgpu) out.cmp = R.diff(imgs.webgl2, imgs.webgpu);
+    return out;
+  })()`);
+  for (const backend of ['webgl2', 'webgpu']) {
+    const r = a8[backend];
+    check(!r.err, `A8 ${backend} threw: ${r.err}`);
+    check(r.backend === backend, `A8 ${backend} backend: ${r.backend}`);
+    check(r.shadows === 4 && r.spots === 4, `A8 ${backend} slots: ${JSON.stringify(r)}`);
+    check(r.perLight.length === 4 && r.perLight.every(n => n > 100),
+      `A8 ${backend} each spot shadow must be visible: ${JSON.stringify(r.perLight)}`);
+    check(/C3D-0085/.test(r.fifth || '') && /4/.test(r.fifth || ''),
+      `A8 ${backend} fifth spot error: ${r.fifth}`);
+    check(/C3D-0085/.test(r.point2 || '') && /1/.test(r.point2 || ''),
+      `A8 ${backend} second point error: ${r.point2}`);
+  }
+  check(a8.cmp && a8.cmp.mae <= 1.5 && a8.cmp.farPct <= 4,
+    `A8 WebGPU != WebGL2: ${JSON.stringify(a8.cmp)}`);
+  console.log('ok: A8 four spot shadows and limits', JSON.stringify(a8));
+
   check(!errors.length, `console/page errors: ${errors.slice(0, 5).join(' | ')}`);
   console.log('ALL API BROWSER CHECKS PASSED');
   await cleanup();

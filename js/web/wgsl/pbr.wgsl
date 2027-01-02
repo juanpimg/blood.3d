@@ -459,12 +459,16 @@ fn lit_get_shadow(world: vec3f) -> f32 {
 // Set when a punctual light casts shadows; the lookup costs registers even
 // on lights that skip it.
 override PSHADOW: u32 = 1u;
-fn lit_punctual_shadow(world: vec3f, light_pos: vec3f, kind: f32) -> f32 {
+fn lit_punctual_shadow(world: vec3f, light_pos: vec3f, kind: f32, slot: f32) -> f32 {
     if kind < 0.5 { return 1.0; }
     if kind < 1.5 {
         if shadow_par[2].w < 0.5 { return 1.0; }
-        return lit_shadow_pcf(shadow_vp[2] * vec4f(world, 1.0), vec2f(0.0, 0.5),
-            0.5, shadow_par[2].x);
+        let s = i32(slot + 0.5);
+        if s < 0 || s > 3 { return 1.0; }
+        let us = u32(s);
+        let origin = vec2f(f32(us & 1u) * 0.25, 0.5 + f32(us >> 1u) * 0.25);
+        return lit_shadow_pcf(shadow_vp[2u + us] * vec4f(world, 1.0),
+            origin, 0.25, shadow_par[2].x);
     }
     if shadow_par[3].w < 0.5 { return 1.0; }
     let d = world - light_pos;
@@ -475,7 +479,7 @@ fn lit_punctual_shadow(world: vec3f, light_pos: vec3f, kind: f32) -> f32 {
     else { face = select(5, 4, d.z >= 0.0); }
     let origin = vec2f(0.5 + f32(face % 3) * (170.0 / 1024.0),
                       0.5 + f32(face / 3) * (170.0 / 1024.0));
-    return lit_shadow_pcf(shadow_vp[3 + face] * vec4f(world, 1.0),
+    return lit_shadow_pcf(shadow_vp[6 + face] * vec4f(world, 1.0),
         origin, 170.0 / 1024.0, shadow_par[3].x);
 }
 struct LitAccum { specular: vec3f, diffuse: vec3f };
@@ -504,7 +508,7 @@ fn lit_one(world: vec3f, geometric: vec3f, view: vec3f, diffuse_contribution: ve
     }
     var irr = nl * lc4.rgb * att;
     if all(irr == vec3f(0.0)) { return LitAccum(vec3f(0.0), vec3f(0.0)); }
-    if PSHADOW != 0u { irr *= lit_punctual_shadow(world, lp.xyz, cone.z); }
+    if PSHADOW != 0u { irr *= lit_punctual_shadow(world, lp.xyz, cone.z, cone.w); }
     if all(irr == vec3f(0.0)) { return LitAccum(vec3f(0.0), vec3f(0.0)); }
     let h = normalize(l + view);
     let dot_nh = clamp(dot(geometric, h), 0.0, 1.0);

@@ -208,6 +208,33 @@ test "web_runtime: webgpu draws the whole post chain natively" {
     assert wg_count(out.view_of(), WG_SHADOW_VIEWPORT) == 1u32
 }
 
+test "web_runtime: webgpu simple scene draws the spot shadow atlas pass" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    state_init(mut sf, mut si, 320u32, 180u32)
+    let g = state_add_geometry(mut sf, mut si, 0u32, 1.0f32, 1.0f32, 1.0f32, 0.0f32,
+        Vec.new<f32>(), 0u64, Vec.new<u32>(), 0u64)
+    let m = state_add_material(mut sf, mut si, [1.0f32, 1.0f32, 1.0f32, 1.0f32])
+    let _ = state_add_mesh(mut sf, mut si, g, m)
+    light_set(mut df, mut si, [0.0f32, 2.0f32, 1.0f32], [0.0f32, 1.0f32, 0.0f32],
+        [1.0f32, 1.0f32, 1.0f32], 10.0f32, 1.0f32, 0.8f32, 0.9f32)
+    df[DF_LIGHT_STATE + 14u64] = 1.0f32
+    df[DF_LIGHT_STATE + 15u64] = 0.0f32
+    si[I_LIGHT_FLAGS] = 4u32
+    si[I_LIGHT_SPOTS] = 1u32
+    si[I_LIGHT_SHADOWS] = 1u32
+    let _ = wgpu_select(mut si, BACKEND_WEBGPU)
+    assert build_frame(mut sf, mut si, mut ev, mut out) == 1u32
+    let of = out.view_of()
+    assert wg_count(of, WG_SHADOW_ATLAS) == 1u32
+    assert wg_count(of, WG_SHADOW_VIEWPORT) == 1u32
+    assert wg_count(of, WG_DRAW) == 2u32
+    assert wg_count(of, OP_UPLOAD) == 2u32
+}
+
 test "web_runtime: webgpu draws lines, points and text from the primitive batches" {
     let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
     let si = Vec.filled<u32>(SI_LEN, 0u32)

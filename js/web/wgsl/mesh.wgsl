@@ -155,12 +155,16 @@ fn lit_directional_shadow(world: vec3f) -> f32 {
     let s1 = lit_cascade_sample(world, 1);
     return clamp((mix(s0, s1, fade) - 0.03) * 1.03, 0.0, 1.0);
 }
-fn lit_punctual_shadow(world: vec3f, light_pos: vec3f, kind: f32) -> f32 {
+fn lit_punctual_shadow(world: vec3f, light_pos: vec3f, kind: f32, slot: f32) -> f32 {
     if kind < 0.5 { return 1.0; }
     if kind < 1.5 {
         if shadow_par[2].w < 0.5 { return 1.0; }
-        return lit_shadow_pcf(shadow_vp[2] * vec4f(world, 1.0), vec2f(0.0, 0.5),
-            0.5, shadow_par[2].x);
+        let s = i32(slot + 0.5);
+        if s < 0 || s > 3 { return 1.0; }
+        let us = u32(s);
+        let origin = vec2f(f32(us & 1u) * 0.25, 0.5 + f32(us >> 1u) * 0.25);
+        return lit_shadow_pcf(shadow_vp[2u + us] * vec4f(world, 1.0),
+            origin, 0.25, shadow_par[2].x);
     }
     if shadow_par[3].w < 0.5 { return 1.0; }
     let d = world - light_pos;
@@ -171,7 +175,7 @@ fn lit_punctual_shadow(world: vec3f, light_pos: vec3f, kind: f32) -> f32 {
     else { face = select(5, 4, d.z >= 0.0); }
     let origin = vec2f(0.5 + f32(face % 3) * (170.0 / 1024.0),
                       0.5 + f32(face / 3) * (170.0 / 1024.0));
-    return lit_shadow_pcf(shadow_vp[3 + face] * vec4f(world, 1.0),
+    return lit_shadow_pcf(shadow_vp[6 + face] * vec4f(world, 1.0),
         origin, 170.0 / 1024.0, shadow_par[3].x);
 }
 fn lit_one(world: vec3f, n: vec3f, li: u32) -> vec3f {
@@ -193,7 +197,7 @@ fn lit_one(world: vec3f, n: vec3f, li: u32) -> vec3f {
         att *= smoothstep(lpar4.x, lpar4.y, dot(l, normalize(ld4.xyz)));
     }
     var irr = clamp(dot(n, l), 0.0, 1.0) * lc4.rgb * att;
-    if PSHADOW != 0u { irr *= lit_punctual_shadow(world, lp.xyz, lpar4.z); }
+    if PSHADOW != 0u { irr *= lit_punctual_shadow(world, lp.xyz, lpar4.z, lpar4.w); }
     return irr;
 }
 fn lit_all(world: vec3f, n: vec3f, frag: vec2f) -> vec3f {

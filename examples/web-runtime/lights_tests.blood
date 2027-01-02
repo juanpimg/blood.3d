@@ -152,8 +152,63 @@ test "web_runtime: point shadow cube faces do not depend on the canvas aspect" {
     let mask = lights_shadow_prepare(mut sf, mut si, mut df, math.Mat4.IDENTITY, 1.7777778f32)
     assert mask == 8u32
     // +Z face of a 90 degree square frustum: |x scale| == |y scale|.
-    let face = DF_SHADOW_VP + (3u64 + 4u64) * 16u64
+    let face = DF_SHADOW_VP + (6u64 + 4u64) * 16u64
     assert std.f32.abs(std.f32.abs(df[face]) - std.f32.abs(df[face + 5u64])) < 1.0e-5f32
+}
+
+test "web_runtime: four spot shadows get separate slots and overflow reports C3D-0085" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    state_init(mut sf, mut si, 256u32, 256u32)
+    light_state_init(mut si)
+    let i = 0u32
+    while i < 5u32 {
+        light_set(mut df, mut si, [i.to_f32(), 2.0f32, 1.0f32], [0.0f32, 1.0f32, 0.0f32],
+            [1.0f32, 1.0f32, 1.0f32], 10.0f32, 1.0f32, 0.8f32, 0.9f32)
+        df[DF_LIGHT_STATE + i.to_u64() * 16u64 + 14u64] = 1.0f32
+        i += 1u32
+    }
+    let mask = lights_shadow_prepare(mut sf, mut si, mut df, math.Mat4.IDENTITY, 1.0f32)
+    assert mask == 4u32
+    assert si[I_LIGHT_SPOTS] == 4u32
+    assert si[I_LIGHT_SHADOWS] == 4u32
+    assert si[I_SCENE_ERROR] == 85u32
+    let s = 0u32
+    while s < 4u32 {
+        assert df[DF_LIGHT_STATE + s.to_u64() * 16u64 + 15u64] == s.to_f32()
+        assert df[DF_LIGHT_STATE + (4u64 * 16u64) + 14u64] == -1.0f32
+        s += 1u32
+    }
+    // The four slot matrices are distinct (the light x differs).
+    let diff = 0.0f32
+    let k = 0u64
+    while k < 16u64 {
+        diff += std.f32.abs(df[DF_SHADOW_VP + 2u64 * 16u64 + k]
+            - df[DF_SHADOW_VP + 5u64 * 16u64 + k])
+        k += 1u64
+    }
+    assert diff > 0.001f32
+}
+
+test "web_runtime: a second point shadow is refused with C3D-0085" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    state_init(mut sf, mut si, 256u32, 256u32)
+    light_state_init(mut si)
+    let i = 0u32
+    while i < 2u32 {
+        light_set(mut df, mut si, [0.0f32, 2.0f32, 1.0f32], [0.0f32, 1.0f32, 0.0f32],
+            [1.0f32, 1.0f32, 1.0f32], 10.0f32, 0.0f32, 0.0f32, 0.0f32)
+        df[DF_LIGHT_STATE + i.to_u64() * 16u64 + 14u64] = 2.0f32
+        i += 1u32
+    }
+    let mask = lights_shadow_prepare(mut sf, mut si, mut df, math.Mat4.IDENTITY, 1.0f32)
+    assert mask == 8u32
+    assert si[I_LIGHT_SHADOWS] == 1u32
+    assert si[I_SCENE_ERROR] == 85u32
+    assert df[DF_LIGHT_STATE + 16u64 + 14u64] == -1.0f32
 }
 
 test "web_runtime: cascade count reaches the shader and slices use zero-to-one depth" {

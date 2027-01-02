@@ -223,11 +223,21 @@ export async function createScene(canvas, options = {}) {
   function pointLight(spec = {}) {
     const d = df(), i = si(), n = i[I_LIGHT_COUNT];
     if (n >= 256) throw new Error('cherry3d: light limit (256) reached');
+    const spot = spec.spot ? 1 : 0;
+    if (spec.shadow) {
+      let spots = 0, points = 0;
+      for (let k = 0; k < n; k++) {
+        const kind = d[DF_LIGHT_STATE + k * LIGHT_STRIDE + 14];
+        if (kind > 0.5 && kind < 1.5) spots++;
+        else if (kind > 1.5) points++;
+      }
+      if (spot && spots >= 4) throw new Error('cherry3d: at most 4 shadow-casting spot lights fit the shadow atlas (C3D-0085)');
+      if (!spot && points >= 1) throw new Error('cherry3d: at most 1 shadow-casting point light fits the shadow atlas (C3D-0085)');
+    }
     const o = DF_LIGHT_STATE + n * LIGHT_STRIDE;
     const p = vec3(spec.position, [0, 2, 0]);
     const c = vec3(spec.color, [1, 1, 1]);
     const dir = vec3(spec.direction, [0, -1, 0]);
-    const spot = spec.spot ? 1 : 0;
     d[o] = p[0]; d[o + 1] = p[1]; d[o + 2] = p[2];
     d[o + 3] = spec.range ?? 10;
     d[o + 4] = c[0]; d[o + 5] = c[1]; d[o + 6] = c[2];

@@ -42,6 +42,8 @@ const I_LIGHT_TILE_ROWS: u64 = 9004u64
 const I_LIGHT_SHADOWS: u64 = 9005u64
 /// Integer state offset: number of directional shadow cascades.
 const I_LIGHT_CASCADES: u64 = 9006u64
+/// Integer state offset: number of shadow-casting spot lights that fit.
+const I_LIGHT_SPOTS: u64 = 9007u64
 /// Integer state offset: byte offset of the simple lit vertex shader in `db`.
 const I_LIGHT_VS_OFF: u64 = 9010u64
 /// Integer state offset: byte length of the simple lit vertex shader.
@@ -157,6 +159,7 @@ fn light_state_init(mut si: [u32]) {
     si[I_LIGHT_COUNT] = 0u32
     si[I_LIGHT_PROG_READY] = 0u32
     si[I_LIGHT_SHADOWS] = 0u32
+    si[I_LIGHT_SPOTS] = 0u32
     si[I_LIGHT_CASCADES] = 0u32
     si[I_LIGHT_FLAGS] = 0u32
     si[I_LIGHT_PROG] = u32.MAX
