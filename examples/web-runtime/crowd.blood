@@ -224,7 +224,6 @@ pub fn crowd_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32]) {
         let s = store_open(mut si)
         si[I_CROWD_BASE] = s.len().to_u32()
         store_close(mut si, move s)
-        let base = si[I_CROWD_BASE].to_u64()
         while i < n {
             let m = crowd_matrix(i, side, t, flags, step)
             let d = 0u32
@@ -237,7 +236,6 @@ pub fn crowd_gltf(mut sf: [f32], mut si: [u32], df: [f32], du: [u32]) {
             }
             i += 1u32
         }
-        let _ = base
     }
     si[I_CROWD_BUILT] = n
 }
