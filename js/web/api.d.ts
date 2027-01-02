@@ -35,7 +35,7 @@ export type GeometrySpec =
   | { sphere: [radius?: number, widthSegments?: number, heightSegments?: number] }
   | { plane: Vec2 }
   | { custom: { positions: Float32Array | number[]; normals: Float32Array | number[];
-      indices: Uint32Array | number[] } };
+      indices: Uint32Array | number[] } }; // shared 8192 f32 / 6144 u32 scratch
 export type MeshSpec = {
   geometry?: GeometrySpec;
   material?: number;

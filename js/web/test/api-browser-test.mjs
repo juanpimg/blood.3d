@@ -932,6 +932,80 @@ try {
   }
   console.log('ok: R4 instances dispose/crowd', JSON.stringify(r4));
 
+  // R5: custom geometries get separate storage ranges, reuse on dispose, clear overflow.
+  const r5 = await evalJS(`(async () => {
+    const R = window.__reg, out = {};
+    for (const backend of ['webgl2', 'webgpu']) {
+      const s = await R.scene(backend, {
+        light: { ambient: [1, 1, 1], direction: [0, 0, 1], color: [0, 0, 0],
+          clear: [0, 0, 0], cascades: 2 },
+        camera: { position: [0, 0, 5], target: [0, 0, 0], fov: 0.9 },
+      });
+      const { app, c } = s;
+      const res = {};
+      const tri = x => ({ custom: {
+        positions: [x - 0.5, -0.5, 0, x + 0.5, -0.5, 0, x, 0.5, 0],
+        normals: [0, 0, 1, 0, 0, 1, 0, 0, 1],
+        indices: [0, 1, 2] } });
+      const gA = app.geometry(tri(-1)), gB = app.geometry(tri(1));
+      const mA = app.mesh({ geometry: gA, color: 0xff0000, material: undefined });
+      const mB = app.mesh({ geometry: gB, color: 0x0000ff });
+      const px = await R.shot(app, c);
+      let leftRed = 0, rightBlue = 0;
+      for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+        const i = (y * c.width + x) * 4;
+        if (x < c.width / 2 && px[i] > 200 && px[i + 1] < 60 && px[i + 2] < 60) leftRed++;
+        if (x > c.width / 2 && px[i + 2] > 200 && px[i] < 60 && px[i + 1] < 60) rightBlue++;
+      }
+      // Picking the left triangle must return mA, the right one mB.
+      const rect = c.getBoundingClientRect();
+      const click = (x, y) => {
+        const at = { clientX: rect.left + x, clientY: rect.top + y, pointerId: 1, button: 0 };
+        c.dispatchEvent(new PointerEvent('pointerdown', at));
+        c.dispatchEvent(new PointerEvent('pointerup', at));
+        app.frame(0);
+        return app.si()[16];
+      };
+      const pickA = click(c.width * 0.38, c.height * 0.5);
+      const pickB = click(c.width * 0.62, c.height * 0.5);
+      mA.dispose(); mB.dispose();
+      app.disposeGeometry(gA); app.disposeGeometry(gB);
+      // Shared scratch: 600 vertices = 3600 floats each; 3rd exceeds 8192.
+      const big = () => {
+        const n = 600, pos = new Array(n * 3).fill(0), nrm = new Array(n * 3).fill(0);
+        for (let i = 0; i < n; i++) { pos[i * 3] = i * 0.01; nrm[i * 3 + 2] = 1; }
+        return { custom: { positions: pos, normals: nrm, indices: [0, 1, 2] } };
+      };
+      const b1 = app.geometry(big()), b2 = app.geometry(big());
+      let fullErr = null;
+      try { app.geometry(big()); } catch (e) { fullErr = e.message; }
+      app.disposeGeometry(b1);
+      let reuseErr = null;
+      try { app.geometry(big()); } catch (e) { reuseErr = e.message; }
+      app.disposeGeometry(b2);
+      // Implicit custom geometry frees its range when its mesh is disposed.
+      const hm = app.mesh(big());
+      hm.dispose();
+      let implicitOk = null;
+      try { const g = app.geometry(big()); app.disposeGeometry(g); } catch (e) { implicitOk = e.message; }
+      res.pixels = { leftRed, rightBlue, pickA, pickB, ids: [mA.id, mB.id] };
+      res.storage = { fullErr, reuseErr, implicitOk };
+      R.close(s);
+      out[backend] = res;
+    }
+    return out;
+  })()`);
+  for (const backend of ['webgl2', 'webgpu']) {
+    const r = r5[backend];
+    check(r.pixels.leftRed > 100 && r.pixels.rightBlue > 100,
+      `R5 ${backend} custom pixels overwritten: ${JSON.stringify(r.pixels)}`);
+    check(r.pixels.pickA === r.pixels.ids[0] && r.pixels.pickB === r.pixels.ids[1],
+      `R5 ${backend} custom picking: ${JSON.stringify(r.pixels)}`);
+    check(/storage exhausted/.test(r.storage.fullErr || '') && r.storage.reuseErr === null
+      && r.storage.implicitOk === null, `R5 ${backend} storage: ${JSON.stringify(r.storage)}`);
+  }
+  console.log('ok: R5 custom geometry storage', JSON.stringify(r5));
+
   check(!errors.length, `console/page errors: ${errors.slice(0, 5).join(' | ')}`);
   console.log('ALL API BROWSER CHECKS PASSED');
   await cleanup();

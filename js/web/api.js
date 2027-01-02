@@ -158,6 +158,7 @@ export async function createScene(canvas, options = {}) {
   const matPinned = new Set();
   const geomFreed = new Set(), matFreed = new Set();
   const freeGeom = [], freeMat = [], freeMesh = [];
+  const customAlloc = new Map();
   const geomRefs = new Uint32Array(MAX_GEOMETRIES);
   const matRefs = new Uint32Array(MAX_MATERIALS);
   const instanceHandles = new Set();
@@ -190,6 +191,7 @@ export async function createScene(canvas, options = {}) {
 
   function freeGeometry(id) {
     if (!geomOwned.has(id)) return;
+    customAlloc.delete(id);
     geomOwned.delete(id);
     geomFreed.add(id);
     for (const [k, v] of geomCache) if (v === id) { geomCache.delete(k); break; }
@@ -229,6 +231,24 @@ export async function createScene(canvas, options = {}) {
       throw new Error(`cherry3d: material id ${id} is in use by ${matRefs[id]} mesh(s)/instance handle(s)`);
     matPinned.delete(id);
     freeMaterial(id);
+  }
+
+  function findCustomRange(kind, len) {
+    const base = kind === 'v' ? F_CUSTOM_BASE : I_CUSTOM_IDX_BASE;
+    const cap = kind === 'v' ? F_CUSTOM_CAP : I_CUSTOM_IDX_CAP;
+    const spans = [];
+    for (const a of customAlloc.values()) {
+      const off = kind === 'v' ? a.vOff : a.iOff;
+      const n = kind === 'v' ? a.vLen : a.iLen;
+      if (n > 0) spans.push([off, off + n]);
+    }
+    spans.sort((a, b) => a[0] - b[0]);
+    let at = base;
+    for (const [s, e] of spans) {
+      if (at + len <= s) break;
+      if (e > at) at = e;
+    }
+    return at + len <= base + cap ? at : -1;
   }
 
   function geometry(spec) {
@@ -274,6 +294,12 @@ export async function createScene(canvas, options = {}) {
           throw new Error(`cherry3d: invalid custom geometry: index ${ix} out of range 0..${vc - 1} (C3D-0025)`);
       }
       count = indices.length;
+      const vLen = vc * 6;
+      const vOff = findCustomRange('v', vLen);
+      const iOff = findCustomRange('i', indices.length);
+      if (vOff < 0 || iOff < 0)
+        throw new Error(`cherry3d: custom geometry storage exhausted (needs ${vLen} vertex floats and ${indices.length} indices; dispose unused custom geometries)`);
+      var customVOff = vOff, customIOff = iOff, customVLen = vLen, customILen = indices.length;
     } else if (spec?.sphere) {
       kind = 1;
       const s = spec.sphere;
@@ -322,18 +348,20 @@ export async function createScene(canvas, options = {}) {
       const { positions, normals, indices } = spec.custom;
       const vc = positions.length / 3;
       for (let v = 0; v < vc; v++) {
-        const b = F_CUSTOM_BASE + v * 6;
+        const b = customVOff + v * 6;
         for (let k = 0; k < 3; k++) {
           f[b + k] = positions[v * 3 + k];
           f[b + 3 + k] = normals[v * 3 + k];
         }
       }
-      i.set(indices, I_CUSTOM_IDX_BASE);
-      i[I_GEOM_VERT_OFF_BASE + n] = F_CUSTOM_BASE;
+      for (let k = 0; k < indices.length; k++) i[customIOff + k] = indices[k];
+      customAlloc.set(n, { vOff: customVOff, vLen: customVLen, iOff: customIOff, iLen: customILen });
+      i[I_GEOM_VERT_OFF_BASE + n] = customVOff;
       i[I_GEOM_VERT_COUNT_BASE + n] = vc;
-      i[I_GEOM_INDEX_OFF_BASE + n] = I_CUSTOM_IDX_BASE;
+      i[I_GEOM_INDEX_OFF_BASE + n] = customIOff;
       i[I_GEOM_INDEX_COUNT_BASE + n] = indices.length;
     } else {
+      customAlloc.delete(n);
       i[I_GEOM_VERT_OFF_BASE + n] = 0; i[I_GEOM_VERT_COUNT_BASE + n] = 0;
       i[I_GEOM_INDEX_OFF_BASE + n] = 0;
       i[I_GEOM_INDEX_COUNT_BASE + n] = count;
