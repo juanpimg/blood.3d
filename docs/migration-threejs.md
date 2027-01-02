@@ -7,8 +7,8 @@ Esta guía mapea los conceptos más habituales de **three.js** a sus equivalente
 ## 0. Inicio rápido en la web (`@cherry3d/web/api`)
 
 El paquete `js/web` (`@cherry3d/web`, `private: true`) incluye un puente mínimo
-(`index.js`, 5084 B brotli de un techo de 5120) y una capa opcional y tipada
-(`api.js` + `api.d.ts`, 3855 B brotli) que **solo escribe palabras en la memoria
+(`index.js`, 5110 B brotli de un techo de 5120) y una capa opcional y tipada
+(`api.js` + `api.d.ts`, 7560 B brotli) que **solo escribe palabras en la memoria
 compartida del wasm**: la escena, la animación, el culling, el picking, las
 sombras y el postproceso siguen en Blood (`examples/web-runtime/*.blood`) y el
 bucle mantiene **1 llamada JS→wasm por frame, 0 wasm→JS**. El `.wasm`, los
@@ -56,16 +56,36 @@ comprueba píxeles en Chrome headless):
 | `camera.position.set(0,1.6,3.6); camera.lookAt(0,0.5,0)` | `app.camera.set({ position:[0,1.6,3.6], target:[0,0.5,0] })` (órbita con ratón incluida) | `api-cube.html` |
 | `new THREE.GLTFLoader().load(url)` + `mixer.clipAction(...).play()` | `await createScene(canvas, { gltf: url })`; `app.clip = 0` | `api-gltf.html` (`assets/animated-cube.glb`) |
 | `AmbientLight` + `DirectionalLight` + `castShadow` / `CSM` | `light: { ambient:[...], direction:[...], cascades:2 }` + `app.pointLight({ spot:true, shadow:true })` | `api-lights.html` |
-| `new THREE.InstancedMesh(geo, mat, 2000)` + `setMatrixAt` | `crowd: { count:2000, flags:1 }` (almacén instanciado en Blood) | `api-crowd.html` |
+| `new THREE.InstancedMesh(geo, mat, 2000)` + `setMatrixAt` | `app.instances({ geometry, count:2000 })` + `setMatrix(i, m16)` / `setColor(i, color)` (`MeshStore` de Blood; opción `{ instances:true }` en `createScene`) | `api-browser-test.mjs` |
+| Escena de estrés de miles de cajas/esferas | `app.crowd(n, flags)` (rejilla fija; `n` cambia sin duplicar recursos y `0` la vacía) | `api-crowd.html` |
 | `EffectComposer` + `UnrealBloomPass` + `ShaderPass(FXAAShader)` + `ACESFilmicToneMapping` | `post: { hdr:true, bloom:true, fxaa:true, tonemap:'aces', exposure:1.2 }` | `api-post.html` |
 | `render()` en `requestAnimationFrame` | `app.animate = t => { cube.rotation = [0,t,0]; }` (1 llamada wasm/frame) | `api-cube.html` |
 | `Raycaster` + `pointerdown` | `onPick: id => { ... }` (`null` si clic al fondo) | `api-picking.html` |
 | `renderer.setSize(w,h)` | `app.resize(w,h)` (o CSS del canvas; `devicePixelRatio` automático) | `api-browser-test.mjs` |
 | `renderer.dispose()` | `app.dispose()` | `api-browser-test.mjs` |
 
-Límites de la capa fina: 128 mallas individuales, 32 geometrías y 32 materiales
-en el estado clásico; para miles de objetos usar `app.crowd()` (hasta 65536 en
-el almacén de Blood); hasta 256 luces puntuales. Los GLB con Draco o KTX2
+Límites de la capa fina: 128 mallas individuales en el estado clásico, 32
+geometrías y hasta 4096 materiales (los 32 primeros inline y el resto en una
+tabla extendida); `mesh({size})` comparte geometrías, `dispose()` libera el
+hueco y la geometría/material cuando nadie los usa, y un handle viejo ya no
+afecta a la malla que reutiliza su hueco. Para miles de objetos usar
+`app.instances({geometry,count})` (equivalente a `InstancedMesh`, hasta
+1 048 576 instancias, opción `{ instances:true }` en `createScene`) o la escena
+de estrés `app.crowd()` (hasta 65536). Sombras: 2 cascadas, 4 focos y 1 luz
+puntual con hueco en el atlas (C3D-0085 si se supera el límite; nunca se pisan
+en silencio) y hasta 256 luces puntuales. `pointLight.direction` es la dirección
+en la que brilla el foco (por defecto `[0,-1,0]`, como `SpotLight`).
+`createScene(canvas)` carga la variante `core`: `pointLight`, `post`, `crowd`,
+`instances`, `onPick` y `light({cascades})` lanzan un error que indica la opción
+(`{ pointLight:true }`, `{ post:true }`, `{ crowd:true }`, `{ instances:true }`,
+`{ light:true }`, `{ onPick:true }`) en vez de ignorarse. Colores: los arrays
+`[r,g,b(,a)]` son lineales; los números `0xff8800` y cadenas `'#ff8800'` son
+sRGB y se convierten a lineal (igual que `Color.setHex` de three.js). `position`,
+`rotation` y `scale` aceptan `position.x = ...` y `position[1] = ...`; `matrix`
+es legible y escribible (16 columnas). `camera.fov` está en radianes `(0, π)` y
+rechaza grados/NaN con un mensaje claro; `resize` exige dimensiones finitas
+positivas; `clip` valida el índice contra `clipCount`; geometría custom valida
+índices, finitud y topes (1365 vértices / 6144 índices). Los GLB con Draco o KTX2
 cargan los sidecars `.wasm` hermanos solo si el modelo los necesita. Para
 acceder al estado crudo sin cambiar de API: `app.sf()`, `app.si()`, `app.df()` y
 `app.bridge` (documentados en `js/web/index.d.ts` y `js/web/api.d.ts`).
@@ -73,7 +93,8 @@ acceder al estado crudo sin cambiar de API: `app.sf()`, `app.si()`, `app.df()` y
 En v0.1.0 el runtime añade, dirigidos por flags en memoria wasm y desactivados
 por defecto: LOD automático, partículas GPU (transform feedback, hasta 1 M),
 SSR jerárquico, GI por sondas SH9, GTAO y TAA, luces puntuales/focales/cascadas
-con atlas de sombras y resolución dinámica. WebGPU dibuja luces, post-proceso y
+con atlas de sombras y resolución dinámica. WebGPU dibuja luces, sombras (también
+las creadas desde la API, con paridad de píxeles frente a WebGL2), post-proceso y
 draw dirigido por GPU, LOD, partículas por compute, SSR y sondas GI de forma nativa; con 50 000 objetos el camino GPU-driven es ~3,8× más lento que
 `three.js` r188 WebGPURenderer en RTX 4060 (`bench/comparison-threejs.md`).
 

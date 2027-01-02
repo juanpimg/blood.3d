@@ -62,10 +62,10 @@ tools/cherry3d qa <video> --json
 ## SDK web (`@cherry3d/web` 0.1.0)
 
 `js/web` publica un tarball local (`npm pack`, `private: true`) con LICENSE,
-NOTICE y `THIRD-PARTY-NOTICES.md`, el puente mínimo (`index.js`, 5119 B brotli
-de un techo de 5120 B), la API opcional tipada (`api.js` + `api.d.ts`, 4035 B
-brotli), el wasm completo (220 698 B brotli) y las variantes `core` (30 946 B)
-y `gltf` (111 392 B) elegidas según lo que pide la página, códecs Draco/KTX2 bajo demanda y
+NOTICE y `THIRD-PARTY-NOTICES.md`, el puente mínimo (`index.js`, 5110 B brotli
+de un techo de 5120 B), la API opcional tipada (`api.js` + `api.d.ts`, 7560 B
+brotli), el wasm completo (222 535 B brotli) y las variantes `core` (31 016 B)
+y `gltf` (108 867 B) elegidas según lo que pide la página, códecs Draco/KTX2 bajo demanda y
 shaders WGSL. Una llamada JS→wasm por frame, 0 wasm→JS.
 
 ```sh

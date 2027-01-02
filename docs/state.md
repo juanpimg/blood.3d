@@ -38,11 +38,11 @@
   provisionales) sin cambios de techo; 330/330 familias frente a three.js r188
   (43 del acta: 16 cerrados con test y 27 exclusiones en `docs/parity-gaps.json`); **83 códigos `C3D`**;
   34 layouts; `docs/llms.txt` 26 621 B (techo 32 KiB).
-- **Tamaños medidos:** `js/web/index.js` 5119 B brotli (techo 5120),
-  `js/web/api.js` 4035 B brotli, `js/web/dist/cherry3d-web.wasm` 220 698 B
-  brotli (completo), `cherry3d-core.wasm` 30 946 B y `cherry3d-gltf.wasm`
-  111 392 B (variantes elegidas automáticamente por la página; descarga
-  mínima 36 065 B y con glTF 124 549 B), `dist/wasm-smoke.wasm` 5744 B brotli.
+- **Tamaños medidos:** `js/web/index.js` 5110 B brotli (techo 5120),
+  `js/web/api.js` 7560 B brotli, `js/web/dist/cherry3d-web.wasm` 222 535 B
+  brotli (completo), `cherry3d-core.wasm` 31 016 B y `cherry3d-gltf.wasm`
+  108 867 B (variantes elegidas automáticamente por la página; descarga
+  mínima 36 126 B y con glTF 121 868 B), `dist/wasm-smoke.wasm` 5744 B brotli.
 
 ## v0.1.0 · integración del 30 dic 2026
 
@@ -210,7 +210,7 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   (`render/cpu` 43, `scene` 26), 5 ficheros de test con `pub` (24 instancias),
   3 símbolos y 6 variantes `None`; los allowlists solo pueden decrecer.
 - **Verificación en reposo:** **1501/1501** tests, MCP **53/53**, **8/8**
-  `ai-gates.sh --json`, `ci.sh native`/`wasm`, 51 presupuestos, 328/328 paridad,
+  `ai-gates.sh --json`, `ci.sh native`/`wasm`, 51 presupuestos, 330/330 paridad (328/328 en la foto histórica de la Ola 14),
   12 spikes, `sha256sum -c tools/ai-eval.sha256`, `tools/pictures.sh --check`.
   Goldens 19/19 ×3, corpus, C9 v9 y render final v9 `c458aa20…`/`ccaa6ee8…`
   intactos. **Deudas abiertas:** las de la Ola 14 más las excepciones del
@@ -265,7 +265,7 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   SurfaceSampler sin atributos; ProjectorLight no integrado en el rasterizador;
   simplex sin 4D.
 - **Puertas Ola 14 en reposo:** 8/8 `ai-gates.sh --json`, `ci.sh native`/`wasm`,
-  MCP 46/46, 51 presupuestos, 328/328 paridad, 12 spikes,
+  MCP 46/46, 51 presupuestos, 330/330 paridad (328/328 en la foto histórica de la Ola 14), 12 spikes,
   `sha256sum -c tools/ai-eval.sha256`, `--check-shaders`, `gen-docs.sh --check`
   y `gen-packages.sh --check`. **1466/1466 tests**. Sin Chrome ni renders.
 - **Deudas abiertas:** D1/D2 GPU (modo exacto CPU-autoritativo logrado; shading

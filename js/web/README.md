@@ -41,9 +41,11 @@ tarball para instalar en proyectos locales sin publicar en npm ni crear tokens.
 
 `api.js` + `api.d.ts` (`@cherry3d/web/api`) ofrecen una capa opcional y tipada
 sobre la memoria compartida del wasm: `createScene`, `mesh`, `geometry`,
-`material`, `light`, `pointLight`, `camera`, `crowd`, `clip`, `post`, `animate`,
-`onPick`, `resize`, `frame`, `pause`, `resume`, `dispose`. `index.js` sigue en
-5119 B brotli de 5120; `api.js` añade 4035 B brotli propios. Funciona sin configuración
+`material`, `mesh`, `instances`, `light`, `pointLight`, `camera`, `crowd`, `clip`,
+`post`, `animate`, `onPick`, `resize`, `frame`, `pause`, `resume`, `dispose`.
+`index.js` sigue en 5110 B brotli de 5120; `api.js` añade 7560 B brotli propios
+(geometrías compartidas, liberación de huecos, validación y `InstancedMesh`).
+Funciona sin configuración
 con `<script type="module">` y con Vite. Guía y tabla three.js → cherry3d en
 `docs/migration-threejs.md` del repositorio.
 
@@ -88,7 +90,7 @@ sh js/web/test/api-npm-check.sh   # pack + instalación en proyectos vacíos + C
 - Picking por clic (resultado en `si[I_LAST_PICK]` dentro de wasm).
 - Culling por frustum, opacos antes que transparentes y transparentes de atrás
   hacia delante con `BLEND` sin escritura de profundidad.
-- Escenas grandes: el almacén de mallas (`store.blood`, hasta 65536) agrupa
+- Escenas grandes: `app.instances({geometry,count})` (equivalente a `InstancedMesh`, con `setMatrix`/`setColor`) y la escena de estrés `app.crowd(n)` usan el almacén de mallas (`store.blood`, hasta 1 048 576) que agrupa
   solo las mallas con la misma geometría en draws instanciados, descarta por
   frustum cada instancia y conserva el orden de las transparentes; la imagen es
   bit a bit la de un draw por malla.
@@ -113,7 +115,8 @@ sh js/web/test/api-npm-check.sh   # pack + instalación en proyectos vacíos + C
   - **GI por sondas SH9** (`si[I_GI_ENABLED]`): rejilla precalculada en Blood
     mezclada en la irradiancia indirecta del PBR.
   - **Luces** (`api.pointLight`): puntuales, focales y direccionales/cascadas
-    con atlas de sombras; hasta 256 luces puntuales.
+    con atlas de sombras (hasta 4 focos y 1 puntual con sombra; el resto sin
+    sombra o error C3D-0085); hasta 256 luces puntuales.
   - **Resolución dinámica** (`si[I_DYNRES_ENABLE]`): EMA, histéresis 14,5–24 ms,
     pasos del 10 %, suelo 60 % y cooldown de 30 frames; off por defecto y nunca
     activa en la comparativa.
@@ -132,8 +135,9 @@ sh js/web/test/api-npm-check.sh   # pack + instalación en proyectos vacíos + C
 escena con WebGPU; `webgpu.js` y los shaders de `wgsl/` solo se descargan en
 ese caso (sirve `wgsl/` junto a `webgpu.js`). Sin adaptador o sin los shaders se
 usa WebGL2. Cubre mallas (las 128 del estado clásico y el almacén de hasta
-65536), transparencias, GLB con PBR (también instanciado en el almacén), texturas,
-IBL, sombras, skinning y morph, líneas, puntos/sprites y texto SDF, redimensionado,
+1 048 576), transparencias, GLB con PBR (también instanciado en el almacén), texturas,
+IBL, sombras (2 cascadas, 4 focos y 1 luz puntual; C3D-0085 al superar los huecos),
+skinning y morph, líneas, puntos/sprites y texto SDF, redimensionado,
 pérdida de dispositivo y `dispose()`, y GLB con Draco o KTX2 (las texturas KTX2
 se suben en RGBA8). `bridge.adapter` dice qué adaptador dibuja.
 
@@ -158,7 +162,7 @@ y `node test/bench-wgpu-three-fx.mjs --three <three@0.188.0> --repo <raíz>`.
 
 ## Puente
 
-`index.js` está minificado y cabe en ≤ 5120 B brotli (hoy 5119 B; la carga de
+`index.js` está minificado y cabe en ≤ 5120 B brotli (hoy 5110 B; la carga de
 HDR/GLB, los códecs y el despacho KTX2 viven en `dist/load.js` y `dist/ktx2.js`, bajo
 demanda). Carga el
 wasm, ejecuta el búfer lineal de comandos GL en una pasada (una sola llamada

@@ -592,6 +592,110 @@ try {
   }
   console.log('ok: A3 mesh reuse/free', JSON.stringify(a3));
 
+  // A6/A9/A10/A12: colours, proxies, matrix getter, validation and clip.
+  const a6 = await evalJS(`(async () => {
+    const R = window.__reg, out = {};
+    for (const backend of ['webgl2', 'webgpu']) {
+      const s = await R.scene(backend, {
+        light: { ambient: [1, 1, 1], direction: [0, 0, 1], color: [0, 0, 0],
+          clear: [0, 0, 0], cascades: 2 },
+        camera: { position: [0, 0, 3], target: [0, 0, 0], fov: 0.9 },
+      });
+      const { app, c } = s;
+      const res = {};
+      const run = (name, fn) => { try { res[name] = fn(); } catch (e) { res[name] = e.name + ': ' + e.message; } };
+      const hHex = app.mesh({ size: [1, 1, 1], color: 0xff8800 });
+      const mHex = app.si()[320 + hHex.id * 2 + 1];
+      const sf = app.sf();
+      res.hex = Array.from(sf.slice(64 + mHex * 4, 64 + mHex * 4 + 4));
+      hHex.dispose();
+      const hStr = app.mesh({ size: [1, 1, 1], color: '#ff8800' });
+      const mStr = app.si()[320 + hStr.id * 2 + 1];
+      res.str = Array.from(app.sf().slice(64 + mStr * 4, 64 + mStr * 4 + 4));
+      const px = await R.shot(app, c);
+      res.pixel = Array.from(px.slice(((90 * 320 + 160) * 4), ((90 * 320 + 160) * 4) + 3));
+      hStr.dispose();
+      const h = app.mesh({ size: [1, 1, 1], color: [1, 0, 0, 1], position: [1, 2, 3] });
+      h.position[1] = 9; h.position.x = 4;
+      res.proxy = { matrix: h.matrix.slice(12, 15), pos: [h.position.x, h.position[1], h.position.z] };
+      h.position = [5, 6, 7];
+      res.posSet = h.matrix.slice(12, 15);
+      h.matrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 8, 9, 10, 1];
+      res.matGet = h.matrix.slice(12, 15);
+      res.matSetOk = Array.isArray(h.matrix) && h.matrix.length === 16;
+      h.dispose();
+      run('nanPos', () => app.mesh({ size: [1, 1, 1], position: [NaN, 0, 0] }));
+      run('badColor', () => app.material('#xyz'));
+      run('fovDeg', () => { app.camera.fov = 45; });
+      run('fovNaN', () => { app.camera.fov = NaN; });
+      run('posNaN', () => { app.camera.position = [NaN, 1, 3]; });
+      run('resize0', () => app.resize(0, 0));
+      run('resizeNeg', () => app.resize(-10, 50));
+      run('resizeNaN', () => app.resize(NaN, 100));
+      run('resizeOk', () => { app.resize(200, 100); app.frame(0); return { cw: c.clientWidth, ch: c.clientHeight }; });
+      run('customIdx', () => app.geometry({ custom: { positions: [0,0,0, 1,0,0, 0,1,0],
+        normals: [0,0,1, 0,0,1, 0,0,1], indices: [0,1,9999] } }));
+      run('customNaN', () => app.geometry({ custom: { positions: [0,0,NaN, 1,0,0, 0,1,0],
+        normals: [0,0,1, 0,0,1, 0,0,1], indices: [0,1,2] } }));
+      run('customEmpty', () => app.geometry({ custom: { positions: [0,0,0, 1,0,0, 0,1,0],
+        normals: [0,0,1, 0,0,1, 0,0,1], indices: [] } }));
+      run('customBig', () => {
+        const n = 1400, pos = new Array(n * 3).fill(0), nrm = new Array(n * 3).fill(0);
+        app.geometry({ custom: { positions: pos, normals: nrm, indices: [0, 1, 2] } });
+      });
+      run('customOk', () => { app.geometry({ custom: { positions: [0,0,0, 1,0,0, 0,1,0],
+        normals: [0,0,1, 0,0,1, 0,0,1], indices: [0,1,2] } }); app.frame(0); return 'ok'; });
+      R.close(s);
+      // A12 clip validation on the glTF variant (full not needed).
+      const g = await R.scene(backend, { gltf: new URL('../assets/animated-cube.glb', location.href).href });
+      const clip = { count: g.app.clipCount };
+      run('clipBad', () => { g.app.clip = 999; });
+      res.clip = clip;
+      res.clipBad = res.clipBad;
+      res.clipNeg = null;
+      try { g.app.clip = -1; } catch (e) { res.clipNeg = e.message; }
+      try { g.app.clip = 0; res.clipOk = g.app.clip; } catch (e) { res.clipOk = 'ERR ' + e.message; }
+      try { g.app.clip = 1.5; res.clipFrac = 'ok'; } catch (e) { res.clipFrac = e.message; }
+      R.close(g);
+      out[backend] = res;
+    }
+    return out;
+  })()`);
+  for (const backend of ['webgl2', 'webgpu']) {
+    const r = a6[backend];
+    const near = (a, b) => Math.abs(a - b) < 1e-4;
+    check(r.hex.length === 4 && r.hex.every(Number.isFinite) && near(r.hex[0], 1)
+      && near(r.hex[1], 0.2462) && near(r.hex[2], 0) && near(r.hex[3], 1),
+      `A6 ${backend} hex colour: ${JSON.stringify(r.hex)}`);
+    check(r.str.every((v, i) => near(v, r.hex[i])), `A6 ${backend} string colour: ${JSON.stringify(r.str)}`);
+    check(Math.abs(r.pixel[0] - 255) <= 3 && Math.abs(r.pixel[1] - 136) <= 3 && Math.abs(r.pixel[2]) <= 3,
+      `A6 ${backend} hex pixels: ${JSON.stringify(r.pixel)}`);
+    check(r.proxy.matrix[0] === 4 && r.proxy.matrix[1] === 9 && r.proxy.matrix[2] === 3
+      && r.proxy.pos[0] === 4 && r.proxy.pos[1] === 9 && r.proxy.pos[2] === 3,
+      `A6 ${backend} position proxy: ${JSON.stringify(r.proxy)}`);
+    check(r.posSet[0] === 5 && r.posSet[1] === 6 && r.posSet[2] === 7,
+      `A6 ${backend} position set: ${JSON.stringify(r.posSet)}`);
+    check(r.matGet[0] === 8 && r.matGet[1] === 9 && r.matGet[2] === 10 && r.matSetOk,
+      `A6 ${backend} matrix getter: ${JSON.stringify(r.matGet)}`);
+    check(/finite/.test(r.nanPos || ''), `A6 ${backend} NaN position: ${r.nanPos}`);
+    check(/invalid color|must be/.test(r.badColor || ''), `A6 ${backend} bad colour: ${r.badColor}`);
+    check(/radians/.test(r.fovDeg || '') && /radians/.test(r.fovNaN || ''), `A6 ${backend} fov: ${r.fovDeg} / ${r.fovNaN}`);
+    check(/finite/.test(r.posNaN || ''), `A6 ${backend} camera NaN: ${r.posNaN}`);
+    check(/resize/.test(r.resize0 || '') && /resize/.test(r.resizeNeg || '') && /resize/.test(r.resizeNaN || ''),
+      `A6 ${backend} resize bad: ${r.resize0} / ${r.resizeNeg} / ${r.resizeNaN}`);
+    check(r.resizeOk && r.resizeOk.cw === 200 && r.resizeOk.ch === 100,
+      `A6 ${backend} resize ok: ${JSON.stringify(r.resizeOk)}`);
+    check(/C3D-0025/.test(r.customIdx || ''), `A6 ${backend} custom index: ${r.customIdx}`);
+    check(/finite/.test(r.customNaN || ''), `A6 ${backend} custom NaN: ${r.customNaN}`);
+    check(/indices/.test(r.customEmpty || ''), `A6 ${backend} custom empty: ${r.customEmpty}`);
+    check(/max/.test(r.customBig || ''), `A6 ${backend} custom big: ${r.customBig}`);
+    check(r.customOk === 'ok', `A6 ${backend} custom ok: ${r.customOk}`);
+    check(r.clip.count >= 1 && /clip index/.test(r.clipBad || '') && /clip index/.test(r.clipNeg || '')
+      && r.clipOk === 0 && /clip index/.test(r.clipFrac || ''),
+      `A6 ${backend} clip: ${JSON.stringify({ clip: r.clip, bad: r.clipBad, neg: r.clipNeg, ok: r.clipOk, frac: r.clipFrac })}`);
+  }
+  console.log('ok: A6/A9/A10/A12', JSON.stringify(a6));
+
   check(!errors.length, `console/page errors: ${errors.slice(0, 5).join(' | ')}`);
   console.log('ALL API BROWSER CHECKS PASSED');
   await cleanup();
