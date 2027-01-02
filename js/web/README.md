@@ -32,8 +32,8 @@ solicita anisotropía (por defecto 1, como three.js).
 
 ## Paquete publicable (`@cherry3d/web`)
 
-`package.json` declara `files` con todo lo que el runtime carga (los cuatro
-`wgsl/*.wgsl`, `dist/load.js`, `dist/workers.js`, los tres `.wasm`, `assets/` y
+`package.json` declara `files` con todo lo que el runtime carga (los shaders
+`wgsl/*.wgsl`, `dist/load.js`, `dist/workers.js`, los módulos `.wasm`, `assets/` y
 los ejemplos), más `LICENSE`, `NOTICE` y `THIRD-PARTY-NOTICES.md` (Draco,
 Basis/KTX2, DejaVu Sans, FXAA y assets de ejemplo), y nada de tests, codecs
 fuente ni scripts de build. Sigue en `"private": true`: `npm pack` genera un

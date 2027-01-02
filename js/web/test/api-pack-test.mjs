@@ -12,6 +12,8 @@ const required = [
   'webgpu.js', 'dist/cherry3d-web.wasm', 'dist/cherry3d-draco.wasm',
   'dist/cherry3d-ktx2.wasm', 'dist/load.js', 'dist/workers.js',
   'wgsl/mesh.wgsl', 'wgsl/pbr.wgsl', 'wgsl/post.wgsl', 'wgsl/prims.wgsl',
+  'wgsl/cull.wgsl', 'wgsl/hiz.wgsl',
+  'wgsl/particles.wgsl', 'wgsl/ssr.wgsl', 'wgsl/gi.wgsl',
   'assets/animated-cube.glb', 'assets/dejavu_sdf.bin', 'assets/sprite.bin',
   ...['cube', 'gltf', 'lights', 'crowd', 'post', 'picking'].map(n => `examples/api-${n}.html`),
 ];
