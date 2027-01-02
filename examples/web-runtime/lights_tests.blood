@@ -425,7 +425,9 @@ test "web_runtime: GI combines with punctual lights in one PBR variant" {
     let n = light_variant_copy(si.view_of(), mut db, dst, 0u64, src.len(),
         FEAT_PUNCT | FEAT_DIR | FEAT_INDIRECT)
     let out = std.text.from_utf8_slice(db[dst..dst + n]) ?? ""
-    assert out.contains("#define PROBE_GI") && out.contains("uniform vec4 gi_p0")
+    assert out.contains("#define PROBE_GI") && out.contains("uniform vec4 x1; uniform vec4 x2;")
+    assert out.split("uniform sampler2D lights;").len() == 2u64
+    assert out.split("uniform vec4 tpar;").len() == 2u64
     assert out.contains("c3d_probe_irradiance(v_world_pos, geometryNormal)")
     assert out.contains("irradiance = giIrr")
 }

@@ -263,7 +263,7 @@ fn gi_emit_variants(mut si: [u32], du: [u32], mut db: [u8], mut out: [u32],
     q
 }
 
-/// Uniform slots `x0`/`x1` carry the GI grid in punctual-lit variants.
+/// Uniform slots `x1`/`x2` carry the GI grid in punctual-lit variants.
 const U_GI_LIT_A: u32 = 32u32
 const U_GI_LIT_B: u32 = 33u32
 
