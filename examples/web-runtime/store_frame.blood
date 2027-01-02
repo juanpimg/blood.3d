@@ -74,7 +74,9 @@ pub fn store_init_shaders(mut si: [u32], mut db: [u8]) {
         cherry3d.host.web.gl.glsl_web_inst_lit_fs(false), c4)
     let c6 = store_put_shader(mut si, mut db, 5u64,
         cherry3d.host.web.gl.glsl_web_inst_lit_fs(true), c5)
-    si[I_GLTF_DB_USED] = c6.to_u32()
+    let c7 = store_put_shader(mut si, mut db, 6u64,
+        cherry3d.host.web.gl.GLSL_WEB_INST_VS_FLAT, c6)
+    si[I_GLTF_DB_USED] = c7.to_u32()
     si[I_STORE_PROG_READY] = 0u32
 }
 
@@ -463,8 +465,11 @@ pub fn store_program(mut si: [u32], mut out: [u32], p: u64, prog: u32) -> u64 {
         } else if prog == P_INST_LIT { I_STORE_SH_BASE + 4u64 * 2u64 }
         else if prog == P_INST_LIT_LINEAR { I_STORE_SH_BASE + 5u64 * 2u64 }
         else { I_STORE_SH_BASE + (if prog == P_INST { 2u64 } else { 4u64 }) }
-        cur = emit_program_def(mut out, cur, prog, si[I_STORE_SH_BASE],
-            si[I_STORE_SH_BASE + 1u64], si[fs], si[fs + 1u64])
+        let vs = if prog == P_INST_LIT || prog == P_INST_LIT_LINEAR {
+            I_STORE_SH_BASE
+        } else { I_STORE_SH_BASE + 6u64 * 2u64 }
+        cur = emit_program_def(mut out, cur, prog, si[vs], si[vs + 1u64],
+            si[fs], si[fs + 1u64])
         si[I_STORE_PROG_READY] = si[I_STORE_PROG_READY] | bit
     }
     si[I_GL_PROGRAM] = prog

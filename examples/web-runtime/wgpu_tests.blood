@@ -54,6 +54,29 @@ test "web_runtime: webgpu backend emits its own opcodes over the same records" {
     assert wg_count(out.view_of(), OP_UPLOAD) == 0u32
 }
 
+test "web_runtime: flat mesh variant drops the world varying in WGSL and GLSL" {
+    provide { std.sys.Host } {
+        let wgsl = std.sys.Fs.read_text("js/web/wgsl/mesh.wgsl") ?? return
+        assert wgsl.contains("struct VFlat")
+        let flat = wgsl.split("struct VFlat")[1].split("}")[0]
+        assert flat.contains("@location(0) normal: vec3f")
+        assert flat.contains("@location(1) @interpolate(flat) color: vec4f")
+        assert !flat.contains("world")
+        assert wgsl.contains("@vertex fn vs_flat(")
+        assert wgsl.contains("@vertex fn vs_inst_flat(")
+        assert wgsl.contains("@vertex fn vs_indirect_flat(")
+        assert wgsl.contains("@fragment fn fs_flat(")
+        let glsl = std.sys.Fs.read_text("pkg/cherry3d/host.web/gl/instanced.blood") ?? return
+        assert glsl.contains("pub const GLSL_WEB_INST_VS_FLAT")
+        let vs = glsl.split("GLSL_WEB_INST_VS_FLAT")[1].split("\"\"\"")[1]
+        assert vs.contains("out vec3 v_normal;")
+        assert vs.contains("flat out vec4 v_color;")
+        assert !vs.contains("v_world_pos")
+        let store = std.sys.Fs.read_text("examples/web-runtime/store_frame.blood") ?? return
+        assert store.contains("GLSL_WEB_INST_VS_FLAT")
+    }
+}
+
 test "web_runtime: webgpu merges consecutive meshes of one geometry" {
     let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
     let si = Vec.filled<u32>(SI_LEN, 0u32)

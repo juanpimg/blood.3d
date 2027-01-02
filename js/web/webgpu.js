@@ -529,6 +529,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
                     withDepth = true) => {
     const indirect = (flags & INDIRECT) !== 0;
     const lit = (flags & LIT) !== 0;
+    const flat = shader === SHADER_MESH && !(flags & (LIT | LINEAR | NORMAL | SHADOW));
     const gi = shader === SHADER_PBR && !(flags & SHADOW)
       && u32[(state.si >>> 2) + 11050] !== 0 && !!gpu.effectModules.gi;
     const key = `${shader},${gi ? 1 : 0},${flags},${stride},${layout},${samples},${targetFormat},${withDepth}`;
@@ -559,11 +560,14 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
         : kind === 'litShadow' ? { LIT: lit ? 1 : 0 } : undefined;
     const fragment = kind === 'shadow' || kind === 'litShadow' ? undefined : {
       module,
-      entryPoint: flags & NORMAL ? 'fs_normal' : (flags & LINEAR ? 'fs_linear' : 'fs'),
+      entryPoint: flat ? 'fs_flat'
+        : (flags & NORMAL ? 'fs_normal' : (flags & LINEAR ? 'fs_linear' : 'fs')),
       targets: [{ format: target, blend }],
       constants,
     };
-    const entryPoint = kind === 'mesh' ? (indirect ? 'vs_indirect' : instanced ? 'vs_inst' : 'vs')
+    const entryPoint = kind === 'mesh'
+      ? (flat ? (indirect ? 'vs_indirect_flat' : instanced ? 'vs_inst_flat' : 'vs_flat')
+        : (indirect ? 'vs_indirect' : instanced ? 'vs_inst' : 'vs'))
       : kind === 'litShadow' ? (instanced ? 'vs_inst_shadow_lit' : 'vs_shadow_lit')
       : (flags & SHADOW) ? (instanced ? 'vs_inst_shadow' : 'vs_shadow')
       : (instanced ? 'vs_inst' : 'vs');

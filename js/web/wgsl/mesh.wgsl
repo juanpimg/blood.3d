@@ -28,6 +28,68 @@ struct V {
     @location(1) @interpolate(flat) color: vec4f,
     @location(2) world: vec3f,
 };
+// Flat variant (LIT=0, no post or shadows): two varyings only, no world.
+struct VFlat {
+    @builtin(position) pos: vec4f,
+    @location(0) normal: vec3f,
+    @location(1) @interpolate(flat) color: vec4f,
+};
+@vertex fn vs_flat(@location(0) position: vec3f, @location(1) normal: vec3f,
+                   @builtin(instance_index) i: u32) -> VFlat {
+    let m = draws[i].model;
+    let n = mat3x3f(
+        draws[i].n[0], draws[i].n[1], draws[i].n[2],
+        draws[i].n[3], draws[i].n[4], draws[i].n[5],
+        draws[i].n[6], draws[i].n[7], draws[i].n[8]);
+    var o: VFlat;
+    o.normal = n * normal;
+    o.color = vec4f(draws[i].color[0], draws[i].color[1], draws[i].color[2], draws[i].color[3]);
+    o.pos = frame.vp * (m * vec4f(position, 1.0));
+    return o;
+}
+@vertex fn vs_inst_flat(@location(0) position: vec3f, @location(1) normal: vec3f,
+                        @location(2) a0: vec4f, @location(3) a1: vec4f, @location(4) a2: vec4f,
+                        @location(5) a6: vec4f) -> VFlat {
+    let a = a0.xyz;
+    let b = vec3f(a0.w, a1.xy);
+    let c = vec3f(a1.zw, a2.x);
+    let m = mat4x4f(vec4f(a, 0.0), vec4f(a0.w, a1.xy, 0.0),
+                    vec4f(a1.zw, a2.x, 0.0), vec4f(a2.yzw, 1.0));
+    var o: VFlat;
+    let cof = mat3x3f(cross(b, c), cross(c, a), cross(a, b));
+    let det = dot(a, cross(b, c));
+    o.normal = cof * normal * select(1.0, -1.0, det < 0.0);
+    o.color = a6;
+    o.pos = frame.vp * (m * vec4f(position, 1.0));
+    return o;
+}
+@vertex fn vs_indirect_flat(@location(0) position: vec3f, @location(1) normal: vec3f,
+                            @location(9) @interpolate(flat) slot: u32) -> VFlat {
+    let base = slot * 4u;
+    let a0 = store_records[base];
+    let a1 = store_records[base + 1u];
+    let a2 = store_records[base + 2u];
+    let a = a0.xyz;
+    let b = vec3f(a0.w, a1.xy);
+    let c = vec3f(a1.zw, a2.x);
+    let m = mat4x4f(vec4f(a, 0.0), vec4f(a0.w, a1.xy, 0.0),
+                    vec4f(a1.zw, a2.x, 0.0), vec4f(a2.yzw, 1.0));
+    var o: VFlat;
+    let cof = mat3x3f(cross(b, c), cross(c, a), cross(a, b));
+    let det = dot(a, cross(b, c));
+    o.normal = cof * normal * select(1.0, -1.0, det < 0.0);
+    o.color = store_records[base + 3u];
+    o.pos = frame.vp * (m * vec4f(position, 1.0));
+    return o;
+}
+fn flat_rgb(v: VFlat) -> vec3f {
+    let n = normalize(v.normal);
+    let d = max(dot(n, normalize(frame.light_dir.xyz)), 0.0);
+    return v.color.rgb * (frame.ambient.rgb + frame.light_color.rgb * d);
+}
+@fragment fn fs_flat(v: VFlat) -> @location(0) vec4f {
+    return vec4f(clamp(flat_rgb(v), vec3f(0.0), vec3f(1.0)), v.color.a);
+}
 @vertex fn vs(@location(0) position: vec3f, @location(1) normal: vec3f,
               @builtin(instance_index) i: u32) -> V {
     return shade(position, normal, i);
