@@ -14,6 +14,13 @@ node $B pack /ruta/copia                 # carpeta autónoma para otra máquina
 node $B compare                          # tabla con lo último de cada equipo
 ```
 
+**Variantes A/B en la misma pasada:** `--ab <dir>` apunta a otra copia de
+`js/web` (por ejemplo la build anterior) y repite cada prueba de comparación
+dos veces, A (build actual) y B (la copia), alternando el orden en la misma
+pasada; la página fija la cookie `c3d_ab=1` para que el servidor sirva
+`/repo/js/web/*` desde `<dir>` solo en las pasadas B. Funciona con `run` y con
+`iphone` (el puente reenvía la cookie) y no añade nada al código de producción.
+
 - **Requisitos:** `js/web/build.sh` y three.js r188 (`npm install --prefix "$TMPDIR" three@0.188.0`).
   La copia de `pack` lleva todo dentro: allí basta `node bench.mjs serve`.
 - **Móviles:** `--lan` usa HTTPS con un certificado propio, porque sin conexión

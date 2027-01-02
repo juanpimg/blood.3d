@@ -23,9 +23,11 @@ const PACKED = fs.existsSync(path.join(HERE, 'build.json'));
 const REPO = PACKED ? null : path.resolve(HERE, '../../../..');
 const [cmd = 'serve', ...args] = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf('--' + n); return i < 0 ? d : args[i + 1]; };
-const OUT = path.resolve(opt('out', PACKED ? path.join(HERE, 'results') : path.join(REPO, 'bench/out/devices')));
-const TMP = process.env.TMPDIR || os.tmpdir(), FX = path.join(TMP, 'scoreboard-fixtures');
 const die = m => { console.error('bench: ' + m); process.exit(2); };
+const OUT = path.resolve(opt('out', PACKED ? path.join(HERE, 'results') : path.join(REPO, 'bench/out/devices')));
+const AB = opt('ab', '') ? path.resolve(opt('ab', '')) : null;
+if (AB && !fs.existsSync(path.join(AB, 'index.js'))) die(`--ab: falta ${path.join(AB, 'index.js')}`);
+const TMP = process.env.TMPDIR || os.tmpdir(), FX = path.join(TMP, 'scoreboard-fixtures');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm',
   '.json': 'application/json', '.wgsl': 'text/plain; charset=utf-8', '.glb': 'model/gltf-binary',
   '.hdr': 'application/octet-stream', '.bin': 'application/octet-stream', '.png': 'image/png', '.css': 'text/css' };
@@ -43,19 +45,30 @@ async function openRoots() {
   roots = { '/device/': HERE, '/harness/': path.dirname(HERE), '/fx/': FX, '/three/': three,
     '/repo/js/web/': path.join(REPO, 'js/web'), '/repo/films/showcase/assets/': path.join(REPO, 'films/showcase/assets') };
 }
-function fileOf(url) {
+function fileOf(url, ab = false) {
   if (url === '/') url = '/device/index.html';
+  if (ab && AB && url.startsWith('/repo/js/web/')) {
+    const file = path.resolve(AB, url.slice('/repo/js/web/'.length));
+    if (!file.startsWith(AB + path.sep)) return null;
+    try { return fs.statSync(file).isFile() ? file : null; } catch { return null; }
+  }
   const k = Object.keys(roots).find(p => url.startsWith(p));
   if (!k) return null;
   const file = path.resolve(roots[k], url.slice(k.length));
   if (!file.startsWith(roots[k] + path.sep)) return null;
   try { return fs.statSync(file).isFile() ? file : null; } catch { return null; }
 }
+const abCookie = headers => {
+  if (!AB) return false;
+  const cookie = Object.entries(headers || {}).find(([k]) => k.toLowerCase() === 'cookie')?.[1] || '';
+  return /(?:^|;\s*)c3d_ab=1(?:;|$)/.test(cookie);
+};
 function build() {
   if (PACKED) return JSON.parse(fs.readFileSync(path.join(HERE, 'build.json')));
   const git = (...a) => execFileSync('git', ['-C', REPO, ...a], { encoding: 'utf8' }).trim();
   return { commit: git('rev-parse', '--short', 'HEAD'),
-    dirty: !!git('status', '--porcelain', '--', 'js/web', 'pkg', 'examples/web-runtime'), three: '0.188.0' };
+    dirty: !!git('status', '--porcelain', '--', 'js/web', 'pkg', 'examples/web-runtime'), three: '0.188.0',
+    ab: AB ? AB : null };
 }
 
 function saveResult(r) {
@@ -85,7 +98,7 @@ function handler(req, res) {
   if (req.method !== 'GET') return send(405, '');
   let url; try { url = decodeURIComponent(req.url.split('?')[0]); } catch { return send(400, ''); }
   if (url === '/build.json') return send(200, JSON.stringify(build()), MIME['.json']);
-  const f = fileOf(url);
+  const f = fileOf(url, abCookie(req.headers));
   if (!f) return send(404, 'no existe');
   send(200, fs.readFileSync(f), MIME[path.extname(f)] || 'application/octet-stream');
 }
@@ -123,7 +136,7 @@ async function run() {
   const s = await launch({});
   let report = null;
   try {
-    await s.cdp('Page.navigate', { url: `${origin}/#suite=${opt('suite', 'quick')}&name=${opt('name', os.hostname())}` });
+    await s.cdp('Page.navigate', { url: `${origin}/#suite=${opt('suite', 'quick')}&name=${opt('name', os.hostname())}${AB ? '&ab=1' : ''}` });
     for (let seen = -1, t = Date.now(); !report;) {
       await s.sleep(1000);
       // The page reloads between cases; an evaluation may land on a dying one.
@@ -256,7 +269,7 @@ async function iphone() {
           { name: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
           { name: 'Cross-Origin-Embedder-Policy', value: 'require-corp' }], body });
       }
-      const file = fileOf(pathname);
+      const file = fileOf(pathname, abCookie(request.headers));
       if (!file) {
         missed.push(pathname);
         return await page.send('Fetch.fulfillRequest', { requestId, responseCode: 404, responseHeaders: [
@@ -294,7 +307,7 @@ async function iphone() {
     const stamp = Date.now();
     const url = resume
       ? `${ORIGIN}/device/index.html?resume=1&t=${stamp}`
-      : `${ORIGIN}/device/index.html?t=${stamp}#suite=${encodeURIComponent(suite)}&name=${encodeURIComponent(name)}`;
+      : `${ORIGIN}/device/index.html?t=${stamp}#suite=${encodeURIComponent(suite)}&name=${encodeURIComponent(name)}${AB ? '&ab=1' : ''}`;
     await page.send('Page.navigate', { url });
     let hiddenSince = 0;
     for (let seen = -1, t = Date.now(); !report;) {
@@ -398,10 +411,16 @@ function cell(r) {
 }
 function table(reports) {
   const keys = new Map();
-  for (const r of reports) for (const x of r.results) keys.set(x.id + '@' + x.backend, `${x.label} · ${x.backend}`);
+  for (const r of reports) for (const x of r.results) {
+    const k = x.id + '@' + x.backend + (x.ab ? '@' + x.ab : '');
+    keys.set(k, `${x.label}${x.ab ? ` [${x.ab}]` : ''} · ${x.backend}`);
+  }
   const head = reports.map(r => `${r.name} (${r.build?.commit || '?'}${r.build?.dirty ? '+' : ''})`);
   return [`| prueba | ${head.join(' | ')} |`, `|---|${head.map(() => '---|').join('')}`, ...[...keys].map(([k, label]) =>
-    `| ${label} | ${reports.map(r => cell(r.results.find(x => x.id + '@' + x.backend === k))).join(' | ')} |`)].join('\n');
+    `| ${label} | ${reports.map(r => {
+      const x = r.results.find(x => x.id + '@' + x.backend + (x.ab ? '@' + x.ab : '') === k);
+      return cell(x);
+    }).join(' | ')} |`)].join('\n');
 }
 
 if (cmd === 'compare') console.log(table((args.filter(a => a.endsWith('.json')).length ? args.filter(a => a.endsWith('.json')) : latest())

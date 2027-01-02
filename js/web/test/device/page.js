@@ -169,13 +169,17 @@ async function advance(s) {
   if (s.at >= s.plan.length) { s.finished ||= new Date().toISOString(); save(s); return finish(s); }
   s.busy = true; save(s);
   await keepAwake();
+  const step = s.plan[s.at];
+  // Test-only A/B switch: B serves js/web from the --ab directory.
+  document.cookie = `c3d_ab=${step.ab === 'B' ? 1 : 0}; path=/`;
   const r = await runStep(s);
+  r.ab = step.ab;
   s.results.push(r); s.at++; s.busy = false; save(s);
   location.reload();
 }
-async function start(suite, name) {
+async function start(suite, name, ab = false) {
   const build = await (await fetch('/build.json')).json().catch(() => null);
-  const s = { suite, name: name.trim().replace(/[^\w.-]+/g, '-').slice(0, 40) || 'equipo', plan: plan(suite), at: 0, busy: false,
+  const s = { suite, name: name.trim().replace(/[^\w.-]+/g, '-').slice(0, 40) || 'equipo', plan: plan(suite, ab), at: 0, busy: false,
     results: [], started: new Date().toISOString(), build, machine: await machine() };
   save(s); history.replaceState(null, '', location.pathname); location.reload();
 }
@@ -192,6 +196,6 @@ if (query.has('resume')) {
     // Retry the case that was running when the bridge or device went away.
     s.busy = false; save(s); advance(s);
   }
-} else if (auto.has('suite')) start(auto.get('suite'), auto.get('name') || '');
+} else if (auto.has('suite')) start(auto.get('suite'), auto.get('name') || '', auto.has('ab'));
 else if (s && s.at < s.plan.length) advance(s);
 else if (s) finish(s);

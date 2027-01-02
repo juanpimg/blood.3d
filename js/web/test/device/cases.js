@@ -35,10 +35,16 @@ export const CASES = [
   C('pbr_accuracy', 'casco PBR con HDR', { quick: true }),
   E('soak', 'resistencia: 60 s con 10 000 objetos', { soak: true }),
 ];
-/** Expands a suite (quick | full | soak) or a comma list of ids into steps. */
-export function plan(suite) {
+/** Expands a suite (quick | full | soak) or a comma list of ids into steps.
+ *  With `ab`, every compare case runs twice (A = current, B = alternate build)
+ *  in alternating order within the same pass. */
+export function plan(suite, ab = false) {
   const ids = suite.split(',');
   const pick = suite === 'full' ? () => true : suite === 'quick' ? c => c.quick
     : suite === 'soak' ? c => c.soak : c => ids.includes(c.id);
-  return CASES.filter(pick).flatMap(c => c.backends.map(backend => ({ id: c.id, backend })));
+  const steps = CASES.filter(pick).flatMap(c => c.backends.map(backend => ({ id: c.id, backend, kind: c.kind })));
+  if (!ab) return steps.map(({ id, backend }) => ({ id, backend }));
+  return steps.flatMap((s, i) => s.kind === 'compare'
+    ? (i % 2 ? [{ ...s, ab: 'B' }, { ...s, ab: 'A' }] : [{ ...s, ab: 'A' }, { ...s, ab: 'B' }])
+    : [s]);
 }
