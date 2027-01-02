@@ -12,7 +12,7 @@ es un nombre de hito, no una release publicada. Demo:
 2. Corre nativa en Linux/macOS y compilada a `wasm32-unknown-unknown` para
    navegador; sin GC ni asignaciones en el camino caliente.
 3. 54 paquetes (incluido `films/showcase-pt`), **1698 tests**,
-   51 presupuestos `B-*`, **83 códigos `C3D`**, 34 layouts, determinismo bit-exacto
+   51 presupuestos `B-*`, **84 códigos `C3D`**, 34 layouts, determinismo bit-exacto
    (timestep fijo, semilla fija, sin reloj real ni azar del sistema); estado
    vigente y deudas/derrotas medidas en [`state.md`](state.md).
 4. Render CPU (`cpu_raster`, `cpu_pt`) y GPU real (`webgl2`, `webgpu`), con

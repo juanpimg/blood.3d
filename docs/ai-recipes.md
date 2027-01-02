@@ -12,7 +12,7 @@ tocar y [`docs/llms.txt`](llms.txt) para saber qué hay. Para una puerta de
 entrada de 5 minutos, [`docs/agent-quickstart.md`](agent-quickstart.md).
 
 Estado: **v0.1.0 (pre-release)** («M28 · Release 1.0» es un nombre de hito), 54
-paquetes, **1698 tests**, 51 presupuestos `B-*`, **83 códigos `C3D`**, 330/330
+paquetes, **1698 tests**, 51 presupuestos `B-*`, **84 códigos `C3D`**, 330/330
 familias de paridad con three.js r188 (43 huecos), MCP de vídeo v2 y backends
 `cpu_raster`/`cpu_pt`/`webgl2`/`webgpu`. Los disparadores automáticos de GitHub
 Actions están desactivados: todas las puertas se ejecutan en local.

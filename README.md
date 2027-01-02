@@ -16,7 +16,7 @@ presupuestos de memoria, tamaño y draw calls verificados por puertas locales.
 
 Estado publicado: 56 paquetes, 1737 tests en verde, 330/330 familias de
 paridad** cubiertas (43 del acta: 16 cerrados con test, 27 exclusiones), **51 presupuestos `B-*`** (31
-congelados, 11 calibrados, 9 provisionales), **83 códigos `C3D`**, 34 layouts
+congelados, 11 calibrados, 9 provisionales), **84 códigos `C3D`**, 34 layouts
 congelados, 19 goldens PNG bit-exactos en `--dev`, `--release` y
 `--release --guard`. «M28 · Release 1.0» es el nombre de un hito del roadmap,
 **no una release publicada**; la primera versión pública es `0.1.0`
