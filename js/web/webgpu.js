@@ -80,7 +80,8 @@ async function openDevice(sources) {
   const pbrEntries = [[V | F, uniform], [V, storage], [V, storage], [F, storage],
     [F, { texture: { viewDimension: 'cube' } }], [F, { texture: {} }],
     [F, { texture: { sampleType: 'depth' } }], [F, { sampler: {} }],
-    [F, storage], [F, { texture: {} }], [F, storage], [F, storage], [F, storage]];
+    [F, storage], [F, { texture: {} }], [F, storage], [F, storage], [F, storage],
+    [F, { sampler: { type: 'comparison' } }]];
   const pbrLayout = layoutOf(pbrEntries);
   const pbrGiLayout = layoutOf(pbrEntries.concat([[F, storage]]));
   const materialLayout = layoutOf([0, 1, 2, 3, 4, 5].map(() => [F, { texture: {} }])
@@ -416,6 +417,8 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
           gpu.cube.createView({ dimension: 'cube' }), gpu.lut.createView(), gpu.shadow.createView(),
           sampler('env', { magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' }),
           b(gpu.phys), gpu.trans.createView(), ...lightResources,
+          sampler('shadowcmp', { compare: 'less-equal', magFilter: 'linear', minFilter: 'linear',
+            addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' }),
           ...(kind === 'pbrGi' ? [b(gpu.giProbes)] : [])];
     return gpu.device.createBindGroup({ layout: gpu[`${kind}Layout`],
       entries: resources.map((resource, binding) => ({ binding, resource })) });

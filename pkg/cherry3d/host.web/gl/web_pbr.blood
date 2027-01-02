@@ -104,7 +104,7 @@ uniform sampler2D pmap;
 uniform samplerCube icube;
 uniform sampler2D blut;
 uniform mat4 lvp;
-uniform highp sampler2D smap;
+uniform highp sampler2DShadow smap;
 uniform vec4 spar;
 uniform vec4 x0;
 uniform vec4 x1;
@@ -299,6 +299,14 @@ vec3 get_indirect_light_radiance(vec3 lookupVec, vec3 lookupNormal, float rough)
     return mix(amb * 0.45, amb * 1.25, w);
 }
 #endif
+float interleavedGradientNoise(vec2 p) {
+    return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+}
+vec2 vogelDiskSample(int i, float phi) {
+    float r = sqrt((float(i) + 0.5) / 5.0);
+    float theta = float(i) * 2.399963229728653 + phi;
+    return vec2(cos(theta), sin(theta)) * r;
+}
 float get_shadow(vec3 world_pos, vec3 n, vec3 L) {
     if (spar.w < 0.5) return 1.0;
     vec4 sp = lvp * vec4(world_pos, 1.0);
@@ -306,15 +314,14 @@ float get_shadow(vec3 world_pos, vec3 n, vec3 L) {
     if (sc.x <= 0.0 || sc.x >= 1.0 || sc.y <= 0.0 || sc.y >= 1.0 || sc.z > 1.0) return 1.0;
     float ndl = max(dot(n, L), 0.0);
     float bias = max(spar.x * (1.0 - ndl), spar.x * 0.25);
-    vec2 texel = 1.0 / vec2(textureSize(smap, 0));
+    vec2 radius = spar.y / vec2(textureSize(smap, 0));
+    float phi = interleavedGradientNoise(gl_FragCoord.xy) * 6.283185307179586;
+    float reference = sc.z - bias;
     float sum = 0.0;
-    for (int y = -1; y <= 1; y++) {
-        for (int x = -1; x <= 1; x++) {
-            float d = texture(smap, sc.xy + vec2(float(x), float(y)) * texel * spar.y).r;
-            sum += (sc.z - bias <= d) ? 1.0 : 0.0;
-        }
+    for (int i = 0; i < 5; i++) {
+        sum += texture(smap, vec3(sc.xy + vogelDiskSample(i, phi) * radius, reference));
     }
-    return sum / 9.0;
+    return sum * 0.2;
 }
 #ifdef NO_UV
 vec2 slot_uv(int slot) {

@@ -687,7 +687,8 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
             si[I_TRANS_CONFIG] = cfg
         }
     }
-    p = emit_cmd_n(mut out, p, CMD_LEN, OP_BIND_SHADOW_TEX, 8u32, 0u32, 0u32, 0u32)
+    p = emit_cmd_n(mut out, p, CMD_LEN, OP_BIND_SHADOW_TEX, 8u32,
+        if lit { 0u32 } else { 1u32 }, 0u32, 0u32)
     if si[I_ENV_READY] != 0u32 && si[I_ENV_UPLOADED] == 0u32 {
         p = emit_cmd_n(mut out, p, CMD_LEN, OP_ENV_CUBE, si[I_ENV_CUBE_OFF],
             si[I_ENV_SIZE], si[I_ENV_LEVELS], 0u32)

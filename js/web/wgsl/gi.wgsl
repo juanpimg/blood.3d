@@ -2,7 +2,7 @@
 // when probe GI is enabled. Mirrors pkg/cherry3d/host.web/gl/probe_gi.blood:
 // 8x8x8 probes, 9 SH coefficients per probe, visibility-weighted trilinear
 // interpolation with light-leak suppression.
-@group(0) @binding(13) var<storage, read> gi_probes: array<vec4f>;
+@group(0) @binding(14) var<storage, read> gi_probes: array<vec4f>;
 
 fn c3d_probe_irradiance(wp: vec3f, n: vec3f) -> vec3f {
   let gmin = frame.gi0.yzw;

@@ -375,6 +375,24 @@ test "gltf: the default directional shadow map is redrawn only when its inputs c
     }
 }
 
+test "gltf: default GLB shadow uses 5-tap Vogel hardware PCF in GLSL and WGSL" {
+    provide { std.sys.Host } {
+        let fs = cherry3d.host.web.gl.GLSL_WEB_PBR_FS
+        assert fs.contains("uniform highp sampler2DShadow smap;")
+        assert fs.contains("interleavedGradientNoise(gl_FragCoord.xy)")
+        assert fs.contains("for (int i = 0; i < 5; i++)")
+        assert fs.contains("texture(smap, vec3(sc.xy + vogelDiskSample(i, phi) * radius, reference))")
+        assert !fs.contains("for (int y = -1; y <= 1; y++)")
+        let wgsl = std.sys.Fs.read_text("js/web/wgsl/pbr.wgsl") ?? return
+        assert wgsl.contains("var smap_cmp: sampler_comparison;")
+        assert wgsl.contains("textureSampleCompareLevel(smap, smap_cmp,")
+        assert wgsl.contains("for (var i = 0; i < 5; i++)")
+        assert !wgsl.contains("for (var y = -1; y <= 1; y++)")
+        let gi = std.sys.Fs.read_text("js/web/wgsl/gi.wgsl") ?? return
+        assert gi.contains("@group(0) @binding(14) var<storage, read> gi_probes")
+    }
+}
+
 test "gltf: a punctual shadow map is redrawn only when its inputs change" {
     let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
     let si = Vec.filled<u32>(SI_LEN, 0u32)

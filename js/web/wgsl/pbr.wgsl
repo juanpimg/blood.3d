@@ -49,6 +49,7 @@ const EPSILON: f32 = 1e-6;
 @group(0) @binding(10) var<storage, read> light_data: array<vec4f>;
 @group(0) @binding(11) var<storage, read> shadow_vp: array<mat4x4f>;
 @group(0) @binding(12) var<storage, read> shadow_par: array<vec4f>;
+@group(0) @binding(13) var smap_cmp: sampler_comparison;
 @group(1) @binding(0) var bmap: texture_2d<f32>;
 @group(1) @binding(1) var nmap: texture_2d<f32>;
 @group(1) @binding(2) var omap: texture_2d<f32>;
@@ -379,7 +380,15 @@ fn brdf_ggx_clearcoat(l: vec3f, v: vec3f, n: vec3f, rough: f32) -> vec3f {
     let f = f_schlick(vec3f(0.04), 1.0, dotVH);
     return f * (v_ggx(alpha, dotNL, dotNV) * d_ggx(alpha, dotNH));
 }
-fn shadow(world: vec3f, n: vec3f, l: vec3f) -> f32 {
+fn interleaved_gradient_noise(p: vec2f) -> f32 {
+    return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715))));
+}
+fn vogel_disk_sample(i: i32, phi: f32) -> vec2f {
+    let r = sqrt((f32(i) + 0.5) / 5.0);
+    let theta = f32(i) * 2.399963229728653 + phi;
+    return vec2f(cos(theta), -sin(theta)) * r;
+}
+fn shadow(world: vec3f, n: vec3f, l: vec3f, frag: vec2f) -> f32 {
     if frame.spar.w < 0.5 { return 1.0; }
     let sp = frame.lvp * vec4f(world, 1.0);
     let ndc = sp.xyz / sp.w;
@@ -387,17 +396,15 @@ fn shadow(world: vec3f, n: vec3f, l: vec3f) -> f32 {
     if uv.x <= 0.0 || uv.x >= 1.0 || uv.y <= 0.0 || uv.y >= 1.0 || ndc.z > 1.0 { return 1.0; }
     let ndl = max(dot(n, l), 0.0);
     let bias = 2.0 * max(frame.spar.x * (1.0 - ndl), frame.spar.x * 0.25);
-    let size = vec2f(textureDimensions(smap));
-    let last = vec2i(size) - vec2i(1);
+    let radius = frame.spar.y / vec2f(textureDimensions(smap));
+    let phi = interleaved_gradient_noise(frag) * 6.28318530718;
+    let reference = ndc.z - bias;
     var sum = 0.0;
-    for (var y = -1; y <= 1; y++) {
-        for (var x = -1; x <= 1; x++) {
-            let at = vec2i(floor((uv + vec2f(f32(x), f32(y)) / size * frame.spar.y) * size));
-            let d = textureLoad(smap, clamp(at, vec2i(0), last), 0);
-            sum += select(0.0, 1.0, ndc.z - bias <= d);
-        }
+    for (var i = 0; i < 5; i++) {
+        sum += textureSampleCompareLevel(smap, smap_cmp,
+            uv + vogel_disk_sample(i, phi) * radius, reference);
     }
-    return sum / 9.0;
+    return sum * 0.2;
 }
 // ---- Punctual / cascade lighting and shadow atlas (LIT = 1) ----
 // Port of GLSL_WEB_LIGHTS_DECL and the punctual body of GLSL_WEB_PBR_PUNCT_FS.
@@ -650,7 +657,8 @@ fn slot_uv(mat: u32, slot: u32, uv0: vec2f, uv1: vec2f) -> vec2f {
     let compensation = 1.0 + specular_blended * (1.0 / max(ess, 1e-4) - 1.0);
     let l = normalize(frame.ld.xyz);
     let dot_nl = clamp(dot(normal, l), 0.0, 1.0);
-    var dir_shadow = shadow(i.world, normal, l);
+    var dir_shadow = shadow(i.world, normal, l,
+        vec2f(i.pos.x, frame.screen.y - i.pos.y));
     if LIT != 0u { dir_shadow = lit_get_shadow(i.world); }
     let irradiance_direct = dot_nl * frame.lc.xyz * dir_shadow;
     var irid_fresnel = vec3f(0.0);
