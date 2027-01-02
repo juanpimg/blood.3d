@@ -753,6 +753,47 @@ try {
     `instances WebGPU != WebGL2: ${JSON.stringify(inst.cmp)}`);
   console.log('ok: instances', JSON.stringify(inst));
 
+  // R1: one spot shadow keeps the full 512x512 slot; 2-4 spots share 256 quadrants.
+  const r1 = await evalJS(`(async () => {
+    const R = window.__reg, out = {};
+    for (const backend of ['webgl2', 'webgpu']) {
+      const s = await R.scene(backend, {
+        light: { ambient: [0.08, 0.08, 0.1], direction: [0.3, 0.8, 0.5],
+          color: [1.2, 1.15, 1.05], cascades: 0 },
+        camera: { position: [0, 3.2, 5], target: [0, 0.4, 0], fov: 0.9 },
+      });
+      const { app, c } = s;
+      app.mesh({ geometry: { plane: [8, 8] }, color: [0.62, 0.62, 0.65, 1],
+        rotation: [-Math.PI / 2, 0, 0] });
+      app.mesh({ size: [1.2, 1.2, 1.2], color: [0.9, 0.38, 0.12, 1], position: [0, 0.9, 0] });
+      app.pointLight({ position: [1.8, 3.2, 1.8], color: [8, 7.6, 7.2], range: 20,
+        spot: true, shadow: true, direction: [-0.5, -1, -0.5] });
+      const one = await R.shot(app, c);
+      const oneState = { spots: app.si()[9007], scale: app.df()[74709] };
+      app.pointLight({ position: [-1.8, 3.2, 1.8], color: [8, 7.6, 7.2], range: 20,
+        spot: true, shadow: true, direction: [0.5, -1, -0.5] });
+      const two = await R.shot(app, c);
+      const twoState = { spots: app.si()[9007], scale: app.df()[74709] };
+      let neg = null;
+      try { app.pointLight({ position: [0, 3, 0], color: [1, 1, 1], range: 10, spot: true, direction: [0, -1, 0] }); }
+      catch (e) { neg = e.message; }
+      out[backend] = { oneState, twoState, neg, backend: app.bridge.backend || 'webgl2', drawn: one.length > 0 && two.length > 0 };
+      R.close(s);
+    }
+    return out;
+  })()`);
+  // Keep images out of the JSON; verify the key state and that both frames rendered.
+  for (const backend of ['webgl2', 'webgpu']) {
+    const r = r1[backend];
+    check(r.backend === backend && r.oneState.spots === 1 && Math.abs(r.oneState.scale - 0.5) < 1e-6,
+      `R1 ${backend} single spot scale: ${JSON.stringify(r.oneState)}`);
+    check(r.twoState.spots === 2 && Math.abs(r.twoState.scale - 0.25) < 1e-6,
+      `R1 ${backend} two spot scale: ${JSON.stringify(r.twoState)}`);
+    check(r.drawn, `R1 ${backend} frames missing`);
+  }
+  console.log('ok: R1 spot shadow resolution', JSON.stringify(Object.fromEntries(
+    Object.entries(r1).map(([k, v]) => [k, { one: v.oneState, two: v.twoState }]))));
+
   check(!errors.length, `console/page errors: ${errors.slice(0, 5).join(' | ')}`);
   console.log('ALL API BROWSER CHECKS PASSED');
   await cleanup();

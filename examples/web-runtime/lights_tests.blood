@@ -121,8 +121,30 @@ test "web_runtime: shadow pass emits depth draws for one spot light" {
     let view = math.Mat4.IDENTITY
     let mask = lights_shadow_prepare(mut sf, mut si, mut df, view, 1.0f32)
     assert mask == 4u32
+    // One spot keeps the full 512x512 slot (scale 0.5, like main).
+    assert si[I_LIGHT_SPOTS] == 1u32
+    assert df[DF_SHADOW_PAR + 9u64] == 0.5f32
     let p = lights_shadow_simple(mut sf, mut si, mut out, CMD_FIRST, mask)
     assert p > CMD_FIRST
+}
+
+test "web_runtime: two spot shadows share slot 2 as 256 quadrants" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    state_init(mut sf, mut si, 256u32, 256u32)
+    light_state_init(mut si)
+    let i = 0u32
+    while i < 2u32 {
+        light_set(mut df, mut si, [i.to_f32(), 2.0f32, 1.0f32], [0.0f32, 1.0f32, 0.0f32],
+            [1.0f32, 1.0f32, 1.0f32], 10.0f32, 1.0f32, 0.8f32, 0.9f32)
+        df[DF_LIGHT_STATE + i.to_u64() * 16u64 + 14u64] = 1.0f32
+        i += 1u32
+    }
+    let mask = lights_shadow_prepare(mut sf, mut si, mut df, math.Mat4.IDENTITY, 1.0f32)
+    assert mask == 4u32
+    assert si[I_LIGHT_SPOTS] == 2u32
+    assert df[DF_SHADOW_PAR + 9u64] == 0.25f32
 }
 
 test "web_runtime: light uniforms are emitted once per program" {

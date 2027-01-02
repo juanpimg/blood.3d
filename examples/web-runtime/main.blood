@@ -38,9 +38,11 @@ pub fn sdk_frame(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32],
         let pose = cherry3d.controls.Orbit.pose(orbit_from_state(sf))
         let view = math.Mat4.look_at_rh(pose.position, pose.target,
             math.Vec3.new(0.0f32, 1.0f32, 0.0f32))
+        // Shadow slots/kinds are resolved before the light texture is built so
+        // the first frame already carries the final slot and overflow flags.
+        si[I_LIGHT_FLAGS] = lights_shadow_prepare(mut sf, mut si, mut df, view, sf[F_ASPECT])
         let _ = lights_prepare(mut df, mut si, view, si[I_CANVAS_W], si[I_CANVAS_H],
             sf[F_FOV], sf[F_ASPECT], sf[F_NEAR], sf[F_FAR])
-        si[I_LIGHT_FLAGS] = lights_shadow_prepare(mut sf, mut si, mut df, view, sf[F_ASPECT])
     } else {
         si[I_LIGHT_FLAGS] = 0u32
         si[I_LIGHT_SHADOWS] = 0u32
