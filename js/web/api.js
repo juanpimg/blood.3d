@@ -232,7 +232,9 @@ export async function createScene(canvas, options = {}) {
     d[o + 3] = spec.range ?? 10;
     d[o + 4] = c[0]; d[o + 5] = c[1]; d[o + 6] = c[2];
     d[o + 7] = spot;
-    d[o + 8] = dir[0]; d[o + 9] = dir[1]; d[o + 10] = dir[2];
+    // The shader stores the direction from the target towards the light; the
+    // API takes the direction the spot shines (three.js-like, default down).
+    d[o + 8] = -dir[0]; d[o + 9] = -dir[1]; d[o + 10] = -dir[2];
     d[o + 11] = 2;
     d[o + 12] = spec.coneCos ?? 0.8;
     d[o + 13] = spec.penumbraCos ?? 0.9;

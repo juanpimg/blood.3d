@@ -79,6 +79,8 @@ fn wg_lit_shadows_simple(mut sf: [f32], mut si: [u32], mut out: [u32],
                 out[o + m] = std.f32.to_bits(sf[F_MESH_BASE + mi.to_u64() * 16u64 + m])
                 m += 1u64
             }
+            // Word 30 is `skin`: NONE so the shadow shader uses the model matrix.
+            out[o + 30u64] = u32.MAX
         }
         mi += 1u32
     }

@@ -34,10 +34,12 @@ const hp = await freePort(), cp = await freePort();
 const profile = `${process.env.TMPDIR || '/tmp'}/chrome-api-${process.pid}`;
 await new Promise(r => server.listen(hp, '127.0.0.1', r));
 const chrome = spawn('google-chrome-stable', [
-  '--headless=new', '--use-angle=gl', '--no-sandbox', '--disable-dev-shm-usage',
+  '--headless=new', '--use-angle=gl', '--enable-unsafe-webgpu',
+  '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--no-sandbox', '--disable-dev-shm-usage',
   `--remote-debugging-port=${cp}`, `--user-data-dir=${profile}`,
   '--window-size=800,600', 'about:blank',
-], { stdio: ['ignore', 'ignore', 'pipe'] });
+], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, DRI_PRIME: '1',
+  __NV_PRIME_RENDER_OFFLOAD: '1' } });
 const errors = [];
 let ws, closed = false;
 const cleanup = async () => {
@@ -202,6 +204,127 @@ try {
   const picked = await evalJS(`window.shot(0).count(51, 242, 115, 14)`);
   check(picked > 1000, `picked colour not applied: ${picked}`);
   console.log('ok: api-picking', JSON.stringify({ hitCube, hitSphere, picked }));
+
+  // ---- Regression cases for the typed API on WebGL2 and WebGPU ----
+  await evalJS(`(() => {
+    const R = window.__reg = {
+      api: null,
+      async load() {
+        if (!this.api) this.api = await import(new URL('../api.js', location.href).href);
+        return this.api;
+      },
+      async scene(backend, opts = {}) {
+        const { createScene } = await this.load();
+        const c = document.createElement('canvas');
+        c.width = 320; c.height = 180;
+        c.style.cssText = 'width:320px;height:180px;display:block';
+        document.body.append(c);
+        const app = await createScene(c, { ...opts,
+          ...(backend === 'webgpu' ? { backend: 'webgpu' } : {}), autoStart: false });
+        app.pause();
+        return { app, c };
+      },
+      async pixels(app, c) {
+        if (app.bridge.readPixels) return await app.bridge.readPixels();
+        const gl = c.getContext('webgl2'), w = c.width, h = c.height;
+        const b = new Uint8Array(w * h * 4);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b);
+        const out = new Uint8ClampedArray(b.length), row = w * 4;
+        for (let y = 0; y < h; y++) out.set(b.subarray((h - 1 - y) * row, (h - y) * row), y * row);
+        return out;
+      },
+      async shot(app, c, times = [0, 0]) {
+        for (const t of times) app.frame(t);
+        return await this.pixels(app, c);
+      },
+      diff(a, b) {
+        let sum = 0, max = 0, far = 0;
+        const n = a.length / 4;
+        for (let i = 0; i < a.length; i += 4) {
+          let d = 0;
+          for (let k = 0; k < 3; k++) {
+            const x = Math.abs(a[i + k] - b[i + k]);
+            sum += x; if (x > d) d = x;
+          }
+          if (d > max) max = d;
+          if (d > 2) far++;
+        }
+        return { mae: +(sum / (n * 3)).toFixed(4), max, farPct: +(100 * far / n).toFixed(3) };
+      },
+      changed(a, b) {
+        let n = 0;
+        for (let i = 0; i < a.length; i += 4)
+          if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 30) n++;
+        return n;
+      },
+      maxDiff(a, b) {
+        let m = 0;
+        for (let i = 0; i < a.length; i += 4)
+          m = Math.max(m, Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
+        return m;
+      },
+      close({ app, c }) { try { app.dispose(); } catch {} c.remove(); },
+    };
+    return true;
+  })()`);
+
+  // A1: shadows from the API work on WebGPU and match WebGL2 by pixels.
+  const a1 = await evalJS(`(async () => {
+    const R = window.__reg, out = {}, imgs = {};
+    for (const backend of ['webgl2', 'webgpu']) {
+      out[backend] = {};
+      for (const kind of ['spot', 'cascade']) {
+        let s = null, err = null, res = null, on = null;
+        try {
+          s = await R.scene(backend, {
+            light: { ambient: [0.08, 0.08, 0.1], direction: [0.3, 0.8, 0.5],
+              color: [1.2, 1.15, 1.05], cascades: kind === 'cascade' ? 2 : 0 },
+            camera: { position: [0, 3.2, 5], target: [0, 0.4, 0], fov: 0.9 },
+          });
+          const { app, c } = s;
+          app.mesh({ geometry: { plane: [8, 8] }, color: [0.62, 0.62, 0.65, 1],
+            rotation: [-Math.PI / 2, 0, 0] });
+          app.mesh({ size: [1.2, 1.2, 1.2], color: [0.9, 0.38, 0.12, 1], position: [0, 0.9, 0] });
+          let lightId = -1;
+          if (kind === 'spot') lightId = app.pointLight({ position: [1.8, 3.2, 1.8],
+            color: [3, 2.85, 2.7], range: 14, spot: true, shadow: true,
+            direction: [-0.5, -1, -0.5] });
+          on = await R.shot(app, c);
+          const onFlags = app.si()[9014], onShadows = app.si()[9005], onSpots = app.si()[9007],
+            onKind = kind === 'spot' ? app.df()[70000 + lightId * 16 + 14] : null;
+          if (kind === 'spot') app.df()[70000 + lightId * 16 + 14] = -1;
+          else app.si()[9006] = 0;
+          const off = await R.shot(app, c);
+          imgs[backend + kind] = on;
+          res = { shadowPx: R.changed(on, off), maxDiff: R.maxDiff(on, off),
+            backend: app.bridge.backend || 'webgl2', flags: app.si()[9014],
+            shadows: app.si()[9005], spots: app.si()[9007], draws: app.si()[15],
+            onFlags, onShadows, onSpots, onKind };
+        } catch (e) { err = e.name + ': ' + e.message; }
+        if (s) R.close(s);
+        out[backend][kind] = { ...(res || {}), err };
+      }
+    }
+    for (const kind of ['spot', 'cascade']) {
+      if (imgs['webgl2' + kind] && imgs['webgpu' + kind])
+        out.webgl2[kind].cmp = R.diff(imgs['webgl2' + kind], imgs['webgpu' + kind]);
+    }
+    return out;
+  })()`);
+  for (const backend of ['webgl2', 'webgpu']) {
+    for (const kind of ['spot', 'cascade']) {
+      const r = a1[backend][kind];
+      check(!r.err, `A1 ${backend} ${kind} threw: ${r.err}`);
+      check(r.backend === backend, `A1 ${backend} ${kind} backend: ${r.backend}`);
+      check(r.shadowPx > 200, `A1 ${backend} ${kind} no shadow: ${JSON.stringify(r)}`);
+    }
+  }
+  for (const kind of ['spot', 'cascade']) {
+    const cmp = a1.webgl2[kind].cmp;
+    check(cmp && cmp.mae <= 1.0 && cmp.farPct <= 3,
+      `A1 ${kind} WebGPU != WebGL2: ${JSON.stringify(a1)}`);
+  }
+  console.log('ok: A1 shadows (spot+cascade) on both backends', JSON.stringify(a1));
 
   check(!errors.length, `console/page errors: ${errors.slice(0, 5).join(' | ')}`);
   console.log('ALL API BROWSER CHECKS PASSED');
