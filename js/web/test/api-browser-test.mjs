@@ -1042,6 +1042,45 @@ try {
   }
   console.log('ok: R6 pointLight direction', JSON.stringify(r6));
 
+  // R7: light({color}) and pointLight({color}) accept the same formats as mesh.
+  const r7 = await evalJS(`(async () => {
+    const R = window.__reg, out = {};
+    for (const backend of ['webgl2', 'webgpu']) {
+      const s = await R.scene(backend, { light: {} });
+      const { app } = s;
+      const res = {};
+      const h = app.mesh({ size: [1, 1, 1], color: 0xff8800 });
+      const mi = app.si()[320 + h.id * 2 + 1];
+      res.mesh = Array.from(app.sf().slice(64 + mi * 4, 64 + mi * 4 + 4));
+      h.dispose();
+      const readDir = () => Array.from(app.sf().slice(19, 22));
+      app.light({ color: 0xff8800 }); res.dirHex = readDir();
+      app.light({ color: '#ff8800' }); res.dirStr = readDir();
+      app.light({ color: [1, 0.2462013214826584, 0] }); res.dirArr = readDir();
+      const id1 = app.pointLight({ color: 0xff8800, position: [0, 2, 0] });
+      res.ptHex = Array.from(app.df().slice(70000 + id1 * 16 + 4, 70000 + id1 * 16 + 7));
+      const id2 = app.pointLight({ color: '#ff8800', position: [1, 2, 0] });
+      res.ptStr = Array.from(app.df().slice(70000 + id2 * 16 + 4, 70000 + id2 * 16 + 7));
+      let bad = null;
+      try { app.light({ color: '#zzz' }); } catch (e) { bad = e.message; }
+      res.bad = bad;
+      R.close(s);
+      out[backend] = res;
+    }
+    return out;
+  })()`);
+  for (const backend of ['webgl2', 'webgpu']) {
+    const r = r7[backend];
+    const near = (a, b) => Math.abs(a - b) < 1e-4;
+    const same = (arr) => arr.every((v, i) => near(v, r.mesh[i]));
+    check(same(r.dirHex) && same(r.dirStr) && same(r.dirArr),
+      `R7 ${backend} light colour: ${JSON.stringify(r)}`);
+    check(r.ptHex.every((v, i) => near(v, r.mesh[i])) && r.ptStr.every((v, i) => near(v, r.mesh[i])),
+      `R7 ${backend} pointLight colour: ${JSON.stringify(r)}`);
+    check(/must be/.test(r.bad || ''), `R7 ${backend} bad colour: ${r.bad}`);
+  }
+  console.log('ok: R7 light colour formats', JSON.stringify(r7));
+
   check(!errors.length, `console/page errors: ${errors.slice(0, 5).join(' | ')}`);
   console.log('ALL API BROWSER CHECKS PASSED');
   await cleanup();

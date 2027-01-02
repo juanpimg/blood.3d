@@ -592,7 +592,7 @@ export async function createScene(canvas, options = {}) {
       f[F_LDIR_X] = d[0]; f[F_LDIR_X + 1] = d[1]; f[F_LDIR_X + 2] = d[2];
     }
     if (spec.color !== undefined) {
-      const c = readVec3(spec.color, [1, 1, 1], 'light.color');
+      const c = parseColor(spec.color, 'light.color');
       f[F_LCOL_R] = c[0]; f[F_LCOL_R + 1] = c[1]; f[F_LCOL_R + 2] = c[2];
     }
     if (spec.clear) {
@@ -619,7 +619,7 @@ export async function createScene(canvas, options = {}) {
       if (!spot && points >= 1) throw new Error('cherry3d: at most 1 shadow-casting point light fits the shadow atlas (C3D-0085)');
     }
     const p = readVec3(spec.position, [0, 2, 0], 'pointLight.position');
-    const c = readVec3(spec.color, [1, 1, 1], 'pointLight.color');
+    const c = parseColor(spec.color, 'pointLight.color');
     const dir = readVec3(spec.direction, [0, -1, 0], 'pointLight.direction');
     const range = spec.range ?? 10;
     const coneCos = spec.coneCos ?? 0.8, penumbraCos = spec.penumbraCos ?? 0.9;
