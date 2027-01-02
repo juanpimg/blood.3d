@@ -658,7 +658,15 @@ try {
   // rama con max 159/255), media 11.96/255 sobre canales cambiados
   // (0.0031/255 sobre toda la imagen), determinista entre ejecuciones
   // (sha256 = d28de2395d31...).
-  const GLTF_OFF_HASH = 'd28de2395d31417ca78547747b7bb8e8c9447b73c88f2ee6d0339f350974c00e';
+  // 2027-01-02 (G1b): el filtro PCF por defecto del GLB pasa de 9 lecturas
+  // manuales a 5 muestras Vogel con comparación hardware, igual que three.js
+  // r188; cambia la penumbra (no el resto de la imagen). Medido contra el
+  // wasm anterior en la misma escena: 8782/262144 px cambian, max 13/255,
+  // media 1.34/255 sobre canales cambiados (0.030/255 sobre toda la imagen);
+  // MAE frente a three.js r188 en pbr_accuracy baja de 0.4333 a 0.4263 (GL2)
+  // y de 0.4321 a 0.4251 (WebGPU), determinista entre ejecuciones
+  // (sha256 = 7bad5e0bac3d...).
+  const GLTF_OFF_HASH = '7bad5e0bac3d9551b7044c1ea7473a0d04e716e0e19c91a9beadaa7378627737';
   if (legacyGltf.hash !== GLTF_OFF_HASH || legacyGltf.err !== 0)
     fail(`gltf legacy hash changed: ${JSON.stringify(legacyGltf)}`);
   console.log('ok: flags=0 GLB image bit-exact', legacyGltf.hash.slice(0, 12));
