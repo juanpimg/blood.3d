@@ -73,7 +73,7 @@ try {
   await evalJS(`(async () => {
     for (const b of [window.a, window.b]) window.views(b).si[11050] = 1;
     window.a.frame(0); window.b.frame(0);
-    await new Promise(r => setTimeout(r, 250));
+    await window.b.whenReady();
     for (let i = 0; i < 3; i++) { window.a.frame(0); window.b.frame(0); }
     return true;
   })()`);

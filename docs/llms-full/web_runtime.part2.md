@@ -57,6 +57,15 @@ Buffer slot shared by the runs that keep their order.
 Runs that keep the insertion order before the rest is drawn by geometry: a
 run takes 15 words and the normal pass repeats it.
 
+### `pub struct ShadowCaster`
+
+Store batch plus the GPU slot holding its instance records, for shadows.
+
+**Miembros:**
+
+- `batch`: 
+- `slot`: 
+
 ### `pub struct StoreBatch`
 
 One instanced batch: `count` records at byte `off` of `db`, which only
@@ -341,6 +350,10 @@ Upload `b` draw records from output word `a`.
 ### `pub const WG_SHADER_MESH: u32`
 
 Shader id of the flat-colour mesh program.
+
+### `pub const WG_SHADER_MESH_SHADOW: u32`
+
+Shader id of the store mesh shadow depth module.
 
 ### `pub const WG_SHADER_PBR: u32`
 

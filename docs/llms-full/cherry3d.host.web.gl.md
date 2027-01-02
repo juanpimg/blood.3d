@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/cherry3d/host.web/gl/AGENTS.md](../../pkg/cherry3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 130 items en 14 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 130 items en 15 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/cherry3d/host.web/gl/batch.blood`
 
@@ -100,22 +100,6 @@ the same light declarations and loop as the classic simple lit shader.
 
 ## `pkg/cherry3d/host.web/gl/lights.blood`
 
-### `pub const GLSL_WEB_LIGHTS_DECL: str`
-
-GLSL ES 3.00 declarations shared by the simple and PBR web shaders for
-punctual lights. Light data lives in an RGBA32F texture on unit 9: rows
-0..3 store up to 256 lights (position+range, colour+kind, direction+decay,
-cone cosines+shadow slot), the remaining rows store the per-tile lists
-computed in Blood. `tpar` is (tiles_x, tiles_y, tile_px, light_count).
-
-### `pub const GLSL_WEB_LIGHTS_LOOP: str`
-
-GLSL ES 3.00 punctual light evaluation shared by the simple and PBR web
-shaders. With `PBR_LIGHTS` defined it accumulates into `directDiffuse` and
-`directSpecular`; otherwise it accumulates into `lit`. Attenuation and
-spot penumbra match three.js r188 (`1 / max(d^decay, 0.01)` times the
-cutoff window and `smoothstep(coneCos, penumbraCos, angleCos)`).
-
 ### `pub const GLSL_WEB_PBR_PUNCT_ANCHOR: str`
 
 Anchor in the punctual fragment shader where probe GI replaces irradiance.
@@ -136,6 +120,24 @@ Simple scene vertex shader with a world-position varying for punctual lights.
 Simple Lambert-like scene fragment shader with punctual lights, used only
 when the runtime has active punctual lights; the zero-light program in the
 JS bridge stays untouched.
+
+## `pkg/cherry3d/host.web/gl/lights_glsl.blood`
+
+### `pub const GLSL_WEB_LIGHTS_DECL: str`
+
+GLSL ES 3.00 declarations shared by the simple and PBR web shaders for
+punctual lights. Light data lives in an RGBA32F texture on unit 9: rows
+0..3 store up to 256 lights (position+range, colour+kind, direction+decay,
+cone cosines+shadow slot), the remaining rows store the per-tile lists
+computed in Blood. `tpar` is (tiles_x, tiles_y, tile_px, light_count).
+
+### `pub const GLSL_WEB_LIGHTS_LOOP: str`
+
+GLSL ES 3.00 punctual light evaluation shared by the simple and PBR web
+shaders. With `PBR_LIGHTS` defined it accumulates into `directDiffuse` and
+`directSpecular`; otherwise it accumulates into `lit`. Attenuation and
+spot penumbra match three.js r188 (`1 / max(d^decay, 0.01)` times the
+cutoff window and `smoothstep(coneCos, penumbraCos, angleCos)`).
 
 ## `pkg/cherry3d/host.web/gl/lit.blood`
 
@@ -535,8 +537,9 @@ SH9 probe-grid irradiance function injected into the PBR fragment shader.
 ### `pub fn gi_lit_fn() -> str`
 
 Variant of the probe function for the punctual-lit shader: `spar`/`tpar`
-belong to light shadows and tile masks there, so GI uses `x1`/`x2` (the
-punctual shader already declares `lights` and `tpar`).
+belong to light shadows and tile masks there and `x0`..`x5` to physical
+extensions, so GI uses `x13`/`x14` (the punctual shader already declares
+`lights` and `tpar`).
 
 ## `pkg/cherry3d/host.web/gl/replay.blood`
 

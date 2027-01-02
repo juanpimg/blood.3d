@@ -926,7 +926,7 @@ const	cherry3d.host.web.gl	VERT_SHADOW	pub const VERT_SHADOW: str	El par de shad
 const	cherry3d.host.web.gl	VERT_SRC	pub const VERT_SRC: str	The shader pair the replay uses, written once as WGSL-compatible GLSL ES 3.00: one directional light, one ambient term and a flat albedo.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	bytes_of_str	pub fn bytes_of_str(s: str) -> Vec<u8>	The UTF-8 bytes of `s`, for a shader upload.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	floats_bytes	pub fn floats_bytes(xs: [f32]) -> Vec<u8>	Uploads a `[f32]` view into the module's memory and returns its pointer.	docs/llms-full/cherry3d.host.web.gl.md
-fn	cherry3d.host.web.gl	gi_lit_fn	pub fn gi_lit_fn() -> str	Variant of the probe function for the punctual-lit shader: `spar`/`tpar` belong to light shadows and tile masks there, so GI uses `x1`/`x2` (the punctual shader already declares `lights` and `tpar`).	docs/llms-full/cherry3d.host.web.gl.md
+fn	cherry3d.host.web.gl	gi_lit_fn	pub fn gi_lit_fn() -> str	Variant of the probe function for the punctual-lit shader: `spar`/`tpar` belong to light shadows and tile masks there and `x0`..`x5` to physical extensions, so GI uses `x13`/`x14` (the punctual shader already declares `lights` and `tpar`).	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	glsl_web_inst_lit_fs	pub fn glsl_web_inst_lit_fs(linear: bool) -> str	Builds the punctual-lit instanced fragment shader of the mesh store, from the same light declarations and loop as the classic simple lit shader.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	glsl_web_simple_lit_fs	pub fn glsl_web_simple_lit_fs() -> str	Simple Lambert-like scene fragment shader with punctual lights, used only when the runtime has active punctual lights; the zero-light program in the JS bridge stays untouched.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	mat4_floats	pub fn mat4_floats(m: math.Mat4) -> [f32; 16]	The sixteen floats of `m`, column-major, as an owned array.	docs/llms-full/cherry3d.host.web.gl.md
@@ -4047,6 +4047,7 @@ const	web_runtime	STORE_TIED_RUNS	pub const STORE_TIED_RUNS: u64	Runs that keep 
 const	web_runtime	STORE_TIE_BUDGET	pub const STORE_TIE_BUDGET: u64	Mesh pairs a full check may compare before every mesh keeps its order.	docs/llms-full/web_runtime.part2.md
 const	web_runtime	STORE_TIE_EPS	pub const STORE_TIE_EPS: f32	Planes closer than this (world units) count as shared.	docs/llms-full/web_runtime.part2.md
 const	web_runtime	STORE_TIE_MOVES	pub const STORE_TIE_MOVES: u64	Moves per frame that are checked one by one; more wait for a full check.	docs/llms-full/web_runtime.part2.md
+struct	web_runtime	ShadowCaster	pub struct ShadowCaster	Store batch plus the GPU slot holding its instance records, for shadows.	docs/llms-full/web_runtime.part2.md
 struct	web_runtime	StoreBatch	pub struct StoreBatch	One instanced batch: `count` records at byte `off` of `db`, which only have to be uploaded when `fresh`.	docs/llms-full/web_runtime.part2.md
 struct	web_runtime	StoreChunk	pub struct StoreChunk	A run of up to `STORE_CHUNK` slots of one group.	docs/llms-full/web_runtime.md
 struct	web_runtime	StoreGlass	pub struct StoreGlass	One visible transparent mesh of the current frame.	docs/llms-full/web_runtime.md
@@ -4148,6 +4149,7 @@ const	web_runtime	WG_PRIM_UNIFORM_WORDS	pub const WG_PRIM_UNIFORM_WORDS: u64	Inl
 const	web_runtime	WG_RECORDS	pub const WG_RECORDS: u32	Upload `b` draw records from output word `a`.	docs/llms-full/web_runtime.part2.md
 const	web_runtime	WG_SHADER_CULL	pub const WG_SHADER_CULL: u32	Shader id of the compute culling module (`cull.wgsl`).	docs/llms-full/web_runtime.part2.md
 const	web_runtime	WG_SHADER_MESH	pub const WG_SHADER_MESH: u32	Shader id of the flat-colour mesh program.	docs/llms-full/web_runtime.part2.md
+const	web_runtime	WG_SHADER_MESH_SHADOW	pub const WG_SHADER_MESH_SHADOW: u32	Shader id of the store mesh shadow depth module.	docs/llms-full/web_runtime.part2.md
 const	web_runtime	WG_SHADER_PBR	pub const WG_SHADER_PBR: u32	Shader id of the GLB PBR module (colour and shadow entry points).	docs/llms-full/web_runtime.part2.md
 const	web_runtime	WG_SHADER_PRIMS	pub const WG_SHADER_PRIMS: u32	Shader id of the primitive module (lines, points and text).	docs/llms-full/web_runtime.part2.md
 const	web_runtime	WG_SHADOW_ATLAS	pub const WG_SHADOW_ATLAS: u32	Clear and open the 1024x1024 shadow atlas pass.	docs/llms-full/web_runtime.part2.md

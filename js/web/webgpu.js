@@ -1350,7 +1350,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
         rec0: await diag(gpu.storeRecords, STORE_RECORD) };
     },
     isLost: () => lost,
-    whenReady: () => Promise.all([switching, primLoad]),
+    whenReady: () => Promise.all([switching, primLoad, ...Object.values(gpu.effects)]),
     pause() { cancelAnimationFrame(raf); raf = 0; },
     resume() { if (!disposed) raf ||= requestAnimationFrame(loop); },
     dispose() {

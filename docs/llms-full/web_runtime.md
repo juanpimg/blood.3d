@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-runtime/AGENTS.md](../../examples/web-runtime/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 674 items en 36 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 678 items en 36 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-runtime/abi.blood`
 
@@ -306,6 +306,10 @@ Per-geometry index buffer slot.
 ### `pub const I_GEOM_KIND_BASE: u64`
 
 Per-geometry kind (0 box, 1 sphere, 2 plane, 3 custom).
+
+### `pub const I_GEOM_U16_BASE: u64`
+
+Per-geometry flag: 1 when the uploaded index buffer is u16.
 
 ### `pub const I_GEOM_UPLOADED_BASE: u64`
 
