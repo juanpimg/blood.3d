@@ -287,7 +287,7 @@ try {
           app.mesh({ size: [1.2, 1.2, 1.2], color: [0.9, 0.38, 0.12, 1], position: [0, 0.9, 0] });
           let lightId = -1;
           if (kind === 'spot') lightId = app.pointLight({ position: [1.8, 3.2, 1.8],
-            color: [3, 2.85, 2.7], range: 14, spot: true, shadow: true,
+            color: [8, 7.6, 7.2], range: 20, spot: true, shadow: true,
             direction: [-0.5, -1, -0.5] });
           on = await R.shot(app, c);
           const onFlags = app.si()[9014], onShadows = app.si()[9005], onSpots = app.si()[9007],
@@ -348,6 +348,7 @@ try {
           ids.push(app.pointLight({ position: [x, 3.2, z], color: [4, 3.8, 3.6],
             range: 12, spot: true, shadow: true, direction: [0, -1, 0] }));
         const on = await R.shot(app, c);
+        const slots = { shadows: app.si()[9005], spots: app.si()[9007] };
         imgs[backend] = on;
         const perLight = [];
         for (let k = 0; k < ids.length; k++) {
@@ -364,7 +365,7 @@ try {
         app.pointLight({ position: [0, 3, 0], spot: false, shadow: true });
         try { app.pointLight({ position: [0, 3, 0], spot: false, shadow: true }); }
         catch (e) { point2 = e.message; }
-        res = { perLight, fifth, point2, shadows: app.si()[9005], spots: app.si()[9007],
+        res = { perLight, fifth, point2, ...slots,
           backend: app.bridge.backend || 'webgl2' };
       } catch (e) { err = e.name + ': ' + e.message; }
       if (s) R.close(s);
@@ -388,6 +389,119 @@ try {
   check(a8.cmp && a8.cmp.mae <= 1.5 && a8.cmp.farPct <= 4,
     `A8 WebGPU != WebGL2: ${JSON.stringify(a8.cmp)}`);
   console.log('ok: A8 four spot shadows and limits', JSON.stringify(a8));
+
+  // A2: out-of-range and negative ids throw clear errors, never a wasm trap.
+  const a2 = await evalJS(`(async () => {
+    const R = window.__reg, out = {};
+    for (const backend of ['webgl2', 'webgpu']) {
+      const s = await R.scene(backend, { light: {} });
+      const { app } = s;
+      const cases = {};
+      const run = (name, fn) => {
+        try { fn(); cases[name] = 'ok'; }
+        catch (e) { cases[name] = e.name + ': ' + e.message; }
+      };
+      run('geom9999', () => app.mesh({ geometry: 9999 }));
+      run('geomNeg', () => app.mesh({ geometry: -1 }));
+      run('mat9999', () => app.mesh({ material: 9999 }));
+      run('mat40', () => app.mesh({ material: 40 }));
+      run('mat0', () => app.mesh({ material: 0 }));
+      run('geom0', () => app.mesh({ geometry: 0 }));
+      run('geometry9999', () => app.geometry(9999));
+      // Defense in depth: a raw bad mesh reference reports C3D-0084 without trapping.
+      const i = app.si();
+      i[320] = 9999; i[321] = 0; i[576] = 1; i[6] = 1;
+      let frameErr = null;
+      try { app.frame(0); } catch (e) { frameErr = e.name + ': ' + e.message; }
+      cases.frame = frameErr;
+      R.close(s);
+      // A fresh scene checks that invalid ids did not leave any state behind.
+      const s2 = await R.scene(backend, { light: {} });
+      const h = s2.app.mesh({ size: [1, 1, 1], color: [1, 0, 0, 1] });
+      cases.after = { id: h.id, geoms: s2.app.si()[8], mats: s2.app.si()[7] };
+      R.close(s2);
+      out[backend] = cases;
+    }
+    return out;
+  })()`);
+  for (const backend of ['webgl2', 'webgpu']) {
+    for (const k of ['geom9999', 'geomNeg', 'mat9999', 'mat40', 'mat0', 'geom0', 'geometry9999'])
+      check(/^Error: cherry3d:/.test(a2[backend][k]) && /(C3D-0084|out of range)/.test(a2[backend][k]),
+        `A2 ${backend} ${k}: ${a2[backend][k]}`);
+    check(a2[backend].frame === null, `A2 ${backend} raw frame trapped: ${a2[backend].frame}`);
+    check(a2[backend].after.id === 0 && a2[backend].after.geoms === 1,
+      `A2 ${backend} state after errors: ${JSON.stringify(a2[backend].after)}`);
+  }
+  console.log('ok: A2 invalid ids', JSON.stringify(a2));
+
+  // A5: dispose is idempotent and use-after-dispose throws a clear error.
+  const a5 = await evalJS(`(async () => {
+    const R = window.__reg, out = {};
+    for (const backend of ['webgl2', 'webgpu']) {
+      const s = await R.scene(backend, { light: {} });
+      const { app } = s;
+      app.mesh({ size: [1, 1, 1], color: [1, 0, 0, 1] });
+      app.frame(0);
+      app.dispose();
+      const res = {};
+      const run = (name, fn) => {
+        try { res[name] = 'ok'; return fn(); }
+        catch (e) { res[name] = e.name + ': ' + e.message; }
+      };
+      run('doubleDispose', () => app.dispose());
+      run('frameAfter', () => app.frame(0.016));
+      run('resumeAfter', () => app.resume());
+      try { app.bridge.dispose(); res.bridgeDispose = 'ok'; } catch (e) { res.bridgeDispose = 'ERR ' + e.message; }
+      try { app.bridge.frame(0); res.bridgeFrame = 'ok'; } catch (e) { res.bridgeFrame = 'ERR ' + e.message; }
+      s.c.remove();
+      out[backend] = res;
+    }
+    return out;
+  })()`);
+  for (const backend of ['webgl2', 'webgpu']) {
+    check(a5[backend].doubleDispose === 'ok', `A5 ${backend} double dispose: ${a5[backend].doubleDispose}`);
+    check(/disposed/.test(a5[backend].frameAfter), `A5 ${backend} frame after dispose: ${a5[backend].frameAfter}`);
+    check(/disposed/.test(a5[backend].resumeAfter), `A5 ${backend} resume after dispose: ${a5[backend].resumeAfter}`);
+    check(a5[backend].bridgeDispose === 'ok', `A5 ${backend} bridge dispose: ${a5[backend].bridgeDispose}`);
+    check(a5[backend].bridgeFrame === 'ok' || !/unreachable/.test(a5[backend].bridgeFrame),
+      `A5 ${backend} bridge frame after dispose: ${a5[backend].bridgeFrame}`);
+  }
+  console.log('ok: A5 dispose', JSON.stringify(a5));
+
+  // A7: crowd changes do not duplicate resources, crowd(0) draws nothing.
+  const a7 = await evalJS(`(async () => {
+    const R = window.__reg, out = {};
+    for (const backend of ['webgl2', 'webgpu']) {
+      const s = await R.scene(backend, { light: {} });
+      const { app, c } = s;
+      const res = {};
+      const run = (name, fn) => { try { res[name] = fn(); } catch (e) { res[name] = e.name + ': ' + e.message; } };
+      app.crowd(100, 0); app.frame(0); app.frame(0);
+      res.c100 = { built: app.si()[8297], geoms: app.si()[8], mats: app.si()[7], draws: app.si()[15] };
+      app.crowd(200, 0); app.frame(0.016); app.frame(0.016);
+      res.c200 = { built: app.si()[8297], geoms: app.si()[8], mats: app.si()[7], draws: app.si()[15] };
+      app.crowd(0, 0); app.frame(0.032); app.frame(0.032);
+      res.c0 = { built: app.si()[8297], geoms: app.si()[8], mats: app.si()[7],
+        draws: app.si()[15], visible: app.si()[8295] };
+      run('neg', () => app.crowd(-1));
+      run('frac', () => app.crowd(1.5));
+      run('big', () => app.crowd(70000));
+      R.close(s);
+      out[backend] = res;
+    }
+    return out;
+  })()`);
+  for (const backend of ['webgl2', 'webgpu']) {
+    const r = a7[backend];
+    check(r.c100.built === 100 && r.c200.built === 200 && r.c200.geoms === r.c100.geoms
+      && r.c200.mats === r.c100.mats, `A7 ${backend} resources duplicated: ${JSON.stringify(r)}`);
+    check(r.c0.built === 0 && r.c0.draws === 0 && r.c0.visible === 0,
+      `A7 ${backend} crowd(0) still draws: ${JSON.stringify(r.c0)}`);
+    check(/^Error: cherry3d:/.test(r.neg || ''), `A7 ${backend} crowd(-1): ${r.neg}`);
+    check(/^Error: cherry3d:/.test(r.frac || ''), `A7 ${backend} crowd(1.5): ${r.frac}`);
+    check(/^Error: cherry3d:/.test(r.big || ''), `A7 ${backend} crowd(70000): ${r.big}`);
+  }
+  console.log('ok: A7 crowd', JSON.stringify(a7));
 
   check(!errors.length, `console/page errors: ${errors.slice(0, 5).join(' | ')}`);
   console.log('ALL API BROWSER CHECKS PASSED');

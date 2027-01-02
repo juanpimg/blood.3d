@@ -223,6 +223,9 @@ pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32
         if si[mesh_visible_off(i)] != 0u32 {
             let geom = si[mesh_ref_off(i)]
             let mat = si[mesh_ref_off(i) + 1u64]
+            if geom >= si[I_GEOM_COUNT] || mat >= si[I_MAT_COUNT] {
+                si[I_SCENE_ERROR] = C3D_MESH_UNKNOWN
+            } else {
             let mf = mesh_matrix_off(i)
             let m = math.Mat4.IDENTITY
             m.x_axis = math.Vec4.new(sf[mf], sf[mf + 1u64], sf[mf + 2u64], sf[mf + 3u64])
@@ -261,6 +264,7 @@ pub fn build_frame_db(mut sf: [f32], mut si: [u32], mut ev: [u32], mut out: [u32
                     index_count: lod_index_count(si, geom),
                 }
                 if blend == 0u32 { opaques.push(rec) } else { trans.push(rec) }
+            }
             }
         }
         i += 1u32

@@ -313,6 +313,43 @@ pub fn MeshStore.set_visible(mut s: MeshStore, id: u32, visible: bool) {
     }
 }
 
+/// Removes all meshes with id >= `keep`; earlier ids stay stable.
+pub fn MeshStore.truncate(mut s: MeshStore, keep: u64) {
+    let n = s.geom.len()
+    if keep >= n { return }
+    let id = keep
+    while id < n {
+        let g = s.geom[id].to_u64()
+        if s.held[g] > 0u32 { s.held[g] -= 1u32 }
+        id += 1u64
+    }
+    let records = Vec.filled<u8>(keep * STORE_RECORD, 0u8)
+    let boxes = Vec.filled<f32>(keep * 6u64, 0.0f32)
+    let i = 0u64
+    while i < keep {
+        let slot = s.slot_of[i].to_u64()
+        records.copy_from_slice(i * STORE_RECORD, s.records, slot * STORE_RECORD, STORE_RECORD)
+        let b = 0u64
+        while b < 6u64 {
+            boxes[i * 6u64 + b] = s.boxes[slot * 6u64 + b]
+            b += 1u64
+        }
+        i += 1u64
+    }
+    s.geom.truncate(keep)
+    s.mat.truncate(keep)
+    s.shown.truncate(keep)
+    s.slot_of.truncate(keep)
+    s.id_of.truncate(keep)
+    s.tied.truncate(keep)
+    s.records = records
+    s.boxes = boxes
+    s.moved.clear()
+    s.stale = true
+    s.retie = true
+    s.touched = false
+}
+
 /// Picks up material changes and, after meshes were added, a material changed
 /// or the order sensitive meshes are different, reassigns slots.
 fn store_sync(mut s: MeshStore, sf: [f32], si: [u32]) {

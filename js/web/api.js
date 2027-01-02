@@ -73,9 +73,22 @@ export async function createScene(canvas, options = {}) {
     i[I_MESH_COUNT] = 0; i[I_MAT_COUNT] = 0; i[I_GEOM_COUNT] = 0;
     i[I_APP_BASE + 32] = 0xFFFFFFFF; i[I_APP_BASE + 33] = 0xFFFFFFFF;
   }
+  let disposed = false;
+  function checkGeom(id) {
+    const n = si()[I_GEOM_COUNT];
+    if (!Number.isInteger(id) || id < 0 || id >= n)
+      throw new Error(`cherry3d: geometry id ${id} out of range 0..${Math.max(0, n - 1)} (C3D-0084)`);
+    return id;
+  }
+  function checkMat(id) {
+    const n = si()[I_MAT_COUNT];
+    if (!Number.isInteger(id) || id < 0 || id >= n)
+      throw new Error(`cherry3d: material id ${id} out of range 0..${Math.max(0, n - 1)} (C3D-0084)`);
+    return id;
+  }
 
   function geometry(spec) {
-    if (typeof spec === 'number') return spec;
+    if (typeof spec === 'number') return checkGeom(spec);
     const f = sf(), i = si(), n = i[I_GEOM_COUNT];
     if (n >= MAX_GEOMETRIES) throw new Error('cherry3d: geometry limit (32) reached');
     const o = F_GEOM_BASE + n * F_GEOM_STRIDE;
@@ -154,10 +167,10 @@ export async function createScene(canvas, options = {}) {
   function mesh(spec = {}) {
     const n = si()[I_MESH_COUNT];
     if (n >= MAX_MESHES) throw new Error('cherry3d: use crowd() past 128 meshes');
-    const g = geometry(typeof spec.geometry === 'number' ? spec.geometry
-      : (spec.geometry ?? spec));
-    const m = typeof spec.material === 'number' ? spec.material
-      : material(spec.color ?? [1, 1, 1, 1]);
+    const gNum = typeof spec.geometry === 'number' ? checkGeom(spec.geometry) : null;
+    const mNum = typeof spec.material === 'number' ? checkMat(spec.material) : null;
+    const g = gNum !== null ? gNum : geometry(spec.geometry ?? spec);
+    const m = mNum !== null ? mNum : material(spec.color ?? [1, 1, 1, 1]);
     const i = si();
     i[I_MESH_BASE + n * 2] = g;
     i[I_MESH_BASE + n * 2 + 1] = m;
@@ -298,7 +311,13 @@ export async function createScene(canvas, options = {}) {
     bridge,
     sf, si, df,
     geometry, material, mesh, light, pointLight, camera,
-    crowd(count, flags = 0) { si()[I_CROWD_N] = count; si()[I_CROWD_FLAGS] = flags; },
+    crowd(count, flags = 0) {
+      if (!Number.isInteger(count) || count < 0 || count > 65536)
+        throw new Error(`cherry3d: crowd count must be an integer 0..65536, got ${count}`);
+      if (!Number.isInteger(flags) || flags < 0)
+        throw new Error(`cherry3d: crowd flags must be a non-negative integer, got ${flags}`);
+      si()[I_CROWD_N] = count; si()[I_CROWD_FLAGS] = flags;
+    },
     set clip(index) { si()[I_GLTF_CLIP] = index; },
     get clip() { return si()[I_GLTF_CLIP]; },
     get clipCount() { return si()[I_GLTF_CLIP_COUNT]; },
@@ -321,6 +340,7 @@ export async function createScene(canvas, options = {}) {
     },
     get post() { return si()[I_POST_FLAGS]; },
     frame(time) {
+      if (disposed) throw new Error('cherry3d: scene disposed; create a new scene with createScene()');
       if (animate) animate(typeof time === 'number' ? time : sf()[0] + sf()[1], app);
       bridge.frame(time);
       pollPick();
@@ -328,6 +348,7 @@ export async function createScene(canvas, options = {}) {
     },
     pause() { if (raf) { cancelAnimationFrame(raf); raf = 0; } },
     resume() {
+      if (disposed) throw new Error('cherry3d: scene disposed; create a new scene with createScene()');
       if (raf) return;
       const loop = ms => { raf = requestAnimationFrame(loop); app.frame(ms / 1000); };
       raf = requestAnimationFrame(loop);
@@ -336,7 +357,7 @@ export async function createScene(canvas, options = {}) {
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
     },
-    dispose() { app.pause(); bridge.dispose(); },
+    dispose() { if (disposed) return; disposed = true; app.pause(); bridge.dispose(); },
     whenReady: () => bridge.whenReady?.() ?? Promise.resolve(),
   };
   if (options.camera) camera.set(options.camera);
