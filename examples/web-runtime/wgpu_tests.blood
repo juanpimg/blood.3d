@@ -54,6 +54,49 @@ test "web_runtime: webgpu backend emits its own opcodes over the same records" {
     assert wg_count(out.view_of(), OP_UPLOAD) == 0u32
 }
 
+test "web_runtime: webgpu skips the frame uniform write when nothing changed" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let ev = Vec.filled<u32>(EV_LEN, 0u32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 320u32, 180u32)
+    app_setup(mut sf, mut si)
+    assert wgpu_select(mut si, BACKEND_WEBGPU) == BACKEND_WEBGPU
+    assert build_frame(mut sf, mut si, mut ev, mut out) == 3u32
+    assert wg_count(out.view_of(), WG_FRAME) == 1u32
+    assert build_frame(mut sf, mut si, mut ev, mut out) == 3u32
+    assert wg_count(out.view_of(), WG_FRAME) == 0u32
+    sf[F_LDIR_X] = 0.5f32
+    assert build_frame(mut sf, mut si, mut ev, mut out) == 3u32
+    assert wg_count(out.view_of(), WG_FRAME) == 1u32
+    assert build_frame(mut sf, mut si, mut ev, mut out) == 3u32
+    assert wg_count(out.view_of(), WG_FRAME) == 0u32
+    sf[F_CAM_YAW] = sf[F_CAM_YAW] + 0.2f32
+    assert build_frame(mut sf, mut si, mut ev, mut out) == 3u32
+    assert wg_count(out.view_of(), WG_FRAME) == 1u32
+    ev[0u64] = 1u32
+    ev[8u64] = EV_RESIZE
+    ev[9u64] = 640u32
+    ev[10u64] = 360u32
+    ev[11u64] = std.f32.to_bits(640.0f32)
+    ev[12u64] = std.f32.to_bits(360.0f32)
+    assert build_frame(mut sf, mut si, mut ev, mut out) == 3u32
+    assert wg_count(out.view_of(), WG_FRAME) == 1u32
+    wgpu_invalidate(mut si)
+    assert build_frame(mut sf, mut si, mut ev, mut out) == 3u32
+    assert wg_count(out.view_of(), WG_FRAME) == 1u32
+}
+
+test "web_runtime: webgpu flat variant uses its own two-binding layouts" {
+    provide { std.sys.Host } {
+        let js = std.sys.Fs.read_text("js/web/webgpu.js") ?? return
+        assert js.contains("meshFlatLayout")
+        assert js.contains("meshFlatIndirectLayout")
+        assert js.contains("bindKind")
+        assert js.contains("frameGroup(entry.bindKind || entry.kind)")
+    }
+}
+
 test "web_runtime: flat mesh variant drops the world varying in WGSL and GLSL" {
     provide { std.sys.Host } {
         let wgsl = std.sys.Fs.read_text("js/web/wgsl/mesh.wgsl") ?? return
@@ -309,16 +352,20 @@ test "web_runtime: webgpu default GLB shadow pass is cached and invalidated by i
         assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 2u32
         assert wg_count(out.view_of(), WG_SHADOW_PASS) == 1u32
         assert wg_count(out.view_of(), WG_DRAW) == 4u32
-        // Unchanged frame: the shadow map is reused.
+        assert wg_count(out.view_of(), WG_FRAME) == 1u32
+        // Unchanged frame: the shadow map and the frame uniform are reused.
         assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 2u32
         assert wg_count(out.view_of(), WG_SHADOW_PASS) == 0u32
         assert wg_count(out.view_of(), WG_DRAW) == 2u32
+        assert wg_count(out.view_of(), WG_FRAME) == 0u32
         // A light change redraws it; repeating the same light caches it again.
         sf[F_LDIR_X] = -0.25f32
         assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 2u32
         assert wg_count(out.view_of(), WG_SHADOW_PASS) == 1u32
+        assert wg_count(out.view_of(), WG_FRAME) == 1u32
         assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 2u32
         assert wg_count(out.view_of(), WG_SHADOW_PASS) == 0u32
+        assert wg_count(out.view_of(), WG_FRAME) == 0u32
         // Animated node or morph weights redraw it.
         df[DF_NODE_BASE] = 0.25f32
         assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 2u32
@@ -337,12 +384,14 @@ test "web_runtime: webgpu default GLB shadow pass is cached and invalidated by i
         ev[12u64] = std.f32.to_bits(360.0f32)
         assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 2u32
         assert wg_count(out.view_of(), WG_SHADOW_PASS) == 1u32
+        assert wg_count(out.view_of(), WG_FRAME) == 1u32
         // A lost device redraws it.
         assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 2u32
         assert wg_count(out.view_of(), WG_SHADOW_PASS) == 0u32
         wgpu_invalidate(mut si)
         assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 2u32
         assert wg_count(out.view_of(), WG_SHADOW_PASS) == 1u32
+        assert wg_count(out.view_of(), WG_FRAME) == 1u32
         // Reloading the GLB redraws it.
         assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 2u32
         assert wg_count(out.view_of(), WG_SHADOW_PASS) == 0u32

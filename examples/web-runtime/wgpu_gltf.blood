@@ -195,6 +195,7 @@ fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32], mut ou
     let use_ibl = if si[I_ENV_READY] != 0u32 { 1.0f32 } else { 0.0f32 }
     let max_lod = if si[I_ENV_READY] != 0u32 { (si[I_ENV_LEVELS] - 1u32).to_f32() }
         else { 0.0f32 }
+    let frame_start = p
     p = emit_cmd(mut out, p, WG_FRAME, (p + CMD_HEADER).to_u32(), WG_PBR_FRAME_WORDS.to_u32(), 0u32, 0u32)
     p = emit_floats(mut out, p, [
         vp.x_axis.x, vp.x_axis.y, vp.x_axis.z, vp.x_axis.w,
@@ -221,6 +222,7 @@ fn wgpu_emit_gltf(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32], mut ou
         else { 0.0f32 }
     p = emit_floats(mut out, p, [gi_strength, sf[F_GI_MIN_X], sf[F_GI_MIN_Y], sf[F_GI_MIN_Z],
         sf[F_GI_MAX_X], sf[F_GI_MAX_Y], sf[F_GI_MAX_Z], 0.0f32])
+    p = wg_frame_cache(mut si, out, frame_start, p, WG_PBR_FRAME_WORDS)
     p = emit_cmd(mut out, p, WG_RECORDS, OUT_DRAWS.to_u32(), records.to_u32(), 0u32, 0u32)
     if lit {
         p = wg_lit_shadows_gltf(mut sf, mut si, df, du, mut out, p, si[I_LIGHT_FLAGS],

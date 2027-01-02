@@ -74,6 +74,13 @@ async function openDevice(sources) {
   const uniform = { buffer: { type: 'uniform' } }, storage = { buffer: { type: 'read-only-storage' } };
   const meshLayout = layoutOf([[V | F, uniform], [V, storage], [F, storage],
     [F, storage], [F, storage], [F, { texture: { sampleType: 'depth' } }], [V, storage]]);
+  // Flat mesh variant: only frame + draws (or frame + store_records for indirect).
+  const meshFlatLayout = device.createBindGroupLayout({ entries: [
+    { binding: 0, visibility: V | F, ...uniform },
+    { binding: 1, visibility: V, ...storage }] });
+  const meshFlatIndirectLayout = device.createBindGroupLayout({ entries: [
+    { binding: 0, visibility: V | F, ...uniform },
+    { binding: 6, visibility: V, ...storage }] });
   const shadowLayout = layoutOf([[V, uniform], [V, storage], [V, storage]]);
   const litShadowLayout = layoutOf([[V, { buffer: { type: 'uniform', hasDynamicOffset: true,
     minBindingSize: 352 } }], [V, storage], [V, storage]]);
@@ -127,9 +134,13 @@ async function openDevice(sources) {
   ]);
   const pipelineLayout = (...bindGroupLayouts) => device.createPipelineLayout({ bindGroupLayouts });
   const gpu = {
-    adapter, device, meshLayout, shadowLayout, litShadowLayout, pbrLayout, pbrGiLayout, materialLayout, primLayout,
+    adapter, device, meshLayout, meshFlatLayout, meshFlatIndirectLayout,
+    shadowLayout, litShadowLayout, pbrLayout, pbrGiLayout, materialLayout, primLayout,
     postLayout, depthResolveLayout, cullLayout, hizLayout0, hizLayoutN, particleLayout, ssrLayout,
-    layouts: { mesh: pipelineLayout(meshLayout), shadow: pipelineLayout(shadowLayout),
+    layouts: { mesh: pipelineLayout(meshLayout),
+      meshFlat: pipelineLayout(meshFlatLayout),
+      meshFlatIndirect: pipelineLayout(meshFlatIndirectLayout),
+      shadow: pipelineLayout(shadowLayout),
       litShadow: pipelineLayout(litShadowLayout),
       pbr: pipelineLayout(pbrLayout, materialLayout),
       pbrGi: pipelineLayout(pbrGiLayout, materialLayout), prims: pipelineLayout(primLayout),
@@ -356,7 +367,10 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
     gpu.indirect = ensure(gpu.indirect, 160 * INDIRECT_STRIDE,
       GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_DST
       | GPUBufferUsage.COPY_SRC);
-    if (grown) gpu.cullGroup = null;
+    if (grown) {
+      gpu.cullGroup = null;
+      gpu.groups = {};
+    }
     return gpu.cullGroup ||= gpu.device.createBindGroup({ layout: gpu.cullLayout, entries: [
       { binding: 0, resource: { buffer: gpu.cullUniform } },
       { binding: 1, resource: { buffer: gpu.storeRecords } },
@@ -404,6 +418,13 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
 
   // Bind group 0 of a pipeline family, rebuilt when one of its resources is replaced.
   const frameGroup = kind => gpu.groups[kind] ||= (() => {
+    if (kind === 'meshFlat') return gpu.device.createBindGroup({ layout: gpu.meshFlatLayout, entries: [
+      { binding: 0, resource: { buffer: gpu.frameUniform } },
+      { binding: 1, resource: { buffer: gpu.records } }] });
+    if (kind === 'meshFlatIndirect') return gpu.device.createBindGroup({
+      layout: gpu.meshFlatIndirectLayout, entries: [
+        { binding: 0, resource: { buffer: gpu.frameUniform } },
+        { binding: 6, resource: { buffer: gpu.storeRecords } }] });
     const b = buffer => ({ buffer });
     const lightResources = [b(gpu.lights), b(gpu.shadowVp), b(gpu.shadowPar)];
     const resources = kind === 'mesh'
@@ -571,8 +592,10 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
       : kind === 'litShadow' ? (instanced ? 'vs_inst_shadow_lit' : 'vs_shadow_lit')
       : (flags & SHADOW) ? (instanced ? 'vs_inst_shadow' : 'vs_shadow')
       : (instanced ? 'vs_inst' : 'vs');
-    entry = { kind, zero: kind !== 'mesh' && buffers.length > 1, pipeline: gpu.device.createRenderPipeline({
-      layout: gpu.layouts[kind],
+    const layoutKind = flat ? (indirect ? 'meshFlatIndirect' : 'meshFlat') : kind;
+    entry = { kind, bindKind: layoutKind, zero: kind !== 'mesh' && buffers.length > 1,
+      pipeline: gpu.device.createRenderPipeline({
+      layout: gpu.layouts[layoutKind],
       vertex: { module, entryPoint, buffers, constants },
       fragment,
       primitive: { cullMode: flags & CULL ? 'back' : 'none' },
@@ -914,6 +937,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
           gpu.storeRecords = gpu.buffer(d + b, GPUBufferUsage.STORAGE | GPUBufferUsage.VERTEX
             | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC);
           gpu.cullGroup = null;
+          gpu.groups = {};
         }
         device.queue.writeBuffer(gpu.storeRecords, d, memory, state.db + 4 * a, b);
       } else if (op === WG_GPU_SETUP) {
@@ -965,7 +989,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
         const entry = pipeline(SHADER_MESH, d, 24, 1, passSamples, curFmt, passDepth);
         const target = list || pass;
         target.setPipeline(entry.pipeline);
-        target.setBindGroup(0, frameGroup(entry.kind));
+        target.setBindGroup(0, frameGroup(entry.bindKind || entry.kind));
         const si = state.si >>> 2;
         target.setVertexBuffer(0, buffers[u32[si + 224 + a]]);
         const ib = buffers[u32[si + 256 + a]];
@@ -1032,7 +1056,7 @@ export async function mount(canvas, wasmUrl, gltfUrl, envUrl, webgl) {
           target = list || pass;
         target.setPipeline(entry.pipeline);
         // litShadow bind group 0 carries a dynamic offset set by WG_SHADOW_VIEWPORT.
-        if (entry.kind !== 'litShadow') target.setBindGroup(0, frameGroup(entry.kind));
+        if (entry.kind !== 'litShadow') target.setBindGroup(0, frameGroup(entry.bindKind || entry.kind));
         if (entry.zero) target.setVertexBuffer(1, gpu.zero);
       } else if (op === WG_MATERIAL) {
         (list || pass).setBindGroup(1, gpu.materialGroups[a]);

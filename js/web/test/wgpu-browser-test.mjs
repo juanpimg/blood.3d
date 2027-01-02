@@ -23,14 +23,23 @@ try {
   // Live GPU buffers and textures, to prove that dispose releases all of them.
   await evalJS(`(() => {
     window.live = new Set();
+    window.layouts = [];
     for (const [name, type] of [['createBuffer', GPUBuffer], ['createTexture', GPUTexture]]) {
       const create = GPUDevice.prototype[name], destroy = type.prototype.destroy;
       GPUDevice.prototype[name] = function (d) { const r = create.call(this, d); r.owner = this; window.live.add(r); return r; };
       type.prototype.destroy = function () { window.live.delete(this); destroy.call(this); };
     }
+    const cbl = GPUDevice.prototype.createBindGroupLayout;
+    GPUDevice.prototype.createBindGroupLayout = function (d) {
+      window.layouts.push((d.entries || []).map(e => e.binding).sort((a, b) => a - b).join(','));
+      return cbl.call(this, d);
+    };
   })()`);
   const opened = await evalJS('window.open2()');
   check(opened.a === 'webgl2' && opened.b === 'webgpu' && !!opened.adapter, 'webgl2 by default, webgpu on request', opened);
+  const layouts = await evalJS('window.layouts');
+  check(layouts.includes('0,1') && layouts.includes('0,6'),
+    'flat mesh variant uses its own two-binding layouts', layouts);
 
   // Opaque meshes: rotating cube and floor with directional + ambient light.
   const opaque = await evalJS(`(async () => {
