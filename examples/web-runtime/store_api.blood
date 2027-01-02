@@ -23,3 +23,60 @@ pub fn sdk_store_mesh(mut sf: [f32], mut si: [u32], geometry_id: u32, material_i
     store_close(mut si, move store)
     if id == u32.MAX { u32.MAX } else { store_mesh_id(id) }
 }
+
+/// Appends `count` identity instances of one geometry/material; returns the
+/// first store id, or `u32.MAX` when full or invalid.
+@export("cherry3d_sdk_store_instances")
+pub fn sdk_store_instances(mut sf: [f32], mut si: [u32], geometry_id: u32,
+                           material_id: u32, count: u32) -> u32 {
+    if count == 0u32 { return 0u32 }
+    if geometry_id >= si[I_GEOM_COUNT] || material_id >= si[I_MAT_COUNT] { return u32.MAX }
+    let store = store_open(mut si)
+    let base = store.len()
+    if base + count.to_u64() > MAX_STORE_MESHES.to_u64() {
+        store_close(mut si, move store)
+        return u32.MAX
+    }
+    let i = 0u32
+    let ok = true
+    while i < count {
+        let id = store.add(sf, si, geometry_id, material_id, math.Mat4.IDENTITY)
+        if id == u32.MAX { ok = false; break }
+        i += 1u32
+    }
+    if !ok { store.truncate(base) }
+    store_close(mut si, move store)
+    if !ok { u32.MAX } else { base.to_u32() }
+}
+
+/// Places store mesh `id` with the 16 column-major matrix words; returns 1 ok.
+@export("cherry3d_sdk_store_set_matrix")
+pub fn sdk_store_set_matrix(mut sf: [f32], mut si: [u32], id: u32,
+                           m0: f32, m1: f32, m2: f32, m3: f32,
+                           m4: f32, m5: f32, m6: f32, m7: f32,
+                           m8: f32, m9: f32, m10: f32, m11: f32,
+                           m12: f32, m13: f32, m14: f32, m15: f32) -> u32 {
+    let _ = sf
+    if !store_exists(si) { return 0u32 }
+    let m = math.Mat4 {
+        x_axis: math.Vec4.new(m0, m1, m2, m3),
+        y_axis: math.Vec4.new(m4, m5, m6, m7),
+        z_axis: math.Vec4.new(m8, m9, m10, m11),
+        w_axis: math.Vec4.new(m12, m13, m14, m15),
+    }
+    let store = store_open(mut si)
+    let ok = if id.to_u64() < store.len() { store.set_matrix(id, m); 1u32 } else { 0u32 }
+    store_close(mut si, move store)
+    ok
+}
+
+/// Sets the per-instance RGBA colour of store mesh `id`; returns 1 ok.
+@export("cherry3d_sdk_store_set_color")
+pub fn sdk_store_set_color(mut si: [u32], id: u32,
+                           r: f32, g: f32, b: f32, a: f32) -> u32 {
+    if !store_exists(si) { return 0u32 }
+    let store = store_open(mut si)
+    let ok = store.set_color(id, [r, g, b, a])
+    store_close(mut si, move store)
+    ok
+}

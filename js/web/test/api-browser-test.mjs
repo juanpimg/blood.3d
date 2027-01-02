@@ -696,6 +696,63 @@ try {
   }
   console.log('ok: A6/A9/A10/A12', JSON.stringify(a6));
 
+  // A7 point 7: user instances backed by MeshStore with per-instance matrix/colour.
+  const inst = await evalJS(`(async () => {
+    const R = window.__reg, out = {}, imgs = {};
+    for (const backend of ['webgl2', 'webgpu']) {
+      let s = null, err = null, res = null;
+      try {
+        s = await R.scene(backend, {
+          instances: true,
+          light: { ambient: [1, 1, 1], direction: [0, 0, 1], color: [0, 0, 0], clear: [0, 0, 0] },
+          camera: { position: [0, 0, 6], target: [0, 0, 0], fov: 0.9 },
+        });
+        const { app, c } = s;
+        const mesh = app.instances({ geometry: { box: [0.4, 0.4, 0.4] }, count: 100,
+          color: [1, 0, 0, 1] });
+        const trans = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
+        for (let i = 0; i < 100; i++) {
+          const x = (i % 10 - 4.5) * 0.5, y = (((i / 10) | 0) - 4.5) * 0.5;
+          mesh.setMatrix(i, trans(x, y, 0));
+          if (i % 3 === 0) mesh.setColor(i, '#0000ff');
+          if (i % 3 === 1) mesh.setColor(i, 0x00ff00);
+        }
+        let badIndex = null, badMatrix = null;
+        try { mesh.setMatrix(100, trans(0, 0, 0)); } catch (e) { badIndex = e.message; }
+        try { mesh.setMatrix(0, [NaN, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); } catch (e) { badMatrix = e.message; }
+        const px = await R.shot(app, c);
+        imgs[backend] = px;
+        const count = (r, g, b, tol = 10) => {
+          let n = 0;
+          for (let i = 0; i < px.length; i += 4)
+            if (Math.abs(px[i] - r) <= tol && Math.abs(px[i + 1] - g) <= tol
+                && Math.abs(px[i + 2] - b) <= tol) n++;
+          return n;
+        };
+        res = { count: mesh.count, red: count(255, 0, 0), blue: count(0, 0, 255),
+          green: count(0, 255, 0), draws: app.si()[15], badIndex, badMatrix,
+          backend: app.bridge.backend || 'webgl2' };
+      } catch (e) { err = e.name + ': ' + e.message; }
+      if (s) R.close(s);
+      out[backend] = { ...(res || {}), err };
+    }
+    if (imgs.webgl2 && imgs.webgpu) out.cmp = R.diff(imgs.webgl2, imgs.webgpu);
+    return out;
+  })()`);
+  for (const backend of ['webgl2', 'webgpu']) {
+    const r = inst[backend];
+    check(!r.err, `instances ${backend} threw: ${r.err}`);
+    check(r.backend === backend && r.count === 100 && r.draws <= 2,
+      `instances ${backend} state: ${JSON.stringify(r)}`);
+    check(r.red > 1000 && r.blue > 1000 && r.green > 1000,
+      `instances ${backend} colours: ${JSON.stringify(r)}`);
+    check(/out of range/.test(r.badIndex || '') && /finite/.test(r.badMatrix || ''),
+      `instances ${backend} validation: ${r.badIndex} / ${r.badMatrix}`);
+  }
+  check(inst.cmp && inst.cmp.mae <= 1.5 && inst.cmp.farPct <= 4,
+    `instances WebGPU != WebGL2: ${JSON.stringify(inst.cmp)}`);
+  console.log('ok: instances', JSON.stringify(inst));
+
   check(!errors.length, `console/page errors: ${errors.slice(0, 5).join(' | ')}`);
   console.log('ALL API BROWSER CHECKS PASSED');
   await cleanup();

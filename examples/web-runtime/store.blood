@@ -88,6 +88,8 @@ pub struct MeshStore {
     boxes: Vec<f32>
     local: Vec<f32>
     colors: Vec<f32>
+    /// Per-mesh colour override (4 f32 each); alpha < 0 uses the material.
+    tint: Vec<f32>
     groups: Vec<StoreGroup>
     chunks: Vec<StoreChunk>
     chunk_of: Vec<u32>
@@ -140,6 +142,7 @@ fn store_new() -> MeshStore {
         boxes: Vec.new<f32>(),
         local: Vec.filled<f32>(STORE_GEOMS.to_u64() * 6u64, 0.0f32),
         colors: Vec.new<f32>(),
+        tint: Vec.new<f32>(),
         groups: Vec.new<StoreGroup>(),
         chunks: Vec.new<StoreChunk>(),
         chunk_of: Vec.new<u32>(),
@@ -245,6 +248,7 @@ fn store_push(mut s: MeshStore, geom: u32, material: u32, m: math.Mat4,
         k += 1u64
     }
     s.tied.push(0u8)
+    s.tint.push(0.0f32); s.tint.push(0.0f32); s.tint.push(0.0f32); s.tint.push(-1.0f32)
     s.held[geom.to_u64()] += 1u32
     s.stale = true
     s.retie = true
@@ -342,12 +346,35 @@ pub fn MeshStore.truncate(mut s: MeshStore, keep: u64) {
     s.slot_of.truncate(keep)
     s.id_of.truncate(keep)
     s.tied.truncate(keep)
+    s.tint.truncate(keep * 4u64)
     s.records = records
     s.boxes = boxes
     s.moved.clear()
     s.stale = true
     s.retie = true
     s.touched = false
+}
+
+/// Sets the per-instance RGBA colour of `id`; returns 1 on success.
+pub fn MeshStore.set_color(mut s: MeshStore, id: u32, rgba: [f32; 4]) -> u32 {
+    let i = id.to_u64()
+    if i >= s.geom.len() || s.geom[i] >= STORE_GLTF_GEOM { return 0u32 }
+    let t = i * 4u64
+    let old_alpha = if s.tint[t + 3u64] >= 0.0f32 { s.tint[t + 3u64] }
+        else { s.colors[s.mat[i].to_u64() * 4u64 + 3u64] }
+    s.tint[t] = rgba[0u64]; s.tint[t + 1u64] = rgba[1u64]
+    s.tint[t + 2u64] = rgba[2u64]; s.tint[t + 3u64] = rgba[3u64]
+    let slot = s.slot_of[i].to_u64()
+    store_put4(mut s.records, slot * STORE_RECORD + 48u64,
+        rgba[0u64], rgba[1u64], rgba[2u64], rgba[3u64])
+    if (old_alpha < 0.999f32) != (rgba[3u64] < 0.999f32) {
+        s.stale = true
+        s.retie = true
+    } else if !s.stale && slot < s.chunk_of.len() {
+        let c = s.chunk_of[slot].to_u64()
+        s.chunks[c].changed = true
+    }
+    1u32
 }
 
 /// Picks up material changes and, after meshes were added, a material changed
@@ -398,7 +425,9 @@ fn store_tied_key() -> u64 { STORE_GEOMS.to_u64() }
 fn store_glass_key() -> u64 { STORE_GEOMS.to_u64() + 1u64 }
 
 fn store_glass_id(s: MeshStore, id: u64) -> bool {
-    s.colors[s.mat[id].to_u64() * 4u64 + 3u64] < 0.999f32
+    let t = s.tint[id * 4u64 + 3u64]
+    let alpha = if t >= 0.0f32 { t } else { s.colors[s.mat[id].to_u64() * 4u64 + 3u64] }
+    alpha < 0.999f32
 }
 
 fn store_key(s: MeshStore, id: u64) -> u64 {
@@ -509,9 +538,15 @@ fn store_layout(mut s: MeshStore) {
             store_put4(mut records, slot * STORE_RECORD + 48u64,
                 (geom - STORE_GLTF_GEOM).to_f32(), 0.0f32, 0.0f32, 0.0f32)
         } else {
-            let c = s.mat[id].to_u64() * 4u64
-            store_put4(mut records, slot * STORE_RECORD + 48u64,
-                s.colors[c], s.colors[c + 1u64], s.colors[c + 2u64], s.colors[c + 3u64])
+            let t = id * 4u64
+            if s.tint[t + 3u64] >= 0.0f32 {
+                store_put4(mut records, slot * STORE_RECORD + 48u64,
+                    s.tint[t], s.tint[t + 1u64], s.tint[t + 2u64], s.tint[t + 3u64])
+            } else {
+                let c = s.mat[id].to_u64() * 4u64
+                store_put4(mut records, slot * STORE_RECORD + 48u64,
+                    s.colors[c], s.colors[c + 1u64], s.colors[c + 2u64], s.colors[c + 3u64])
+            }
         }
         slot += 1u64
     }

@@ -125,7 +125,7 @@ function compose(sf, o, p, r, s) {
  *  By default the wasm and its workers are resolved next to this module. */
 export async function createScene(canvas, options = {}) {
   const full = options.backend === 'webgpu' || options.light || options.post
-    || options.crowd || options.onPick || options.pointLight;
+    || options.crowd || options.onPick || options.pointLight || options.instances;
   const variant = full ? 'web' : (options.gltf || options.env) ? 'gltf' : 'core';
   const wasmUrl = options.wasmUrl
     ? new URL(options.wasmUrl, location.href)
@@ -162,7 +162,7 @@ export async function createScene(canvas, options = {}) {
     if (variant === 'web') return;
     const opt = what === 'post' ? '{ post: true }' : what === 'crowd' ? '{ crowd: true }'
       : what === 'pointLight' ? '{ pointLight: true } (or { light: true })'
-      : '{ onPick: true }';
+      : what === 'instances' ? '{ instances: true }' : '{ onPick: true }';
     throw new Error(`cherry3d: ${what} requires the full runtime; pass ${opt} to createScene()`);
   };
 
@@ -418,6 +418,65 @@ export async function createScene(canvas, options = {}) {
     return handle;
   }
 
+  function instances(spec = {}) {
+    fullOnly('instances');
+    const count = spec.count ?? 0;
+    if (!Number.isInteger(count) || count < 0 || count > 1048576)
+      throw new Error('cherry3d: instances count must be an integer 0..1048576');
+    const g = typeof spec.geometry === 'number' ? checkGeom(spec.geometry)
+      : geometry(spec.geometry ?? { box: [1, 1, 1] });
+    const m = typeof spec.material === 'number' ? checkMat(spec.material)
+      : material(spec.color ?? [1, 1, 1, 1]);
+    const ex = bridge.exports;
+    let base = 0;
+    if (count > 0) {
+      if (typeof ex.cherry3d_sdk_store_instances !== 'function') {
+        if (geomRefs[g] === 0) freeGeometry(g);
+        if (matRefs[m] === 0) freeMaterial(m);
+        throw new Error('cherry3d: instances requires the full runtime; pass { instances: true } to createScene()');
+      }
+      const res = ex.cherry3d_sdk_store_instances(st.sf, SF_LEN, st.si, SI_LEN, g, m, count) >>> 0;
+      if (res === 0xFFFFFFFF) {
+        if (geomRefs[g] === 0) freeGeometry(g);
+        if (matRefs[m] === 0) freeMaterial(m);
+        throw new Error('cherry3d: instances rejected: mesh store full or invalid geometry/material');
+      }
+      base = res;
+    }
+    geomRefs[g]++; matRefs[m]++;
+    const checkIndex = index => {
+      if (!Number.isInteger(index) || index < 0 || index >= count)
+        throw new Error(`cherry3d: instance index ${index} out of range 0..${Math.max(0, count - 1)}`);
+    };
+    return {
+      count,
+      geometry: g,
+      material: m,
+      setMatrix(index, m16) {
+        checkIndex(index);
+        if (!m16 || typeof m16.length !== 'number' || m16.length < 16)
+          throw new Error('cherry3d: instance matrix needs 16 column-major numbers');
+        const a = new Float32Array(16);
+        for (let k = 0; k < 16; k++) {
+          const v = m16[k];
+          if (typeof v !== 'number' || !Number.isFinite(v))
+            throw new Error(`cherry3d: instance matrix[${k}] must be finite`);
+          a[k] = v;
+        }
+        const ok = ex.cherry3d_sdk_store_set_matrix(st.sf, SF_LEN, st.si, SI_LEN,
+          base + index, ...a) >>> 0;
+        if (!ok) throw new Error(`cherry3d: instance ${index} matrix rejected`);
+      },
+      setColor(index, color) {
+        checkIndex(index);
+        const c = parseColor(color, 'instance.color');
+        const ok = ex.cherry3d_sdk_store_set_color(st.si, SI_LEN, base + index,
+          c[0], c[1], c[2], c[3]) >>> 0;
+        if (!ok) throw new Error(`cherry3d: instance ${index} color rejected`);
+      },
+    };
+  }
+
   function light(spec = {}) {
     if (variant === 'core' && (spec.cascades !== undefined || spec.envIntensity !== undefined))
       throw new Error('cherry3d: light cascades and envIntensity require the full runtime; pass { light: true } (or { light: { cascades: 2 } }) to createScene()');
@@ -558,7 +617,7 @@ export async function createScene(canvas, options = {}) {
   const app = {
     bridge,
     sf, si, df,
-    geometry, material, mesh, light, pointLight, camera,
+    geometry, material, mesh, instances, light, pointLight, camera,
     crowd(count, flags = 0) {
       fullOnly('crowd');
       if (!Number.isInteger(count) || count < 0 || count > MAX_CROWD)
