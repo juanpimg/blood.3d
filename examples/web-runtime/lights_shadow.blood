@@ -1,6 +1,6 @@
 namespace web_runtime
 
-// C3D-0085: more shadow-casting lights than the atlas slots (4 spots, 1 point).
+/// C3D-0085: more shadow-casting lights than the atlas slots (4 spots, 1 point).
 pub const C3D_LIGHT_SHADOWS: u32 = 85u32
 /// Max spot lights with a shadow atlas slot.
 pub const SHADOW_SPOTS: u32 = 4u32
