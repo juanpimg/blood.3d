@@ -115,8 +115,17 @@ sh js/web/test/api-npm-check.sh   # pack + instalación en proyectos vacíos + C
   - **GI por sondas SH9** (`si[I_GI_ENABLED]`): rejilla precalculada en Blood
     mezclada en la irradiancia indirecta del PBR.
   - **Luces** (`api.pointLight`): puntuales, focales y direccionales/cascadas
-    con atlas de sombras (hasta 4 focos y 1 puntual con sombra; el resto sin
-    sombra o error C3D-0085); hasta 256 luces puntuales.
+    con atlas de sombras (hasta 4 focos y 1 puntual con sombra; 1 foco usa el
+    hueco completo 512×512 y 2-4 lo reparten en cuadrantes 256×256; el resto
+    sin sombra o error C3D-0085); hasta 256 luces puntuales. **Cambio
+    incompatible:** `pointLight.direction` es ahora la dirección en la que
+    brilla el foco (por defecto `[0,-1,0]`, como `SpotLight`); antes se
+    guardaba objetivo→luz, así que una `direction` explícita antigua debe
+    negarse para conservar la imagen. `light({color})` y `pointLight({color})`
+    aceptan los mismos formatos que `mesh` (array lineal, `0xRRGGBB` o
+    `'#rrggbb'` sRGB). `app.geometry()`/`app.material()` explícitos se liberan
+    con `disposeGeometry`/`disposeMaterial` (error si están en uso);
+    `instances().dispose()` libera su tramo del almacén.
   - **Resolución dinámica** (`si[I_DYNRES_ENABLE]`): EMA, histéresis 14,5–24 ms,
     pasos del 10 %, suelo 60 % y cooldown de 30 frames; off por defecto y nunca
     activa en la comparativa.

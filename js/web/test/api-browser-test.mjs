@@ -1006,6 +1006,42 @@ try {
   }
   console.log('ok: R5 custom geometry storage', JSON.stringify(r5));
 
+  // R6: pointLight.direction is the direction the spot shines (down lights floor).
+  const r6 = await evalJS(`(async () => {
+    const R = window.__reg, out = {};
+    for (const backend of ['webgl2', 'webgpu']) {
+      const res = {};
+      for (const [name, dir] of [['down', [0, -1, 0]], ['up', [0, 1, 0]]]) {
+        const s = await R.scene(backend, {
+          light: { ambient: [0.02, 0.02, 0.02], direction: [0, 0, 1], color: [0, 0, 0], cascades: 0 },
+          camera: { position: [0, 2.8, 4], target: [0, 0, 0], fov: 0.9 },
+        });
+        const { app, c } = s;
+        app.mesh({ geometry: { plane: [8, 8] }, color: [0.7, 0.7, 0.7, 1],
+          rotation: [-Math.PI / 2, 0, 0] });
+        const id = app.pointLight({ position: [0, 2.5, 0], color: [5, 5, 5], range: 10,
+          spot: true, direction: dir });
+        const stored = app.df()[70000 + id * 16 + 9];
+        const px = await R.shot(app, c);
+        let lit = 0;
+        for (let i = 0; i < px.length; i += 4)
+          if (px[i] + px[i + 1] + px[i + 2] > 120) lit++;
+        res[name] = { stored, lit };
+        R.close(s);
+      }
+      out[backend] = res;
+    }
+    return out;
+  })()`);
+  for (const backend of ['webgl2', 'webgpu']) {
+    const r = r6[backend];
+    check(r.down.stored > 0.5 && r.up.stored < -0.5,
+      `R6 ${backend} stored direction sign: ${JSON.stringify(r)}`);
+    check(r.down.lit > 1000 && r.down.lit > r.up.lit * 2,
+      `R6 ${backend} spot direction: ${JSON.stringify(r)}`);
+  }
+  console.log('ok: R6 pointLight direction', JSON.stringify(r6));
+
   check(!errors.length, `console/page errors: ${errors.slice(0, 5).join(' | ')}`);
   console.log('ALL API BROWSER CHECKS PASSED');
   await cleanup();

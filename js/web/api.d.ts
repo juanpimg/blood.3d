@@ -19,7 +19,8 @@ export type LightSpec = {
 };
 export type PointLightSpec = {
   position?: Vec3;
-  /** Direction the spot shines (default `[0, -1, 0]`, like three.js SpotLight). */
+  /** Direction the spot shines (default `[0, -1, 0]`, like three.js SpotLight).
+   *  Incompatible with the initial 0.1.0 API, which stored target->light. */
   direction?: Vec3;
   color?: Vec3;
   range?: number;

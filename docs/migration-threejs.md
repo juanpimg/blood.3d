@@ -72,9 +72,18 @@ afecta a la malla que reutiliza su hueco. Para miles de objetos usar
 `app.instances({geometry,count})` (equivalente a `InstancedMesh`, hasta
 1 048 576 instancias, opción `{ instances:true }` en `createScene`) o la escena
 de estrés `app.crowd()` (hasta 65536). Sombras: 2 cascadas, 4 focos y 1 luz
-puntual con hueco en el atlas (C3D-0085 si se supera el límite; nunca se pisan
-en silencio) y hasta 256 luces puntuales. `pointLight.direction` es la dirección
-en la que brilla el foco (por defecto `[0,-1,0]`, como `SpotLight`).
+puntual con hueco en el atlas (1 foco conserva 512×512; 2-4 se reparten en
+256×256; C3D-0085 si se supera el límite; nunca se pisan en silencio) y hasta 256 luces puntuales. `pointLight.direction` es la dirección
+en la que brilla el foco (por defecto `[0,-1,0]`, como `SpotLight`); **cambio
+incompatible** frente a la API inicial, que guardaba la dirección objetivo→luz:
+si pasabas `direction` explícita, niega el vector para conservar la misma
+imagen (el ejemplo `api-lights.html:15`, sin `direction`, ahora apunta hacia
+abajo e ilumina el cubo y el suelo en vez de hacia arriba). `app.instances()`
+tiene `dispose()`; `app.geometry()`/`app.material()` explícitos quedan fijados
+hasta `disposeGeometry(id)`/`disposeMaterial(id)` (error claro si están en uso),
+mientras que los creados implícitamente por `mesh()`/`instances()` se liberan
+solos al borrar su última referencia; las geometrías custom tienen tramos
+propios con reutilización y error al agotar el espacio compartido.
 `createScene(canvas)` carga la variante `core`: `pointLight`, `post`, `crowd`,
 `instances`, `onPick` y `light({cascades})` lanzan un error que indica la opción
 (`{ pointLight:true }`, `{ post:true }`, `{ crowd:true }`, `{ instances:true }`,

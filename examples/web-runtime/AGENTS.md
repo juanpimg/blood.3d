@@ -147,8 +147,11 @@ adaptador, `mount` monta WebGL2. Blood emite su propio flujo (`WG_*` en
   `js/web/test/crowd-browser-test.mjs` y `bench-crowd.mjs`. Reutiliza sus 2
   geometrías y 4 materiales al cambiar `n`, trunca/oculta las mallas anteriores
   y con `n=0` no deja nada dibujado. `store_api.blood` expone además
-  `cherry3d_sdk_store_instances` / `store_set_matrix` / `store_set_color` para
-  `app.instances()` (`MeshStore` con color por instancia y `truncate`).
+  `cherry3d_sdk_store_instances` / `store_set_matrix` / `store_set_color` /
+  `store_remove_range` / `store_len` para `app.instances()` (`MeshStore` con
+  color por instancia, `remove_range` y `truncate`); al quitar el rango del
+  crowd se anota el desplazamiento en `si[8810..8812]` para que la API ajuste
+  los tramos de instancias propias sin dejar huecos ocultos.
 - `post.blood`: pipeline de post-proceso dirigido desde Blood (`si[I_POST_FLAGS]`:
   HDR/tonemap, bloom 5 niveles con downsample gaussiano/upsample progresivo,
   SSAO estilo GTAO de 8 sectores × 6 pasos con ruido IGN, integración de
