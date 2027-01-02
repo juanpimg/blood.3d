@@ -94,8 +94,9 @@ test "web_runtime: geometry uploads u16 indices when vertices fit and marks the 
     assert bytes == 88u32
     assert (first_word & 0xFFFFu32) < 24u32 && (first_word >> 16u32) < 24u32
     assert flag == 2u32
-    // Re-uploading a dynamic geometry keeps the compact format.
+    // Re-uploading a recycled/dynamic geometry refreshes the stale u16 flag.
     si[I_GEOM_UPLOADED_BASE + g.to_u64()] = 0u32
+    si[I_GEOM_U16_BASE + g.to_u64()] = 0u32
     assert build_frame(mut sf, mut si, mut ev, mut out) == 1u32
     assert si[I_GEOM_U16_BASE] == 1u32
 }
@@ -250,12 +251,12 @@ test "web_runtime: post with thousands of meshes keeps every command" {
 test "web_runtime: a command that does not fit is flagged and nothing follows it" {
     let out = Vec.filled<u32>(256u64, 0u32)
     let limit = 128u64
-    let p = emit_cmd_n(mut out, CMD_FIRST, limit, OP_DRAW, 3u32, 0u32, 1u32, 0u32)
+    let p = emit_cmd_n(mut out, CMD_FIRST, limit, OP_DRAW, 3u32, 0u32, 1u32, 4u32)
     assert p == CMD_FIRST + CMD_HEADER && out[CMD_DROPPED] == 0u32
     // No room left for a header and its largest inline payload.
-    let q = emit_cmd_n(mut out, 60u64, limit, OP_DRAW, 3u32, 0u32, 1u32, 0u32)
+    let q = emit_cmd_n(mut out, 60u64, limit, OP_DRAW, 3u32, 0u32, 1u32, 4u32)
     assert q == 60u64 && out[CMD_DROPPED] == 1u32 && out[60u64] == 0u32
-    assert emit_cmd_n(mut out, p, limit, OP_DRAW, 3u32, 0u32, 1u32, 0u32) == p
+    assert emit_cmd_n(mut out, p, limit, OP_DRAW, 3u32, 0u32, 1u32, 4u32) == p
     assert emit_floats_n(mut out, p, limit, [1.0f32]) == p
 }
 

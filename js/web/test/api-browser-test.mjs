@@ -1081,6 +1081,47 @@ try {
   }
   console.log('ok: R7 light colour formats', JSON.stringify(r7));
 
+  // R8: recycled geometry ids refresh I_GEOM_U16 and draw with the new index size.
+  const r8 = await evalJS(`(async () => {
+    const R = window.__reg, out = {};
+    for (const backend of ['webgl2', 'webgpu']) {
+      const s = await R.scene(backend, {
+        light: { ambient: [1, 1, 1], direction: [0, 0, 1], color: [0, 0, 0],
+          clear: [0, 0, 0], cascades: 0 },
+        camera: { position: [0, 0, 5], target: [0, 0, 0], fov: 0.9 },
+      });
+      const { app, c } = s;
+      const small = app.geometry({ custom: {
+        positions: [-0.5, -0.5, 0, 0.5, -0.5, 0, 0, 0.5, 0],
+        normals: [0, 0, 1, 0, 0, 1, 0, 0, 1], indices: [0, 1, 2] } });
+      const m1 = app.mesh({ geometry: small, color: 0xff0000 });
+      await R.shot(app, c);
+      const before = app.si()[288 + small];
+      m1.dispose(); app.disposeGeometry(small);
+      const n = 600, pos = new Array(n * 3).fill(0), nrm = new Array(n * 3).fill(0);
+      for (let i = 0; i < 3; i++) { pos[i * 3] = [-0.5, 0.5, 0][i]; pos[i * 3 + 1] = [-0.5, -0.5, 0.5][i]; nrm[i * 3 + 2] = 1; }
+      for (let i = 3; i < n; i++) nrm[i * 3 + 2] = 1;
+      const big = app.geometry({ custom: { positions: pos, normals: nrm, indices: [0, 1, 2] } });
+      const recycled = app.si()[288 + big];
+      app.mesh({ geometry: big, color: 0x00ff00 });
+      const px = await R.shot(app, c);
+      let green = 0;
+      for (let i = 0; i < px.length; i += 4)
+        if (px[i] < 80 && px[i + 1] > 180 && px[i + 2] < 80) green++;
+      out[backend] = { id: small, reused: big === small, before, recycled,
+        after: app.si()[288 + big], uploaded: app.si()[32 + big], green };
+      R.close(s);
+    }
+    return out;
+  })()`);
+  for (const backend of ['webgl2', 'webgpu']) {
+    const r = r8[backend];
+    check(r.reused && r.before === 1 && r.recycled === 0 && r.after === 1
+      && r.uploaded === 1 && r.green > 100,
+      `R8 ${backend} recycled geometry u16: ${JSON.stringify(r)}`);
+  }
+  console.log('ok: R8 recycled geometry index type', JSON.stringify(r8));
+
   check(!errors.length, `console/page errors: ${errors.slice(0, 5).join(' | ')}`);
   console.log('ALL API BROWSER CHECKS PASSED');
   await cleanup();

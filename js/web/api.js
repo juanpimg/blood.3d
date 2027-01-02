@@ -15,7 +15,7 @@ const I_LAST_PICK = 16, I_PICK_SEQ = 17;
 const I_GEOM_UPLOADED_BASE = 32, I_GEOM_VERT_OFF_BASE = 64;
 const I_GEOM_VERT_COUNT_BASE = 96, I_GEOM_INDEX_OFF_BASE = 128;
 const I_GEOM_INDEX_COUNT_BASE = 160, I_GEOM_KIND_BASE = 192;
-const I_GEOM_ARRAY_SLOT_BASE = 224, I_GEOM_INDEX_SLOT_BASE = 256;
+const I_GEOM_ARRAY_SLOT_BASE = 224, I_GEOM_INDEX_SLOT_BASE = 256, I_GEOM_U16_BASE = 288;
 const I_MESH_BASE = 320, I_MESH_VISIBLE_BASE = 576, I_APP_BASE = 768;
 const I_CUSTOM_IDX_BASE = 1024, I_CUSTOM_IDX_CAP = 6144;
 const I_GLTF_CLIP_COUNT = 8197, I_GLTF_CLIP = 8200;
@@ -370,6 +370,7 @@ export async function createScene(canvas, options = {}) {
     for (let k = 0; k < 3; k++) { f[o + 4 + k] = mn[k]; f[o + 7 + k] = mx[k]; }
     i[I_GEOM_KIND_BASE + n] = kind;
     i[I_GEOM_UPLOADED_BASE + n] = 0;
+    i[I_GEOM_U16_BASE + n] = 0;
     i[I_GEOM_ARRAY_SLOT_BASE + n] = n * 2;
     i[I_GEOM_INDEX_SLOT_BASE + n] = n * 2 + 1;
     if (n >= si()[I_GEOM_COUNT]) si()[I_GEOM_COUNT] = n + 1;

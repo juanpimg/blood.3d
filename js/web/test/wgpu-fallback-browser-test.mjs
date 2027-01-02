@@ -73,6 +73,40 @@ try {
       { ...cc, warnings: onCc });
   }
 
+  const physGi = await evalJS(`(async () => {
+    const out = {};
+    for (const material of ['clearcoat', 'transmission', 'iridescence', 'sheen', 'specular']) {
+      window.a?.dispose(); window.b?.dispose(); window.a = window.b = null; fresh();
+      const opened = await open2('/fx/' + material + '.glb');
+      const setup = (v, br) => {
+        v.br = br;
+        v.sf[3] = 0; v.sf[4] = 0; v.sf[5] = 2.8; v.sf[12] = 1;
+        v.si[9000] = 1;
+        new Float32Array(br.exports.memory.buffer, br.state.df, 131072)
+          .set([1.5, 1.2, 2.2, 8.0, 1.0, 0.8, 0.6, 0, 0, -1, 0, 2, 0.8, 0.9, -1, 1], 70000);
+        v.si[11050] = 1; v.sf[12020] = 0.6;
+      };
+      setup(views(a), a); a.frame(0); setup(views(b), b); b.frame(0);
+      await new Promise(r => setTimeout(r, 250));
+      for (let i = 0; i < 3; i++) {
+        setup(views(a), a); a.frame(0); setup(views(b), b); b.frame(0);
+      }
+      setup(views(a), a); a.frame(0); const x = grab('gl');
+      setup(views(b), b); b.frame(0); const y = await b.readPixels();
+      out[material] = { backend: opened.b,
+        glErr: document.getElementById('gl').getContext('webgl2').getError(),
+        ready: [views(a).si[11051], views(b).si[11051]], ...compare(x, y) };
+    }
+    return out;
+  })()`);
+  for (const [material, r] of Object.entries(physGi)) {
+    const onCc = drain();
+    check(`KHR_materials_${material} with GI + punctual lights matches WebGL2/WebGPU`,
+      r.backend === 'webgpu' && r.glErr === 0 && r.ready[0] === 1 && r.ready[1] === 1
+        && r.mae <= 0.5 && r.farPct <= 0.5 && r.fg > 500 && onCc.length === 0,
+      { ...r, warnings: onCc });
+  }
+
   const late = await evalJS(`(async () => {
     window.a.dispose(); window.b.dispose(); window.a = window.b = null; fresh();
     const before = document.getElementById('gpu');

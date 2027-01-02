@@ -505,6 +505,7 @@ pub fn prim_extrude(mut sf: [f32], mut si: [u32]) {
     si[I_GEOM_ARRAY_SLOT_BASE + g.to_u64()] = g * 2u32
     si[I_GEOM_INDEX_SLOT_BASE + g.to_u64()] = g * 2u32 + 1u32
     si[I_GEOM_UPLOADED_BASE + g.to_u64()] = 0u32
+    si[I_GEOM_U16_BASE + g.to_u64()] = 0u32
 }
 
 /// Sorts all active primitive batches back-to-front before they are uploaded.

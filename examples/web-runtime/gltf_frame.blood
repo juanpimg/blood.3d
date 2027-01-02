@@ -476,7 +476,10 @@ pub fn build_gltf_frame(mut sf: [f32], mut si: [u32], mut df: [f32], du: [u32],
         q
     } else { p0 }
     let p = if shadow_on {
-        lights_shadow_gltf(sf, mut si, df, du, mut out, p, si[I_LIGHT_FLAGS])
+        if !casters.is_empty() { si[I_SHADOW_SIG + 2u64] = 0u32 }
+        let q = lights_shadow_gltf(sf, mut si, df, du, mut out, p, si[I_LIGHT_FLAGS])
+        if !casters.is_empty() { si[I_SHADOW_SIG + 2u64] = 0u32 }
+        q
     } else { p }
     p = lights_emit_pbr_variants(mut si, du, mut db, mut out, p, post_on)
     let p = gi_emit_variants(mut si, du, mut db, mut out, p, true)

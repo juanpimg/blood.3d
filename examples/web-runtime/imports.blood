@@ -23,8 +23,8 @@ extern service ProbeGl {
     fn gl_uniform_vec4(loc: u32, v: [f32]) = "sdk_gl_uniform_vec4"
     /// Set a vec3 uniform.
     fn gl_uniform_vec3(loc: u32, v: [f32]) = "sdk_gl_uniform_vec3"
-    /// Issue one indexed draw.
-    fn gl_draw(count: u32, first: u32, instances: u32) = "sdk_gl_draw"
+    /// Issue one indexed draw with index size 2 (u16) or 4 (u32).
+    fn gl_draw(count: u32, first: u32, instances: u32, index_size: u32) = "sdk_gl_draw"
 }
 
 fn fill_f32(out: [u32], p: u64, n: u64, mut dst: Vec<f32>) {
@@ -81,7 +81,7 @@ pub fn replay_imports(out: [u32], draw_calls: u32) -> u32 needs { ProbeGl } {
                 fill_f32(out, b.to_u64(), 3u64, mut scratch)
                 ProbeGl.gl_uniform_vec3(a, scratch.view_of())
             } else if op == OP_DRAW {
-                ProbeGl.gl_draw(a, b, c)
+                ProbeGl.gl_draw(a, b, c, d)
             }
             if op == OP_UNIFORM_MAT4 { p = q + 16u64 }
             else if op == OP_UNIFORM_MAT3 { p = q + 12u64 }

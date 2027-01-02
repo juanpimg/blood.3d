@@ -229,6 +229,23 @@ uniform highp sampler2D smap;
 uniform vec4 spar[8];
 uniform sampler2D lights;
 uniform vec4 tpar;
+#ifdef EXT_TRANSMISSION
+uniform sampler2D ts;
+uniform mat4 vp;
+#endif
+uniform vec4 x0;
+uniform vec4 x1;
+uniform vec4 x2;
+uniform vec4 x3;
+uniform vec4 x4;
+uniform vec4 x5;
+#if defined(EXT_CLEARCOAT) || defined(EXT_TRANSMISSION) || defined(EXT_IRIDESCENCE) || defined(EXT_SHEEN) || defined(EXT_SPECULAR)
+#define EXT_PHYSICAL
+#endif
+#ifdef EXT_IRIDESCENCE
+vec3 g_irid_fresnel = vec3(0.0);
+float g_irid = 0.0;
+#endif
 float light_pow4(float x) { float y = x * x; return y * y; }
 out vec4 out_color;
 const float PI = 3.141592653589793;
@@ -262,8 +279,117 @@ vec3 BRDF_GGX(vec3 L, vec3 V, vec3 N, vec3 f0, float f90, float rough) {
     float dotNH = clamp(dot(N, H), 0.0, 1.0);
     float dotVH = clamp(dot(V, H), 0.0, 1.0);
     vec3 F = F_Schlick(f0, f90, dotVH);
+#ifdef EXT_IRIDESCENCE
+    F = mix(F, g_irid_fresnel, g_irid);
+#endif
     return F * (V_GGX_SmithCorrelated(alpha, dotNL, dotNV) * D_GGX(alpha, dotNH));
 }
+#ifdef EXT_CLEARCOAT
+vec3 BRDF_GGX_Clearcoat(vec3 L, vec3 V, vec3 N, float ccRough) {
+    float alpha = ccRough * ccRough;
+    vec3 H = normalize(L + V);
+    float dotNL = clamp(dot(N, L), 0.0, 1.0);
+    float dotNV = clamp(dot(N, V), 0.0, 1.0);
+    float dotNH = clamp(dot(N, H), 0.0, 1.0);
+    float dotVH = clamp(dot(V, H), 0.0, 1.0);
+    vec3 F = F_Schlick(vec3(0.04), 1.0, dotVH);
+    return F * (V_GGX_SmithCorrelated(alpha, dotNL, dotNV) * D_GGX(alpha, dotNH));
+}
+vec3 env_brdf(vec3 f0, float f90, float dotNV, float rough) {
+    vec2 fab = textureLod(blut, vec2(dotNV, rough), 0.0).rg;
+    return f0 * fab.x + vec3(f90 * fab.y);
+}
+#endif
+#ifdef EXT_IRIDESCENCE
+const mat3 XYZ_TO_REC709 = mat3(
+    3.2404542, -0.9692660, 0.0556434,
+    -1.5371385, 1.8760108, -0.2040259,
+    -0.4985314, 0.0415560, 1.0572252
+);
+vec3 schlick_to_f0(vec3 f, float f90, float dotVH) {
+    float x5 = pow(clamp(1.0 - dotVH, 0.0, 1.0), 5.0);
+    return (f - vec3(f90) * x5) / (1.0 - x5);
+}
+vec3 eval_sensitivity(float OPD, vec3 shift) {
+    float phase = 2.0 * PI * OPD * 1.0e-9;
+    vec3 val = vec3(5.4856e-13, 4.4201e-13, 5.2481e-13);
+    vec3 pos = vec3(1.6810e+06, 1.7953e+06, 2.2084e+06);
+    vec3 var = vec3(4.3278e+09, 9.3046e+09, 6.6121e+09);
+    vec3 xyz = val * sqrt(2.0 * PI * var) * cos(pos * phase + shift) * exp(-phase * phase * var);
+    xyz.x += 9.7470e-14 * sqrt(2.0 * PI * 4.5282e+09)
+           * cos(2.2399e+06 * phase + shift.x) * exp(-4.5282e+09 * phase * phase);
+    xyz /= 1.0685e-7;
+    return XYZ_TO_REC709 * xyz;
+}
+vec3 eval_iridescence(float outsideIOR, float eta2, float cosTheta1,
+                      float thickness, vec3 baseF0) {
+    float iridIOR = mix(outsideIOR, eta2, smoothstep(0.0, 0.03, thickness));
+    float sin2 = (outsideIOR / iridIOR) * (outsideIOR / iridIOR) * (1.0 - cosTheta1 * cosTheta1);
+    float cos2sq = 1.0 - sin2;
+    if (cos2sq < 0.0) return vec3(1.0);
+    float cosTheta2 = sqrt(cos2sq);
+    float R0 = pow((iridIOR - outsideIOR) / (iridIOR + outsideIOR), 2.0);
+    float R12 = F_Schlick(vec3(R0), 1.0, cosTheta1).x;
+    float T121 = 1.0 - R12;
+    float phi21 = PI;
+    vec3 baseIOR = (vec3(1.0) + sqrt(clamp(baseF0, 0.0, 0.9999)))
+                 / (vec3(1.0) - sqrt(clamp(baseF0, 0.0, 0.9999)));
+    vec3 R1 = pow((baseIOR - vec3(iridIOR)) / (baseIOR + vec3(iridIOR)), vec3(2.0));
+    vec3 R23 = F_Schlick(R1, 1.0, cosTheta2);
+    vec3 phi23 = vec3(0.0);
+    if (baseIOR.x < iridIOR) phi23.x = PI;
+    if (baseIOR.y < iridIOR) phi23.y = PI;
+    if (baseIOR.z < iridIOR) phi23.z = PI;
+    float OPD = 2.0 * iridIOR * thickness * cosTheta2;
+    vec3 phi = vec3(phi21) + phi23;
+    vec3 R123 = clamp(R12 * R23, 1e-5, 0.9999);
+    vec3 r123 = sqrt(R123);
+    vec3 Rs = T121 * T121 * R23 / (vec3(1.0) - R123);
+    vec3 I = R12 + Rs;
+    vec3 Cm = Rs - T121;
+    for (int m = 1; m <= 2; ++m) {
+        Cm *= r123;
+        I += Cm * 2.0 * eval_sensitivity(float(m) * OPD, float(m) * phi);
+    }
+    return max(I, vec3(0.0));
+}
+void computeMultiscatteringIrid(vec2 fab, vec3 specColor, float f90,
+                                vec3 iridF0, float irid,
+                                inout vec3 single, inout vec3 multi) {
+    vec3 Fr = mix(specColor, iridF0, irid);
+    vec3 FssEss = Fr * fab.x + vec3(f90 * fab.y);
+    float Ess = fab.x + fab.y;
+    float Ems = 1.0 - Ess;
+    vec3 Favg = Fr + (vec3(1.0) - Fr) * 0.047619;
+    vec3 Fms = FssEss * Favg / max(vec3(1.0) - Ems * Favg, vec3(1e-6));
+    single += FssEss;
+    multi += Fms * Ems;
+}
+#endif
+#ifdef EXT_SHEEN
+float D_Charlie(float roughness, float dotNH) {
+    float alpha = roughness * roughness;
+    float invAlpha = 1.0 / alpha;
+    float sin2h = max(1.0 - dotNH * dotNH, 0.0078125);
+    return (2.0 + invAlpha) * pow(sin2h, invAlpha * 0.5) / (2.0 * PI);
+}
+vec3 BRDF_Sheen(vec3 L, vec3 V, vec3 N, vec3 sheenColor, float sheenRough) {
+    vec3 H = normalize(L + V);
+    float dotNL = clamp(dot(N, L), 0.0, 1.0);
+    float dotNV = clamp(dot(N, V), 0.0, 1.0);
+    float dotNH = clamp(dot(N, H), 0.0, 1.0);
+    return sheenColor * (D_Charlie(sheenRough, dotNH)
+        * clamp(1.0 / (4.0 * (dotNL + dotNV - dotNL * dotNV)), 0.0, 1.0));
+}
+float IBLSheenBRDF(vec3 N, vec3 V, float roughness) {
+    float dotNV = clamp(dot(N, V), 0.0, 1.0);
+    float r2 = roughness * roughness;
+    float rInv = 1.0 / (roughness + 0.1);
+    float a = -1.9362 + 1.0678 * roughness + 0.4573 * r2 - 0.8469 * rInv;
+    float b = -0.6014 + 0.5538 * roughness - 0.4670 * r2 - 0.1255 * rInv;
+    return clamp(exp(a * dotNV + b), 0.0, 1.0);
+}
+#endif
 void computeMultiscattering(vec2 fab, vec3 specColor, float f90,
                             inout vec3 single, inout vec3 multi) {
     vec3 FssEss = specColor * fab.x + vec3(f90 * fab.y);
@@ -283,6 +409,20 @@ vec3 computeMultiBounceOcclusion(float visibility, vec3 albedo) {
     vec3 c = 2.7552 * albedo + 0.6903;
     return max(vec3(visibility), ((visibility * a + b) * visibility + c) * visibility);
 }
+#ifdef EXT_PHYSICAL
+vec3 get_indirect_light_radiance(vec3 lookupVec, vec3 lookupNormal, float rough) {
+    float alpha = rough * rough;
+    float t = 2.0 * alpha / (1.0 + alpha);
+    vec3 radianceVec = normalize(mix(lookupVec, lookupNormal, pow(rough, 4.0)));
+    float dotRL = radianceVec.y;
+    float pixelHalfWidth = 0.5 * length(vec2(dFdx(dotRL), dFdy(dotRL)));
+    float lobeWidth2 = t * t * (1.0 - dotRL * dotRL);
+    float upper = sqrt(pow(dotRL + pixelHalfWidth, 2.0) + lobeWidth2);
+    float lower = sqrt(pow(dotRL - pixelHalfWidth, 2.0) + lobeWidth2);
+    float w = clamp(dotRL / max(upper + lower, 2e-4) + 0.5, 0.0, 1.0);
+    return mix(amb * 0.45, amb * 1.25, w);
+}
+#endif
 float shadow_pcf(vec4 sc, vec2 origin, float scale, float bias) {
     sc.xyz /= sc.w;
     if (abs(sc.x) > 1.0 || abs(sc.y) > 1.0 || sc.z < 0.0 || sc.z > 1.0) return 1.0;
@@ -452,6 +592,12 @@ void main() {
     vec3 specularColor = vec3(0.04);
     vec3 specularColorBlended = mix(specularColor, diffuseColor.rgb, metalnessFactor);
     float specularF90 = 1.0;
+#ifdef EXT_SPECULAR
+    float f0_ior = (x0.w - 1.0) / (x0.w + 1.0);
+    specularColor = min(vec3(f0_ior * f0_ior) * x3.rgb, vec3(1.0)) * x2.w;
+    specularColorBlended = mix(specularColor, diffuseColor.rgb, metalnessFactor);
+    specularF90 = mix(x2.w, 1.0, metalnessFactor);
+#endif
     vec3 totalEmissiveRadiance = em.rgb;
 #ifdef MAP_EMISSIVE
     totalEmissiveRadiance *= texture(emap, slot_uv(3)).rgb;
@@ -459,15 +605,27 @@ void main() {
     vec3 geometryNormal = normal;
     vec3 geometryViewDir = normalize(cp - v_world_pos);
     float dotNV = clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0);
+#ifdef EXT_IRIDESCENCE
+    float irid = (x2.x > 0.0) ? clamp(x1.x, 0.0, 1.0) : 0.0;
+    vec3 iridF0d = vec3(0.0), iridF0m = vec3(0.0);
+    if (irid > 0.0) {
+        vec3 iridD = eval_iridescence(1.0, x1.w, dotNV, x2.x, specularColor);
+        vec3 iridM = eval_iridescence(1.0, x1.w, dotNV, x2.x, diffuseColor.rgb);
+        g_irid_fresnel = mix(iridD, iridM, metalnessFactor);
+        iridF0d = schlick_to_f0(iridD, 1.0, dotNV);
+        iridF0m = schlick_to_f0(iridM, 1.0, dotNV);
+    }
+    g_irid = irid;
+#endif
     vec2 dfg = textureLod(blut, vec2(dotNV, rough), 0.0).rg;
     float EssMs = dfg.x + dfg.y;
     vec3 multiScatteringCompensation = 1.0 + specularColorBlended * (1.0 / max(EssMs, 1e-4) - 1.0);
-#ifdef NO_DIR
-    vec3 directSpecular = vec3(0.0), directDiffuse = vec3(0.0);
-#else
     vec3 L = normalize(ld);
     float dotNL = clamp(dot(geometryNormal, L), 0.0, 1.0);
     float shadow = get_shadow(v_world_pos, geometryNormal, L);
+#ifdef NO_DIR
+    vec3 directSpecular = vec3(0.0), directDiffuse = vec3(0.0);
+#else
     vec3 directIrradiance = dotNL * lc * shadow;
     vec3 specularBRDF = BRDF_GGX(L, geometryViewDir, geometryNormal,
         specularColorBlended, specularF90, rough);
@@ -555,7 +713,9 @@ if (tpar.w > 0.5) {
 #endif
 #endif
 #ifdef NO_INDIRECT
-    vec3 outgoing = directDiffuse + directSpecular + totalEmissiveRadiance;
+    vec3 irradiance = vec3(0.0);
+    vec3 indirectDiffuse = vec3(0.0);
+    vec3 indirectSpecular = vec3(0.0);
 #else
     vec3 irradiance;
     vec3 radiance;
@@ -573,12 +733,21 @@ if (tpar.w > 0.5) {
         irradiance = mix(ground, sky, geometryNormal.y * 0.5 + 0.5) * PI;
         vec3 reflectVec = reflect(-geometryViewDir, geometryNormal);
         reflectVec = normalize(mix(reflectVec, geometryNormal, pow(rough, 4.0)));
+#ifdef EXT_PHYSICAL
+        radiance = get_indirect_light_radiance(reflectVec, geometryNormal, rough);
+#else
         radiance = mix(ground, sky, reflectVec.y * 0.5 + 0.5);
+#endif
     }
     vec3 singleD = vec3(0.0), multiD = vec3(0.0);
     vec3 singleM = vec3(0.0), multiM = vec3(0.0);
+#ifdef EXT_IRIDESCENCE
+    computeMultiscatteringIrid(dfg, specularColor, specularF90, iridF0d, irid, singleD, multiD);
+    computeMultiscatteringIrid(dfg, diffuseColor.rgb, specularF90, iridF0m, irid, singleM, multiM);
+#else
     computeMultiscattering(dfg, specularColor, specularF90, singleD, multiD);
     computeMultiscattering(dfg, diffuseColor.rgb, specularF90, singleM, multiM);
+#endif
     vec3 single = mix(singleD, singleM, metalnessFactor);
     vec3 multi = mix(multiD, multiM, metalnessFactor);
     vec3 indirectDiffuse = irradiance * (diffuseContribution * RECIPROCAL_PI) * (1.0 - single - multi);
@@ -590,8 +759,60 @@ if (tpar.w > 0.5) {
     float specularOcclusion = computeSpecularOcclusion(dotNV, ambOcclusion, rough);
     indirectSpecular *= computeMultiBounceOcclusion(specularOcclusion, specularColorBlended);
 #endif
+#endif
+#ifdef EXT_TRANSMISSION
+    vec3 totalDiffuse = directDiffuse + indirectDiffuse;
+    if (x0.z > 0.0) {
+        vec3 refrDir = refract(-geometryViewDir, geometryNormal, 1.0 / max(x0.w, 1.0001));
+        float thick = max(x2.y, 0.0);
+        vec3 ray = normalize(refrDir) * thick;
+        vec4 ndc = vp * vec4(v_world_pos + ray, 1.0);
+        vec2 uvT = ndc.xy / max(abs(ndc.w), 1e-4) * 0.5 + 0.5;
+        vec3 bg = texture(ts, clamp(uvT, vec2(0.0), vec2(1.0))).rgb;
+        vec3 att = vec3(1.0);
+        if (x2.z > 0.0 && thick > 0.0) {
+            att = exp(-(-log(max(x5.rgb, vec3(1e-4))) / x2.z) * length(ray));
+        }
+        vec3 Fenv = specularColor * dfg.x + vec3(specularF90 * dfg.y);
+        vec3 transmitted = (vec3(1.0) - Fenv) * diffuseColor.rgb * att * bg;
+        totalDiffuse = mix(totalDiffuse, transmitted, x0.z);
+    }
+    vec3 outgoing = totalDiffuse + directSpecular + indirectSpecular + totalEmissiveRadiance;
+#else
     vec3 outgoing = directDiffuse + directSpecular + indirectDiffuse + indirectSpecular
                   + totalEmissiveRadiance;
+#endif
+#ifdef EXT_SHEEN
+    float sheenRough = clamp(x1.y, 0.0001, 1.0);
+    float sheenAlbV = IBLSheenBRDF(geometryNormal, geometryViewDir, sheenRough);
+    float sheenAlbL = IBLSheenBRDF(geometryNormal, L, sheenRough);
+    outgoing += x1.x * x4.rgb * (dotNL * lc * shadow * BRDF_Sheen(L, geometryViewDir,
+        geometryNormal, vec3(1.0), sheenRough) + irradiance * sheenAlbV * RECIPROCAL_PI);
+    outgoing *= 1.0 - max(x4.rgb.r, max(x4.rgb.g, x4.rgb.b)) * max(sheenAlbV, sheenAlbL);
+#endif
+#ifdef EXT_CLEARCOAT
+    float ccRough = min(max(x0.y, 0.045) + geometryRoughness, 1.0);
+    float dotNLcc = clamp(dot(nonPerturbedNormal, L), 0.0, 1.0);
+    float dotNVcc = clamp(dot(nonPerturbedNormal, geometryViewDir), 0.0, 1.0);
+    vec3 ccDirect = dotNLcc * lc * shadow * BRDF_GGX_Clearcoat(L, geometryViewDir,
+        nonPerturbedNormal, ccRough);
+    vec3 ccRadiance;
+    if (ipar.x > 0.5) {
+        vec3 rv = reflect(-geometryViewDir, nonPerturbedNormal);
+        rv = normalize(mix(rv, nonPerturbedNormal, pow(ccRough, 4.0)));
+        ccRadiance = textureLod(icube, rv, ipar.z * ccRough * (2.0 - ccRough)).rgb * ipar.y;
+    } else {
+        vec3 rv = reflect(-geometryViewDir, nonPerturbedNormal);
+#ifdef EXT_PHYSICAL
+        ccRadiance = get_indirect_light_radiance(rv, nonPerturbedNormal, ccRough);
+#else
+        rv = normalize(mix(rv, nonPerturbedNormal, pow(ccRough, 4.0)));
+        ccRadiance = mix(amb * 0.45, amb * 1.25, rv.y * 0.5 + 0.5);
+#endif
+    }
+    vec3 Fcc = F_Schlick(vec3(0.04), 1.0, dotNVcc);
+    vec3 ccSpec = ccDirect + ccRadiance * env_brdf(vec3(0.04), 1.0, dotNVcc, ccRough);
+    outgoing = outgoing * (vec3(1.0) - x0.x * Fcc) + ccSpec * x0.x;
 #endif
 #ifdef LINEAR_HDR
     out_color = vec4(max(outgoing, vec3(0.0)), alpha);

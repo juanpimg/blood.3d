@@ -182,6 +182,7 @@ pub fn state_add_geometry(mut sf: [f32], mut si: [u32], kind: u32,
     sf[f + 7u64] = mx[0u64]; sf[f + 8u64] = mx[1u64]; sf[f + 9u64] = mx[2u64]
     si[I_GEOM_KIND_BASE + n.to_u64()] = kind
     si[I_GEOM_UPLOADED_BASE + n.to_u64()] = 0u32
+    si[I_GEOM_U16_BASE + n.to_u64()] = 0u32
     si[I_GEOM_ARRAY_SLOT_BASE + n.to_u64()] = n * 2u32
     si[I_GEOM_INDEX_SLOT_BASE + n.to_u64()] = n * 2u32 + 1u32
     if kind != 3u32 {

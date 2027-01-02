@@ -263,9 +263,9 @@ fn gi_emit_variants(mut si: [u32], du: [u32], mut db: [u8], mut out: [u32],
     q
 }
 
-/// Uniform slots `x1`/`x2` carry the GI grid in punctual-lit variants.
-const U_GI_LIT_A: u32 = 32u32
-const U_GI_LIT_B: u32 = 33u32
+/// Uniform slots `x13`/`x14` carry the GI grid in punctual-lit variants.
+const U_GI_LIT_A: u32 = 13u32
+const U_GI_LIT_B: u32 = 40u32
 
 /// Applies the GI texture and grid uniforms whenever the active program changes.
 fn gi_bind_uniforms(sf: [f32], mut si: [u32], mut out: [u32], p: u64) -> u64 {

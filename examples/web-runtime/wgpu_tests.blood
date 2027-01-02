@@ -398,7 +398,7 @@ test "web_runtime: webgpu default GLB shadow pass is cached and invalidated by i
         assert gltf_load(mut sf, mut si, mut df, mut du, mut db, bytes.view_of()) == 0u32
         assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 2u32
         assert wg_count(out.view_of(), WG_SHADOW_PASS) == 1u32
-        // Instanced GLB casters are never cached.
+        // Instanced GLB casters are never cached: still, moved, hidden and deleted.
         let store = store_open(mut si)
         let inst = store.add_gltf(sf.view_of(), si.view_of(), df.view_of(), du.view_of(),
             0u32, math.Mat4.IDENTITY)
@@ -408,9 +408,70 @@ test "web_runtime: webgpu default GLB shadow pass is cached and invalidated by i
         assert wg_count(out.view_of(), WG_SHADOW_PASS) == 1u32
         let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db)
         assert wg_count(out.view_of(), WG_SHADOW_PASS) == 1u32
+        state_set_matrix(mut sf, mut si, MAX_MESHES,
+            math.Mat4.from_translation(math.Vec3.new(0.5f32, 0.25f32, 0.0f32)))
+        let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db)
+        assert wg_count(out.view_of(), WG_SHADOW_PASS) == 1u32
+        // Deleting a visible caster redraws once without casters, then caches.
+        let store = store_open(mut si)
+        let _ = store.remove_range(0u64, 1u64)
+        store_close(mut si, move store)
+        let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db)
+        assert wg_count(out.view_of(), WG_SHADOW_PASS) == 1u32
+        let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db)
+        assert wg_count(out.view_of(), WG_SHADOW_PASS) == 0u32
+        // A hidden caster also redraws without it, then caches.
+        let store = store_open(mut si)
+        let _ = store.add_gltf(sf.view_of(), si.view_of(), df.view_of(), du.view_of(),
+            0u32, math.Mat4.IDENTITY)
+        store_close(mut si, move store)
+        let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db)
+        assert wg_count(out.view_of(), WG_SHADOW_PASS) == 1u32
+        state_set_visible(mut si, MAX_MESHES, false)
+        let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db)
+        assert wg_count(out.view_of(), WG_SHADOW_PASS) == 1u32
+        let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db)
+        assert wg_count(out.view_of(), WG_SHADOW_PASS) == 0u32
+        // Same casters under a punctual/cascade light: the lit atlas also refreshes.
+        si[I_STORE_MAGIC] = 0u32
+        si[I_STORE_PROG_READY] = 0u32
+        si[I_LIGHT_COUNT] = 1u32
+        si[I_LIGHT_FLAGS] = 1u32
+        let store = store_open(mut si)
+        let _ = store.add_gltf(sf.view_of(), si.view_of(), df.view_of(), du.view_of(),
+            0u32, math.Mat4.IDENTITY)
+        store_close(mut si, move store)
+        let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db)
+        assert wg_count(out.view_of(), WG_SHADOW_ATLAS) == 1u32
+        let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db)
+        assert wg_count(out.view_of(), WG_SHADOW_ATLAS) == 1u32
+        state_set_matrix(mut sf, mut si, MAX_MESHES,
+            math.Mat4.from_translation(math.Vec3.new(-0.5f32, 0.25f32, 0.0f32)))
+        let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db)
+        assert wg_count(out.view_of(), WG_SHADOW_ATLAS) == 1u32
+        let store = store_open(mut si)
+        let _ = store.remove_range(0u64, 1u64)
+        store_close(mut si, move store)
+        let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db)
+        assert wg_count(out.view_of(), WG_SHADOW_ATLAS) == 1u32
+        let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db)
+        assert wg_count(out.view_of(), WG_SHADOW_ATLAS) == 0u32
+        let store = store_open(mut si)
+        let _ = store.add_gltf(sf.view_of(), si.view_of(), df.view_of(), du.view_of(),
+            0u32, math.Mat4.IDENTITY)
+        store_close(mut si, move store)
+        let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db)
+        assert wg_count(out.view_of(), WG_SHADOW_ATLAS) == 1u32
+        state_set_visible(mut si, MAX_MESHES, false)
+        let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db)
+        assert wg_count(out.view_of(), WG_SHADOW_ATLAS) == 1u32
+        let _ = gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db)
+        assert wg_count(out.view_of(), WG_SHADOW_ATLAS) == 0u32
         // Skinned scenes always redraw the default shadow pass.
         si[I_STORE_MAGIC] = 0u32
         si[I_STORE_PROG_READY] = 0u32
+        si[I_LIGHT_COUNT] = 0u32
+        si[I_LIGHT_FLAGS] = 0u32
         let skin = std.sys.Fs.read("pkg/cherry3d/loaders/gltf/corpus/skinned.glb") ?? return
         assert gltf_load(mut sf, mut si, mut df, mut du, mut db, skin.view_of()) == 0u32
         assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 1u32
@@ -418,6 +479,50 @@ test "web_runtime: webgpu default GLB shadow pass is cached and invalidated by i
         assert gltf_build_frame(mut sf, mut si, mut ev, mut out, mut df, du, mut db) == 1u32
         assert wg_count(out.view_of(), WG_SHADOW_PASS) == 1u32
     }
+}
+
+test "web_runtime: webgpu simple shadow follows app mesh and custom casters" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 256u32, 256u32)
+    light_state_init(mut si)
+    light_set(mut df, mut si, [0.0f32, 0.0f32, 2.0f32], [0.0f32, 0.0f32, 1.0f32],
+        [1.0f32, 1.0f32, 1.0f32], 8.0f32, 1.0f32, 0.62f32, 0.81f32)
+    df[DF_LIGHT_STATE + 14u64] = 1.0f32
+    let box = state_add_geometry(mut sf, mut si, 0u32, 1.0f32, 1.0f32, 1.0f32, 0.0f32,
+        Vec.new<f32>(), 0u64, Vec.new<u32>(), 0u64)
+    let verts: Vec<f32> = [0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32,
+        1.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32,
+        0.0f32, 1.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32]
+    let idx: Vec<u32> = [0u32, 1u32, 2u32]
+    let tri = state_add_geometry(mut sf, mut si, 3u32, 0.0f32, 0.0f32, 0.0f32, 0.0f32,
+        verts.view_of(), 18u64, idx.view_of(), 3u64)
+    let m = state_add_material(mut sf, mut si, [1.0f32, 1.0f32, 1.0f32, 1.0f32])
+    let _ = state_add_mesh(mut sf, mut si, box, m)
+    let _ = state_add_mesh(mut sf, mut si, tri, m)
+    state_set_matrix(mut sf, mut si, 0u32,
+        math.Mat4.from_translation(math.Vec3.new(1.0f32, 0.0f32, 0.0f32)))
+    let mask = lights_shadow_prepare(mut sf, mut si, mut df, math.Mat4.IDENTITY, 1.0f32)
+    let p = wg_lit_shadows_simple(mut sf, mut si, mut out, CMD_FIRST, mask)
+    out[CMD_WORDS] = p.to_u32()
+    assert wg_count(out.view_of(), WG_SHADOW_ATLAS) == 1u32
+    assert wg_count(out.view_of(), WG_DRAW) == 2u32
+    assert std.f32.from_bits(out[OUT_DRAWS + 12u64]) == 1.0f32
+    state_set_matrix(mut sf, mut si, 0u32,
+        math.Mat4.from_translation(math.Vec3.new(-2.0f32, 0.0f32, 0.0f32)))
+    let p2 = wg_lit_shadows_simple(mut sf, mut si, mut out, CMD_FIRST, mask)
+    out[CMD_WORDS] = p2.to_u32()
+    assert std.f32.from_bits(out[OUT_DRAWS + 12u64]) == -2.0f32
+    state_set_visible(mut si, 0u32, false)
+    let p3 = wg_lit_shadows_simple(mut sf, mut si, mut out, CMD_FIRST, mask)
+    out[CMD_WORDS] = p3.to_u32()
+    assert wg_count(out.view_of(), WG_DRAW) == 1u32
+    si[I_MESH_COUNT] = 0u32
+    let p4 = wg_lit_shadows_simple(mut sf, mut si, mut out, CMD_FIRST, mask)
+    out[CMD_WORDS] = p4.to_u32()
+    assert wg_count(out.view_of(), WG_DRAW) == 0u32
 }
 
 test "web_runtime: webgpu GLB frame defines materials once and draws shadow then colour" {

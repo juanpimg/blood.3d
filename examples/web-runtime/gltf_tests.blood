@@ -383,6 +383,23 @@ test "gltf: primitives with up to 65535 vertices use u16 indices and 65536 use u
     assert db[io1 + 8u64] == 2u8 && db[io1 + 9u64] == 0u8
 }
 
+test "gltf: reusing a primitive slot updates its index format" {
+    let db = Vec.filled<u8>(DB_LEN, 0u8)
+    let du = Vec.filled<u32>(DU_LEN, 0u32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let cursor = 0u64
+    assert gltf_write_primitive(mut db, mut cursor, mut si,
+        primitive_with_vertices(65535u64), 0u32, 0u32, mut du) == 0u32
+    let po = DU_PRIM_BASE
+    assert du[po + 15u64] == 1u32
+    assert gltf_write_primitive(mut db, mut cursor, mut si,
+        primitive_with_vertices(65536u64), 0u32, 0u32, mut du) == 0u32
+    assert du[po + 15u64] == 0u32
+    assert gltf_write_primitive(mut db, mut cursor, mut si,
+        primitive_with_vertices(3u64), 0u32, 0u32, mut du) == 0u32
+    assert du[po + 15u64] == 1u32
+}
+
 test "gltf: the default directional shadow map is redrawn only when its inputs change" {
     provide { std.sys.Host } {
         let bytes = std.sys.Fs.read("pkg/cherry3d/loaders/gltf/corpus/multi_primitives.glb") ?? return

@@ -26,6 +26,7 @@ pub fn invalidate_gl_cache(mut si: [u32]) {
     let i = 0u32
     while i < MAX_GEOMETRIES {
         si[I_GEOM_UPLOADED_BASE + i.to_u64()] = 0u32
+        si[I_GEOM_U16_BASE + i.to_u64()] = 0u32
         i += 1u32
     }
     let g = 0u32

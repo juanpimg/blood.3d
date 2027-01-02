@@ -1,5 +1,29 @@
 namespace web_runtime
 
+/// `(draw count, bits of the first shadow model translation x)`.
+fn shadow_draws(out: [u32], from: u64, to: u64) -> (u32, u32) {
+    let draws = 0u32
+    let first_x = 0u32
+    let p = from
+    while p < to {
+        let op = out[p]
+        if op == OP_UNIFORM_MAT4 {
+            if out[p + 1u64] == U_MODEL && draws == 0u32 {
+                first_x = out[out[p + 2u64].to_u64() + 12u64]
+            }
+            p += CMD_HEADER + 16u64
+        } else {
+            if op == OP_DRAW { draws += 1u32 }
+            p += CMD_HEADER
+            if op == OP_UNIFORM_MAT3 { p += 12u64 }
+            else if op == OP_UNIFORM_VEC4 || op == OP_UNIFORM_VEC3 { p += 4u64 }
+            else if op == OP_UPLOAD { p += (out[p - 2u64].to_u64() + 3u64) / 4u64 }
+            else if op == OP_PROGRAM_DEF { p += 1u64 }
+        }
+    }
+    (draws, first_x)
+}
+
 test "web_runtime: zero lights emit no light command" {
     let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
     let si = Vec.filled<u32>(SI_LEN, 0u32)
@@ -126,6 +150,55 @@ test "web_runtime: shadow pass emits depth draws for one spot light" {
     assert df[DF_SHADOW_PAR + 9u64] == 0.5f32
     let p = lights_shadow_simple(mut sf, mut si, mut out, CMD_FIRST, mask)
     assert p > CMD_FIRST
+}
+
+test "web_runtime: simple shadow updates when a caster moves, hides or is removed" {
+    let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
+    let si = Vec.filled<u32>(SI_LEN, 0u32)
+    let df = Vec.filled<f32>(DF_LEN, 0.0f32)
+    let out = Vec.filled<u32>(CMD_LEN, 0u32)
+    state_init(mut sf, mut si, 256u32, 256u32)
+    light_state_init(mut si)
+    light_set(mut df, mut si, [0.0f32, 0.0f32, 2.0f32], [0.0f32, 0.0f32, 1.0f32],
+        [1.0f32, 1.0f32, 1.0f32], 8.0f32, 1.0f32, 0.62f32, 0.81f32)
+    df[DF_LIGHT_STATE + 14u64] = 1.0f32
+    si[I_GLTF_VS_OFF] = 0u32
+    si[I_GLTF_VS_LEN] = 10u32
+    si[I_SHADOW_FS_OFF] = 0u32
+    si[I_SHADOW_FS_LEN] = 10u32
+    let box = state_add_geometry(mut sf, mut si, 0u32, 1.0f32, 1.0f32, 1.0f32, 0.0f32,
+        Vec.new<f32>(), 0u64, Vec.new<u32>(), 0u64)
+    let verts: Vec<f32> = [0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32,
+        1.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32,
+        0.0f32, 1.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32]
+    let idx: Vec<u32> = [0u32, 1u32, 2u32]
+    let tri = state_add_geometry(mut sf, mut si, 3u32, 0.0f32, 0.0f32, 0.0f32, 0.0f32,
+        verts.view_of(), 18u64, idx.view_of(), 3u64)
+    let m = state_add_material(mut sf, mut si, [1.0f32, 1.0f32, 1.0f32, 1.0f32])
+    let _ = state_add_mesh(mut sf, mut si, box, m)
+    let _ = state_add_mesh(mut sf, mut si, tri, m)
+    state_set_matrix(mut sf, mut si, 0u32,
+        math.Mat4.from_translation(math.Vec3.new(1.0f32, 0.0f32, 0.0f32)))
+    let mask = lights_shadow_prepare(mut sf, mut si, mut df, math.Mat4.IDENTITY, 1.0f32)
+    let p = lights_shadow_simple(mut sf, mut si, mut out, CMD_FIRST, mask)
+    let draws1 = shadow_draws(out.view_of(), CMD_FIRST, p)
+    assert draws1.0 == 2u32
+    assert std.f32.from_bits(draws1.1) == 1.0f32
+    // Moving the classic mesh changes its shadow model matrix.
+    state_set_matrix(mut sf, mut si, 0u32,
+        math.Mat4.from_translation(math.Vec3.new(-2.0f32, 0.0f32, 0.0f32)))
+    let p2 = lights_shadow_simple(mut sf, mut si, mut out, CMD_FIRST, mask)
+    let draws2 = shadow_draws(out.view_of(), CMD_FIRST, p2)
+    assert draws2.0 == 2u32
+    assert std.f32.from_bits(draws2.1) == -2.0f32
+    // Hiding one leaves only the custom geometry caster.
+    state_set_visible(mut si, 0u32, false)
+    let p3 = lights_shadow_simple(mut sf, mut si, mut out, CMD_FIRST, mask)
+    assert shadow_draws(out.view_of(), CMD_FIRST, p3).0 == 1u32
+    // Deleting the last caster leaves an empty shadow pass.
+    si[I_MESH_COUNT] = 0u32
+    let p4 = lights_shadow_simple(mut sf, mut si, mut out, CMD_FIRST, mask)
+    assert shadow_draws(out.view_of(), CMD_FIRST, p4).0 == 0u32
 }
 
 test "web_runtime: two spot shadows share slot 2 as 256 quadrants" {
@@ -412,6 +485,19 @@ test "web_runtime: full-screen lights skip the tile lists on the glTF path" {
     assert si[I_LIGHT_TILED] == 1u32
 }
 
+test "web_runtime: GI and physical extensions use disjoint uniforms in punctual PBR" {
+    let lit_fn = cherry3d.host.web.gl.gi_lit_fn()
+    assert lit_fn.contains("uniform vec4 x13; uniform vec4 x14;")
+    assert !lit_fn.contains("uniform vec4 x1;")
+    let fs = cherry3d.host.web.gl.GLSL_WEB_PBR_PUNCT_FS
+    assert fs.contains("uniform vec4 x0;") && fs.contains("uniform vec4 x1;")
+    assert fs.contains("uniform vec4 x2;") && fs.contains("uniform vec4 x3;")
+    assert fs.contains("uniform vec4 x4;") && fs.contains("uniform vec4 x5;")
+    assert fs.contains("BRDF_GGX_Clearcoat") && fs.contains("BRDF_Sheen")
+    assert fs.contains("eval_iridescence") && fs.contains("get_indirect_light_radiance")
+    assert fs.contains("uniform sampler2D ts;") && fs.contains("uniform mat4 vp;")
+}
+
 test "web_runtime: GI combines with punctual lights in one PBR variant" {
     let sf = Vec.filled<f32>(SF_LEN, 0.0f32)
     let si = Vec.filled<u32>(SI_LEN, 0u32)
@@ -425,7 +511,7 @@ test "web_runtime: GI combines with punctual lights in one PBR variant" {
     let n = light_variant_copy(si.view_of(), mut db, dst, 0u64, src.len(),
         FEAT_PUNCT | FEAT_DIR | FEAT_INDIRECT)
     let out = std.text.from_utf8_slice(db[dst..dst + n]) ?? ""
-    assert out.contains("#define PROBE_GI") && out.contains("uniform vec4 x1; uniform vec4 x2;")
+    assert out.contains("#define PROBE_GI") && out.contains("uniform vec4 x13; uniform vec4 x14;")
     assert out.split("uniform sampler2D lights;").len() == 2u64
     assert out.split("uniform vec4 tpar;").len() == 2u64
     assert out.contains("c3d_probe_irradiance(v_world_pos, geometryNormal)")
